@@ -5,6 +5,7 @@ import type { FormEvent } from 'react'
 import { SlotTablePicker } from './SlotTablePicker'
 import type { SlotValue } from './SlotTablePicker'
 import {
+  CARD_LINK_MAX,
   EMAIL_MAX,
   NAME_MAX,
   NOTES_MAX,
@@ -13,18 +14,25 @@ import {
   STATUS_CLASS,
   STATUS_LABEL,
   availableActions,
+  canSendCardLink,
   cardDeadline,
+  cardLinkExpired,
+  cardLinkSkippedText,
+  cardLinkStatus,
   changeStatus,
   clockLabel,
   dayLabel,
   errorMessage,
   formatKr,
+  guestChange,
+  guestChangeText,
   isStaleSlotError,
   loadGuaranteePolicy,
   normalizePhone,
   getReservation,
   paymentAction,
   resendGuaranteeLink,
+  sendCardLink,
   timestampLabel,
   updateReservation,
   validEmail,
@@ -49,6 +57,8 @@ type Panel = null | 'no_show' | 'cancel' | 'edit' | 'extend' | 'party'
 
 /** Felrutans början när kortlänken inte gick att skicka igen (bokningen är orörd). */
 const RESEND_FAILED = 'Länken skickades inte igen.'
+/** Samma för kortlänken till en bokning som växt förbi kortgränsen. */
+const CARD_LINK_FAILED = 'Kortlänken skickades inte.'
 
 const HISTORY_ACTION: Record<string, string> = {
   created: 'Bokad',
@@ -64,6 +74,8 @@ const HISTORY_ACTION: Record<string, string> = {
   link_resent: 'Kortlänk skickad igen',
   link_failed: 'Sms med kortlänk gick inte iväg, bordet släpptes',
   guarantee_waived: 'Kortgaranti hoppades över',
+  guest_changed: 'Ändrad av gästen',
+  card_link_sent: 'Kortlänk skickad',
 }
 
 function who(by: string | undefined): string {
@@ -107,6 +119,8 @@ function historyText(h: HistoryEntry): string {
   }
   if (h.action === 'edited' && Array.isArray(h.fields)) parts.push(editedFieldsText(h.fields))
   if (h.action === 'created' && h.cardSkipped) parts.push('utan kort (för nära starttiden)')
+  if (h.action === 'guest_changed') parts.push(guestChangeText(h, dayLabel))
+  if (h.action === 'card_link_sent' && typeof h.sends === 'number' && h.sends > 1) parts.push(`${h.sends} sms`)
   if (typeof h.reason === 'string' && h.reason) parts.push(`"${h.reason}"`)
   return parts.filter(Boolean).join(' · ')
 }
@@ -138,6 +152,8 @@ export function ReservationModal({
   const [refunding, setRefunding] = useState(false)
   // Säg till gästen: resultatet av en ändrad sällskapsstorlek (servern är facit).
   const [partyResult, setPartyResult] = useState<PartyChange | null>(null)
+  // En ny tid på en bokning som väntar på kort skickar en ny kortlänk: att den gick iväg.
+  const [notice, setNotice] = useState<string | null>(null)
 
   const noShowFee = r.cardOnFile ? (r.guarantee?.noShowFee ?? 0) : 0
   const canNotify = Boolean(r.customerEmail || r.customerPhone)
@@ -157,12 +173,14 @@ export function ReservationModal({
   function open(next: Panel) {
     setPanel(next)
     setError(null)
+    setNotice(null)
     setReason('')
   }
 
   async function run(action: () => Promise<Reservation>, failed?: string) {
     setBusy(true)
     setError(null)
+    setNotice(null)
     setRetryResend(false)
     try {
       const updated = await action()
@@ -182,6 +200,31 @@ export function ReservationModal({
   }
 
   const resend = () => run(() => resendGuaranteeLink(r.locationId, r.reservationId), RESEND_FAILED)
+
+  // Ny kortlänk: servern svarar 200 även när inget sms gick iväg (cardLinkSkipped säger varför).
+  const [sending, setSending] = useState(false)
+  async function sendLink() {
+    setBusy(true)
+    setSending(true)
+    setError(null)
+    setNotice(null)
+    setRetryResend(false)
+    try {
+      const updated = await sendCardLink(r.locationId, r.reservationId, r)
+      onChanged(updated)
+      if (!updated.cardLinkSent) setError(cardLinkSkippedText(updated.cardLinkSkipped))
+    } catch (err) {
+      setError(errorMessage(err, CARD_LINK_FAILED))
+      if (err instanceof ApiError && err.status === 409) {
+        await getReservation(r.locationId, r.reservationId).then(onChanged, () => {})
+      }
+    } finally {
+      setBusy(false)
+      setSending(false)
+    }
+  }
+  const cardLink = r.cardLink
+  const changedByGuest = guestChange(r)
 
   const status = (s: 'arrived' | 'reserved' | 'no_show' | 'cancelled', opts = {}) =>
     run(() => changeStatus(r.locationId, r.reservationId, s, opts))
@@ -218,6 +261,9 @@ export function ReservationModal({
                 setPanel('party')
               } else {
                 setPanel(null)
+                // Ny dag eller tid: servern stängde den gamla kortlänken och försökte skicka en ny.
+                if (u.cardLinkSent === true) setNotice('Ny kortlänk skickad')
+                else if (u.cardLinkSent === false) setError(cardLinkSkippedText(u.cardLinkSkipped))
               }
             }}
             onCancel={() => setPanel(null)}
@@ -282,6 +328,24 @@ export function ReservationModal({
                   </dd>
                 </>
               )}
+              {r.cardNeeded && cardLink && (
+                <>
+                  <dt>Kortlänk</dt>
+                  <dd>
+                    {cardLinkStatus(cardLink, r.timezone)}
+                    {cardLink.sends > 1 ? ` · ${cardLink.sends} sms` : ''}
+                  </dd>
+                </>
+              )}
+              {changedByGuest && (
+                <>
+                  <dt>Ändrad</dt>
+                  <dd>
+                    Av gästen {timestampLabel(changedByGuest.at, r.timezone)}
+                    {guestChangeText(changedByGuest, dayLabel) ? ` · ${guestChangeText(changedByGuest, dayLabel)}` : ''}
+                  </dd>
+                </>
+              )}
               {r.status === 'pending' && r.pendingExpiresAt && (
                 <>
                   <dt>Hålls till</dt>
@@ -325,6 +389,11 @@ export function ReservationModal({
                     onClick={() => void resend()}
                   >
                     {busy ? 'Skickar…' : 'Skicka länken igen'}
+                  </button>
+                )}
+                {canSendCardLink(r) && (
+                  <button type="button" className="btn outline square" disabled={busy} onClick={() => void sendLink()}>
+                    {sending ? 'Skickar…' : cardLink?.sends ? 'Skicka kortlänken igen' : 'Skicka kortlänk'}
                   </button>
                 )}
                 {actions.arrive && (
@@ -456,6 +525,11 @@ export function ReservationModal({
               />
             )}
 
+            {notice && (
+              <p className="field-hint" role="status">
+                {notice}
+              </p>
+            )}
             {error && (
               <ErrorNote text={error} onRetry={retryResend && actions.resend ? () => void resend() : undefined} />
             )}
@@ -681,6 +755,14 @@ function EditForm({
   // Servern ber bara om kort för en reserverad bokning som inte är en walk-in.
   const cardRelevant = r.status === 'reserved' && r.source !== 'walk_in'
   const needed = r.cardNeeded
+  const moved = slot.date !== r.date || slot.startTime !== r.startTime
+  // Som servern (mark-arrived _card_link): en länk står kvar om inte dess sms
+  // säkert misslyckades eller dagen/tiden ändras (då stängs den och en ny skickas).
+  const cardLinkOpen = Boolean(needed && r.cardLink?.textedAt && !r.cardLink.doneAt && !r.cardLink.smsFailed && !moved)
+  // Bara en gissning: servern kollar också Stripe, numret och tiden kvar (svaret säger varför inte).
+  const willSendLink = !cardLinkOpen && notify && Boolean(normalizedPhone) && (r.cardLink?.sends ?? 0) < CARD_LINK_MAX
+  // Ny dag eller tid på en bokning med en öppen kortlänk: den stängs och en ny skickas.
+  const relinks = Boolean(needed && cardRelevant && moved && slot.startTime && r.cardLink && !r.cardLink.doneAt)
   // Kortpolicyn behövs bara för att förhandsvisa när sällskapet ändras utan kort.
   const needPolicy = partyChanged && !hasCard && cardRelevant
   useEffect(() => {
@@ -707,7 +789,6 @@ function EditForm({
   // Valda bords platser (från kartan): stängs Spara av när de inte rymmer sällskapet.
   const [pickedSeats, setPickedSeats] = useState<number | null>(null)
   const seatsShort = !arrived && sizeOk && pickedSeats !== null && pickedSeats < size
-  const moved = slot.date !== r.date || slot.startTime !== r.startTime
   const tablesChanged = [...slot.tableIds].sort().join() !== [...r.tableIds].sort().join()
 
   function changes(): ReservationEdit {
@@ -834,7 +915,13 @@ function EditForm({
         {(crossesCard || stillNeeded) && (
           <>
             <p className="field-hint" role="status">
-              Kort krävs, men ingen länk skickas. Ta kortet på annat sätt eller hoppa över.
+              {cardLinkOpen
+                ? cardLinkExpired(r.cardLink)
+                  ? 'Kort saknas, kortlänken har gått ut. Skicka en ny från bokningen.'
+                  : 'Kort saknas, kortlänken är redan skickad.'
+                : willSendLink
+                  ? 'Kort krävs: gästen får en kortlänk i sms om det går.'
+                  : 'Kort krävs, men ingen länk skickas. Ta kortet på annat sätt eller hoppa över.'}
             </p>
             <label className="check-row">
               <input type="checkbox" checked={waiveCard} onChange={(e) => setWaiveCard(e.target.checked)} />
@@ -871,6 +958,11 @@ function EditForm({
           <ChangedNote value={drift.notes ?? ''} onUse={() => setNotes(drift.notes ?? '')} />
         )}
       </div>
+      {relinks && !partyChanged && (
+        <p className="field-hint" role="status">
+          {willSendLink ? 'Ny tid: gästen får en ny kortlänk i sms om det går.' : 'Ny tid: kortlänken stängs, ingen ny skickas.'}
+        </p>
+      )}
       {(moved || partyNotifies) && canContact && (
         <label className="check-row">
           <input type="checkbox" checked={notify} onChange={(e) => setNotify(e.target.checked)} />
@@ -920,7 +1012,9 @@ function PartyResult({ result: c, onDone }: { result: PartyChange; onDone: () =>
   const card = c.cardOnFile
     ? 'Kort finns på bokningen'
     : c.cardRequired
-      ? 'Kort saknas, ingen länk skickades'
+      ? c.cardLinkSent
+        ? 'Kortlänk skickad'
+        : cardLinkSkippedText(c.cardLinkSkipped)
       : c.cardWaived
         ? 'Kort hoppades över'
         : null

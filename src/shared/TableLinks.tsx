@@ -2,12 +2,12 @@ import { Link } from 'react-router-dom'
 import { Icon } from './Icon'
 import { orderTable, removedSuffix, tableNames, tablesText, tableTitle } from './tables'
 
-/** Adressen till bordskartan med bokningens bord markerade (Layout, "Boka bord"). */
+/** Adressen till bordskartan med bokningens bord markerade (Bokningar, Ny bokning). */
 export function tableHref(tableIds: string | string[], date?: string): string {
   const ids = Array.isArray(tableIds) ? tableIds : [tableIds]
   const q = new URLSearchParams({ bord: ids.join(',') })
   if (date) q.set('datum', date)
-  return `/layout?${q.toString()}`
+  return `/bokningar/ny?${q.toString()}`
 }
 
 /** "3", "3 + 4", "3, 4 + 7": bordens nummer så som gästerna ser dem. */
@@ -64,7 +64,7 @@ export function TableLinks({
 
 /**
  * En bordsbeställnings bord som en knapp: "Bord 3" med samma nummer som i
- * Layout. Ett tryck öppnar bordskartan för beställningens dag med bordet
+ * Layout. Ett tryck öppnar bordskartan (Ny bokning) för beställningens dag med bordet
  * markerat, så personalen ser vart maten ska. Utan bord i ritningen står
  * namnet som text.
  */

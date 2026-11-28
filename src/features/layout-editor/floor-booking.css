@@ -72,23 +72,6 @@
   text-align: center;
 }
 
-/* Telefonen: kartan överst, formuläret under; redigeraren visas inte. */
-.layout-small-notice {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 12px 14px;
-  border-radius: var(--r-md);
-  background: var(--tint-blue);
-  color: var(--ink);
-  font-size: 14px;
-  line-height: 1.4;
-}
-
-.layout-mode-switch {
-  display: inline-flex;
-}
-
 @media (max-width: 900px) {
   .floor-booking-grid {
     grid-template-columns: minmax(0, 1fr);

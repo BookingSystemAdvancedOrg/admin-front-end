@@ -19,4 +19,14 @@ describe('catering mock requests (no API)', () => {
     expect((await api.getRequest('loc-1', 'mock-req-2')).customerName).toBe('Maria Lind')
     await expect(api.getRequest('loc-1', 'nope')).rejects.toThrow()
   })
+
+  it('later the customer with the sent offer asks for a change (pings too)', async () => {
+    const api = await import('./cateringApi')
+    await api.listRequests('loc-1')
+    vi.advanceTimersByTime(api.MOCK_CHANGE_ARRIVES_MS + 1000)
+    const later = await api.listRequests('loc-1', 'requested,change_requested')
+    expect(later.map((r) => [r.requestId, r.status])).toEqual([['mock-req-2', 'requested'], ['mock-req-1', 'change_requested']])
+    expect(later[1]).toMatchObject({ currentOfferVersion: 1 })
+    expect(later[1].updatedAt).toBeTruthy()
+  })
 })

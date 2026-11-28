@@ -47,7 +47,10 @@ export function NewReservationModal({
   today,
   onCreated,
   onCancel,
+  inline = false,
 }: {
+  /** Som kort på sidan Ny bokning (platsen saknar bordskarta), inte som ruta. */
+  inline?: boolean
   locationId: string
   initialDate: string
   /** Dagens datum i platsens tidszon. */
@@ -158,10 +161,7 @@ export function NewReservationModal({
     void book()
   }
 
-  return (
-    <ModalOverlay onPointerDown={(e) => e.target === e.currentTarget && onCancel()}>
-      <div className="modal booking-modal" role="dialog" aria-modal="true" aria-label="Ny bokning">
-        <h2>Ny bokning</h2>
+  const form = (
         <form onSubmit={submit} className="booking-form">
           <ChannelPicker value={source} onChange={chooseSource} />
 
@@ -240,7 +240,7 @@ export function NewReservationModal({
           {error && (
             <ErrorNote id="nb-error" text={error} onRetry={valid ? () => void book(lastWaive) : undefined} />
           )}
-          <div className={`modal-actions modal-actions--pinned${noCard ? ' has-no-card' : ''}`}>
+          <div className={`modal-actions${inline ? '' : ' modal-actions--pinned'}${noCard ? ' has-no-card' : ''}`}>
             <button type="button" className="btn outline square" onClick={onCancel}>
               Avbryt
             </button>
@@ -254,6 +254,19 @@ export function NewReservationModal({
             </button>
           </div>
         </form>
+  )
+  if (inline) {
+    return (
+      <section className="admin-card new-booking-inline" aria-label="Ny bokning">
+        {form}
+      </section>
+    )
+  }
+  return (
+    <ModalOverlay onPointerDown={(e) => e.target === e.currentTarget && onCancel()}>
+      <div className="modal booking-modal" role="dialog" aria-modal="true" aria-label="Ny bokning">
+        <h2>Ny bokning</h2>
+        {form}
       </div>
     </ModalOverlay>
   )

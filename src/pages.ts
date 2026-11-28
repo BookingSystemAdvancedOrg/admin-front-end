@@ -6,6 +6,7 @@
 export const pages = {
   oversikt: () => import('./features/oversikt/OversiktPage'),
   bokningar: () => import('./features/bokningar/BokningarPage'),
+  nyBokning: () => import('./features/bokningar/NewBookingPage'),
   bestallningar: () => import('./features/bestallningar/BestallningarPage'),
   meny: () => import('./features/meny/MenyPage'),
   cateringkalkyl: () => import('./features/cateringkalkyl/CateringkalkylPage'),

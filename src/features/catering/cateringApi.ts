@@ -259,6 +259,10 @@ export interface RequestSummary {
   restaurantSignedAt?: string
   /** Den signerade versionen är skickad till kunden; först då får kunden den. */
   sentToCustomerAt?: string
+  /** Senast ändrad (för change_requested: när kunden bad om ändringen). */
+  updatedAt?: string
+  /** Offertversionen som kunden har (en ändringsönskan gäller den). */
+  currentOfferVersion?: number
 }
 
 export interface CateringRequest extends RequestSummary {
@@ -279,7 +283,6 @@ export interface CateringRequest extends RequestSummary {
   draft?: Omit<Offer, 'version'>
   offer?: Offer
   offers: Offer[]
-  currentOfferVersion?: number
   validUntil?: string
   changeMessage?: string
   declineReason?: string
@@ -480,8 +483,13 @@ export function deleteCateringPackage(locationId: string, packageId: string): Pr
   return apiFetch(`${menu(locationId)}/packages/${packageId}`, { method: 'DELETE' })
 }
 
-/** Utan API: en gammal förfrågan, och en ny som kommer in en stund efter första hämtningen (visar larmet). */
+/**
+ * Utan API: en gammal förfrågan med skickad offert, och en ny som kommer in en
+ * stund efter första hämtningen (visar larmet). Ännu lite senare vill kunden
+ * med den gamla offerten ändra den (larmar också).
+ */
 export const MOCK_REQUEST_ARRIVES_MS = 25_000
+export const MOCK_CHANGE_ARRIVES_MS = 50_000
 let mockFirstListAt = 0
 const mockBase = (id: string, extra: Partial<RequestSummary>): RequestSummary => ({
   requestId: id, status: 'requested', customerType: 'private', customerName: 'Maria Lind', deliveryDate: '2026-12-12',
@@ -494,7 +502,10 @@ function mockRequests(): RequestSummary[] {
     status: 'offer_sent', customerType: 'company', customerName: 'Erik Berg', companyName: 'Berg & Co', guests: 25,
     deliveryDate: '2026-12-05', createdAt: new Date(mockFirstListAt - 86_400_000).toISOString(), reviewedAt: new Date(mockFirstListAt - 80_000_000).toISOString(),
     currentOfferVersion: 1,
-  } as Partial<RequestSummary>)
+    ...(now - mockFirstListAt >= MOCK_CHANGE_ARRIVES_MS
+      ? { status: 'change_requested' as const, updatedAt: new Date(mockFirstListAt + MOCK_CHANGE_ARRIVES_MS).toISOString() }
+      : {}),
+  })
   const arrived = now - mockFirstListAt >= MOCK_REQUEST_ARRIVES_MS
   return arrived
     ? [mockBase('mock-req-2', { createdAt: new Date(mockFirstListAt + MOCK_REQUEST_ARRIVES_MS).toISOString() }), old]

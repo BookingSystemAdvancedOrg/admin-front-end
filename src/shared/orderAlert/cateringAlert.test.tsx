@@ -84,7 +84,7 @@ describe('catering alert in the shell', () => {
     listRequests.mockResolvedValue([req(1)])
     shell()
     await tick(0)
-    expect(listRequests).toHaveBeenCalledWith('loc-1', 'requested')
+    expect(listRequests).toHaveBeenCalledWith('loc-1', 'requested,change_requested')
     expect(screen.queryByRole('alertdialog')).toBeNull()
     expect(playOrderAlert).not.toHaveBeenCalled()
 
@@ -107,6 +107,42 @@ describe('catering alert in the shell', () => {
     await tick()
     expect(screen.getByRole('alertdialog', { name: 'Ny cateringförfrågan' })).toBeInTheDocument()
     expect(playOrderAlert).toHaveBeenCalledTimes(2)
+  })
+
+  it('a change request on a sent offer pings like a new request and opens the request', async () => {
+    vi.useFakeTimers()
+    const sent = req(2, { status: 'offer_sent', reviewedAt: 'x', currentOfferVersion: 1 })
+    listRequests.mockResolvedValue([sent])
+    shell('/meny')
+    await tick(0)
+    expect(playOrderAlert).not.toHaveBeenCalled()
+    listRequests.mockResolvedValue([{ ...sent, status: 'change_requested', updatedAt: '2026-11-21T12:40:00Z' }])
+    await tick()
+    const dialog = screen.getByRole('alertdialog', { name: 'Ändring önskas' })
+    expect(playOrderAlert).toHaveBeenCalledTimes(1)
+    const slip = within(dialog).getByRole('button', { name: /^Öppna ändringsönskan Berg & Co, Gäst 2/ })
+    expect(slip).toHaveTextContent('Ändring')
+    expect(localStorage.getItem('booqy-catering-pinged:loc-1')).toContain('req-2#change-1')
+    // Samma önskan igen larmar inte.
+    await tick()
+    expect(playOrderAlert).toHaveBeenCalledTimes(1)
+    fireEvent.click(slip)
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+    expect(screen.getByTestId('where')).toHaveTextContent('/catering/loc-1/req-2')
+  })
+
+  it('a change request another tab already pinged stays quiet here', async () => {
+    vi.useFakeTimers()
+    localStorage.setItem('booqy-catering-pinged:loc-1', JSON.stringify([{ id: 'req-2#change-1', at: Date.now() }]))
+    const sent = req(2, { status: 'offer_sent', currentOfferVersion: 1 })
+    listRequests.mockResolvedValue([sent])
+    shell('/meny')
+    await tick(0)
+    await act(async () => {
+      feedCatering('loc-1', [{ ...sent, status: 'change_requested' }])
+    })
+    expect(playOrderAlert).not.toHaveBeenCalled()
+    expect(screen.queryByRole('alertdialog')).toBeNull()
   })
 
   it('a row opens that request page and closes the box', async () => {

@@ -134,6 +134,7 @@ export const WHATS_NEW: WhatsNewEntry[] = [
   { n: 124, text: 'Ny bokning på bordskartan' },
   { n: 125, text: 'Ringar vid tryck' },
   { n: 126, text: 'Menyn följer abonnemanget' },
+  { n: 127, text: 'Cateringmeny med bilder' },
 ]
 
 declare const __WHATS_NEW_N__: number | undefined

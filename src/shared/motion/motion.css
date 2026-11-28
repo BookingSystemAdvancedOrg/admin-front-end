@@ -48,6 +48,12 @@
   --signal: rgba(107, 74, 46, 0.6);
   background: radial-gradient(circle, rgba(168, 132, 98, 0.4), rgba(168, 132, 98, 0) 32%);
   animation: press-dot 360ms var(--e-out) forwards;
+  /* som popover (översta lagret): webbläsarens popover-stil bort */
+  inset: auto;
+  padding: 0;
+  border: 0;
+  overflow: visible;
+  color: inherit;
 }
 /* två ringar, den andra lite efter (samma som Booqy Console) */
 .press-ripple::before,
@@ -62,10 +68,6 @@
 }
 .press-ripple::after {
   animation-delay: 120ms;
-}
-/* täta ställen (tabeller, listor, paletten): en ring, inget eko */
-.press-ripple--quiet::after {
-  content: none;
 }
 :root[data-theme='dark'] .press-ripple {
   --signal: rgba(213, 196, 174, 0.65);

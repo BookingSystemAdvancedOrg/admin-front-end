@@ -50,10 +50,10 @@
         "Lägg in öppettider under Inställningar, Restaurangen, Öppettider och avvikande dagar.",
         "Lägg upp menyn under Meny.",
         "Lägg till kvittoskrivare under Inställningar, Beställning, Kvittoskrivare. Steget finns när ni har beställningar.",
-        "Publicera och aktivera en bordslayout under Layout.",
-        "Slutför Stripe under Inställningar, Ekonomi, Betalningar.",
+        "Publicera och aktivera en bordslayout under Layout. Steget finns när ni har bordsbokning eller beställningar.",
+        "Slutför Stripe under Inställningar, Ekonomi, Betalningar. Steget finns när ni tar betalt online (bokningar, beställningar, presentkort, evenemang eller catering).",
         "Bjud in personalen under Personal.",
-        "Koppla Google-profilen (valfritt) under Inställningar, Restaurangen, Google-profil.",
+        "Koppla Google-profilen (valfritt, när den ingår i er plan) under Inställningar, Restaurangen, Google-profil.",
         "Ställ in telefonassistenten under Telefon (när den ingår i er plan)."
       ],
       "actions": [

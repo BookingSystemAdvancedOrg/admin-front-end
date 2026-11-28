@@ -141,9 +141,9 @@ describe('CateringkalkylPage', () => {
     await user.type(screen.getByLabelText('Namn'), 'Pannacotta')
     await user.type(screen.getByLabelText('Pris per portion (kr inkl. moms)'), '45,50')
     await user.click(screen.getByLabelText('Mjölk'))
-    await user.click(screen.getByRole('button', { name: 'Spara rätt' }))
+    await user.click(screen.getByRole('button', { name: 'Lägg till rätt' }))
     expect(saveCateringDish).toHaveBeenCalledWith('loc-1', expect.objectContaining({
-      name: 'Pannacotta', pricePerPortion: 45.5, allergens: ['milk'], active: true }), undefined)
+      name: 'Pannacotta', pricePerPortion: 45.5, allergens: ['milk'], active: true, imageKey: null }), undefined)
   })
 
   it('sends the version when a dish is switched off', async () => {

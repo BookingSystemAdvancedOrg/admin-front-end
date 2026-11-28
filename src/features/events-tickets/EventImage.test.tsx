@@ -4,6 +4,7 @@ import EventEditor from './EventEditor'
 import * as api from './api'
 import * as menuApi from '../meny/menuApi'
 import { ApiError } from '../../shared/api'
+import { dropFile } from '../../test/dropFile'
 import { EVENT_IMAGE_MAX_BYTES, imageAltError, imageFields, imageFileError, initialImage } from './eventImage'
 
 vi.mock('./api', async (orig) => ({
@@ -75,6 +76,24 @@ describe('EventEditor image', () => {
     await waitFor(() => expect(api.updateEvent).toHaveBeenCalled())
     expect(vi.mocked(api.updateEvent).mock.calls[0][2]).toMatchObject({ imageKey: KEY, imageAlt: 'Dukat långbord', version: 3 })
     expect(menuApi.uploadMenuImage).not.toHaveBeenCalled()
+  })
+
+  it('a dropped image takes the same path as a picked one, and a too large one shows the same error', async () => {
+    render(<EventEditor locationId="loc-a-1" existing={{ ...detail, imageKey: undefined, imageAlt: undefined }} onSaved={vi.fn()} onCancel={vi.fn()} />)
+    dropFile(screen.getByTestId('event-image-drop'), file('image/jpeg', EVENT_IMAGE_MAX_BYTES + 1))
+    expect(screen.getByText('Bilden är för stor. Välj en bild på högst 5 MB.')).toBeInTheDocument()
+    dropFile(screen.getByTestId('event-image-drop'), file())
+    expect(document.querySelector('img.evenemang-image-preview')?.getAttribute('src')).toBe('blob:preview')
+    fireEvent.change(screen.getByLabelText(/Bildtext för skärmläsare/), { target: { value: 'Bord' } })
+    fireEvent.click(screen.getByRole('button', { name: SAVE }))
+    await waitFor(() => expect(menuApi.uploadMenuImage).toHaveBeenCalledWith('loc-a-1', expect.any(File)))
+  })
+
+  it('several dropped files: takes the first one the event image accepts (HEIC then JPG gives the JPG)', () => {
+    render(<EventEditor locationId="loc-a-1" existing={{ ...detail, imageKey: undefined, imageAlt: undefined }} onSaved={vi.fn()} onCancel={vi.fn()} />)
+    dropFile(screen.getByTestId('event-image-drop'), [file('image/heic'), file('image/jpeg')])
+    expect(screen.queryByText(/Den bildtypen går inte/)).not.toBeInTheDocument()
+    expect(document.querySelector('img.evenemang-image-preview')?.getAttribute('src')).toBe('blob:preview')
   })
 
   it('refuses a too large file before any upload', () => {

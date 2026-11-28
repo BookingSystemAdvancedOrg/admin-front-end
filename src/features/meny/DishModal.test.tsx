@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import { DishModal } from './DishModal'
 import type { Dish } from './data'
+import { dropFile } from '../../test/dropFile'
 
 const CATS = [{ categoryId: 'mains', name: 'Varmrätter' }, { categoryId: 'desserts', name: 'Efterrätter' }]
 const DISH: Dish = {
@@ -111,6 +112,16 @@ describe('DishModal Spara follows the changes', () => {
     expect(save).toBeEnabled()
     await user.click(screen.getByRole('checkbox', { name: 'Gluten' }))
     expect(save).toBeDisabled()
+  })
+
+  it('an image dropped on the image field is saved with the dish (Meny)', async () => {
+    const user = userEvent.setup()
+    const onSave = vi.fn().mockResolvedValue(undefined)
+    render(modal(DISH, onSave))
+    const file = new File(['x'], 'torsk.jpg', { type: 'image/jpeg' })
+    dropFile(screen.getByTestId('dish-image-drop'), file)
+    await user.click(screen.getByRole('button', { name: 'Spara ändringar' }))
+    expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ imageFile: file }))
   })
 
   it('keeps the changes and says Spara igen when the save fails', async () => {

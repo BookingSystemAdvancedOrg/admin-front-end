@@ -132,6 +132,8 @@
   margin-bottom: var(--bq-space-4);
 }
 .evenemang-image {
+  /* rundningen ger släppramen (shared/fileDrop.css) runda hörn */
+  border-radius: var(--bq-radius-inner);
   display: flex;
   flex-wrap: wrap;
   align-items: center;

@@ -14,6 +14,8 @@ import {
 import { BackdropPreview } from './BackdropPreview'
 import { ErrorNote } from './ErrorNote'
 import { booqyFaultText } from './errors'
+import { useFileDrop } from './fileDrop'
+import { FileDropHint } from './FileDropHint'
 
 const UPLOAD_ERRORS: Record<UploadError, string> = {
   'not-image': 'Det där är ingen bild. Välj en JPG-, PNG-, WebP- eller HEIC-bild.',
@@ -26,7 +28,7 @@ const UPLOAD_ERRORS: Record<UploadError, string> = {
 const at = (e: MouseEvent) => (e.clientX || e.clientY ? { x: e.clientX, y: e.clientY } : undefined)
 const when = (iso: string) => new Date(iso).toLocaleDateString('sv-SE', { day: 'numeric', month: 'short', year: 'numeric' })
 
-/** Användarens egna bilder: rutnät med uppladdning, val och förhandsvisning. */
+/** Användarens egna bilder: rutnät med uppladdning (välj eller släpp en bild), val och förhandsvisning. */
 export function BackdropLibrary() {
   const lib = useSyncExternalStore(subscribeLibrary, getLibrary, getLibrary)
   const [progress, setProgress] = useState<number | null>(null)
@@ -79,6 +81,8 @@ export function BackdropLibrary() {
   }
 
   const full = lib.items.length >= lib.max
+  // Uppladdningsrutan tar emot en släppt bild precis som ett val i filväljaren.
+  const drop = useFileDrop({ onFile: (f) => void onFile(f), disabled: full || progress !== null })
 
   return (
     <div className="bg-library">
@@ -95,7 +99,13 @@ export function BackdropLibrary() {
 
       <ul className="bg-grid" aria-label="Dina bilder">
         <li className="bg-cell">
-          <label className={`bg-tile bg-tile--upload${full ? ' is-disabled' : ''}`} aria-disabled={full || undefined}>
+          <label
+            className={drop.className(`bg-tile bg-tile--upload${full ? ' is-disabled' : ''}`)}
+            aria-disabled={full || undefined}
+            data-testid="backdrop-upload-drop"
+            {...drop.handlers}
+          >
+            <FileDropHint show={drop.dragging} />
             <input
               ref={file}
               type="file"

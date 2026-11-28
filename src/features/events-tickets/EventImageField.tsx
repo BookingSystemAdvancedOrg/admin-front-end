@@ -2,9 +2,14 @@ import { useEffect, useId, useRef, useState, type ChangeEvent, type ReactNode } 
 import { Bar, Button, Field, Input } from '@booqy/brand'
 import { MENU_IMAGE_CONTENT_TYPES, menuImageUrl } from '../meny/menuApi'
 import { InfoTooltip } from '../../shared/InfoTooltip'
+import { useFileDrop } from '../../shared/fileDrop'
+import { FileDropHint } from '../../shared/FileDropHint'
 import { EVENT_IMAGE_ALT_MAX, imageAltError, imageFileError, type EventImage } from './eventImage'
 
-/** Bildväljaren i evenemangsredigeraren: förhandsvisning, byt/ta bort och alt-text. */
+/** Bland flera släppta filer: den första som evenemangsbilden godtar. */
+const acceptsEventImage = (file: File) => imageFileError(file) === null
+
+/** Bildväljaren i evenemangsredigeraren: förhandsvisning, byt/ta bort (eller släpp en bild på rutan) och alt-text. */
 export default function EventImageField({ value, onChange, showErrors, note }: {
   value: EventImage; onChange: (next: EventImage) => void; showErrors: boolean
   /** Rad när bilden ändrats på annat håll samtidigt (ChangedNote). */
@@ -18,15 +23,21 @@ export default function EventImageField({ value, onChange, showErrors, note }: {
   useEffect(() => () => { if (fileUrl) URL.revokeObjectURL(fileUrl) }, [fileUrl])
   const preview = value.file && fileUrl ? fileUrl : value.key ? menuImageUrl(value.key) : null
 
-  function onPick(e: ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0]
-    e.target.value = ''
-    if (!file) return
+  /** En vald eller släppt fil: samma kontroll för båda. */
+  function takeFile(file: File) {
     const problem = imageFileError(file)
     setFileError(problem)
     if (problem) return
     setFileUrl(URL.createObjectURL(file))
     onChange({ ...value, file })
+  }
+
+  const drop = useFileDrop({ onFile: takeFile, accepts: acceptsEventImage })
+
+  function onPick(e: ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0]
+    e.target.value = ''
+    if (file) takeFile(file)
   }
 
   const hasImage = Boolean(value.key || value.file)
@@ -38,7 +49,8 @@ export default function EventImageField({ value, onChange, showErrors, note }: {
         <span id={legendId}>Bild</span>
         <InfoTooltip label="Bild">AVIF, JPEG, PNG eller WebP, högst 5 MB. Visas på evenemangssidan.</InfoTooltip>
       </legend>
-      <div className="evenemang-image">
+      <div className={drop.className('evenemang-image')} {...drop.handlers} data-testid="event-image-drop">
+        <FileDropHint show={drop.dragging} />
         {preview ? (
           <img className="evenemang-image-preview" src={preview} alt="" />
         ) : hasImage ? (

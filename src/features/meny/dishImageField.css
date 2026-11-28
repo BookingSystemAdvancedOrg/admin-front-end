@@ -2,6 +2,8 @@
    förhandsvisning. Används av menyn och cateringmenyn. */
 
 .dish-upload {
+  /* rundningen ger släppramen (shared/fileDrop.css) runda hörn */
+  border-radius: var(--r-md);
   display: flex;
   flex-wrap: wrap;
   align-items: flex-start;

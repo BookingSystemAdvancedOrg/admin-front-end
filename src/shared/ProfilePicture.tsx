@@ -4,6 +4,8 @@ import { Avatar } from './Avatar'
 import ModalOverlay from './ModalOverlay'
 import { ErrorNote } from './ErrorNote'
 import { booqyFaultText } from './errors'
+import { looksLikeImage, useFileDrop } from './fileDrop'
+import { FileDropHint } from './FileDropHint'
 
 const VIEW = 240
 
@@ -45,9 +47,22 @@ function ProfilePictureDialog({ name, email, onClose }: { name?: string | null; 
   }, [onClose])
   useEffect(() => () => void (src && URL.revokeObjectURL(src)), [src])
 
+  /** En vald eller släppt fil: samma väg till beskärningen för båda. */
+  function takeFile(f: File) {
+    if (!looksLikeImage(f)) {
+      setError('Det där är ingen bild. Välj en JPG-, PNG-, WebP- eller HEIC-bild.')
+      return
+    }
+    setError(null)
+    setSrc(URL.createObjectURL(f))
+  }
+  // Hela rutan tar emot en släppt bild, utom under beskärningen.
+  const drop = useFileDrop({ onFile: takeFile, disabled: src !== null })
+
   return (
     <ModalOverlay onPointerDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="modal profile-picture" role="dialog" aria-modal="true" aria-label="Profilbild">
+      {/* Hela dialogen tar emot släppet; ramen ritas runt bilden och knapparna. */}
+      <div className="modal profile-picture" {...drop.handlers} role="dialog" aria-modal="true" aria-label="Profilbild">
         <h2>Profilbild</h2>
         {src ? (
           <CropStep
@@ -61,7 +76,8 @@ function ProfilePictureDialog({ name, email, onClose }: { name?: string | null; 
             }}
           />
         ) : (
-          <>
+          <div className={drop.className('profile-picture-drop')} data-testid="profile-picture-drop">
+            <FileDropHint show={drop.dragging} />
             <div className="profile-picture-now">
               <Avatar url={mine.url} name={name} email={email} size="lg" />
               <p className="modal-text">Frivilligt</p>
@@ -84,15 +100,15 @@ function ProfilePictureDialog({ name, email, onClose }: { name?: string | null; 
                   className="profile-picture-input"
                   onChange={(e) => {
                     const f = e.currentTarget.files?.[0]
-                    setError(null)
-                    if (f) setSrc(URL.createObjectURL(f))
                     e.currentTarget.value = ''
+                    if (f) takeFile(f)
+                    else setError(null)
                   }}
                 />
                 {mine.url ? 'Byt bild' : 'Välj bild'}
               </label>
             </div>
-          </>
+          </div>
         )}
       </div>
     </ModalOverlay>

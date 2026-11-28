@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { DishImageField } from './DishImageField'
 import type { DishImageValue } from './DishImageField'
 import { CENTRE } from './imageFocus'
+import { dropFile } from '../../test/dropFile'
 
 function Harness({ initialImage, hadStoredKey, focus = CENTRE, spy }: {
   initialImage: string | null
@@ -70,5 +71,37 @@ describe('DishImageField', () => {
     expect(onLightbox).toHaveBeenLastCalledWith(true)
     await user.keyboard('{Escape}')
     expect(onLightbox).toHaveBeenLastCalledWith(false)
+  })
+  it('a dropped image takes the same path as a picked one', async () => {
+    const spy = vi.fn()
+    render(<Harness initialImage={null} hadStoredKey={false} focus={{ x: 10, y: 10 }} spy={spy} />)
+    const file = new File(['x'], 'lax.webp', { type: 'image/webp' })
+    dropFile(screen.getByTestId('dish-image-drop'), file)
+    expect(spy).toHaveBeenLastCalledWith({ file, remove: false, focus: CENTRE })
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Byt bild' })).toBeInTheDocument())
+  })
+
+  it('a dropped non-image or too large file shows the upload error and changes nothing', () => {
+    const spy = vi.fn()
+    render(<Harness initialImage={null} hadStoredKey={false} spy={spy} />)
+    dropFile(screen.getByTestId('dish-image-drop'), new File(['x'], 'meny.pdf', { type: 'application/pdf' }))
+    expect(screen.getByRole('alert')).toHaveTextContent('Den bildtypen går inte. Välj en JPG-, PNG-, WebP- eller AVIF-bild.')
+    expect(screen.getByRole('button', { name: 'Ladda upp bild' })).toHaveFocus()
+    const big = new File(['x'], 'stor.png', { type: 'image/png' })
+    Object.defineProperty(big, 'size', { value: 10 * 1024 * 1024 + 1 })
+    dropFile(screen.getByTestId('dish-image-drop'), big)
+    expect(screen.getByRole('alert')).toHaveTextContent('Bilden är för stor. Välj en bild på högst 10 MB.')
+    expect(spy).not.toHaveBeenCalled()
+  })
+
+  it('several dropped files: takes the first one the menu image accepts (HEIC then JPG gives the JPG)', async () => {
+    const spy = vi.fn()
+    render(<Harness initialImage={null} hadStoredKey={false} spy={spy} />)
+    const heic = new File(['x'], 'IMG_1.heic', { type: 'image/heic' })
+    const jpg = new File(['x'], 'IMG_2.jpg', { type: 'image/jpeg' })
+    dropFile(screen.getByTestId('dish-image-drop'), [heic, jpg])
+    expect(spy).toHaveBeenLastCalledWith({ file: jpg, remove: false, focus: CENTRE })
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Byt bild' })).toBeInTheDocument())
   })
 })

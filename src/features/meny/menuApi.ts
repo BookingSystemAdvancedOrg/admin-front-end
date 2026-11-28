@@ -426,14 +426,11 @@ export function deleteMenuItem(
 
 /* --- Bilduppladdning ------------------------------------------------------ */
 
-export const MENU_IMAGE_CONTENT_TYPES = [
-  'image/avif',
-  'image/jpeg',
-  'image/png',
-  'image/webp',
-] as const
-
-export type MenuImageContentType = (typeof MENU_IMAGE_CONTENT_TYPES)[number]
+// Typerna, storleken och kontrollen bor i menuImageFile.ts (utan API-beroenden,
+// så att bildfälten kan kontrollera en vald eller släppt fil direkt).
+export { MENU_IMAGE_CONTENT_TYPES, MENU_IMAGE_MAX_BYTES, menuImageFileError } from './menuImageFile'
+export type { MenuImageContentType } from './menuImageFile'
+import { menuImageFileError, type MenuImageContentType } from './menuImageFile'
 
 export interface MenuImageUpload {
   uploadUrl: string
@@ -443,8 +440,6 @@ export interface MenuImageUpload {
 }
 
 /** Kräver owner_user/super_user - personal får 403 här enligt kontraktet. */
-/** Största bild som presigned-url godtar (pre-signed-url MAX_IMAGE_BYTES). */
-export const MENU_IMAGE_MAX_BYTES = 10 * 1024 * 1024
 
 export function createMenuImageUploadUrl(
   locationId: string,
@@ -469,12 +464,8 @@ export async function uploadMenuImage(
   file: File,
 ): Promise<string> {
   const contentType = file.type as MenuImageContentType
-  if (!MENU_IMAGE_CONTENT_TYPES.includes(contentType)) {
-    throw new Error('Den bildtypen går inte. Välj en JPG-, PNG-, WebP- eller AVIF-bild.')
-  }
-  // API:t signerar storleken och tar 1 byte till 10 MB: säg det här i stället för ett 400.
-  if (file.size < 1) throw new Error('Bildfilen är tom. Välj en annan bild.')
-  if (file.size > MENU_IMAGE_MAX_BYTES) throw new Error('Bilden är för stor. Välj en bild på högst 10 MB.')
+  const problem = menuImageFileError(file)
+  if (problem) throw new Error(problem)
   const grant = await createMenuImageUploadUrl(locationId, contentType, file.size)
   // Själva uppladdningen går till S3, inte via apiFetch: visa den som pågående själv.
   await withBusy(async () => {

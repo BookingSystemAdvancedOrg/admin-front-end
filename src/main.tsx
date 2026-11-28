@@ -11,6 +11,7 @@ import { installTableLabels } from './shared/tableLabels'
 import { installGlide } from './shared/glide'
 import { installGlassFilter } from './shared/glassFilter'
 import { installDesktopGlass } from './shared/desktopGlass'
+import { installFileDropGuard } from './shared/fileDrop'
 import { startUpdateNotice } from './shared/updateNotice'
 import { BUILT_N } from './whatsNew'
 import { hasUnsaved } from './shared/unsaved'
@@ -43,6 +44,8 @@ installTableLabels()
 installGlide()
 installGlassFilter()
 installDesktopGlass()
+// En fil som släpps bredvid en släppyta öppnas inte i webbläsaren (appen lämnas inte).
+installFileDropGuard()
 // "Ny version finns" efter en deploy (bara i bygget, inte i npm run dev).
 // Osparade utkast (bordskarta) frågas om innan omladdningen.
 // Rutan listar även det som är nytt sedan det här bygget (src/whatsNew.ts).

@@ -1979,6 +1979,13 @@ html.is-busy * {
   font-weight: 400;
   overflow-wrap: anywhere;
 }
+/* Släppytan i profilbildsdialogen (shared/fileDrop.tsx): bilden och knapparna. */
+.profile-picture-drop {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  border-radius: var(--r-md);
+}
 .profile-picture-now {
   display: flex;
   align-items: center;

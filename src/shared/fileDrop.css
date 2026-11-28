@@ -1,0 +1,80 @@
+/* Släppytan för bilder (shared/fileDrop.tsx). Medan en fil hålls över rutan:
+   streckad ram i handlingsfärgen (en ram ritad med outline, inte en kant, se
+   edges.css), en svag blå ton, ett mjukt sken och en liten förstoring, plus
+   texten "Släpp bilden här". In 140 ms med e-out, ut snabbare (120 ms). Med
+   "minska rörelse" byts bara färgen, ingen förstoring. */
+
+.file-drop {
+  position: relative;
+  /* rundningen kommer från rutans egen klass */
+  outline: 2px dashed transparent;
+  outline-offset: 6px;
+  transition:
+    outline-color var(--m-exit, 120ms) var(--e-in, ease-in),
+    background-color var(--m-exit, 120ms) var(--e-in, ease-in),
+    box-shadow var(--m-exit, 120ms) var(--e-in, ease-in),
+    scale var(--m-exit, 120ms) var(--e-in, ease-in);
+}
+
+.file-drop.is-dropping {
+  outline-color: var(--cta-ink);
+  background-color: var(--cta-soft);
+  box-shadow: 0 0 24px rgb(var(--cta-rgb, 142 197 255) / 0.45);
+  scale: 1.015;
+  transition:
+    outline-color var(--m-fast, 140ms) var(--e-out, ease-out),
+    background-color var(--m-fast, 140ms) var(--e-out, ease-out),
+    box-shadow var(--m-fast, 140ms) var(--e-out, ease-out),
+    scale var(--m-fast, 140ms) var(--e-spring, ease-out);
+}
+
+/* Innehållet bleknar så att texten läses fritt ovanpå knappar och bilder. */
+.file-drop > :not(.file-drop-hint) {
+  transition: opacity var(--m-exit, 120ms) var(--e-in, ease-in);
+}
+.file-drop.is-dropping > :not(.file-drop-hint) {
+  opacity: 0.3;
+  transition: opacity var(--m-fast, 140ms) var(--e-out, ease-out);
+}
+
+.file-drop-hint {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  padding: 8px;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity var(--m-exit, 120ms) var(--e-in, ease-in);
+}
+
+.file-drop-hint.is-shown {
+  opacity: 1;
+  transition: opacity var(--m-fast, 140ms) var(--e-out, ease-out);
+}
+
+.file-drop-hint-label {
+  padding: 6px 12px;
+  border-radius: var(--r-pill, 999px);
+  background: var(--cta);
+  color: var(--on-cta);
+  font: 600 14px/1.2 var(--sans, system-ui);
+  text-align: center;
+  box-shadow: 0 6px 18px rgb(0 0 0 / 0.18);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .file-drop,
+  .file-drop.is-dropping,
+  .file-drop-hint,
+  .file-drop-hint.is-shown,
+  .file-drop > :not(.file-drop-hint),
+  .file-drop.is-dropping > :not(.file-drop-hint) {
+    transition: none;
+  }
+  .file-drop.is-dropping {
+    scale: none;
+  }
+}

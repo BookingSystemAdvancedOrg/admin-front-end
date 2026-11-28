@@ -1,12 +1,19 @@
 import { useRef, useState } from 'react'
 import type { ChangeEvent } from 'react'
 import { Icon } from '../../shared/Icon'
+import { ErrorNote } from '../../shared/ErrorNote'
+import { useFileDrop } from '../../shared/fileDrop'
+import { FileDropHint } from '../../shared/FileDropHint'
+import { menuImageFileError } from './menuImageFile'
 import { ImageLightbox } from '../../shared/ImageLightbox'
 import { FocusFrame } from './FocusFrame'
 import { CENTRE, focusPosition, isCentre } from './imageFocus'
 import type { ImageFocus } from './imageFocus'
 import './dishThumb.css'
 import './dishImageField.css'
+
+/** Bland flera släppta filer: den första som menybilden godtar. */
+const acceptsMenuImage = (file: File) => menuImageFileError(file) === null
 
 export interface DishImageValue {
   /** Nyvald fil att ladda upp när rätten sparas, eller null när bilden inte bytts. */
@@ -19,8 +26,8 @@ export interface DishImageValue {
 
 /**
  * Bildfältet i rättens popup (menyn och cateringmenyn): förhandsvisning med
- * fokuspunkt (dra), Byt/Ladda upp bild, Ta bort bild och Återställ, och
- * bilden i stort. Förhandsvisningen av en ny fil är en lokal data-URL; själva
+ * fokuspunkt (dra), Byt/Ladda upp bild (eller släpp en bild på rutan), Ta
+ * bort bild och Återställ, och bilden i stort. Förhandsvisningen av en ny fil är en lokal data-URL; själva
  * uppladdningen gör sidan (uploadMenuImage) när rätten sparas.
  */
 export function DishImageField({
@@ -46,6 +53,8 @@ export function DishImageField({
   const [preview, setPreview] = useState<string | null>(initialImage)
   const [zoomed, setZoomedState] = useState(false)
   const fileRef = useRef<HTMLInputElement>(null)
+  const pickRef = useRef<HTMLButtonElement>(null)
+  const [fileError, setFileError] = useState<string | null>(null)
   const alt = name.trim() || 'Rättens bild'
 
   function setZoomed(open: boolean) {
@@ -53,22 +62,36 @@ export function DishImageField({
     onLightboxChange?.(open)
   }
 
-  function onPickImage(e: ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0]
-    if (!file) return
+  /** En vald eller släppt fil: samma kontroll och förhandsvisning för båda. */
+  function takeFile(file: File) {
+    const problem = menuImageFileError(file)
+    setFileError(problem)
+    if (problem) {
+      // tillbaka till knappen, så att nästa försök är ett tryck bort
+      pickRef.current?.focus()
+      return
+    }
     // ett nytt foto börjar i mitten
     onChange({ file, remove: false, focus: CENTRE })
     const reader = new FileReader()
     reader.onload = () => setPreview(String(reader.result))
     reader.readAsDataURL(file)
+  }
+
+  const drop = useFileDrop({ onFile: takeFile, accepts: acceptsMenuImage })
+
+  function onPickImage(e: ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0]
     // så att samma fil kan väljas igen efter ett byte
     e.target.value = ''
+    if (file) takeFile(file)
   }
 
   return (
     <div className="form-field">
       <label>Bild (frivilligt)</label>
-      <div className="dish-upload">
+      <div className={drop.className('dish-upload')} {...drop.handlers} data-testid="dish-image-drop">
+        <FileDropHint show={drop.dragging} />
         {preview ? (
           <FocusFrame
             src={preview}
@@ -85,6 +108,7 @@ export function DishImageField({
         <div className="dish-upload-actions">
           <div className="dish-upload-buttons">
             <button
+              ref={pickRef}
               type="button"
               className="btn outline square"
               data-help="meny:byt-bild"
@@ -97,6 +121,7 @@ export function DishImageField({
                 type="button"
                 className="btn outline square"
                 onClick={() => {
+                  setFileError(null)
                   setPreview(null)
                   onChange({ file: null, remove: hadStoredKey, focus: CENTRE })
                 }}
@@ -140,6 +165,7 @@ export function DishImageField({
           />
         </div>
       </div>
+      <ErrorNote text={fileError} />
       {zoomed && preview && (
         <ImageLightbox src={preview} alt={alt} onClose={() => setZoomed(false)} />
       )}

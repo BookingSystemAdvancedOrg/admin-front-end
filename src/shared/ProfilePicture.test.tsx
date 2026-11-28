@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, within } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import { MyAvatarButton } from './ProfilePicture'
+import { dropFile } from '../test/dropFile'
 
 const store = vi.hoisted(() => ({ removeMyAvatar: vi.fn(), mine: { url: 'https://img.example/me.jpg', loaded: true } }))
 vi.mock('./avatarStore', async (orig) => ({
@@ -22,5 +23,17 @@ describe('ProfilePicture', () => {
     expect(within(dialog).getByRole('button', { name: 'Rapportera till Booqy' })).toBeInTheDocument()
     fireEvent.click(within(dialog).getByRole('button', { name: 'Försök igen' }))
     expect(store.removeMyAvatar).toHaveBeenCalledTimes(2)
+  })
+  it('a dropped image opens the crop step, like a picked one; a non-image says so', () => {
+    URL.createObjectURL = vi.fn(() => 'blob:me')
+    URL.revokeObjectURL = vi.fn()
+    render(<MyAvatarButton name="Olle" email="olle@example.com" />)
+    fireEvent.click(screen.getByRole('button', { name: 'Profilbild' }))
+    const dialog = screen.getByRole('dialog', { name: 'Profilbild' })
+    dropFile(screen.getByTestId('profile-picture-drop'), new File(['x'], 'meny.pdf', { type: 'application/pdf' }))
+    expect(within(dialog).getByRole('alert')).toHaveTextContent('Det där är ingen bild.')
+    dropFile(screen.getByTestId('profile-picture-drop'), new File(['x'], 'jag.jpg', { type: 'image/jpeg' }))
+    expect(URL.createObjectURL).toHaveBeenCalledTimes(1)
+    expect(within(dialog).getByRole('button', { name: 'Spara bild' })).toBeInTheDocument()
   })
 })

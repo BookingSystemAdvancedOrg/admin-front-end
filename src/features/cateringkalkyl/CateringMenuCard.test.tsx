@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError } from '../../shared/api'
 import { CateringMenuCard } from './CateringMenuCard'
+import { dropFile } from '../../test/dropFile'
 
 const saveCateringDish = vi.fn()
 const uploadMenuImage = vi.fn()
@@ -105,6 +106,20 @@ describe('CateringMenuCard', () => {
       imageKey: 'menu-images/t/locations/loc-1/menu/new.webp', imageFocus: { x: 50, y: 50 }, pricePerPortion: 145,
     }), LAX)
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Redigera rätt' })).not.toBeInTheDocument())
+  })
+
+  it('an image dropped on the popup uploads on save, like a picked one', async () => {
+    uploadMenuImage.mockResolvedValue('menu-images/t/locations/loc-1/menu/dropped.webp')
+    const user = await setup()
+    await user.click(screen.getByText('Ugnsbakad lax'))
+    const file = new File(['x'], 'lax.png', { type: 'image/png' })
+    dropFile(within(dialog()).getByTestId('dish-image-drop'), file)
+    await user.click(within(dialog()).getByRole('button', { name: 'Spara ändringar' }))
+    await waitFor(() => expect(saveCateringDish).toHaveBeenCalled())
+    expect(uploadMenuImage).toHaveBeenCalledWith('loc-1', file)
+    expect(saveCateringDish).toHaveBeenCalledWith('loc-1', expect.objectContaining({
+      imageKey: 'menu-images/t/locations/loc-1/menu/dropped.webp',
+    }), LAX)
   })
 
   it('a save without a new image keeps the stored key and focus', async () => {

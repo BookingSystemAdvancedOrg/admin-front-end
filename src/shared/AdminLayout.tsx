@@ -1,11 +1,11 @@
-import { isApiConfigured } from './api'
+import { isApiConfigured, PLAN_CHANGED_EVENT } from './api'
 import { useLiveRefresh } from './live'
 import { Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router-dom'
 import { BrandMark, BrandWordmark } from './BrandMark'
 import { useAuth } from '../features/auth/useAuth'
 import { primaryGroupLabel } from '../features/installningar/usersApi'
-import { selectLocation, useTenant } from './tenant'
+import { loadTenant, selectLocation, useTenant } from './tenant'
 import { GuideProvider, useGuide } from '../features/guide/Guide'
 import { LogoutConfirm } from './LogoutConfirm'
 import { syncBackdropImage } from './backdropStore'
@@ -25,7 +25,7 @@ import { preloadPages } from '../pages'
 import { NAV_FOOTER, NAV_GROUPS, navVisible, onItem, recentPages, rememberPage, requestPageAction, visibleNav } from './nav'
 import type { NavItem } from './nav'
 import { Icon } from './Icon'
-import { BRANCHES, BRANCH_LABEL, LEAVES, branchVisible, treeOf } from '../features/installningar/settingsTree'
+import { BRANCHES, BRANCH_LABEL, LEAVES, branchVisible, leafVisible, treeOf } from '../features/installningar/settingsTree'
 import { RoleGate } from './RoleGate'
 import { CommandPalette } from './CommandPalette'
 import type { PaletteItem } from './CommandPalette'
@@ -87,6 +87,13 @@ export function AdminLayout() {
   // Restaurangen (platser, Stripe-läget, avtalet, abonnemanget) är levande som
   // sidorna: ändras den på annat håll syns det av sig självt.
   useLiveRefresh(() => refresh(), { enabled: status === 'ready' && isApiConfigured() })
+  // Ett anrop som svarar "ingår inte i planen": hämta restaurangen direkt, så
+  // försvinner sidan och länkarna utan att någon laddar om.
+  useEffect(() => {
+    const onPlanChanged = () => void loadTenant(sub, { force: true })
+    window.addEventListener(PLAN_CHANGED_EVENT, onPlanChanged)
+    return () => window.removeEventListener(PLAN_CHANGED_EVENT, onPlanChanged)
+  }, [sub])
   const { pathname } = useLocation()
   // Sidomenyns grupper är öppna från början; en grupp man fäller ihop förblir
   // hopfälld i den här webbläsaren.
@@ -398,10 +405,10 @@ function ShellPalette({ onLogout }: { onLogout: () => void }) {
     const settings: PaletteItem[] = BRANCHES.filter((b) => branchVisible(b, tenant)).flatMap((b) => [
       {
         id: `s-${b}`, group: 'Inställningar' as const, label: BRANCH_LABEL[b], hint: treeOf(b).label, icon: 'gear' as const, searchOnly: true,
-        keywords: LEAVES.filter((l) => l.branch === b).map((l) => l.label).join(' '),
+        keywords: LEAVES.filter((l) => l.branch === b && leafVisible(l, tenant)).map((l) => l.label).join(' '),
         run: () => navigate(`/installningar#${b}`),
       },
-      ...LEAVES.filter((l) => l.branch === b && l.label !== BRANCH_LABEL[b]).map((l) => ({
+      ...LEAVES.filter((l) => l.branch === b && l.label !== BRANCH_LABEL[b] && leafVisible(l, tenant)).map((l) => ({
         id: `s-${b}-${l.label}`, group: 'Inställningar' as const, label: l.label, hint: BRANCH_LABEL[b], icon: 'gear' as const, searchOnly: true,
         keywords: l.keywords,
         run: () => navigate(`/installningar#${b}`, { state: { leaf: l.label } }),

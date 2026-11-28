@@ -16,8 +16,10 @@ vi.mock('../bokningar/bookingsApi', async (orig) => ({
   ...(await orig<typeof import('../bokningar/bookingsApi')>()),
   listReservations: (...a: unknown[]) => listReservations(...a),
 }))
-vi.mock('../../shared/tenant', () => ({
-  useTenant: () => ({ tenant: null, locationId: 'loc-1' }),
+const plan = { features: { reservations: true } as Record<string, boolean> }
+vi.mock('../../shared/tenant', async (orig) => ({
+  hasFeature: (await orig<typeof import('../../shared/tenant')>()).hasFeature,
+  useTenant: () => ({ tenant: { entitlements: { features: plan.features } }, locationId: 'loc-1' }),
   currentLocation: () => ({ locationId: 'loc-1', timezone: 'Europe/Stockholm' }),
 }))
 
@@ -28,6 +30,7 @@ beforeEach(() => {
   updateLocation.mockReset()
   listReservations.mockReset()
   listReservations.mockResolvedValue([])
+  plan.features = { reservations: true }
   updateLocation.mockImplementation(async (_id, body) => ({ locationId: 'loc-1', ...body }))
 })
 afterEach(() => vi.useRealTimers())
@@ -113,6 +116,18 @@ describe('SpecialDaysCard', () => {
     expect(updateLocation).toHaveBeenCalledWith('loc-1', {
       specialDays: [{ date: '2026-10-12', kind: 'no_online' }],
     })
+  })
+
+  it('without reservations in the plan: no bookings per day, no quick close, no Ingen onlinebokning', async () => {
+    plan.features = {}
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+    getLocation.mockResolvedValue({ locationId: 'loc-1', specialDays: [{ date: '2026-10-15', kind: 'closed' }] })
+    render(<SpecialDaysCard locationId="loc-1" isOwner />)
+    expect(await screen.findByRole('button', { name: /Ta bort/ })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Stäng onlinebokning idag' })).toBeNull()
+    expect(listReservations).not.toHaveBeenCalled()
+    await user.click(screen.getByRole('combobox', { name: 'Typ' }))
+    expect(screen.queryByRole('option', { name: 'Ingen onlinebokning' })).toBeNull()
   })
 
   it('offers no quick close when today already has special hours', async () => {

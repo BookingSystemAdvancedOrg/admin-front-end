@@ -45,3 +45,13 @@
     inset: -10px -4px;
   }
 }
+
+/* Den här månaden utan bordsbokning i planen: ingen ring, bara talen
+   (omsättning och beställningar) sida vid sida på alla skärmar. */
+.month-card-body.month-card-body--kpis {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.month-card-body--kpis .month-card-kpis {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+}

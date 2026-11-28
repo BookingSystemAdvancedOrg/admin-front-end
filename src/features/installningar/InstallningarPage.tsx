@@ -65,7 +65,7 @@ import type { NavItem } from '../../shared/nav'
 import { BranchHead, BranchPager, SettingsField, SettingsTreeNav, SettingsTreePage, useQuietCardTitle, useViewFocus } from './SettingsTreeView'
 import type { VisibleTree } from './SettingsTreeView'
 import { buildApples } from './settingsApples'
-import { LEAVES, TREES, branchVisible, fold, isBranch, isTree, treeOf } from './settingsTree'
+import { LEAVES, TREES, branchVisible, fold, isBranch, isTree, leafVisible, treeOf } from './settingsTree'
 import type { BranchId, Leaf, TreeId } from './settingsTree'
 
 
@@ -411,6 +411,7 @@ export default function InstallningarPage() {
 
 
   const visible = (b: BranchId) => branchVisible(b, tenant)
+  const leafOk = (l: Leaf) => leafVisible(l, tenant)
   // Personalen som följer en länk till en ägargren (#bokforing m.fl.) hamnar på fältet.
   useEffect(() => {
     if (tenant && branch && !branchVisible(branch, tenant)) navigate({ hash: '' }, { replace: true })
@@ -429,7 +430,7 @@ export default function InstallningarPage() {
   const { theme } = useTheme()
   const [sound] = useSound()
   const stripeReady = Boolean(tenant?.stripe.chargesEnabled)
-  const apples = buildApples({
+  const allApples = buildApples({
     tenant,
     isOwner,
     noLocation: !locationId && !resolvingLocation,
@@ -438,6 +439,10 @@ export default function InstallningarPage() {
     theme,
     sound,
   })
+  // Inget äpple för en gren som inte syns (t.ex. Kortgaranti utan bordsbokning).
+  const apples = Object.fromEntries(
+    Object.entries(allApples).map(([tree, list]) => [tree, list?.filter((a) => visible(a.branch))]),
+  ) as typeof allApples
   // Fokus följer vyn (rubriken, eller kortet/raden man kom från).
   const body = useRef<HTMLDivElement>(null)
   useViewFocus(hash.replace(/^#/, ''), body)
@@ -461,6 +466,7 @@ export default function InstallningarPage() {
         <div className="settings-body" ref={body}>
           {view.kind === 'field' && (
             <SettingsField
+              leafOk={leafOk}
               trees={trees}
               apples={apples}
               visible={visible}
@@ -600,7 +606,7 @@ export default function InstallningarPage() {
             </div>
           </div>
 
-          {mounted('bord') && (
+          {visible('bord') && mounted('bord') && (
             <div {...pane('bord')}>
               <div data-help="settings:bord:BookingTimeCard">
                 <BookingTimeCard key={locationId ?? 'none'} locationId={locationId} isOwner={isOwner} />
@@ -641,7 +647,7 @@ export default function InstallningarPage() {
             </div>
           )}
 
-          {mounted('avbokning') && (
+          {visible('avbokning') && mounted('avbokning') && (
             <div {...pane('avbokning')}>
               <div className="settings-row" data-help="settings:avbokning:CancellationPolicyCard">
                 <CancellationPolicyCard
@@ -715,6 +721,7 @@ export default function InstallningarPage() {
                   key={locationId ?? 'none'}
                   locationId={locationId}
                   giftCards={hasFeature(tenant, 'giftCards')}
+                  catering={hasFeature(tenant, 'catering')}
                 />
               </div>
             </div>

@@ -2,7 +2,7 @@ import { Icon } from '../../shared/Icon'
 import { errorText } from '../../shared/errors'
 import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
-import { currentLocation, useTenant } from '../../shared/tenant'
+import { currentLocation, hasFeature, useTenant } from '../../shared/tenant'
 import { ACTIVE_STATUSES, BOOKING_HORIZON_DAYS, addDays, dayLabel, listReservations, todayIn } from '../bokningar/bookingsApi'
 import { getLocation, updateLocation } from './locationApi'
 import type { BusinessHoursInterval, SpecialDay, SpecialDayKind } from './locationApi'
@@ -71,6 +71,8 @@ export function SpecialDaysCard({
 }) {
   const tenantState = useTenant()
   const today = todayIn(currentLocation(tenantState)?.timezone)
+  // Bokningarna en dag och "utan onlinebokning" finns bara med bordsbokning i planen.
+  const bookings = hasFeature(tenantState.tenant, 'reservations')
   const [saved, setSaved] = useState<SpecialDay[] | null>(null)
   const [days, setDays] = useState<SpecialDay[]>([])
   const [draft, setDraft] = useState<Draft>(emptyDraft)
@@ -97,7 +99,7 @@ export function SpecialDaysCard({
   const upcoming = days.filter((d) => d.date >= today)
   const horizon = addDays(today, BOOKING_HORIZON_DAYS)
   const counts = useBookingCounts(
-    locationId,
+    bookings ? locationId : null,
     upcoming.filter((d) => d.kind !== 'no_online' && d.date <= horizon).map((d) => d.date),
   )
   const ready = saved !== null
@@ -193,7 +195,7 @@ export function SpecialDaysCard({
         )
       ) : (
         <form onSubmit={save} className="notifications-form">
-          {isOwner && !todayIsSpecial && (
+          {isOwner && bookings && !todayIsSpecial && (
             <button type="button" className="btn outline square" disabled={disabled} onClick={closeOnlineToday}>
               Stäng onlinebokning idag
             </button>
@@ -262,7 +264,7 @@ export function SpecialDaysCard({
                     value={draft.kind}
                     onChange={(e) => setDraft((d) => ({ ...d, kind: e.target.value as SpecialDayKind }))}
                   >
-                    {(Object.keys(KIND_LABEL) as SpecialDayKind[]).map((k) => (
+                    {(Object.keys(KIND_LABEL) as SpecialDayKind[]).filter((k) => bookings || k !== 'no_online').map((k) => (
                       <option key={k} value={k}>
                         {KIND_LABEL[k]}
                       </option>

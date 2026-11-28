@@ -15,7 +15,7 @@ vi.mock('../../shared/tenant', async (orig) => ({
 function tenant(extra: Partial<Tenant> = {}): Tenant {
   return {
     tenantId: 't1', name: 'Roma', slug: 'roma', status: 'active', planId: null,
-    entitlements: { maxLocations: 3, features: {} }, locationCount: 1,
+    entitlements: { maxLocations: 3, features: { reservations: true } }, locationCount: 1,
     stripe: { connected: false, chargesEnabled: false, payoutsEnabled: false, detailsSubmitted: false },
     primaryDomain: null, senderName: null, replyToEmail: null,
     notifications: { sms: false, staffEmails: true, reminderHours: 24 },
@@ -50,6 +50,22 @@ describe('NotificationsCard', () => {
     await user.click(screen.getByRole('button', { name: 'Spara notiser' }))
     expect(screen.getByRole('alert')).toHaveTextContent('Skriv ett avsändarnamn')
     expect(updateTenant).not.toHaveBeenCalled()
+  })
+
+  it('shows only the SMS sender name without reservations in the plan', async () => {
+    const user = userEvent.setup()
+    const plain = tenant({ senderName: 'Roma', notifications: { sms: true, staffEmails: true, reminderHours: 24 } })
+    updateTenant.mockResolvedValue(plain)
+    render(<NotificationsCard tenant={{ ...plain, entitlements: { ...plain.entitlements, features: { ordering: true } } }} isOwner />)
+    expect(screen.queryByLabelText('Påminnelse före besöket')).toBeNull()
+    expect(screen.queryByRole('switch', { name: 'SMS till gästen' })).toBeNull()
+    expect(screen.queryByRole('switch', { name: 'E-post till restaurangen' })).toBeNull()
+    expect(screen.queryByText('Ny bokning och avbokning')).toBeNull()
+    expect(document.querySelector('#notiser .title-info button')).toBeNull()
+    // Avsändarnamnet gäller också beställnings-sms och kan tömmas utan bokningar.
+    await user.clear(screen.getByLabelText('Avsändarnamn i SMS'))
+    await user.click(screen.getByRole('button', { name: 'Spara notiser' }))
+    expect(updateTenant).toHaveBeenCalledWith({ notifications: { sms: true, staffEmails: true, reminderHours: 24 }, senderName: null })
   })
 
   it('is read-only for staff', () => {

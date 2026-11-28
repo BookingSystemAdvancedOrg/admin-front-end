@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { listReservations } from '../bokningar/bookingsApi'
 import { tableNames, useTables } from '../../shared/tables'
+import { getTenantState, hasFeature } from '../../shared/tenant'
 import type { RemovedTableBooking } from './layoutApi'
 
 /** "fre 20 nov" ur ett lokalt datum (YYYY-MM-DD). */
@@ -14,7 +15,11 @@ export function dayLabel(date: string): string {
 function useGuestNames(locationId: string, bookings: RemovedTableBooking[]): Map<string, string> {
   const [names, setNames] = useState<Map<string, string>>(new Map())
   const key = bookings.map((b) => `${b.date}/${b.reservationId}`).join(',')
+  // Bokningslistorna finns bara med bordsbokning i planen (utan laddad restaurang: försök).
+  const tenant = getTenantState().tenant
+  const bookable = !tenant || hasFeature(tenant, 'reservations')
   useEffect(() => {
+    if (!bookable) return
     let cancelled = false
     const dates = [...new Set(bookings.map((b) => b.date))]
     Promise.all(dates.map((date) => listReservations(locationId, date).catch(() => [])))
@@ -31,7 +36,7 @@ function useGuestNames(locationId: string, bookings: RemovedTableBooking[]): Map
     }
     // key fångar listans innehåll
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [locationId, key])
+  }, [locationId, key, bookable])
   return names
 }
 

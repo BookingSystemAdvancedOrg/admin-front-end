@@ -1,11 +1,18 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
-import { describe, expect, it, vi } from 'vitest'
+import { act } from 'react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ApiError, NetworkError } from './api'
 import { ErrorNote } from './ErrorNote'
-import { errorText } from './errors'
+import { booqyFaultText, errorText } from './errors'
+import { PLAN_PENDING_MS, markPlanPending, resetPlanPending } from './planPending'
 
 describe('ErrorNote', () => {
+  afterEach(() => {
+    vi.useRealTimers()
+    act(() => resetPlanPending())
+  })
+
   it('Booqys fel: Försök igen och Rapportera till Booqy, med kvitto', async () => {
     const text = errorText(new ApiError(500, 'boom', { fromServer: true }), 'Kunde inte spara.')
     const retry = vi.fn()
@@ -23,6 +30,45 @@ describe('ErrorNote', () => {
     render(<MemoryRouter><ErrorNote text={text} /></MemoryRouter>)
     expect(screen.getByRole('link', { name: /Öppna Avtal/ })).toHaveAttribute('href', '/avtal')
     expect(screen.queryByRole('button', { name: /Rapportera/ })).toBeNull()
+  })
+
+  it('medan planen ändras: laddning i stället för "ingår inte", hämtar om, aldrig rött', () => {
+    vi.useFakeTimers()
+    markPlanPending()
+    const text = errorText(new ApiError(403, 'feature_not_in_plan', { fromServer: true }), 'Bokningarna kunde inte visas.')
+    const retry = vi.fn()
+    render(<MemoryRouter><ErrorNote text={text} onRetry={retry} /></MemoryRouter>)
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(screen.getByRole('status')).toBeInTheDocument()
+    expect(screen.queryByText(/ingår inte/)).toBeNull()
+    act(() => void vi.advanceTimersByTime(10_000))
+    expect(retry).toHaveBeenCalledTimes(1)
+  })
+
+  it('medan planen ändras: inte heller Booqys fel med Rapportera (sidor som fångar allt som fel)', () => {
+    markPlanPending()
+    render(<MemoryRouter><ErrorNote text={booqyFaultText('Förfrågningarna kunde inte visas.')} /></MemoryRouter>)
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(screen.queryByRole('button', { name: /Rapportera/ })).toBeNull()
+    expect(screen.getByRole('status')).toBeInTheDocument()
+  })
+
+  it('användarens egna fel visas som vanligt medan planen ändras', () => {
+    markPlanPending()
+    render(<ErrorNote text="Fyll i namn." />)
+    expect(screen.getByRole('alert')).toHaveTextContent('Fyll i namn.')
+  })
+
+  it('efter fönstret: oenighet om planen blir Booqys fel, aldrig "ingår inte i ert abonnemang"', () => {
+    vi.useFakeTimers()
+    markPlanPending()
+    const text = errorText(new ApiError(403, 'feature_not_in_plan', { fromServer: true }), 'Bokningarna kunde inte visas.')
+    render(<MemoryRouter><ErrorNote text={text} /></MemoryRouter>)
+    expect(screen.queryByRole('alert')).toBeNull()
+    act(() => void vi.advanceTimersByTime(PLAN_PENDING_MS + 100))
+    expect(screen.getByRole('alert')).toHaveTextContent('Sidan kunde inte visas.')
+    expect(screen.getByRole('alert')).not.toHaveTextContent(/abonnemang/)
+    expect(screen.getByRole('button', { name: /Rapportera/ })).toBeInTheDocument()
   })
 
   it('en sidas egen text visas som förut', () => {

@@ -6,6 +6,7 @@ import {
   BLOCK_LABEL,
   DESTINATION_LABEL,
   MAX_BLOCKS,
+  destinationsFor,
   errorText,
   newBlock,
   previewTemplate,
@@ -28,11 +29,14 @@ function BlockFields({
   index,
   dishes,
   onChange,
+  features,
 }: {
   block: Block
   index: number
   dishes: MenuItem[] | null
   onChange: (b: Block) => void
+  /** Restaurangens plan: knappar leder bara till sidor som finns. */
+  features?: Record<string, boolean | undefined>
 }) {
   const id = (f: string) => `mk-b${index}-${f}`
   switch (block.type) {
@@ -78,7 +82,7 @@ function BlockFields({
               value={block.destination}
               onChange={(e) => onChange({ ...block, destination: e.target.value as Destination })}
             >
-              {(Object.keys(DESTINATION_LABEL) as Destination[]).map((d) => (
+              {destinationsFor(features, block.destination).map((d) => (
                 <option key={d} value={d}>{DESTINATION_LABEL[d]}</option>
               ))}
             </Select>
@@ -151,7 +155,8 @@ export function TemplateEditor({
   onSave: (t: TemplateInput) => void
   onCancel: () => void
 }) {
-  const { locationId } = useTenant()
+  const { locationId, tenant } = useTenant()
+  const features = tenant?.entitlements.features
   const [draft, setDraft] = useState<TemplateInput>(initial)
   const [dishes, setDishes] = useState<MenuItem[] | null>(null)
   const [preview, setPreview] = useState<{ subject: string; html: string } | null>(null)
@@ -206,7 +211,7 @@ export function TemplateEditor({
     })
   const remove = (i: number) => setDraft((d) => ({ ...d, blocks: d.blocks.filter((_, j) => j !== i) }))
   const add = () =>
-    setDraft((d) => (d.blocks.length >= MAX_BLOCKS ? d : { ...d, blocks: [...d.blocks, newBlock(addType, locationId)] }))
+    setDraft((d) => (d.blocks.length >= MAX_BLOCKS ? d : { ...d, blocks: [...d.blocks, newBlock(addType, locationId, features)] }))
 
   const save = () => {
     if (errors.length > 0) {
@@ -254,7 +259,7 @@ export function TemplateEditor({
                     <button type="button" className="mk-icon-btn danger" aria-label={`Ta bort block ${i + 1}`} onClick={() => remove(i)}><Icon name="close" size={16} /></button>
                   </span>
                 </div>
-                <BlockFields block={b} index={i} dishes={dishes} onChange={(nb) => setBlock(i, nb)} />
+                <BlockFields block={b} index={i} dishes={dishes} features={features} onChange={(nb) => setBlock(i, nb)} />
               </li>
             ))}
           </ol>

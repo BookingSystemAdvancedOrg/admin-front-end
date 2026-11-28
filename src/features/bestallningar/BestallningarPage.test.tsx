@@ -12,7 +12,7 @@ const moveOrder = vi.fn()
 const pauseOrdering = vi.fn()
 const refundOrder = vi.fn()
 let role = 'owner_user'
-vi.mock('../../shared/tenant', () => ({ useTenant: () => ({ tenant: { role } }) }))
+vi.mock('../../shared/tenant', () => ({ useTenant: () => ({ tenant: { role } }), useFeatureOn: () => true }))
 vi.mock('./ordersApi', async (orig) => ({
   ...(await orig<typeof import('./ordersApi')>()),
   refundOrder: (...a: unknown[]) => refundOrder(...a),

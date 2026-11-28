@@ -1,15 +1,18 @@
-import { render, screen, within } from '@testing-library/react'
+import { act, render, screen, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { AdminLayout } from './AdminLayout'
+import { PLAN_CHANGED_EVENT } from './api'
 
 let tenant: Record<string, unknown>
+const loadTenant = vi.fn(async () => null)
 vi.mock('../features/auth/useAuth', () => ({
   useAuth: () => ({ email: 'a@example.se', sub: 'u1', groups: [], logout: () => {} }),
 }))
 vi.mock('./tenant', async (orig) => ({
   ...(await orig<typeof import('./tenant')>()),
   useTenant: () => ({ tenant, status: 'ready', error: null, locationId: null, refresh: async () => null }),
+  loadTenant: (...a: unknown[]) => loadTenant(...(a as [])),
 }))
 vi.mock('../features/dpa/DpaBanner', () => ({ DpaBanner: () => null }))
 
@@ -39,11 +42,26 @@ describe('AdminLayout sidebar', () => {
     renderLayout()
     const labels = navLabels()
     for (const l of [...NEW, 'Marknadsföring']) expect(labels).not.toContain(l)
-    expect(labels).toEqual(['Översikt', 'Statistik', 'Bokningar', 'Meny', 'Layout', 'Personal'])
+    expect(labels).toEqual(['Översikt', 'Statistik', 'Meny', 'Personal'])
+  })
+
+  it('shows Bokningar and Layout only with reservations in the plan, Layout also with ordering', () => {
+    owner({ reservations: true })
+    renderLayout()
+    expect(navLabels()).toEqual(['Översikt', 'Statistik', 'Bokningar', 'Meny', 'Layout', 'Personal'])
+  })
+
+  it('removes Catering from the menu when the plan no longer has it', () => {
+    owner({ catering: true })
+    const { rerender } = render(<MemoryRouter><AdminLayout /></MemoryRouter>)
+    expect(navLabels()).toContain('Catering')
+    owner({})
+    rerender(<MemoryRouter><AdminLayout /></MemoryRouter>)
+    expect(navLabels()).not.toContain('Catering')
   })
 
   it('shows the new items in contract order when on', () => {
-    owner({ catering: true, personalliggare: true, guestCrm: true, giftCards: true, marketing: true })
+    owner({ reservations: true, catering: true, personalliggare: true, guestCrm: true, giftCards: true, marketing: true })
     renderLayout()
     expect(navLabels()).toEqual([
       'Översikt', 'Statistik', 'Bokningar', 'Catering', 'Personalliggare',
@@ -81,7 +99,7 @@ describe('AdminLayout sidebar', () => {
   })
 
   it('shows Telefon after Personalliggare and Evenemang after Personal when on', () => {
-    owner({ personalliggare: true, phoneAgent: true, events: true })
+    owner({ reservations: true, personalliggare: true, phoneAgent: true, events: true })
     renderLayout()
     expect(navLabels()).toEqual([
       'Översikt', 'Statistik', 'Bokningar', 'Personalliggare', 'Telefon',
@@ -98,14 +116,45 @@ describe('AdminLayout sidebar', () => {
   })
 })
 
+describe('AdminLayout command palette', () => {
+  const options = () => {
+    act(() => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', metaKey: true }))
+    })
+    const dialog = screen.getByRole('dialog', { name: 'Sök och kommandon' })
+    return within(dialog).getAllByRole('option').map((o) => o.textContent ?? '')
+  }
+
+  it('offers Ny bokning and Bokningar only with reservations in the plan', () => {
+    owner({ ordering: true })
+    renderLayout()
+    const off = options()
+    expect(off.some((o) => o.includes('Ny bokning'))).toBe(false)
+    expect(off.some((o) => o.startsWith('Bokningar'))).toBe(false)
+    expect(off.some((o) => o.startsWith('Beställningar'))).toBe(true)
+  })
+
+  it('offers them when the plan has reservations', () => {
+    owner({ reservations: true })
+    renderLayout()
+    const on = options()
+    expect(on.some((o) => o.includes('Ny bokning'))).toBe(true)
+    expect(on.some((o) => o.startsWith('Bokningar'))).toBe(true)
+  })
+})
+
 describe('AdminLayout role gate', () => {
   function renderAt(path: string) {
-    render(
+    return render(
       <MemoryRouter initialEntries={[path]}>
         <Routes>
           <Route element={<AdminLayout />}>
             <Route index element={<p>Översiktssidan</p>} />
             <Route path="personal" element={<p>Personalsidan</p>} />
+            <Route path="bokningar" element={<p>Bokningssidan</p>} />
+            <Route path="bokningar/ny" element={<p>Ny bokning</p>} />
+            <Route path="cateringkalkyl" element={<p>Cateringinställningar</p>} />
+            <Route path="layout" element={<p>Layoutsidan</p>} />
           </Route>
         </Routes>
       </MemoryRouter>,
@@ -125,5 +174,31 @@ describe('AdminLayout role gate', () => {
     renderAt('/personal')
     expect(screen.getByText('Personalsidan')).toBeInTheDocument()
     expect(screen.queryByText(/Be ägaren om behörighet/)).toBeNull()
+  })
+
+  it('sends anyone from a page outside the plan to Översikt quietly, also sub-pages', () => {
+    for (const path of ['/bokningar', '/bokningar/ny', '/cateringkalkyl', '/layout']) {
+      owner({})
+      const { unmount } = renderAt(path)
+      expect(screen.getByText('Översiktssidan')).toBeInTheDocument()
+      expect(screen.queryByRole('status')).toBeNull()
+      unmount()
+    }
+  })
+
+  it('opens the page when the plan has it', () => {
+    owner({ reservations: true })
+    renderAt('/bokningar')
+    expect(screen.getByText('Bokningssidan')).toBeInTheDocument()
+  })
+
+  it('fetches the restaurant at once when an API call says the feature is not in the plan', () => {
+    owner({ reservations: true })
+    loadTenant.mockClear()
+    renderAt('/bokningar')
+    act(() => {
+      window.dispatchEvent(new CustomEvent(PLAN_CHANGED_EVENT, { detail: { path: '/locations/l1/reservations' } }))
+    })
+    expect(loadTenant).toHaveBeenCalledWith('u1', { force: true })
   })
 })

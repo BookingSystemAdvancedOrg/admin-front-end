@@ -8,7 +8,8 @@ import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { MonthCard } from './MonthCard'
 import { StatTile } from './StatTile'
 import { AdminTopbar } from '../../shared/AdminTopbar'
-import { currentLocation, useTenant } from '../../shared/tenant'
+import { currentLocation, hasFeature, useTenant } from '../../shared/tenant'
+import { planAllows } from '../../shared/plan'
 import { canOpen } from '../../shared/access'
 import type { Area } from '../../shared/access'
 
@@ -63,6 +64,7 @@ import { PeakMoment, PeakSuccess } from '../../shared/motion/PeakSuccess'
 // Genvägskorten längst ned som länkar till de andra sidorna. Ägaren får
 // Statistik i stället för "Se alla bokningar" (dagens bokningar har redan
 // "Visa alla" ovanför).
+// Länkar till en sida som inte ingår i planen visas inte (plan.ts).
 const QUICK_LINKS: { to: string; icon: IconName; label: string; ownerOnly?: boolean; staffOnly?: boolean; area?: Area }[] = [
   { to: '/statistik?period=month', icon: 'chart', label: 'Månadens statistik', ownerOnly: true },
   { to: '/meny', icon: 'book', label: 'Hantera meny', area: 'meny' },
@@ -139,15 +141,25 @@ export default function OversiktPage() {
   // Data för en annan plats än den valda visas aldrig, inte ens en stund.
   const loading = Boolean(locationId) && fetched.forLocation !== locationId
   const timezoneSetting = location?.timezone
-  const data: OverviewData = loading
+  // Bara det som ingår i planen (även i exempelläget), och för personalen
+  // bara de områden ägaren har gett dem (access.ts).
+  const seeBookings = hasFeature(tenant, 'reservations') && (sample || canOpen(tenant, 'bokningar'))
+  const hasOrdering = hasFeature(tenant, 'ordering') && (sample || canOpen(tenant, 'bestallningar'))
+  const hasCatering = hasFeature(tenant, 'catering') && (sample || canOpen(tenant, 'catering'))
+  const shown: OverviewData = loading
     ? EMPTY
     : sample
       ? { ...fetched, ...sampleData(todayIn(timezoneSetting)) }
       : fetched
-  // Personalen ser bara rutorna för de områden ägaren har gett dem (access.ts).
-  const seeBookings = sample || canOpen(tenant, 'bokningar')
-  const hasOrdering = sample || (Boolean(tenant?.entitlements.features.ordering) && canOpen(tenant, 'bestallningar'))
-  const hasCatering = sample || (Boolean(tenant?.entitlements.features.catering) && canOpen(tenant, 'catering'))
+  // Exemplet har allt: det som inte ingår i planen tas bort.
+  const data: OverviewData = {
+    ...shown,
+    today: seeBookings ? shown.today : null,
+    orders: hasOrdering ? shown.orders : null,
+    ordersLastWeek: hasOrdering ? shown.ordersLastWeek : null,
+    catering: hasCatering ? shown.catering : null,
+    print: hasOrdering ? shown.print : null,
+  }
   const { labelsFor } = useBookingLabels(sample ? null : locationId, data.today ?? [])
 
   const fetchOverview = useCallback((locationId: string): Promise<OverviewData> =>
@@ -213,7 +225,8 @@ export default function OversiktPage() {
   const timezone = data.location?.timezone ?? location?.timezone ?? null
   // Kom igång: alltid restaurangens riktiga lista (även i exempelläget).
   const setup = fetched.setup
-  const steps = isOwner ? stepsFromServer(setup, locationId) : []
+  // Steg som leder till en sida utanför planen (servern kan vara äldre) visas inte.
+  const steps = isOwner ? stepsFromServer(setup, locationId).filter((s) => planAllows(s.to, tenant)) : []
   const remaining = steps.filter((s) => s.done === false).length
   // "Hoppa över" / "Ångra": servern svarar med hela listan, som ersätter den vi har.
   const [skipping, setSkipping] = useState<string | null>(null)
@@ -431,18 +444,20 @@ export default function OversiktPage() {
 
         </div>}
 
-        {isOwner && (
+        {isOwner && (seeBookings || hasOrdering || hasCatering) && (
           <MonthCard
             locationId={locationId}
             today={todayIn(timezoneSetting)}
             sample={sample}
             showRevenue={hasOrdering || hasCatering}
+            showBookings={seeBookings}
+            showOrders={hasOrdering}
           />
         )}
 
         <Disclosure title="Genvägar" className="ds-acc--line">
           <section className="quick-links-row" aria-label="Genvägar">
-            {QUICK_LINKS.filter((link) => (link.ownerOnly ? isOwner : link.staffOnly ? !isOwner : true) && (!link.area || canOpen(tenant, link.area))).map((link) => (
+            {QUICK_LINKS.filter((link) => (link.ownerOnly ? isOwner : link.staffOnly ? !isOwner : true) && (!link.area || canOpen(tenant, link.area)) && planAllows(link.to, tenant)).map((link) => (
               <Link key={link.to + link.label} className="admin-card quick-link" to={link.to}>
                 <span className="quick-link-label">
                   <span className="quick-link-icon" aria-hidden="true">

@@ -1,6 +1,7 @@
 import { errorText as commonError, errorCode, rememberError } from '../../shared/errors'
 import { API_BASE_URL, ApiError, apiFetch } from '../../shared/api'
 import { getAccessToken } from '../auth/cognito'
+import type { FeatureKey } from '../../shared/contracts'
 
 /**
  * Marknadsföring (planfunktionen "marketing", bara ägare) - GET/POST/PUT/DELETE
@@ -154,7 +155,22 @@ export const DESTINATION_LABEL: Record<Destination, string> = {
   custom: 'Egen länk',
 }
 
-export function newBlock(type: BlockType, locationId: string | null): Block {
+/** Gästsidor som bara finns med en funktion i planen. */
+export const DESTINATION_FEATURE: Partial<Record<Destination, FeatureKey>> = {
+  book: 'reservations',
+  order: 'ordering',
+  catering: 'catering',
+}
+
+/** Sidorna en länk eller knapp kan leda till med restaurangens plan (`keep` står kvar ändå, t.ex. det som redan är valt). */
+export function destinationsFor(features: Record<string, boolean | undefined> | undefined, keep?: Destination): Destination[] {
+  return (Object.keys(DESTINATION_LABEL) as Destination[]).filter((d) => {
+    const need = DESTINATION_FEATURE[d]
+    return d === keep || !need || Boolean(features?.[need])
+  })
+}
+
+export function newBlock(type: BlockType, locationId: string | null, features?: Record<string, boolean | undefined>): Block {
   switch (type) {
     case 'heading':
       return { type, text: 'Ny rubrik' }
@@ -163,7 +179,10 @@ export function newBlock(type: BlockType, locationId: string | null): Block {
     case 'image':
       return { type, url: '', alt: '' }
     case 'button':
-      return { type, label: 'Boka bord', destination: 'book' }
+      // Knappen leder dit planen har en sida: bokning, annars beställning, annars menyn.
+      if (!features || features.reservations) return { type, label: 'Boka bord', destination: 'book' }
+      if (features.ordering) return { type, label: 'Beställ mat', destination: 'order' }
+      return { type, label: 'Se menyn', destination: 'menu' }
     case 'dish':
       return { type, menuItemId: '', locationId: locationId ?? '' }
     case 'divider':

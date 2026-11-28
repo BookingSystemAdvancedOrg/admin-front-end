@@ -119,13 +119,27 @@ describe('MarknadsforingPage', () => {
     expect(screen.getByText(/Be ägaren om behörighet/)).toBeInTheDocument()
   })
 
+  it('shows no booking or order figures the plan does not have', async () => {
+    renderAt()
+    expect(await screen.findByText('120')).toBeInTheDocument()
+    expect(screen.queryByText('Bokningar via webbplatsen')).toBeNull()
+    expect(screen.queryByText('Beställningar')).toBeNull()
+    expect(screen.queryByRole('columnheader', { name: 'Bokningar' })).toBeNull()
+    expect(screen.queryByText('Dag med bokning via webbplatsen')).toBeNull()
+    expect(screen.getByText('Prenumeranter')).toBeInTheDocument()
+  })
+
   it('shows visits, channels and campaign results', async () => {
+    tenant = { ...tenant, entitlements: { features: { marketing: true, reservations: true, ordering: true } } }
     renderAt()
     expect(await screen.findByText('120')).toBeInTheDocument()
     expect(screen.getByText('+20 %')).toBeInTheDocument()
     expect(screen.getByText('Instagram')).toBeInTheDocument()
     expect(screen.getByText('varmeny')).toBeInTheDocument()
     expect(screen.getByText('42')).toBeInTheDocument()
+    expect(screen.getByText('Bokningar via webbplatsen')).toBeInTheDocument()
+    expect(screen.getByText('Beställningar')).toBeInTheDocument()
+    expect(screen.getAllByRole('columnheader', { name: 'Bokningar' })).toHaveLength(2)
   })
 
   it('creates a template from the editor with a live preview', async () => {
@@ -271,10 +285,21 @@ describe('MarknadsforingPage', () => {
   })
 
   it('builds a tracked link with a QR code', async () => {
+    tenant = { ...tenant, entitlements: { features: { marketing: true, reservations: true } } }
     renderAt('/marknadsforing?flik=lankar')
     await userEvent.type(screen.getByLabelText('Kampanjnamn'), 'Affisch entrén')
     expect(await screen.findByText('https://roma.se/boka-bord?utm_source=instagram&utm_medium=social&utm_campaign=affisch-entren')).toBeInTheDocument()
     expect(await screen.findByAltText('QR-kod för länken')).toBeInTheDocument()
+  })
+
+  it('offers only guest pages the plan has: no Boka bord, Beställ mat or Catering when off', async () => {
+    renderAt('/marknadsforing?flik=lankar')
+    await userEvent.type(screen.getByLabelText('Kampanjnamn'), 'Affisch')
+    expect(await screen.findByText('https://roma.se/?utm_source=instagram&utm_medium=social&utm_campaign=affisch')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('combobox', { name: 'Sida' }))
+    const names = screen.getAllByRole('option').map((o) => o.textContent)
+    expect(names).toEqual(expect.arrayContaining(['Startsidan', 'Menyn']))
+    for (const n of ['Boka bord', 'Beställ mat', 'Catering']) expect(names).not.toContain(n)
   })
 })
 

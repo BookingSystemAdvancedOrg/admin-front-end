@@ -8,7 +8,7 @@ const as = (role: string, staffAccess?: string, areas?: Area[]) =>
     role,
     insights: staffAccess ? { staffAccess } : undefined,
     access: areas ? { areas } : undefined,
-    entitlements: { maxLocations: null, features: { ordering: true, catering: true, giftCards: true, events: true } },
+    entitlements: { maxLocations: null, features: { reservations: true, ordering: true, catering: true, giftCards: true, events: true } },
   }) as unknown as Tenant
 
 describe('roleAllows (older API without access.areas)', () => {
@@ -71,6 +71,18 @@ describe('staff permissions per area', () => {
     expect(visibleNav(stale).map((i) => i.label)).not.toContain('Webbplats')
     expect(visibleNav(as('owner_user')).map((i) => i.to)).not.toContain('/webbplats')
     expect(areaOf('/webbplats')).toBeNull()
+  })
+
+  it('hides Bokningar without reservations, and Layout without both reservations and ordering', () => {
+    const plan = (features: Record<string, boolean>) =>
+      ({ role: 'owner_user', entitlements: { maxLocations: null, features } }) as unknown as Tenant
+    const none = visibleNav(plan({})).map((i) => i.to)
+    expect(none).not.toContain('/bokningar')
+    expect(none).not.toContain('/layout')
+    expect(visibleNav(plan({ reservations: true })).map((i) => i.to)).toEqual(expect.arrayContaining(['/bokningar', '/layout']))
+    const ordering = visibleNav(plan({ ordering: true })).map((i) => i.to)
+    expect(ordering).toContain('/layout')
+    expect(ordering).not.toContain('/bokningar')
   })
 
   it('knows the area of a path', () => {

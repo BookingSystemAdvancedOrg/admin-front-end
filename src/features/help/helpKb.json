@@ -241,6 +241,10 @@
       "route": "/layout",
       "title": "Kom igång: Publicera och aktivera en bordslayout",
       "audience": "owner",
+      "feature": [
+        "reservations",
+        "ordering"
+      ],
       "setup": "layout",
       "keywords": [
         "bordslayout",
@@ -741,6 +745,7 @@
       "route": "/bokningar/ny",
       "title": "Lägga in en ny bokning",
       "audience": "all",
+      "feature": "reservations",
       "keywords": [
         "bokning",
         "boka",
@@ -778,6 +783,7 @@
       "route": "/bokningar",
       "title": "Ändra eller förlänga en bokning",
       "audience": "all",
+      "feature": "reservations",
       "keywords": [
         "ändra bokning",
         "redigera bokning",
@@ -808,6 +814,7 @@
       "route": "/bokningar",
       "title": "Avboka en bokning",
       "audience": "all",
+      "feature": "reservations",
       "keywords": [
         "avboka",
         "avbokning",
@@ -840,6 +847,7 @@
       "route": "/bokningar",
       "title": "Markera att gästen har kommit",
       "audience": "all",
+      "feature": "reservations",
       "keywords": [
         "anlänt",
         "kommit",
@@ -866,6 +874,7 @@
       "route": "/bokningar",
       "title": "Gäst som uteblev (no-show)",
       "audience": "all",
+      "feature": "reservations",
       "keywords": [
         "uteblev",
         "no-show",
@@ -895,6 +904,7 @@
       "route": "/bokningar",
       "title": "Återbetala en no-show-avgift",
       "audience": "owner",
+      "feature": "reservations",
       "keywords": [
         "återbetala avgift",
         "återbetala no-show",
@@ -2020,6 +2030,10 @@
       "route": "/layout",
       "title": "Rita matsalen",
       "audience": "all",
+      "feature": [
+        "reservations",
+        "ordering"
+      ],
       "keywords": [
         "layout",
         "planritning",
@@ -2052,6 +2066,10 @@
       "route": "/layout",
       "title": "Publicera bordslayouten",
       "audience": "owner",
+      "feature": [
+        "reservations",
+        "ordering"
+      ],
       "keywords": [
         "publicera layout",
         "aktivera layout",
@@ -2623,6 +2641,7 @@
       "route": "/installningar",
       "title": "Hur länge en bokning varar",
       "audience": "owner",
+      "feature": "reservations",
       "keywords": [
         "bokningstid",
         "standardlängd",
@@ -2692,6 +2711,7 @@
       "route": "/installningar",
       "title": "Bord som kan bokas online",
       "audience": "owner",
+      "feature": "reservations",
       "keywords": [
         "antal personer per bord",
         "bordsregler",
@@ -2752,6 +2772,7 @@
       "route": "/installningar",
       "title": "Kortgaranti och avgifter vid avbokning",
       "audience": "owner",
+      "feature": "reservations",
       "keywords": [
         "kortgaranti",
         "avbokningsregler",
@@ -3073,6 +3094,7 @@
       "route": null,
       "title": "Så bokar gästerna online",
       "audience": "all",
+      "feature": "reservations",
       "keywords": [
         "gästerna bokar",
         "onlinebokning",
@@ -3100,6 +3122,7 @@
       "route": null,
       "title": "Så avbokar gästerna själva",
       "audience": "all",
+      "feature": "reservations",
       "keywords": [
         "gästen avbokar",
         "själv",
@@ -3214,6 +3237,7 @@
       "route": "/statistik",
       "title": "Gäster idag",
       "audience": "all",
+      "feature": "reservations",
       "insights": true,
       "keywords": [
         "antal gäster",
@@ -3250,6 +3274,7 @@
       "route": "/statistik",
       "title": "Bokningar idag",
       "audience": "all",
+      "feature": "reservations",
       "insights": true,
       "keywords": [
         "antal bokningar",
@@ -3285,6 +3310,7 @@
       "route": "/statistik",
       "title": "Har kommit idag",
       "audience": "all",
+      "feature": "reservations",
       "insights": true,
       "keywords": [
         "hur många har kommit",
@@ -3319,6 +3345,7 @@
       "route": "/statistik",
       "title": "Beläggning idag",
       "audience": "all",
+      "feature": "reservations",
       "insights": true,
       "keywords": [
         "beläggning",
@@ -3352,6 +3379,7 @@
       "route": "/statistik",
       "title": "Uteblivna idag",
       "audience": "all",
+      "feature": "reservations",
       "insights": true,
       "keywords": [
         "uteblev idag",
@@ -3449,6 +3477,7 @@
       "route": "/statistik",
       "title": "Gäster denna vecka",
       "audience": "all",
+      "feature": "reservations",
       "insights": true,
       "keywords": [
         "gäster denna vecka",
@@ -3483,6 +3512,7 @@
       "route": "/statistik",
       "title": "Gäster denna månad",
       "audience": "all",
+      "feature": "reservations",
       "insights": true,
       "keywords": [
         "gäster denna månad",
@@ -3517,6 +3547,7 @@
       "route": "/statistik",
       "title": "Bokningar denna månad",
       "audience": "all",
+      "feature": "reservations",
       "insights": true,
       "keywords": [
         "bokningar denna månad",

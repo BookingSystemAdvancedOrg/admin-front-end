@@ -37,6 +37,9 @@ const GROUPS: { title: string; roles: AccountRole[] }[] = [
   { title: 'Avgifter och övrigt', roles: ['cardFees', 'tips', 'refundsOwed', 'unclassified', 'rounding'] },
 ]
 
+/** Cateringens konton (fakturor och förskott): bara när catering ingår i planen. */
+const CATERING_ROLES: AccountRole[] = ['receivables', 'advances']
+
 /** Visas bara när presentkort ingår i planen (giftCards). */
 const GIFT_CARD_GROUP = { title: 'Presentkort', roles: ['giftCardLiability', 'giftCardBreakage'] as AccountRole[] }
 
@@ -110,8 +113,17 @@ function keepPercent(text: string | undefined): string | undefined {
   return text?.replace(/ %/g, '\u00a0%')
 }
 
-export function BokforingCard({ locationId, giftCards = false }: { locationId: string | null; giftCards?: boolean }) {
-  const groups = giftCards ? [...GROUPS, GIFT_CARD_GROUP] : GROUPS
+export function BokforingCard({
+  locationId,
+  giftCards = false,
+  catering = false,
+}: {
+  locationId: string | null
+  giftCards?: boolean
+  catering?: boolean
+}) {
+  const base = catering ? GROUPS : GROUPS.map((g) => ({ ...g, roles: g.roles.filter((r) => !CATERING_ROLES.includes(r)) }))
+  const groups = giftCards ? [...base, GIFT_CARD_GROUP] : base
   // Bara kontona som visas kontrolleras; en dold grupp får inte stoppa Spara.
   const shown = groups.flatMap((g) => g.roles)
   const months = monthOptions()

@@ -198,7 +198,7 @@ export function createStripeAccountLink(): Promise<{
 
 /**
  * Lokalt utan backend (`VITE_API_BASE_URL` osatt, mock-inloggning): en tydligt
- * påhittad restaurang med en påhittad plats och Beställningar och Catering på, så
+ * påhittad restaurang med en påhittad plats och Bokningar, Beställningar och Catering på, så
  * skalet och larmet (nya beställningar, nya cateringförfrågningar) går att utveckla. Används
  * ALDRIG när API:t är konfigurerat.
  */
@@ -208,7 +208,7 @@ const LOCAL_DEMO_TENANT: Tenant = {
   slug: null,
   status: 'active',
   planId: null,
-  entitlements: { maxLocations: null, features: { ordering: true, catering: true } },
+  entitlements: { maxLocations: null, features: { reservations: true, ordering: true, catering: true } },
   locationCount: 1,
   stripe: {
     connected: false,
@@ -273,6 +273,16 @@ function setState(next: Partial<TenantState>): void {
 function subscribe(listener: () => void): () => void {
   listeners.add(listener)
   return () => listeners.delete(listener)
+}
+
+/**
+ * Har den laddade restaurangens plan funktionen? Läser bara det som redan är
+ * laddat (startar ingen hämtning), så små komponenter kan fråga. Utan
+ * laddad restaurang: ja.
+ */
+export function useFeatureOn(key: FeatureKey): boolean {
+  const state = useSyncExternalStore(subscribe, getTenantState, getTenantState)
+  return !state.tenant || Boolean(state.tenant.entitlements?.features?.[key])
 }
 
 export function getTenantState(): TenantState {

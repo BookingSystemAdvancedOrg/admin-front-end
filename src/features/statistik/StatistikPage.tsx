@@ -10,6 +10,7 @@ import { trendOf } from '../../shared/trend'
 import type { TrendMetric } from '../../shared/trend'
 import { STATISTIK_OPEN_KEY_PREFIX } from '../../shared/storageRegistry'
 import { canSeeInsights, currentLocation, useTenant } from '../../shared/tenant'
+import { planAllows } from '../../shared/plan'
 import { Slot } from '../../shared/slots'
 import { todayIn } from '../bokningar/bookingsApi'
 import { channelLabel } from '../marknadsforing/marketingApi'
@@ -118,7 +119,9 @@ export default function StatistikPage() {
   }
   const today = todayIn(location?.timezone ?? null)
   const [params, setParams] = useSearchParams()
-  const f = filtersFrom(params, today, defaultLocation)
+  const parsed = filtersFrom(params, today, defaultLocation)
+  // Bokningskanal filtrerar bara bokningar: utan bokningar i planen finns inget filter (och en gammal ?channel= gäller inte).
+  const f: Filters = features.reservations ? parsed : { ...parsed, channel: 'all' }
   const setFilters = (next: Partial<Filters>) => {
     const merged = { ...f, ...next }
     if (next.preset && next.preset !== 'custom') Object.assign(merged, presetRange(next.preset, today))
@@ -209,13 +212,22 @@ export default function StatistikPage() {
     comparing ? { trend: prev == null ? null : trendOf(cur, prev, metric, cmp), against: cmp } : {}
   const days = daysBetween(f.from, f.to)
   const split = Number((ready?.locations.find((l) => l.locationId === f.locationId) ?? ready?.locations[0])?.lunchUntil?.slice(0, 2) ?? 15)
-  const todo = s ? signals(s, p, { split, marketing: Boolean(features.marketing) }) : []
-  const nothing = s !== null && s.bookings + s.cancelled + s.orders + s.catering.requests === 0
+  // Bara det som ingår i planen visas, även om det finns gammal data (Booqy Console stänger av).
+  const showBookings = Boolean(features.reservations)
+  const showOrders = Boolean(features.ordering)
+  const showCatering = Boolean(features.catering)
+  const showWeb = Boolean(features.marketing)
+  // Hemsidan: bara det planen har (bokningar och/eller beställningar).
+  const webGoal = showBookings && showOrders ? 'en bokning eller beställning' : showBookings ? 'en bokning' : 'en beställning'
+  const webDone = showBookings && showOrders ? 'bokningar och beställningar' : showBookings ? 'bokningar' : showOrders ? 'beställningar' : null
+  const webInfo = webDone
+    ? `Besök på restaurangens hemsida (räknas utan cookies) och ${webDone} som gjordes direkt efter ett besök, räknat på dagen de gjordes.${showBookings ? ' Bokningar längre upp räknas på besöksdagen, så siffrorna kan skilja.' : ''}`
+    : 'Besök på restaurangens hemsida, räknade utan cookies.'
+  const todo = s ? signals(s, p, { split, marketing: showWeb, features }).filter((t) => planAllows(t.to, tenant)) : []
+  const nothing = s !== null &&
+    (showBookings ? s.bookings + s.cancelled : 0) + (showOrders ? s.orders : 0) + (showCatering ? s.catering.requests : 0) === 0
   const locationName = f.locationId === 'all' ? null : (locations.find((l) => l.locationId === f.locationId)?.name ?? location?.name ?? null)
   const filterCount = activeFilterCount(f, defaultLocation)
-  const showOrders = Boolean(features.ordering) || (s?.orders ?? 0) > 0
-  const showCatering = Boolean(features.catering) || (s?.catering.requests ?? 0) > 0
-  const showWeb = Boolean(features.marketing) || (s?.web.visits ?? 0) > 0
   const heatHours = s ? [...new Set(s.heat.map((c) => c.hour))].sort((a, b) => a - b) : []
   const heatDays = s ? [...new Set(s.heat.map((c) => c.weekday))].sort((a, b) => a - b) : []
   const peakHour = s?.byHour.reduce<InsightsSummary['byHour'][number] | null>((best, h) => (!best || h.bookings > best.bookings ? h : best), null)
@@ -316,9 +328,16 @@ export default function StatistikPage() {
       />
     ),
   }
-  const kpiOrder = money
-    ? ['revenue', 'bookings', 'guests', 'avgOrder', 'noShows', 'occupancy']
+  // Varje ruta bara med sin funktion i planen; utan bokningar fyller beställningarna på.
+  const kpiNeeds: Record<string, boolean> = {
+    revenue: showOrders || showCatering,
+    bookings: showBookings, guests: showBookings, noShows: showBookings, occupancy: showBookings,
+    avgOrder: showOrders, orders: showOrders, prepTime: showOrders,
+  }
+  const kpiOrder = (money
+    ? ['revenue', 'bookings', 'guests', 'avgOrder', 'noShows', 'occupancy', 'orders', 'prepTime']
     : ['guests', 'bookings', 'occupancy', 'noShows', 'orders', 'prepTime']
+  ).filter((k) => kpiNeeds[k]).slice(0, 6)
 
   return (
     <>
@@ -335,7 +354,7 @@ export default function StatistikPage() {
             )}
           </div>
         )}
-        {target && (
+        {target && showBookings && (
           <Overview locationId={target} today={today} money={isOwner} sample={showSample} sampleName={sampleName} />
         )}
 
@@ -418,7 +437,7 @@ export default function StatistikPage() {
                 ))}
               </Select>
             </label>
-            <label className="sk-field">
+            {showBookings && <label className="sk-field">
               <span>Bokningskanal</span>
               <Select value={f.channel} onChange={(e) => setFilters({ channel: e.target.value as Filters['channel'] })}>
                 {CHANNELS.map((o) => (
@@ -427,7 +446,7 @@ export default function StatistikPage() {
                   </option>
                 ))}
               </Select>
-            </label>
+            </label>}
             <label className="sk-field sk-wide">
               <span>Jämför med</span>
               <Select value={f.compare} onChange={(e) => setFilters({ compare: e.target.value as Filters['compare'] })}>
@@ -513,7 +532,7 @@ export default function StatistikPage() {
           <>
             <section aria-labelledby="sk-deep" className="sk-block">
               <nav className="sk-anchors" aria-label="Avsnitt">
-                {SECTIONS.filter((x) => (x.id === 'omsattning' ? money && showOrders : x.id === 'meny' ? showOrders : x.id === 'catering' ? showCatering : x.id === 'hemsidan' ? showWeb : true)).map((x) => (
+                {SECTIONS.filter((x) => (x.id === 'omsattning' ? money && (showOrders || showCatering) : x.id === 'gaster' || x.id === 'belaggning' ? showBookings : x.id === 'meny' ? showOrders : x.id === 'catering' ? showCatering : x.id === 'hemsidan' ? showWeb : true)).map((x) => (
                   <a key={x.id} href={`#${x.id}`} onClick={(e) => {
                     e.preventDefault()
                     revealSection(x.id)
@@ -551,7 +570,7 @@ export default function StatistikPage() {
               </Disclosure>
 
               {/* Ägaren: pengarna över tid först, sedan gästerna (docs/DASHBOARD.md). */}
-              {money && showOrders && (
+              {money && (showOrders || showCatering) && (
                 <>
                   <Disclosure id="omsattning" title="Omsättning" className="sk-acc" defaultOpen={open.includes('omsattning')} onToggle={toggle('omsattning')}>
                     <div className="sk-charts">
@@ -580,6 +599,7 @@ export default function StatistikPage() {
                 </>
               )}
 
+              {showBookings && <>
               <Disclosure id="gaster" title="Gäster och bokningar" className="sk-acc" defaultOpen={open.includes('gaster')} onToggle={toggle('gaster')}>
                 <div className="sk-charts">
                 <Card title="Gäster per dag" label="Gäster per dag" info="Personer i bokningar som inte avbokats, räknat på dagen de kommer. Uteblivna räknas med; tabellen visar hur många som uteblev och avbokade." wide>
@@ -781,6 +801,7 @@ export default function StatistikPage() {
                 </Card>
               </div>
               </Disclosure>
+              </>}
 
               {showOrders && (
                 <>
@@ -993,20 +1014,20 @@ export default function StatistikPage() {
                 <>
                   <Disclosure id="hemsidan" title="Hemsidan" className="sk-acc" defaultOpen={open.includes('hemsidan')} onToggle={toggle('hemsidan')}>
                     <div className="sk-charts">
-                    <Card title={s.web.conversionPct !== null ? `${fmtPct(s.web.conversionPct)} av besöken blev en bokning eller beställning` : 'Besök på hemsidan'} label="Hemsidan" info="Besök på restaurangens hemsida (räknas utan cookies) och bokningar och beställningar som gjordes direkt efter ett besök, räknat på dagen de gjordes. Bokningar längre upp räknas på besöksdagen, så siffrorna kan skilja." wide>
+                    <Card title={s.web.conversionPct !== null && (showBookings || showOrders) ? `${fmtPct(s.web.conversionPct)} av besöken blev ${webGoal}` : 'Besök på hemsidan'} label="Hemsidan" info={webInfo} wide>
                       <dl className="sk-facts sk-facts--row">
                         <div>
                           <dt>Besök</dt>
                           <dd>{fmtInt(s.web.visits)}</dd>
                         </div>
-                        <div>
+                        {showBookings && <div>
                           <dt>Bokningar</dt>
                           <dd>{fmtInt(s.web.bookings)}</dd>
-                        </div>
-                        <div>
+                        </div>}
+                        {showOrders && <div>
                           <dt>Beställningar</dt>
                           <dd>{fmtInt(s.web.orders)}</dd>
-                        </div>
+                        </div>}
                       </dl>
                       {s.web.channels.length > 0 && (
                         <div className="sk-scroll">
@@ -1017,15 +1038,15 @@ export default function StatistikPage() {
                                 <th scope="col" className="num">
                                   Besök
                                 </th>
-                                <th scope="col" className="num">
+                                {showBookings && <th scope="col" className="num">
                                   {'Bok\u00ADningar'}
-                                </th>
-                                <th scope="col" className="num">
+                                </th>}
+                                {showOrders && <th scope="col" className="num">
                                   {'Beställ\u00ADningar'}
-                                </th>
-                                <th scope="col" className="num">
+                                </th>}
+                                {(showBookings || showOrders) && <th scope="col" className="num">
                                   {'Konver\u00ADtering'}
-                                </th>
+                                </th>}
                               </tr>
                             </thead>
                             <tbody>
@@ -1033,16 +1054,16 @@ export default function StatistikPage() {
                                 <tr key={c.channel}>
                                   <td>{channelLabel(c.channel)}</td>
                                   <td className="num" data-label="Besök">{fmtInt(c.visits)}</td>
-                                  <td className="num" data-label="Bokningar">{fmtInt(c.bookings)}</td>
-                                  <td className="num" data-label="Beställningar">{fmtInt(c.orders)}</td>
-                                  <td className="num" data-label="Konvertering">{fmtPct(c.conversionPct)}</td>
+                                  {showBookings && <td className="num" data-label="Bokningar">{fmtInt(c.bookings)}</td>}
+                                  {showOrders && <td className="num" data-label="Beställningar">{fmtInt(c.orders)}</td>}
+                                  {(showBookings || showOrders) && <td className="num" data-label="Konvertering">{fmtPct(c.conversionPct)}</td>}
                                 </tr>
                               ))}
                             </tbody>
                           </table>
                         </div>
                       )}
-                      <Tip>En kanal med många besök men få bokningar: se till att länken går direkt till bokningen. Mät nya kampanjer med en egen länk under Marknadsföring.</Tip>
+                      <Tip>{webDone ? `En kanal med många besök men få ${webDone}: se till att länken går direkt till ${showBookings && showOrders ? 'bokningen eller beställningen' : showBookings ? 'bokningen' : 'beställningen'}. ` : ''}Mät nya kampanjer med en egen länk under Marknadsföring.</Tip>
                     </Card>
                   </div>
                   </Disclosure>

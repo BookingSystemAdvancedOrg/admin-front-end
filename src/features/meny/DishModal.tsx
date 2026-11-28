@@ -1,6 +1,5 @@
 import { errorText, focusErrorField } from '../../shared/errors'
 import { useEffect, useRef, useState } from 'react'
-import type { ChangeEvent } from 'react'
 import { ALLERGENS, ALLERGEN_LABEL, categoryName } from './data'
 import type { Allergen, Dish, DishCategory, DishComponent, MenuCategoryEntry, OptionGroup } from './data'
 import { getRouting, NO_TICKET } from '../bestallningar/printApi'
@@ -15,12 +14,11 @@ import { draftToGroups, toDraft } from './menuForm'
 import type { DraftGroup } from './menuForm'
 import { utcToZonedInput, zonedInputToUtc } from './schedule'
 import { DateTimeInput } from '../../shared/DateInput'
-import { Icon } from '../../shared/Icon'
 import { Slot } from '../../shared/slots'
 import ModalOverlay from '../../shared/ModalOverlay'
-import { ImageLightbox } from '../../shared/ImageLightbox'
-import { FocusFrame } from './FocusFrame'
-import { CENTRE, focusPosition, isCentre } from './imageFocus'
+import { DishImageField } from './DishImageField'
+import type { DishImageValue } from './DishImageField'
+import { CENTRE } from './imageFocus'
 import type { ImageFocus } from './imageFocus'
 import { ErrorNote } from '../../shared/ErrorNote'
 import { InfoTooltip } from '../../shared/InfoTooltip'
@@ -117,14 +115,14 @@ export function DishModal({
   )
   const [allergens, setAllergens] = useState<Allergen[]>(initial?.allergens ?? [])
   const [optionDrafts, setOptionDrafts] = useState<DraftGroup[]>(() => toDraft(initial?.options))
-  const [removeImage, setRemoveImage] = useState(false)
   const [price, setPrice] = useState(initial ? String(initial.price) : '')
   const [active, setActive] = useState(initial?.active ?? true)
   const [alcohol, setAlcohol] = useState(initial?.alcohol ?? false)
-  // Förhandsvisning: befintlig CDN-bild eller data-URL för nyvald fil.
-  const [preview, setPreview] = useState<string | null>(initial?.image ?? null)
-  const [imageFile, setImageFile] = useState<File | null>(null)
-  const [imageFocus, setImageFocus] = useState<ImageFocus>(initial?.imageFocus ?? CENTRE)
+  // Bildfältet (DishImageField): ny fil, ta bort, fokuspunkt.
+  const [image, setImage] = useState<DishImageValue>(() => ({
+    file: null, remove: false, focus: initial?.imageFocus ?? CENTRE,
+  }))
+  const { file: imageFile, remove: removeImage, focus: imageFocus } = image
   const [zoomed, setZoomed] = useState(false)
   const [initialFrom] = useState(() => utcToZonedInput(initial?.availableFrom ?? null, timeZone))
   const [initialUntil] = useState(() => utcToZonedInput(initial?.availableUntil ?? null, timeZone))
@@ -149,7 +147,6 @@ export function DishModal({
       cancelled = true
     }
   }, [locationId])
-  const fileRef = useRef<HTMLInputElement>(null)
 
   // Ändrat något i formuläret? Då frågar ett klick utanför eller Escape först.
   const snapshot = JSON.stringify([
@@ -181,20 +178,6 @@ export function DishModal({
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [])
-
-  function onPickImage(e: ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0]
-    if (!file) return
-    setImageFile(file)
-    setRemoveImage(false)
-    // ett nytt foto börjar i mitten
-    setImageFocus(CENTRE)
-    const reader = new FileReader()
-    reader.onload = () => setPreview(String(reader.result))
-    reader.readAsDataURL(file)
-    // så att samma fil kan väljas igen efter ett byte
-    e.target.value = ''
-  }
 
   // "195", "129,50" och "129.50" går bra; "abc", "-10" och tre decimaler ger fel.
   const priceResult = parsePrice(price)
@@ -264,83 +247,14 @@ export function DishModal({
       <div className="modal meny-dish-modal" role="dialog" aria-modal="true" aria-label={title}>
         <h2>{title}</h2>
 
-        <div className="form-field">
-          <label>Bild (frivilligt)</label>
-          <div className="dish-upload">
-            {preview ? (
-              <FocusFrame
-                src={preview}
-                alt={name.trim() || 'Rättens bild'}
-                focus={imageFocus}
-                onChange={setImageFocus}
-                onOpen={() => setZoomed(true)}
-              />
-            ) : (
-              <span className="dish-placeholder large" aria-hidden="true">
-                <Icon name="dish" size={30} />
-              </span>
-            )}
-            <div className="dish-upload-actions">
-              <div className="dish-upload-buttons">
-                <button
-                  type="button"
-                  className="btn outline square"
-                  data-help="meny:byt-bild"
-                  onClick={() => fileRef.current?.click()}
-                >
-                  {preview ? 'Byt bild' : 'Ladda upp bild'}
-                </button>
-                {preview && (
-                  <button
-                    type="button"
-                    className="btn outline square"
-                    onClick={() => {
-                      setPreview(null)
-                      setImageFile(null)
-                      setImageFocus(CENTRE)
-                      setRemoveImage(Boolean(initial?.imageKey))
-                    }}
-                  >
-                    Ta bort bild
-                  </button>
-                )}
-                {preview && (
-                  <button
-                    type="button"
-                    className="btn outline square"
-                    data-help="meny:aterstall-bildfokus"
-                    disabled={isCentre(imageFocus)}
-                    onClick={() => setImageFocus(CENTRE)}
-                  >
-                    Återställ
-                  </button>
-                )}
-              </div>
-              {preview && (
-                <div className="dish-focus-help">
-                  <img
-                    className="dish-focus-plate"
-                    src={preview}
-                    alt=""
-                    aria-hidden="true"
-                    draggable={false}
-                    style={{ objectPosition: focusPosition(imageFocus) }}
-                  />
-                  <p className="dish-focus-hint">
-                    Dra för att välja utsnitt.
-                  </p>
-                </div>
-              )}
-              <input
-                ref={fileRef}
-                type="file"
-                accept="image/avif,image/jpeg,image/png,image/webp"
-                hidden
-                onChange={onPickImage}
-              />
-            </div>
-          </div>
-        </div>
+        <DishImageField
+          name={name}
+          initialImage={initial?.image ?? null}
+          hadStoredKey={Boolean(initial?.imageKey)}
+          value={image}
+          onChange={setImage}
+          onLightboxChange={setZoomed}
+        />
 
         <div className="form-field">
           <label htmlFor="dish-name">Namn</label>
@@ -611,9 +525,6 @@ export function DishModal({
           </button>
         </div>
       </div>
-      {zoomed && preview && (
-        <ImageLightbox src={preview} alt={name.trim() || 'Rättens bild'} onClose={() => setZoomed(false)} />
-      )}
     </ModalOverlay>
     {confirmEl}
     </>

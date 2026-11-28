@@ -1,12 +1,10 @@
-import { useState } from 'react'
 import { RowActions } from '../../shared/RowActions'
 import { Num } from '../../shared/motion/Num'
 import { Slot } from '../../shared/slots'
-import { Icon } from '../../shared/Icon'
 import type { Dish } from './data'
 import { dishStatus, dishStatusLabel } from './schedule'
 import type { DishStatus } from './schedule'
-import { focusPosition } from './imageFocus'
+import { DishThumb } from './DishThumb'
 import { isRowOpenKey, shouldOpenRow } from './rowClick'
 
 const STATUS_BADGE: Record<DishStatus, string> = {
@@ -14,42 +12,6 @@ const STATUS_BADGE: Record<DishStatus, string> = {
   scheduled: 'arrived',
   expired: 'waiting',
   off: 'cancelled-free',
-}
-
-/**
- * Rättens bild med platshållare som reserv. Bild-URL:en byggs från
- * VITE_MENU_IMAGE_BASE_URL + imageKey; pekar basen fel (eller saknas
- * CDN-regeln) svarar CDN:et med HTML och webbläsaren hade visat en trasig
- * ikon - då är platshållaren ärligare, och felet syns i nätverksfliken.
- * Med en bild är den en knapp som visar bilden i stort.
- */
-function DishThumb({ dish, onPreview }: { dish: Dish; onPreview: (dish: Dish) => void }) {
-  const [failed, setFailed] = useState(false)
-  if (!dish.image || failed) {
-    return (
-      <span className="dish-placeholder" aria-hidden="true">
-        <Icon name="dish" size={22} />
-      </span>
-    )
-  }
-  return (
-    <button
-      type="button"
-      className="dish-thumb"
-      aria-label={`Visa bilden på ${dish.name}`}
-      title="Visa bilden"
-      data-help="meny:visa-bild"
-      onClick={() => onPreview(dish)}
-    >
-      <img
-        className="dish-photo"
-        src={dish.image}
-        alt={dish.name}
-        style={{ objectPosition: focusPosition(dish.imageFocus) }}
-        onError={() => setFailed(true)}
-      />
-    </button>
-  )
 }
 
 /**
@@ -107,7 +69,7 @@ export function DishRow({
       }}
     >
       <td className="dish-cell-image">
-        <DishThumb dish={dish} onPreview={onPreview} />
+        <DishThumb name={dish.name} image={dish.image} imageFocus={dish.imageFocus} onPreview={() => onPreview(dish)} />
       </td>
       <td className="cell-strong">
         {dish.name}

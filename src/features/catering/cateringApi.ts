@@ -2,6 +2,7 @@ import { errorText as commonError } from '../../shared/errors'
 import { ApiError, apiFetch, isApiConfigured } from '../../shared/api'
 import { withBusy } from '../../shared/motion/busy'
 import type { PaidWith, RefundFailure } from '../../shared/paidWith'
+import type { ImageFocus } from '../meny/imageFocus'
 
 /**
  * Catering (backend: catering-settings, catering-discount-tiers,
@@ -379,6 +380,14 @@ export interface CateringDishInput {
   sort: number
   /** Rätten i den vanliga menyn den kopierades från ("Hämta från menyn"). */
   sourceMenuItemId?: string
+  /**
+   * Bilden: en nyckel från menybildernas uppladdning (GET /menu-images/presigned-url),
+   * null = ingen bild. PUT ersätter hela rätten, så varje sparning skickar den
+   * nuvarande nyckeln, annars försvinner bilden.
+   */
+  imageKey?: string | null
+  /** Bildens fokuspunkt (x, y 0-100); utan värde = mitten. */
+  imageFocus?: ImageFocus | null
 }
 export interface CateringDish extends CateringDishInput {
   dishId: string
@@ -410,11 +419,13 @@ const MOCK_TIERS: Tier[] = [
 const mock = {
   dishes: [
     { dishId: 'd1', name: 'Laxtallrik med dillsås', description: 'Ugnsbakad lax, kokt potatis', pricePerPortion: 145,
-      allergens: ['fish', 'milk'], dietary: ['gluten_free'], active: true, sort: 0, version: 1 },
+      allergens: ['fish', 'milk'], dietary: ['gluten_free'], active: true, sort: 0, version: 1,
+      imageKey: 'mock/laxtallrik', imageFocus: { x: 40, y: 45 } },
     { dishId: 'd2', name: 'Vegetarisk lasagne', description: 'Spenat och ricotta', pricePerPortion: 120,
-      allergens: ['gluten', 'milk', 'eggs'], dietary: ['vegetarian'], active: true, sort: 1, version: 1 },
+      allergens: ['gluten', 'milk', 'eggs'], dietary: ['vegetarian'], active: true, sort: 1, version: 1,
+      imageKey: null },
     { dishId: 'd3', name: 'Chokladtårta', description: '', pricePerPortion: 55, allergens: ['gluten', 'milk', 'eggs'],
-      dietary: [], active: false, sort: 2, version: 1 },
+      dietary: [], active: false, sort: 2, version: 1, imageKey: null },
   ] as CateringDish[],
   packages: [
     { packageId: 'p1', name: 'Mingelpaket', description: 'Lax och lasagne', pricePerGuest: 245, dishIds: ['d1', 'd2'],

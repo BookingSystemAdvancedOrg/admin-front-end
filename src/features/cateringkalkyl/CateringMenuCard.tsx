@@ -1,13 +1,9 @@
 import { useLiveRefresh } from '../../shared/live'
 import { RowActions } from '../../shared/RowActions'
 import { useCallback, useEffect, useState } from 'react'
-import { ApiError, isApiConfigured } from '../../shared/api'
+import { isApiConfigured } from '../../shared/api'
 import { getPublicMenu, listMenuItems } from '../meny/menuApi'
 import {
-  ALLERGENS,
-  ALLERGEN_LABEL,
-  DIETARY,
-  DIETARY_LABEL,
   deleteCateringDish,
   deleteCateringPackage,
   errorText,
@@ -18,15 +14,22 @@ import {
   saveCateringPackage,
 } from '../catering/cateringApi'
 import type {
-  Allergen,
   CateringDish,
   CateringDishInput,
   CateringPackage,
   CateringPackageInput,
-  Dietary,
 } from '../catering/cateringApi'
 import { Num } from '../../shared/motion/Num'
-import { parseKronor } from './data'
+import { StatTile } from '../../shared/motion/StatTile'
+import { ImageLightbox } from '../../shared/ImageLightbox'
+import { SkelTableRows } from '../../shared/Skeleton'
+import type { ImageFocus } from '../meny/imageFocus'
+import { isCentre } from '../meny/imageFocus'
+import { CateringDishRow } from './CateringDishRow'
+import { CateringDishModal } from './CateringDishModal'
+import type { CateringDishFormValues } from './CateringDishModal'
+import { cateringImageUrl, uploadCateringImage } from './dishImage'
+import { menuError, parseKronor } from './data'
 import ModalOverlay from '../../shared/ModalOverlay'
 import { useDirtyForm } from '../../shared/dirtyForm'
 import { ErrorNote } from '../../shared/ErrorNote'
@@ -35,16 +38,13 @@ import { Loading } from '../../shared/Loading'
 
 const kr = new Intl.NumberFormat('sv-SE', { maximumFractionDigits: 2 })
 
-function menuError(err: unknown): string {
-  if (err instanceof ApiError && err.message === 'changed_retry') {
-    return 'Någon annan ändrade menyn nyss. Nu syns det senaste. Gör din ändring igen.'
-  }
-  return errorText(err, 'Cateringmenyn sparades inte.')
-}
-
+/**
+ * Rätten som indata till en PUT. PUT ersätter hela rätten, så bildnyckeln och
+ * fokuspunkten följer alltid med (annars tar reglaget bort bilden).
+ */
 function dishInput(d: CateringDish): CateringDishInput {
-  const { dishId: _id, version: _v, ...rest } = d
-  return rest
+  const { dishId: _id, version: _v, imageKey, imageFocus, ...rest } = d
+  return { ...rest, imageKey: imageKey ?? null, ...(imageKey && imageFocus ? { imageFocus } : {}) }
 }
 
 type Modal =
@@ -65,22 +65,31 @@ export function CateringMenuCard({ locationId, isOwner }: { locationId: string |
   const [packages, setPackages] = useState<CateringPackage[]>([])
   const [error, setError] = useState<string | null>(null)
   const [modal, setModal] = useState<Modal>(null)
+  const [loaded, setLoaded] = useState(false)
+  /** Rätten vars bild visas i stort (utanför tabellen: portalens klick bubblar annars till raden). */
+  const [preview, setPreview] = useState<CateringDish | null>(null)
+  /** Rader med ett pågående anrop (reglaget). */
+  const [busyIds, setBusyIds] = useState<ReadonlySet<string>>(() => new Set())
 
-  const reload = useCallback(async () => {
-    if (!locationId) return
+  /** Hämtar rätter och paket; ger rätterna tillbaka (popupen byter då till den senaste versionen). */
+  const reload = useCallback(async (): Promise<CateringDish[] | undefined> => {
+    if (!locationId) return undefined
     if (isOwner) {
       const [d, p] = await Promise.all([listCateringDishes(locationId), listCateringPackages(locationId)])
       setDishes(d)
       setPackages(p)
-    } else {
-      const m = await getPublicCateringMenu(locationId)
-      setDishes(m.dishes)
-      setPackages(m.packages)
+      return d
     }
+    const m = await getPublicCateringMenu(locationId)
+    setDishes(m.dishes)
+    setPackages(m.packages)
+    return m.dishes
   }, [locationId, isOwner])
 
   useEffect(() => {
-    reload().catch((err: unknown) => setError(errorText(err, 'Cateringmenyn kunde inte visas.')))
+    reload()
+      .catch((err: unknown) => setError(errorText(err, 'Cateringmenyn kunde inte visas.')))
+      .finally(() => setLoaded(true))
   }, [reload])
   // Levande: rätter och paket som en kollega ändrar syns av sig själva (dialogen har sin egen kopia).
   useLiveRefresh(reload, { enabled: Boolean(locationId) })
@@ -99,6 +108,62 @@ export function CateringMenuCard({ locationId, isOwner }: { locationId: string |
   }
 
   const dishName = (id: string) => dishes.find((d) => d.dishId === id)?.name ?? 'Borttagen rätt'
+  const canEdit = isOwner && Boolean(locationId)
+  const loading = Boolean(locationId) && !loaded
+  const tiles = [
+    { label: 'Rätter', value: String(dishes.length) },
+    { label: 'Aktiva', value: String(dishes.filter((d) => d.active).length) },
+    { label: 'Med bild', value: String(dishes.filter((d) => d.imageKey).length) },
+    { label: 'Paket', value: String(packages.length) },
+  ]
+
+  async function toggleDish(d: CateringDish) {
+    if (!locationId) return
+    setBusyIds((prev) => new Set(prev).add(d.dishId))
+    await run(() => saveCateringDish(locationId, { ...dishInput(d), active: !d.active }, d))
+    setBusyIds((prev) => {
+      const next = new Set(prev)
+      next.delete(d.dishId)
+      return next
+    })
+  }
+
+  /**
+   * Sparar popupens rätt; kastar vid fel (popupen visar det och säger Spara igen).
+   * En ny bild laddas upp först (menybildernas uppladdning) och rätten sparas
+   * med nyckeln; utan ny fil behålls den sparade nyckeln.
+   */
+  async function saveDish(base: CateringDish | null, values: CateringDishFormValues) {
+    if (!locationId) return
+    let imageKey: string | null = values.image.remove ? null : base?.imageKey ?? null
+    if (values.image.file) imageKey = await uploadCateringImage(locationId, values.image.file)
+    const focus: ImageFocus | undefined =
+      imageKey && (!isCentre(values.image.focus) || base?.imageFocus) ? values.image.focus : undefined
+    const input: CateringDishInput = {
+      name: values.name,
+      description: values.description,
+      pricePerPortion: values.pricePerPortion,
+      allergens: values.allergens,
+      dietary: values.dietary,
+      active: values.active,
+      sort: base?.sort ?? dishes.length,
+      ...(base?.sourceMenuItemId ? { sourceMenuItemId: base.sourceMenuItemId } : {}),
+      imageKey,
+      ...(focus ? { imageFocus: focus } : {}),
+    }
+    try {
+      await saveCateringDish(locationId, input, base ?? undefined)
+    } catch (err) {
+      // "Någon annan ändrade": popupen behåller ägarens ändringar men byter grund till
+      // den senaste versionen, så Spara igen skickar rätt version (och den senaste bilden).
+      const fresh = await reload().catch(() => undefined)
+      const latest = base && fresh?.find((d) => d.dishId === base.dishId)
+      if (latest) setModal((m) => (m?.kind === 'dish' && m.dish?.dishId === latest.dishId ? { kind: 'dish', dish: latest } : m))
+      throw err
+    }
+    await reload().catch(() => undefined)
+    setModal(null)
+  }
 
   return (
     <section className="admin-card table-card cm-card">
@@ -123,64 +188,43 @@ export function CateringMenuCard({ locationId, isOwner }: { locationId: string |
       </div>
       <ErrorNote text={error} />
 
+      <section className="stats-row cm-stats" aria-label="Cateringmenyns siffror">
+        {tiles.map((t, i) => (
+          <StatTile key={t.label} {...t} loading={loading} index={i} />
+        ))}
+      </section>
+
       <h3 className="cm-subtitle">Rätter</h3>
-      {dishes.length === 0 ? (
+      {!loading && dishes.length === 0 ? (
         <p className="cm-empty">
           Inga rätter än.
         </p>
       ) : (
-        <div className="table-scroll" tabIndex={0}>
-          <table className="data-table cm-table">
+        <div className="table-scroll cm-dish-scroll">
+          <table className="data-table cm-dish-table">
             <thead>
               <tr>
+                <th aria-label="Bild" />
                 <th>Rätt</th>
                 <th>Pris per portion</th>
-                <th>Allergener</th>
                 <th>Status</th>
-                {isOwner && <th>Aktiv</th>}
-                {isOwner && <th className="right">Åtgärder</th>}
+                {canEdit && <th className="right">Åtgärder</th>}
               </tr>
             </thead>
             <tbody>
-              {dishes.map((d) => (
-                <tr key={d.dishId}>
-                  <td className="cm-name">
-                    <span className="cell-strong">{d.name}</span>
-                    {d.dietary.length > 0 && (
-                      <span className="cm-tags">{d.dietary.map((x) => DIETARY_LABEL[x]).join(' · ')}</span>
-                    )}
-                  </td>
-                  <td className="cell-price"><Num>{`${kr.format(d.pricePerPortion)} kr`}</Num></td>
-                  <td className="cm-allergens">
-                    {d.allergens.length ? d.allergens.map((a) => ALLERGEN_LABEL[a]).join(', ') : <span className="cell-muted">Inga</span>}
-                  </td>
-                  <td className="cm-status">
-                    <span className={`status-badge ${d.active ? 'reserved' : 'cancelled-free'}`}>
-                      {d.active ? 'Aktiv' : 'Inaktiv'}
-                    </span>
-                  </td>
-                  {isOwner && (
-                    <td className="cm-switch">
-                      <button type="button" role="switch" aria-checked={d.active} aria-label={`${d.name} aktiv`}
-                        className="switch"
-                        onClick={() => void run(() => saveCateringDish(locationId!, { ...dishInput(d), active: !d.active }, d))} />
-                    </td>
-                  )}
-                  {isOwner && (
-                    <td className="right cm-actions">
-                      <RowActions label="Åtgärder">
-                        <button type="button" className="link-action" onClick={() => setModal({ kind: 'dish', dish: d })}>
-                          Redigera
-                        </button>
-                        <button type="button" className="link-action danger"
-                          onClick={() => setModal({ kind: 'delete', label: d.name,
-                            run: async () => { await deleteCateringDish(locationId!, d.dishId) } })}>
-                          Radera
-                        </button>
-                      </RowActions>
-                    </td>
-                  )}
-                </tr>
+              {loading && <SkelTableRows n={3} cols={canEdit ? 5 : 4} />}
+              {!loading && dishes.map((d) => (
+                <CateringDishRow
+                  key={d.dishId}
+                  dish={d}
+                  canEdit={canEdit}
+                  busy={busyIds.has(d.dishId)}
+                  onOpen={(dish) => setModal({ kind: 'dish', dish })}
+                  onToggle={(dish) => void toggleDish(dish)}
+                  onDelete={(dish) => setModal({ kind: 'delete', label: dish.name,
+                    run: async () => { await deleteCateringDish(locationId!, dish.dishId) } })}
+                  onPreview={setPreview}
+                />
               ))}
             </tbody>
           </table>
@@ -237,10 +281,8 @@ export function CateringMenuCard({ locationId, isOwner }: { locationId: string |
       )}
 
       {modal?.kind === 'dish' && locationId && (
-        <DishModal dish={modal.dish} nextSort={dishes.length} onCancel={() => setModal(null)}
-          onSave={async (input) => {
-            if (await run(() => saveCateringDish(locationId, input, modal.dish ?? undefined))) setModal(null)
-          }} />
+        <CateringDishModal key={modal.dish?.dishId ?? 'new'} dish={modal.dish} onCancel={() => setModal(null)}
+          onSave={(values) => saveDish(modal.dish, values)} />
       )}
       {modal?.kind === 'package' && locationId && (
         <PackageModal pkg={modal.pkg} dishes={dishes} nextSort={packages.length} onCancel={() => setModal(null)}
@@ -277,6 +319,9 @@ export function CateringMenuCard({ locationId, isOwner }: { locationId: string |
           </div>
         </ModalOverlay>
       )}
+      {preview && cateringImageUrl(preview.imageKey) && (
+        <ImageLightbox src={cateringImageUrl(preview.imageKey)!} alt={preview.name} onClose={() => setPreview(null)} />
+      )}
     </section>
   )
 }
@@ -302,89 +347,6 @@ function ModalShell({ title, onCancel, children }: { title: string; onCancel: ()
         {children}
       </div>
     </ModalOverlay>
-  )
-}
-
-function DishModal({ dish, nextSort, onSave, onCancel }: {
-  dish: CateringDish | null
-  nextSort: number
-  onSave: (input: CateringDishInput) => Promise<void>
-  onCancel: () => void
-}) {
-  const [name, setName] = useState(dish?.name ?? '')
-  const [description, setDescription] = useState(dish?.description ?? '')
-  const [price, setPrice] = useState(dish ? String(dish.pricePerPortion).replace('.', ',') : '')
-  const [allergens, setAllergens] = useState<Allergen[]>(dish?.allergens ?? [])
-  const [dietary, setDietary] = useState<Dietary[]>(dish?.dietary ?? [])
-  const [active, setActive] = useState(dish?.active ?? true)
-  const [saving, setSaving] = useState(false)
-  const parsed = parseKronor(price)
-  const valid = name.trim() !== '' && parsed !== null
-  // Spara är avstängd tills något skiljer sig från det rutan öppnades med.
-  const form = { name, description, price, allergens: [...allergens].sort(), dietary: [...dietary].sort(), active }
-  const [opened] = useState(form)
-  const dirty = useDirtyForm(form, opened)
-
-  async function save() {
-    if (!valid || parsed === null) return
-    setSaving(true)
-    await onSave({ name: name.trim(), description: description.trim(), pricePerPortion: parsed,
-      allergens: ALLERGENS.filter((a) => allergens.includes(a)), dietary: DIETARY.filter((d) => dietary.includes(d)),
-      active, sort: dish?.sort ?? nextSort, ...(dish?.sourceMenuItemId ? { sourceMenuItemId: dish.sourceMenuItemId } : {}) })
-    setSaving(false)
-  }
-
-  return (
-    <ModalShell title={dish ? 'Redigera rätt' : 'Ny cateringrätt'} onCancel={onCancel}>
-      <div className="form-field">
-        <label htmlFor="cm-dish-name">Namn</label>
-        <input id="cm-dish-name" maxLength={120} value={name} onChange={(e) => setName(e.target.value)} />
-      </div>
-      <div className="form-field">
-        <label htmlFor="cm-dish-desc">Beskrivning (valfri)</label>
-        <textarea id="cm-dish-desc" rows={2} maxLength={500} value={description}
-          onChange={(e) => setDescription(e.target.value)} />
-      </div>
-      <div className="form-field">
-        <label htmlFor="cm-dish-price">Pris per portion (kr inkl. moms)</label>
-        <input id="cm-dish-price" inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)}
-          aria-invalid={price !== '' && parsed === null} />
-        {price !== '' && parsed === null && <p className="field-hint">Ange 0-10 000 kr, högst två decimaler.</p>}
-      </div>
-      <fieldset className="cm-fieldset">
-        <legend>Allergener</legend>
-        <div className="cm-checks">
-          {ALLERGENS.map((a) => (
-            <label key={a} className="cm-check">
-              <input type="checkbox" checked={allergens.includes(a)} onChange={() => setAllergens(toggle(allergens, a))} />
-              {ALLERGEN_LABEL[a]}
-            </label>
-          ))}
-        </div>
-      </fieldset>
-      <fieldset className="cm-fieldset">
-        <legend>Kost</legend>
-        <div className="cm-checks">
-          {DIETARY.map((d) => (
-            <label key={d} className="cm-check">
-              <input type="checkbox" checked={dietary.includes(d)} onChange={() => setDietary(toggle(dietary, d))} />
-              {DIETARY_LABEL[d]}
-            </label>
-          ))}
-        </div>
-      </fieldset>
-      <div className="toggle-row">
-        <span className="toggle-row-label" id="cm-dish-active">Aktiv (gästerna kan välja rätten)</span>
-        <button type="button" role="switch" aria-checked={active} aria-labelledby="cm-dish-active" className="switch"
-          onClick={() => setActive((a) => !a)} />
-      </div>
-      <div className="modal-actions modal-actions--pinned">
-        <button type="button" className="btn outline square" onClick={onCancel}>Avbryt</button>
-        <button type="button" className="btn primary square" disabled={!dirty || !valid || saving} onClick={() => void save()}>
-          {saving ? 'Sparar…' : 'Spara rätt'}
-        </button>
-      </div>
-    </ModalShell>
   )
 }
 
@@ -475,13 +437,16 @@ interface MenuChoice {
   name: string
   description: string
   price: number
+  imageKey: string | null
+  imageFocus: ImageFocus | null
 }
 
 // Utan API: några rätter att prova "Hämta från menyn" med.
 const MOCK_MENU: MenuChoice[] = [
-  { id: 'm1', name: 'Köttbullar med potatismos', description: 'Lingon och pressgurka', price: 135 },
-  { id: 'm2', name: 'Caesarsallad', description: 'Kyckling, krutonger, parmesan', price: 125 },
-  { id: 'm3', name: 'Vegetarisk lasagne', description: 'Spenat och ricotta', price: 120 },
+  { id: 'm1', name: 'Köttbullar med potatismos', description: 'Lingon och pressgurka', price: 135,
+    imageKey: 'mock/kottbullar', imageFocus: { x: 55, y: 50 } },
+  { id: 'm2', name: 'Caesarsallad', description: 'Kyckling, krutonger, parmesan', price: 125, imageKey: null, imageFocus: null },
+  { id: 'm3', name: 'Vegetarisk lasagne', description: 'Spenat och ricotta', price: 120, imageKey: null, imageFocus: null },
 ]
 
 function ImportModal({ locationId, dishes, onImport, onCancel }: {
@@ -502,10 +467,12 @@ function ImportModal({ locationId, dishes, onImport, onCancel }: {
       try {
         // Alkohol hör inte till catering.
         return (await listMenuItems(locationId)).filter((m) => m.active && !m.alcohol)
-          .map((m) => ({ id: m.menuItemId, name: m.name, description: m.description, price: Number(m.price) }))
+          .map((m) => ({ id: m.menuItemId, name: m.name, description: m.description, price: Number(m.price),
+            imageKey: m.imageKey || null, imageFocus: m.imageFocus ?? null }))
       } catch {
         return (await getPublicMenu(locationId)).filter((m) => !m.alcohol)
-          .map((m) => ({ id: m.menuItemId, name: m.name, description: m.description ?? '', price: Number(m.price) }))
+          .map((m) => ({ id: m.menuItemId, name: m.name, description: m.description ?? '', price: Number(m.price),
+            imageKey: m.imageKey || null, imageFocus: m.imageFocus ?? null }))
       }
     }
     load().then((m) => !cancelled && setMenu(m)).catch(() => !cancelled && setMenu([]))
@@ -518,14 +485,16 @@ function ImportModal({ locationId, dishes, onImport, onCancel }: {
     const chosen = (menu ?? []).filter((m) => picked.includes(m.id))
     setSaving(true)
     await onImport(chosen.map((m) => ({ name: m.name.slice(0, 120), description: m.description.slice(0, 500),
-      pricePerPortion: m.price, allergens: [], dietary: [], active: true, sort: 0, sourceMenuItemId: m.id })))
+      pricePerPortion: m.price, allergens: [], dietary: [], active: true, sort: 0, sourceMenuItemId: m.id,
+      // Bilden följer med (samma menybild); en egen bild går att välja efteråt.
+      imageKey: m.imageKey, ...(m.imageKey && m.imageFocus && !isCentre(m.imageFocus) ? { imageFocus: m.imageFocus } : {}) })))
     setSaving(false)
   }
 
   return (
     <ModalShell title="Hämta från menyn" onCancel={onCancel}>
       <p className="modal-subtitle">
-        Kopieras med namn, beskrivning och pris. Allergener lägger du till efteråt.
+        Kopieras med bild, namn, beskrivning och pris. Allergener lägger du till efteråt.
       </p>
       {menu === null ? (
         <Loading variant="inline" label="Hämtar menyn" />

@@ -19,6 +19,7 @@ const updateReservation = vi.fn()
 const getAvailability = vi.fn()
 const createManualReservation = vi.fn()
 const resendGuaranteeLink = vi.fn()
+const sendCardLink = vi.fn()
 const loadGuaranteePolicy = vi.fn()
 vi.mock('./bookingsApi', async (orig) => ({
   ...(await orig<typeof import('./bookingsApi')>()),
@@ -29,6 +30,7 @@ vi.mock('./bookingsApi', async (orig) => ({
   getAvailability: (...a: unknown[]) => getAvailability(...a),
   createManualReservation: (...a: unknown[]) => createManualReservation(...a),
   resendGuaranteeLink: (...a: unknown[]) => resendGuaranteeLink(...a),
+  sendCardLink: (...a: unknown[]) => sendCardLink(...a),
   loadGuaranteePolicy: (...a: unknown[]) => loadGuaranteePolicy(...a),
 }))
 
@@ -73,7 +75,7 @@ function booking(over: Partial<Reservation> = {}): Reservation {
 }
 
 beforeEach(() => {
-  for (const fn of [changeStatus, paymentAction, getReservation, updateReservation, getAvailability, createManualReservation, resendGuaranteeLink, loadGuaranteePolicy]) {
+  for (const fn of [changeStatus, paymentAction, getReservation, updateReservation, getAvailability, createManualReservation, resendGuaranteeLink, sendCardLink, loadGuaranteePolicy]) {
     fn.mockReset()
   }
   loadGuaranteePolicy.mockResolvedValue({ enabled: true, minPartySize: 4, noShowFeePerPerson: 250, lateCancelFeePerPerson: 100, cancelCutoffHours: 24 })
@@ -993,15 +995,17 @@ describe('ReservationModal: waiting for the card', () => {
       expect(screen.queryByRole('region', { name: 'Säg till gästen' })).toBeNull()
     })
 
-    it('offers to skip the card when the party crosses the threshold, says no link is sent, and sends waiveCard', async () => {
+    it('offers to skip the card when the party crosses the threshold, says a link goes out, and sends waiveCard', async () => {
       const user = userEvent.setup()
       updateReservation.mockResolvedValue({
         ...booking(), partySize: 4, partyChange: change({ cardOnFile: false, cardWaived: true, noShowFee: 0, lateCancelFee: 0 }),
       })
       render(<ReservationModal today={TODAY} reservation={booking()} isOwner onChanged={() => {}} onClose={() => {}} />)
       await setSize(user, '4')
-      expect(await screen.findByText(/Kort krävs, men ingen länk skickas/)).toBeInTheDocument()
-      expect(screen.queryByText(/länk skickas till gästen/)).toBeNull()
+      expect(await screen.findByText('Kort krävs: gästen får en kortlänk i sms om det går.')).toBeInTheDocument()
+      await user.click(screen.getByLabelText('Meddela gästen om ändringen'))
+      expect(screen.getByText(/Kort krävs, men ingen länk skickas/)).toBeInTheDocument()
+      await user.click(screen.getByLabelText('Meddela gästen om ändringen'))
       expect(screen.getByText('Avgift när kort finns: 1 000 kr')).toBeInTheDocument()
       await user.click(screen.getByLabelText('Hoppa över kort'))
       await user.click(screen.getByRole('button', { name: 'Spara' }))
@@ -1033,6 +1037,75 @@ describe('ReservationModal: waiting for the card', () => {
       expect(screen.queryByText(/gick inte att skicka/)).toBeNull()
       expect(screen.queryByRole('button', { name: 'Skicka länken igen' })).toBeNull()
       expect(resendGuaranteeLink).not.toHaveBeenCalled()
+    })
+
+    it('says the card link went out when the server sent it', async () => {
+      const user = userEvent.setup()
+      updateReservation.mockResolvedValue({
+        ...booking(), partySize: 4,
+        partyChange: change({ cardOnFile: false, cardRequired: true, cardLinkSent: true }),
+      })
+      render(<ReservationModal today={TODAY} reservation={booking()} isOwner onChanged={() => {}} onClose={() => {}} />)
+      await setSize(user, '4')
+      await user.click(screen.getByRole('button', { name: 'Spara' }))
+      const result = await screen.findByRole('region', { name: 'Säg till gästen' })
+      expect(within(result).getByText('Kortlänk skickad')).toBeInTheDocument()
+    })
+
+    it('says why no card link went out', async () => {
+      const user = userEvent.setup()
+      updateReservation.mockResolvedValue({
+        ...booking(), partySize: 4,
+        partyChange: change({ cardOnFile: false, cardRequired: true, cardLinkSent: false, cardLinkSkipped: 'too_soon' }),
+      })
+      render(<ReservationModal today={TODAY} reservation={booking()} isOwner onChanged={() => {}} onClose={() => {}} />)
+      await setSize(user, '4')
+      await user.click(screen.getByRole('button', { name: 'Spara' }))
+      const result = await screen.findByRole('region', { name: 'Säg till gästen' })
+      expect(within(result).getByText('Ingen kortlänk: för nära starttiden')).toBeInTheDocument()
+    })
+
+    it('an open card link is not sent again by a later party change', async () => {
+      const user = userEvent.setup()
+      const needy = booking({
+        partySize: 4,
+        cardNeeded: { partySize: 4, noShowFee: 100000, lateCancelFee: 40000 },
+        cardLink: { sends: 1, textedAt: '2026-10-12T15:00:00Z', canSend: true },
+      })
+      render(<ReservationModal today={TODAY} reservation={needy} isOwner onChanged={() => {}} onClose={() => {}} />)
+      await setSize(user, '5')
+      expect(await screen.findByText('Kort saknas, kortlänken är redan skickad.')).toBeInTheDocument()
+    })
+
+    it('a link whose sms surely failed is sent again by a party change (as the server does)', async () => {
+      const user = userEvent.setup()
+      const needy = booking({
+        partySize: 4,
+        cardNeeded: { partySize: 4, noShowFee: 100000, lateCancelFee: 40000 },
+        cardLink: { sends: 1, textedAt: '2026-10-12T15:00:00Z', smsFailed: true, canSend: true },
+      })
+      render(<ReservationModal today={TODAY} reservation={needy} isOwner onChanged={() => {}} onClose={() => {}} />)
+      await setSize(user, '5')
+      expect(await screen.findByText('Kort krävs: gästen får en kortlänk i sms om det går.')).toBeInTheDocument()
+      expect(screen.queryByText(/redan skickad/)).toBeNull()
+    })
+
+    it('a party change with a new time gets a new link, not the old one', async () => {
+      const user = userEvent.setup()
+      getAvailability.mockResolvedValue(avail([
+        { startTime: '19:00', endTime: '21:00', layoutVersion: 1, tables: [{ tableId: '3', seats: 4 }] },
+        { startTime: '20:00', endTime: '22:00', layoutVersion: 1, tables: [{ tableId: '3', seats: 4 }] },
+      ]))
+      const needy = booking({
+        partySize: 4,
+        cardNeeded: { partySize: 4, noShowFee: 100000, lateCancelFee: 40000 },
+        cardLink: { sends: 1, textedAt: '2026-10-12T15:00:00Z', canSend: true },
+      })
+      render(<ReservationModal today={TODAY} reservation={needy} isOwner onChanged={() => {}} onClose={() => {}} />)
+      await setSize(user, '5')
+      expect(await screen.findByText('Kort saknas, kortlänken är redan skickad.')).toBeInTheDocument()
+      await chooseOption(await screen.findByLabelText('Tid'), '20:00')
+      expect(await screen.findByText('Kort krävs: gästen får en kortlänk i sms om det går.')).toBeInTheDocument()
     })
 
     it('shows that the guest was told, from the server answer', async () => {
@@ -1098,5 +1171,152 @@ describe('ReservationModal: waiting for the card', () => {
       await user.click(screen.getByRole('button', { name: 'Spara' }))
       expect(await screen.findByText(/Avgiften för den här bokningen har redan börjat dras/)).toBeInTheDocument()
     })
+  })
+})
+
+describe('card link on a booking that grew past the threshold', () => {
+  async function pickTable3(user: ReturnType<typeof userEvent.setup>) {
+    const map = screen.getByRole('group', { name: 'Bordskarta' })
+    const table = within(map).queryByRole('button', { name: /Bord 3, 4 pl, ledigt/ })
+    if (table && !table.getAttribute('aria-pressed')?.includes('true')) await user.click(table)
+  }
+
+  const needy = (over: Partial<Reservation> = {}) =>
+    booking({
+      partySize: 4,
+      timezone: 'Europe/Stockholm',
+      cardNeeded: { partySize: 4, noShowFee: 100000, lateCancelFee: 40000 },
+      cardLink: { sends: 1, textedAt: '2026-10-12T15:05:00Z', canSend: true },
+      ...over,
+    })
+
+  it('shows when the link went out and sends a new one', async () => {
+    const user = userEvent.setup()
+    const onChanged = vi.fn()
+    const next = needy({ cardLink: { sends: 2, textedAt: '2026-10-12T15:20:00Z', canSend: true }, cardLinkSent: true })
+    sendCardLink.mockResolvedValue(next)
+    render(<ReservationModal today={TODAY} reservation={needy()} isOwner onChanged={onChanged} onClose={() => {}} />)
+    expect(screen.getByText('Kortlänk')).toBeInTheDocument()
+    expect(screen.getByText('Skickad 17:05')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Skicka kortlänken igen' }))
+    expect(sendCardLink).toHaveBeenCalledWith('loc-1', 'r1', expect.objectContaining({ reservationId: 'r1' }))
+    expect(onChanged).toHaveBeenCalledWith(next)
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('a new time on a booking waiting for the card says a new link goes out, and shows the answer', async () => {
+    const user = userEvent.setup()
+    getAvailability.mockResolvedValue(avail([
+      { startTime: '19:00', endTime: '21:00', layoutVersion: 1, tables: [{ tableId: '3', seats: 4 }] },
+      { startTime: '20:00', endTime: '22:00', layoutVersion: 1, tables: [{ tableId: '3', seats: 4 }] },
+    ]))
+    updateReservation.mockResolvedValueOnce({ ...needy({ startTime: '20:00' }), cardLinkSent: true })
+    render(<ReservationModal today={TODAY} reservation={needy()} isOwner onChanged={() => {}} onClose={() => {}} />)
+    await user.click(screen.getByRole('button', { name: 'Ändra' }))
+    await chooseOption(await screen.findByLabelText('Tid'), '20:00')
+    expect(await screen.findByText('Ny tid: gästen får en ny kortlänk i sms om det går.')).toBeInTheDocument()
+    await user.click(screen.getByLabelText(/Meddela gästen om den nya tiden/))
+    expect(screen.getByText('Ny tid: kortlänken stängs, ingen ny skickas.')).toBeInTheDocument()
+    await user.click(screen.getByLabelText(/Meddela gästen om den nya tiden/))
+    await pickTable3(user)
+    await user.click(screen.getByRole('button', { name: 'Spara' }))
+    expect(await screen.findByText('Ny kortlänk skickad')).toBeInTheDocument()
+  })
+
+  it('a new time that sent no new link says why', async () => {
+    const user = userEvent.setup()
+    getAvailability.mockResolvedValue(avail([
+      { startTime: '19:00', endTime: '21:00', layoutVersion: 1, tables: [{ tableId: '3', seats: 4 }] },
+      { startTime: '20:00', endTime: '22:00', layoutVersion: 1, tables: [{ tableId: '3', seats: 4 }] },
+    ]))
+    updateReservation.mockResolvedValueOnce({ ...needy({ startTime: '20:00', cardLink: undefined }), cardLinkSent: false, cardLinkSkipped: 'too_soon' })
+    render(<ReservationModal today={TODAY} reservation={needy()} isOwner onChanged={() => {}} onClose={() => {}} />)
+    await user.click(screen.getByRole('button', { name: 'Ändra' }))
+    await chooseOption(await screen.findByLabelText('Tid'), '20:00')
+    await pickTable3(user)
+    await user.click(screen.getByRole('button', { name: 'Spara' }))
+    expect(await screen.findByText('Ingen kortlänk: för nära starttiden')).toBeInTheDocument()
+  })
+
+  it('an unconfirmed sms, an expired page and an unconfirmed resend are told apart', async () => {
+    const user = userEvent.setup()
+    const { unmount } = render(
+      <ReservationModal today={TODAY} reservation={needy({ cardLink: { sends: 1, textedAt: '2026-10-12T15:05:00Z', smsUnconfirmed: true, canSend: true } })} isOwner onChanged={() => {}} onClose={() => {}} />,
+    )
+    expect(screen.getByText('Sms:et bekräftades inte')).toBeInTheDocument()
+    unmount()
+    sendCardLink.mockResolvedValue({ ...needy(), cardLinkSent: false, cardLinkSkipped: 'sms_unconfirmed' })
+    render(
+      <ReservationModal today={TODAY} reservation={needy({ cardLink: { sends: 1, textedAt: '2020-01-01T10:00:00Z', expiresAt: '2020-01-01T12:00:00Z', canSend: true } })} isOwner onChanged={() => {}} onClose={() => {}} />,
+    )
+    expect(screen.getByText('Länken har gått ut')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Skicka kortlänken igen' }))
+    expect(await screen.findByText(/Kortlänken kan ha gått iväg/)).toBeInTheDocument()
+  })
+
+  it('says why when the server sent no link', async () => {
+    const user = userEvent.setup()
+    sendCardLink.mockResolvedValue({ ...needy(), cardLinkSent: false, cardLinkSkipped: 'limit' })
+    render(<ReservationModal today={TODAY} reservation={needy()} isOwner onChanged={() => {}} onClose={() => {}} />)
+    await user.click(screen.getByRole('button', { name: 'Skicka kortlänken igen' }))
+    expect(await screen.findByText(/Ingen kortlänk: redan skickad 3 gånger/)).toBeInTheDocument()
+  })
+
+  it('a first link when none went out, none when the server says it cannot, or the card is in', () => {
+    const { unmount } = render(
+      <ReservationModal today={TODAY} reservation={needy({ cardLink: undefined })} isOwner onChanged={() => {}} onClose={() => {}} />,
+    )
+    expect(screen.getByRole('button', { name: 'Skicka kortlänk' })).toBeInTheDocument()
+    unmount()
+    const blocked = render(
+      <ReservationModal today={TODAY} reservation={needy({ cardLink: { sends: 3, textedAt: '2026-10-12T15:05:00Z', canSend: false } })} isOwner onChanged={() => {}} onClose={() => {}} />,
+    )
+    expect(screen.queryByRole('button', { name: /Skicka kortlänk/ })).toBeNull()
+    expect(screen.getByText('Skickad 17:05 · 3 sms')).toBeInTheDocument()
+    blocked.unmount()
+    render(<ReservationModal today={TODAY} reservation={booking({ partySize: 4, cardOnFile: true })} isOwner onChanged={() => {}} onClose={() => {}} />)
+    expect(screen.queryByRole('button', { name: /Skicka kortlänk/ })).toBeNull()
+  })
+
+  it('a 409 shows the error and fetches the latest booking', async () => {
+    const user = userEvent.setup()
+    const onChanged = vi.fn()
+    sendCardLink.mockRejectedValue(new ApiError(409, 'no_card_needed', { fromServer: true }))
+    getReservation.mockResolvedValue(needy({ cardNeeded: undefined }))
+    render(<ReservationModal today={TODAY} reservation={needy()} isOwner onChanged={onChanged} onClose={() => {}} />)
+    await user.click(screen.getByRole('button', { name: 'Skicka kortlänken igen' }))
+    expect(await screen.findByText(/Bokningen behöver inget kort längre/)).toBeInTheDocument()
+    expect(getReservation).toHaveBeenCalledWith('loc-1', 'r1')
+    expect(onChanged).toHaveBeenCalled()
+  })
+})
+
+describe('guest self-change', () => {
+  const changed = (history: Reservation['history']) =>
+    booking({ partySize: 4, startTime: '19:00', timezone: 'Europe/Stockholm', updatedBy: 'guest', history })
+
+  it('shows who changed it and from what, in the details and the history', async () => {
+    const user = userEvent.setup()
+    const r = changed([
+      { at: '2026-10-10T10:00:00Z', by: 'guest', action: 'created', status: 'reserved' },
+      {
+        at: '2026-10-11T08:30:00Z', by: 'guest', action: 'guest_changed',
+        previousDate: '2026-10-12', previousStartTime: '18:00', previousPartySize: 2, date: '2026-10-12', startTime: '19:00', partySize: 4,
+      },
+    ])
+    render(<ReservationModal today={TODAY} reservation={r} isOwner onChanged={() => {}} onClose={() => {}} />)
+    expect(screen.getByText('Ändrad')).toBeInTheDocument()
+    expect(screen.getByText(/^Av gästen .* · tidigare 2 pers, 18:00$/)).toBeInTheDocument()
+    await user.click(screen.getByText('Historik'))
+    expect(screen.getByText(/Ändrad av gästen · tidigare 2 pers, 18:00/)).toBeInTheDocument()
+  })
+
+  it('a later staff edit takes over', () => {
+    const r = changed([
+      { at: '2026-10-11T08:30:00Z', by: 'guest', action: 'guest_changed', previousPartySize: 2, partySize: 4 },
+      { at: '2026-10-11T09:00:00Z', by: 'staff-1', action: 'edited', fields: ['notes'] },
+    ])
+    render(<ReservationModal today={TODAY} reservation={r} isOwner onChanged={() => {}} onClose={() => {}} />)
+    expect(screen.queryByText('Ändrad')).toBeNull()
   })
 })

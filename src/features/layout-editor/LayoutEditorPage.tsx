@@ -5,8 +5,7 @@ import { sameData, useLiveRefresh } from '../../shared/live'
 import { tableTitle } from '../../shared/tables'
 import { LayoutPrep } from './LayoutPrep'
 import type { PointerEvent as ReactPointerEvent, ReactNode } from 'react'
-import { FloorBooking } from './FloorBooking'
-import { useSearchParams } from 'react-router-dom'
+import { Navigate, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../auth/useAuth'
 import { AdminTopbar } from '../../shared/AdminTopbar'
 import { useUnsavedGuard } from '../../shared/unsaved'
@@ -196,67 +195,29 @@ function useSmallScreen(): boolean {
 }
 
 /**
- * Layout-sidan: "Boka bord" (boka direkt från den publicerade bordskartan)
- * och "Redigera" (3D-redigeraren). Redigeraren kräver mus och en stor skärm;
- * i telefonen visas bara bokningsvyn, med en rad om att planen redigeras på
- * en större skärm. Redigeraren ligger kvar monterad (dold) när man växlar
- * till bokning, så ett osparat utkast inte försvinner.
+ * Layout-sidan: bara redigeraren (3D). Bord bokas i Bokningar, Ny bokning,
+ * aldrig här. Redigeraren kräver mus och en stor skärm; i telefonen visas
+ * en rad om att planen redigeras på en större skärm. Gamla länkar
+ * /layout?bord=... (bokmärken) går vidare till Ny bokning med bordet markerat.
  */
 export default function LayoutEditorPage() {
   const small = useSmallScreen()
-  // ?bord=<id>[&datum=YYYY-MM-DD]: en länk "Bord 3" från Bokningar, Översikt
-  // eller Kön öppnar bordskartan med det bordet markerat.
   const [params] = useSearchParams()
-  const focusTableId = params.get('bord')
-  const focusDate = params.get('datum')
-  const [mode, setMode] = useState<'book' | 'edit'>(focusTableId ? 'book' : 'edit')
-  const [lastFocus, setLastFocus] = useState(focusTableId)
-  if (focusTableId !== lastFocus) {
-    setLastFocus(focusTableId)
-    if (focusTableId) setMode('book')
-  }
-  const focus = useMemo(
-    () => (focusTableId ? { tableIds: focusTableId.split(',').filter(Boolean), date: focusDate } : null),
-    [focusTableId, focusDate],
-  )
-  // Monteras första gången skärmen är stor nog, och ligger sedan kvar.
-  const [editorMounted, setEditorMounted] = useState(!small)
-  if (!small && !editorMounted) setEditorMounted(true)
-
+  if (params.get('bord')) return <Navigate to={`/bokningar/ny?${params.toString()}`} replace />
   if (small) {
     return (
-      <FloorBooking
-        focus={focus}
-        notice={
+      <>
+        <AdminTopbar title="Layout" />
+        <div className="admin-main">
           <p className="layout-small-notice" role="note">
             <Icon name="tool-floor" size={20} />
             Redigera på en större skärm.
           </p>
-        }
-      />
+        </div>
+      </>
     )
   }
-
-  const modeSwitch = (
-    <span className="view-toggle layout-mode-switch" role="tablist" aria-label="Läge">
-      <button type="button" role="tab" aria-selected={mode === 'book'} className={mode === 'book' ? 'active' : ''} onClick={() => setMode('book')}>
-        Boka bord
-      </button>
-      <button type="button" role="tab" aria-selected={mode === 'edit'} className={mode === 'edit' ? 'active' : ''} onClick={() => setMode('edit')}>
-        Redigera
-      </button>
-    </span>
-  )
-  return (
-    <>
-      {mode === 'book' && <FloorBooking actions={modeSwitch} focus={focus} />}
-      {editorMounted && (
-        <div style={{ display: mode === 'edit' ? 'contents' : 'none' }}>
-          <LayoutEditor modeSwitch={modeSwitch} active={mode === 'edit'} />
-        </div>
-      )}
-    </>
-  )
+  return <LayoutEditor />
 }
 
 /**
@@ -274,7 +235,6 @@ export default function LayoutEditorPage() {
  * kommentaren i layoutApi.ts.
  */
 function LayoutEditor({ modeSwitch, active = true }: { modeSwitch?: ReactNode; active?: boolean }) {
-  // Dold bakom "Boka bord": tangentbordsgenvägarna får inte röra planen då.
   const activeRef = useRef(active)
   activeRef.current = active
   // Den faktiskt inloggade användaren - statusraden visade tidigare ett

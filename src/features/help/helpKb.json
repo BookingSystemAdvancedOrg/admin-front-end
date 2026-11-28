@@ -738,7 +738,7 @@
     },
     {
       "id": "bokning-ny",
-      "route": "/bokningar",
+      "route": "/bokningar/ny",
       "title": "Lägga in en ny bokning",
       "audience": "all",
       "keywords": [
@@ -759,17 +759,16 @@
       "steps": [
         "Öppna Bokningar.",
         "Tryck Ny bokning och välj Telefon eller Drop-in.",
-        "Fyll i Antal personer, Datum och Tid. Tryck sedan på ett eller flera lediga bord på bordskartan.",
+        "Fyll i Datum och Antal personer. Tryck sedan på ett ledigt bord på bordskartan och välj en tid.",
         "Fyll i Namn och telefon. E-post och anteckning är valfria.",
-        "Tryck Boka.",
+        "Tryck Boka bordet.",
         "Kräver bordet kortgaranti får gästen en kortlänk i sms. Bokningen visar Väntar på kort tills kortet är sparat, sedan går bekräftelsen ut."
       ],
       "actions": [
         {
           "id": "bokning-ny-open",
           "label": "Öppna Ny bokning",
-          "to": "/bokningar",
-          "pageAction": "new-booking"
+          "to": "/bokningar/ny"
         }
       ],
       "suggestion": "Hur lägger jag in en bokning?"

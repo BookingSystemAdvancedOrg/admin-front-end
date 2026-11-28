@@ -57,14 +57,50 @@ export interface PartyChange {
   cardOnFile: boolean
   /** Sällskapet passerade kortgränsen och bokningen saknar kort. */
   cardRequired: boolean
-  /** Alltid false: ingen kortlänk skickas till en bokning som redan har sitt bord. */
+  /** Gästen fick en kortlänk i sms (bordet och statusen står kvar). */
   cardLinkSent: boolean
+  /** Kort krävs men ingen länk gick iväg: varför. */
+  cardLinkSkipped?: CardLinkSkipped
   /** Personalen hoppade över kortet. */
   cardWaived: boolean
   /** Gästen fick sms/e-post om ändringen. */
   notified: boolean
   cancelCutoffHours?: number
 }
+
+/** Varför ingen kortlänk skickades (shared/card_link.py). */
+export type CardLinkSkipped =
+  | 'already_sent'
+  | 'notify_off'
+  | 'not_textable'
+  | 'too_soon'
+  | 'limit'
+  | 'sms_unavailable'
+  | 'no_short_link'
+  | 'no_account'
+  | 'payment_unavailable'
+  | 'sms_failed'
+  | 'sms_unconfirmed'
+  | 'changed_retry'
+  | 'not_reserved'
+  | 'no_card_needed'
+
+/** Kortlänken till en bokning som växte förbi kortgränsen (aldrig själva länken). */
+export interface CardLinkView {
+  /** Antal sms med länken hittills (högst 3, räknas aldrig om). */
+  sends: number
+  textedAt?: string
+  expiresAt?: string
+  /** Gästen har lagt till kortet. */
+  doneAt?: string
+  smsFailed?: boolean
+  smsUnconfirmed?: boolean
+  /** Personalen kan skicka en ny länk nu. */
+  canSend: boolean
+}
+
+/** Högst så många kortlänkar per bokning. */
+export const CARD_LINK_MAX = 3
 
 /** Bokningen växte förbi kortgränsen och saknar kort: beloppen (öre, hela sällskapet) som gäller när kort finns. */
 export interface CardNeeded {
@@ -128,6 +164,9 @@ export interface Reservation {
   source?: ReservationSource
   status: ReservationStatus
   createdAt?: string
+  updatedAt?: string
+  /** guest = gästen ändrade själv via bokningslänken; annars personalens id. */
+  updatedBy?: string
   history?: HistoryEntry[]
   cardOnFile?: boolean
   /** Det sparade kortet för garantin (kort, Apple Pay, Google Pay). */
@@ -142,6 +181,11 @@ export interface Reservation {
   /** Minuter personalen förlängt utöver regelns längd (0 när den inte förlängts eller kortats). */
   extendedMinutes?: number
   guaranteeLink?: GuaranteeLinkView
+  /** Kortlänken efter att sällskapet växt förbi kortgränsen. */
+  cardLink?: CardLinkView
+  /** Bara i svaret på sendCardLink (och när en ändring stängde en länk). */
+  cardLinkSent?: boolean
+  cardLinkSkipped?: CardLinkSkipped
   /** Bara i svaret på en ny bokning: kortgarantin hoppades över (för nära starttiden). */
   guaranteeSkipped?: 'too_soon'
   /** Bara i svaret på en ändrad sällskapsstorlek. */
@@ -194,6 +238,8 @@ export interface ReservationEdit {
   notifyGuest?: boolean
   /** Sällskapet passerar kortgränsen: hoppa över kortet (loggas). */
   waiveCard?: boolean
+  /** Skicka en ny kortlänk (skickas ensamt, högst 3 per bokning). */
+  sendCardLink?: boolean
   /** Förläng/korta (skickas ensamt). */
   endTime?: string
   /** Personalen förlänger utöver regeln (loggas). */
@@ -276,6 +322,83 @@ export function feeSummary(r: Reservation): string | null {
   }
   if (p.status === 'failed') return `${formatKr(p.amount)} drogs inte`
   return `${formatKr(p.amount)} pågår`
+}
+
+/** Kort text när kort krävs men ingen länk gick iväg: vad som hände och vem som gör något. */
+export const CARD_LINK_SKIPPED_TEXT: Record<CardLinkSkipped, string> = {
+  already_sent: 'Kortlänken är redan skickad',
+  notify_off: 'Ingen kortlänk (gästen meddelas inte)',
+  not_textable: 'Ingen kortlänk: numret tar inte emot sms',
+  too_soon: 'Ingen kortlänk: för nära starttiden',
+  limit: `Ingen kortlänk: redan skickad ${CARD_LINK_MAX} gånger`,
+  sms_unavailable: `Ingen kortlänk: sms går inte just nu. ${BOOQY_FAULT}`,
+  no_short_link: `Ingen kortlänk kunde skapas. ${BOOQY_FAULT}`,
+  no_account: 'Ingen kortlänk: koppla Stripe under Inställningar, Betalningar',
+  payment_unavailable: 'Ingen kortlänk: Stripe svarar inte, skicka igen om en stund',
+  sms_failed: 'Ingen kortlänk: sms:et gick inte iväg, skicka igen',
+  // Inget svar från sms-tjänsten: länken kan ha kommit fram och räknas som skickad.
+  sms_unconfirmed: 'Kortlänken kan ha gått iväg (sms:et bekräftades inte). Fråga gästen innan du skickar igen',
+  changed_retry: 'Ingen kortlänk: bokningen ändrades samtidigt, skicka igen',
+  not_reserved: 'Ingen kortlänk: bara för en bokad gäst, inte drop-in',
+  no_card_needed: 'Ingen kortlänk behövs, kortet finns redan',
+}
+
+export function cardLinkSkippedText(reason: CardLinkSkipped | undefined): string {
+  return (reason && CARD_LINK_SKIPPED_TEXT[reason]) || 'Kort saknas, ingen länk skickades'
+}
+
+/** Kortlänkens sida har stängt (gäller till starttiden, högst 24 h). */
+export function cardLinkExpired(link: CardLinkView | undefined, now = Date.now()): boolean {
+  if (!link?.expiresAt) return false
+  const at = Date.parse(link.expiresAt)
+  return Number.isFinite(at) && at <= now
+}
+
+/** Kortlänkens läge i bokningens detaljer (bara medan kort saknas). */
+export function cardLinkStatus(link: CardLinkView, timezone?: string, now = Date.now()): string {
+  if (cardLinkExpired(link, now)) return 'Länken har gått ut'
+  if (link.smsFailed) return 'Sms:et gick inte iväg'
+  if (link.smsUnconfirmed) return 'Sms:et bekräftades inte'
+  if (link.textedAt) return `Skickad ${clockLabel(link.textedAt, timezone)}`
+  return 'Inte skickad'
+}
+
+/** Kort tillägg i listan efter "Kort saknas", eller ''. */
+export function cardLinkMarker(link: CardLinkView | undefined, now = Date.now()): string {
+  if (!link?.textedAt || link.doneAt || link.smsFailed) return ''
+  return cardLinkExpired(link, now) ? ' · länken har gått ut' : ' · länk skickad'
+}
+
+/** Personalen kan skicka (en ny) kortlänk till en bokning som saknar kort. */
+export function canSendCardLink(r: Reservation): boolean {
+  if (r.status !== 'reserved' || !r.cardNeeded || r.cardOnFile || r.source === 'walk_in') return false
+  return r.cardLink ? r.cardLink.canSend : Boolean(r.customerPhone)
+}
+
+/**
+ * Gästens egen ändring via bokningslänken (tid, bord eller sällskap): den
+ * senaste ändringen, om den var gästens. En senare ändring av personalen tar över.
+ */
+export function guestChange(r: Pick<Reservation, 'history'>): HistoryEntry | null {
+  const list = r.history ?? []
+  for (let i = list.length - 1; i >= 0; i -= 1) {
+    const h = list[i]
+    if (h.action === 'guest_changed') return h
+    if (h.action === 'edited' || h.action === 'extended' || h.action === 'shortened') return null
+  }
+  return null
+}
+
+/** "tidigare 2 pers, 17:00": vad gästen ändrade från (bara det som ändrades). */
+export function guestChangeText(h: HistoryEntry, dayLabel?: (date: string) => string): string {
+  const parts: string[] = []
+  const prevParty = typeof h.previousPartySize === 'number' ? h.previousPartySize : undefined
+  if (prevParty !== undefined && prevParty !== h.partySize) parts.push(`${prevParty} pers`)
+  if (typeof h.previousDate === 'string' && h.previousDate !== h.date) parts.push(dayLabel ? dayLabel(h.previousDate) : h.previousDate)
+  if (typeof h.previousStartTime === 'string' && (h.previousStartTime !== h.startTime || h.previousDate !== h.date)) {
+    parts.push(h.previousStartTime)
+  }
+  return parts.length ? `tidigare ${parts.join(', ')}` : ''
 }
 
 /** Vilka handlingar personalen kan erbjudas för en bokning. Servern har
@@ -466,6 +589,7 @@ const ERROR_TEXT: Record<string, string> = {
   not_textable: 'Numret tar inte emot sms. Avboka och gör en ny bokning med ett mobilnummer.',
   sms_failed: `Sms:et med kortlänken kunde inte skickas. ${BOOQY_FAULT}`,
   sms_unavailable: `Sms kan inte skickas just nu. ${BOOQY_FAULT}`,
+  no_card_needed: 'Bokningen behöver inget kort längre. Nu syns det senaste.',
 }
 
 /** Stripes felkod för en avgift som inte gick igenom, som kort etikett.
@@ -608,8 +732,28 @@ export function mockReservations(date: string, locationId: string = MOCK_LOCATIO
       cardOnFile: true,
       guaranteeCard: { method: 'card', brand: 'visa', last4: '4242' },
       guarantee: { noShowFee: 30000 },
+      updatedBy: 'guest',
+      history: [
+        { at: new Date(now - 26 * 60 * MINUTE).toISOString(), by: 'guest', action: 'created', status: 'reserved' },
+        {
+          at: new Date(now - 40 * MINUTE).toISOString(), by: 'guest', action: 'guest_changed',
+          previousDate: date, previousStartTime: '17:00', previousPartySize: 3, date, startTime: '17:30', partySize: 4,
+        },
+      ],
     }),
-    r('3', '18:00', '20:00', 6, ['9', '10'], 'reserved', { customerName: 'Sara Ek', source: 'phone' }),
+    r('3', '18:00', '20:00', 6, ['9', '10'], 'reserved', {
+      customerName: 'Sara Ek',
+      source: 'phone',
+      customerPhone: '+46709876543',
+      cardNeeded: {
+        since: new Date(now - 15 * MINUTE).toISOString(), partySize: 6, noShowFee: 150000, lateCancelFee: 60000,
+        currency: 'sek', cutoffHours: 24, noShowFeePerPerson: 250, lateCancelFeePerPerson: 100,
+      },
+      cardLink: {
+        sends: 1, textedAt: new Date(now - 15 * MINUTE).toISOString(),
+        expiresAt: new Date(now + 3 * 60 * MINUTE).toISOString(), canSend: true,
+      },
+    }),
     r('4', '19:00', '21:00', 2, ['4'], 'reserved', { customerName: 'Erik Holm', source: 'walk_in' }),
     r('5', '19:30', '21:30', 3, ['5'], 'cancelled_no_charge', { customerName: 'Lina Berg' }),
     r('6', '20:00', '22:00', 6, ['8'], 'pending', {
@@ -682,9 +826,17 @@ export async function loadGuaranteePolicy(locationId: string): Promise<Guarantee
 /** Utan API: samma regler som servern (kort sparat: samma belopp per person gånger nya sällskapet; utan kort: policyn). */
 export function mockPartyChange(
   prev: Pick<Reservation, 'partySize' | 'guarantee' | 'cardOnFile' | 'cardNeeded' | 'status' | 'source'> &
-    Partial<Pick<Reservation, 'customerEmail' | 'customerPhone'>>,
+    Partial<Pick<Reservation, 'customerEmail' | 'customerPhone' | 'cardLink' | 'date' | 'startTime' | 'bookedFor'>>,
   to: number,
-  options: { waiveCard?: boolean; notifyGuest?: boolean; policy?: GuaranteePolicy } = {},
+  options: {
+    waiveCard?: boolean
+    notifyGuest?: boolean
+    policy?: GuaranteePolicy
+    /** Ny dag eller tid i samma ändring: den gamla länken stängs (servern tar bort cardLink). */
+    moved?: boolean
+    /** Sms med kortlänk hittills (cardLinkSends, nollställs aldrig). */
+    sends?: number
+  } = {},
 ): { change: PartyChange; cardNeeded: CardNeeded | null } {
   const policy = options.policy ?? MOCK_GUARANTEE_POLICY
   const g = prev.guarantee
@@ -706,6 +858,20 @@ export function mockPartyChange(
   const lateCancel = cardOnFile ? perPerson(g?.lateCancelFee, g?.lateCancelFeePerPerson) * to : (cardNeeded?.lateCancelFee ?? 0)
   const cutoff = cardOnFile ? g?.cancelCutoffHours : cardNeeded?.cutoffHours
   const contact = Boolean(prev.customerEmail || prev.customerPhone)
+  // Som servern (mark-arrived _card_link): en ny kortlänk i sms när kortet behövs
+  // och ingen länk står kvar (en länk vars sms säkert inte gick skickas igen).
+  let linkSent = false
+  let skipped: CardLinkSkipped | undefined
+  if (cardNeeded) {
+    const link = options.moved ? undefined : prev.cardLink
+    if (link && !link.smsFailed) skipped = 'already_sent'
+    else if (options.notifyGuest === false) skipped = 'notify_off'
+    else {
+      const sends = options.sends ?? prev.cardLink?.sends ?? 0
+      skipped = mockCardLinkBlocked({ ...prev, cardNeeded, cardOnFile }, sends) ?? undefined
+      linkSent = !skipped
+    }
+  }
   return {
     cardNeeded,
     change: {
@@ -719,11 +885,79 @@ export function mockPartyChange(
       ...(cutoff !== undefined ? { cancelCutoffHours: cutoff } : {}),
       cardOnFile,
       cardRequired: cardNeeded !== null,
-      cardLinkSent: false,
+      cardLinkSent: linkSent,
+      ...(skipped ? { cardLinkSkipped: skipped } : {}),
       cardWaived: waived,
       notified: prev.status === 'reserved' && options.notifyGuest !== false && contact,
     },
   }
+}
+
+/**
+ * Utan API: sms med kortlänk per bokning (som cardLinkSends på servern: räknas
+ * aldrig om, inte heller när cardLink tas bort av en ny tid eller ett lägre sällskap).
+ */
+const mockLinkSends = new Map<string, number>()
+
+/** Bara för tester: glöm mockens räknade kortlänkar. */
+export function resetMockCardLinks(): void {
+  mockLinkSends.clear()
+}
+
+function mockSendsOf(r: Pick<Reservation, 'locationId' | 'reservationId' | 'cardLink'>): number {
+  return Math.max(mockLinkSends.get(`${r.locationId}/${r.reservationId}`) ?? 0, r.cardLink?.sends ?? 0)
+}
+
+/** Ett svenskt mobilnummer som inte är påhittat (070 000 00 00); servern tar även nordiska nummer. */
+function mockTextable(phone: string | undefined): boolean {
+  if (!phone || !/^\+467\d{8}$/.test(phone)) return false
+  return new Set(phone.slice(5)).size > 1
+}
+
+/** Bokningens start som tidpunkt (bookedFor, annars dag och tid lokalt), eller null. */
+function mockStartsAt(r: Partial<Pick<Reservation, 'date' | 'startTime' | 'bookedFor'>>): number | null {
+  const at = r.bookedFor ? Date.parse(r.bookedFor) : r.date && r.startTime ? Date.parse(`${r.date}T${r.startTime}:00`) : NaN
+  return Number.isFinite(at) ? at : null
+}
+
+/**
+ * Utan API: varför bokningen inte kan få en kortlänk nu (shared/card_link.py
+ * _state_blocked), eller null. Mocken har alltid Stripe kopplat och sms igång
+ * (aldrig no_account, sms_unavailable eller no_short_link).
+ */
+export function mockCardLinkBlocked(
+  r: Pick<Reservation, 'status' | 'source' | 'cardNeeded' | 'cardOnFile'> &
+    Partial<Pick<Reservation, 'customerPhone' | 'date' | 'startTime' | 'bookedFor'>>,
+  sends: number,
+  now = Date.now(),
+): CardLinkSkipped | null {
+  if (r.status !== 'reserved' || r.source === 'walk_in') return 'not_reserved'
+  if (!r.cardNeeded || r.cardOnFile) return 'no_card_needed'
+  if (sends >= CARD_LINK_MAX) return 'limit'
+  if (!mockTextable(r.customerPhone)) return 'not_textable'
+  const start = mockStartsAt(r)
+  // Sidan är öppen till starten, högst 24 h, och minst 31 minuter.
+  if (start !== null && Math.min(start, now + 24 * 60 * MINUTE - MINUTE) - now < 31 * MINUTE) return 'too_soon'
+  return null
+}
+
+/** Utan API: en ny kortlänk (sms nu, sidan stänger vid starten, högst 24 h), räknad på bokningen. */
+function mockCardLink(r: Pick<Reservation, 'locationId' | 'reservationId' | 'cardLink'> & Partial<Pick<Reservation, 'date' | 'startTime' | 'bookedFor'>>): CardLinkView {
+  const sends = mockSendsOf(r) + 1
+  mockLinkSends.set(`${r.locationId}/${r.reservationId}`, sends)
+  const now = Date.now()
+  const start = mockStartsAt(r)
+  return {
+    sends,
+    textedAt: new Date(now).toISOString(),
+    expiresAt: new Date(Math.min(start ?? Infinity, now + 24 * 60 * MINUTE - MINUTE)).toISOString(),
+    canSend: sends < CARD_LINK_MAX,
+  }
+}
+
+/** Skicka en ny kortlänk (bokningen saknar kort; högst 3 per bokning, den förra slutar gälla). */
+export function sendCardLink(locationId: string, id: string, current?: Reservation): Promise<Reservation> {
+  return updateReservation(locationId, id, { sendCardLink: true }, current)
 }
 
 function mockCardNeeded(policy: GuaranteePolicy, party: number, since?: string): CardNeeded {
@@ -765,19 +999,41 @@ export async function updateReservation(
 ): Promise<Reservation> {
   if (!isApiConfigured() && current) {
     let next = applyMockEdit(current, edit)
+    // Som servern: en ny dag eller tid tar bort länken (sidan stänger vid den gamla starten).
+    const moved = (edit.date !== undefined && edit.date !== current.date) ||
+      (edit.startTime !== undefined && edit.startTime !== current.startTime)
+    const linkCloses = Boolean(current.cardLink && !current.cardLink.doneAt && moved)
+    if (moved) delete next.cardLink
     if (edit.partySize !== undefined && edit.partySize !== current.partySize) {
       const { change, cardNeeded } = mockPartyChange(current, edit.partySize, {
         waiveCard: edit.waiveCard,
         notifyGuest: edit.notifyGuest,
+        moved,
+        sends: mockSendsOf(current),
       })
       next = { ...next, partySize: edit.partySize, partyChange: change }
       if (current.cardOnFile && current.guarantee) {
         next.guarantee = { ...current.guarantee, noShowFee: change.noShowFee, lateCancelFee: change.lateCancelFee }
       }
       if (cardNeeded) next.cardNeeded = cardNeeded
-      else delete next.cardNeeded
+      else {
+        delete next.cardNeeded
+        delete next.cardLink
+      }
+      if (change.cardLinkSent) next.cardLink = mockCardLink({ ...next, cardLink: current.cardLink })
     } else if (edit.waiveCard) {
       delete next.cardNeeded
+      delete next.cardLink
+    } else if (edit.sendCardLink) {
+      if (!current.cardNeeded) throw new ApiError(409, 'no_card_needed', { fromServer: true })
+      const skipped = mockCardLinkBlocked(current, mockSendsOf(current))
+      if (skipped) return { ...next, cardLinkSent: false, cardLinkSkipped: skipped }
+      return { ...next, cardLink: mockCardLink(current), cardLinkSent: true }
+    } else if (linkCloses && next.cardNeeded) {
+      // Ny tid på en bokning som väntar på kort: en ny länk i sms (om gästen meddelas).
+      const skipped = edit.notifyGuest === false ? 'notify_off' : mockCardLinkBlocked(next, mockSendsOf(current))
+      if (skipped) return { ...next, cardLinkSent: false, cardLinkSkipped: skipped }
+      return { ...next, cardLink: mockCardLink({ ...next, cardLink: current.cardLink }), cardLinkSent: true }
     }
     return next
   }

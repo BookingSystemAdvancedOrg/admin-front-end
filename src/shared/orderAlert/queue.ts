@@ -17,8 +17,12 @@ import type { RequestSummary } from '../../features/catering/cateringApi'
  *   alltså bara de som fortfarande ligger under Nya.
  * - Samma regler för cateringförfrågningar (egen lista och egna sedda id:n per
  *   slag): ny = status requested utan reviewedAt, alltså en gästs förfrågan som
- *   ingen i personalen har rört. Redan granskade, besvarade eller ändrade
- *   (change_requested, samma id) larmar inte.
+ *   ingen i personalen har rört. Redan granskade eller besvarade larmar inte.
+ * - En kunds ändringsönskan på en offert (change_requested) larmar som en ny
+ *   förfrågan. Den har eget id per offertversion (requestAlertId), så den
+ *   larmar fast förfrågan redan är sedd, en gång per önskan.
+ * - En förfrågan står en gång i rutan: en ändringsönskan på en förfrågan som
+ *   står där ersätter dess rad.
  * - Nya läggs överst i den öppna rutan, aldrig två gånger. OK tömmer rutan;
  *   nästa nya öppnar en ny ruta.
  */
@@ -59,6 +63,11 @@ export interface AlertKind<T> {
   isNew: (item: T) => boolean
   /** Nyaste först. */
   order: (a: T, b: T) => number
+  /**
+   * Samma sak under flera larm-id:n (en förfrågan och en ändringsönskan på
+   * den): rutan visar bara den nyaste raden per grupp.
+   */
+  group?: (item: T) => string
 }
 
 export const ORDER_KIND: AlertKind<Order> = {
@@ -67,16 +76,43 @@ export const ORDER_KIND: AlertKind<Order> = {
   order: newestFirst,
 }
 
+/** Kunden vill ändra offerten (status change_requested). */
+export function isChangeRequest(r: Pick<RequestSummary, 'status'>): boolean {
+  return r.status === 'change_requested'
+}
+
+/**
+ * Larmets id: förfrågan själv, eller en ändringsönskan på offertversion N
+ * (kunden kan önska en ändring per skickad version).
+ */
+export function requestAlertId(r: Pick<RequestSummary, 'requestId' | 'status' | 'currentOfferVersion'>): string {
+  return isChangeRequest(r) ? `${r.requestId}#change-${r.currentOfferVersion ?? 0}` : r.requestId
+}
+
+/**
+ * När det kom in: förfrågan när den skickades, en ändringsönskan när den gjordes.
+ * updatedAt är en gissning för ändringsönskan: ett sparat utkast eller en
+ * påminnelse medan statusen står kvar flyttar den. Rutan behåller raden den
+ * först såg, så bara en återställd ruta (omladdning) kan visa den senare tiden.
+ * Byt till en egen tid för ändringsönskan när listan får en.
+ */
+export function requestAlertAt(r: Pick<RequestSummary, 'status' | 'createdAt' | 'updatedAt'>): string {
+  return (isChangeRequest(r) ? r.updatedAt : undefined) ?? r.createdAt ?? ''
+}
+
 /** Senast inkommen först. */
 export function newestRequestFirst(a: RequestSummary, b: RequestSummary): number {
-  if ((a.createdAt ?? '') !== (b.createdAt ?? '')) return (a.createdAt ?? '') < (b.createdAt ?? '') ? 1 : -1
-  return b.requestId.localeCompare(a.requestId)
+  const at = requestAlertAt(a)
+  const bt = requestAlertAt(b)
+  if (at !== bt) return at < bt ? 1 : -1
+  return requestAlertId(b).localeCompare(requestAlertId(a))
 }
 
 export const CATERING_KIND: AlertKind<RequestSummary> = {
-  id: (r) => r.requestId,
-  isNew: (r) => r.status === 'requested' && !r.reviewedAt,
+  id: requestAlertId,
+  isNew: (r) => (r.status === 'requested' && !r.reviewedAt) || isChangeRequest(r),
   order: newestRequestFirst,
+  group: (r) => r.requestId,
 }
 
 /**
@@ -119,11 +155,24 @@ export function observeKind<T>(
     state: {
       locationId,
       seen: cap(nextSeen),
-      open: [...fresh, ...state.open, ...restored.sort(kind.order)],
+      open: newestPerGroup(kind, [...fresh, ...state.open, ...restored.sort(kind.order)]),
       restore: [],
     },
     added: fresh,
   }
+}
+
+/** Den första (nyaste) raden per grupp; utan grupp står alla kvar. */
+function newestPerGroup<T>(kind: AlertKind<T>, rows: T[]): T[] {
+  const group = kind.group
+  if (!group) return rows
+  const taken = new Set<string>()
+  return rows.filter((row) => {
+    const g = group(row)
+    if (taken.has(g)) return false
+    taken.add(g)
+    return true
+  })
 }
 
 export function observe(

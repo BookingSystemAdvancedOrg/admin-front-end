@@ -13,7 +13,7 @@ import { Num } from '../motion/Num'
 import { hasFeature, useTenant } from '../tenant'
 import { requestLeave } from '../unsaved'
 import { unlockOrderAudio } from './alertSound'
-import { orderSummary } from './queue'
+import { isChangeRequest, orderSummary, requestAlertAt, requestAlertId } from './queue'
 import { acknowledgeKind, acknowledgeOrders, requestOrderFocus, setAlertEscape, setAlertScope, setCateringScope, useOrderAlerts } from './store'
 import { useCateringWatch, useOrderWatch } from './watch'
 import './orderAlert.css'
@@ -28,7 +28,8 @@ const OK_GUARD_MS = 600
  * OK (eller Escape) stänger och tömmer; nästa nya öppnar en ny ruta. En rad
  * öppnar Beställningar med den beställningen markerad (och tömmer beställningarna i rutan:
  * alla nya står där under Nya; förfrågningarna står kvar). En cateringförfrågan har samma ljud och
- * ruta ("Ny cateringförfrågan") och öppnar förfrågan. Slagen larmar var för
+ * ruta ("Ny cateringförfrågan") och öppnar förfrågan; likaså kundens ändringsönskan på en offert
+ * ("Ändring önskas"). Slagen larmar var för
  * sig efter plan och behörighet (Beställningar, Catering).
  */
 export function OrderAlert({ guardMs = OK_GUARD_MS }: { guardMs?: number } = {}) {
@@ -106,7 +107,7 @@ type Entry = { kind: 'order'; id: string; at: string; order: Order } | { kind: '
 function entries(orders: readonly Order[], requests: readonly RequestSummary[]): Entry[] {
   const all: Entry[] = [
     ...orders.map((order): Entry => ({ kind: 'order', id: order.orderId, at: order.confirmedAt ?? order.createdAt ?? '', order })),
-    ...requests.map((request): Entry => ({ kind: 'request', id: request.requestId, at: request.createdAt ?? '', request })),
+    ...requests.map((request): Entry => ({ kind: 'request', id: requestAlertId(request), at: requestAlertAt(request), request })),
   ]
   // Stabil: inom ett slag gäller redan ordningen från kön.
   return all
@@ -207,6 +208,7 @@ export function OrderAlertDialog({
   const list = entries(orders, requests)
   const count = list.length
   const onlyRequests = orders.length === 0
+  const onlyChanges = onlyRequests && requests.every(isChangeRequest)
   const mixed = orders.length > 0 && requests.length > 0
   const appended = rev !== firstRev
   const fresh = new Set(appended ? latest : [])
@@ -214,13 +216,15 @@ export function OrderAlertDialog({
   const announce = appended
     ? list
         .filter((e) => fresh.has(e.id))
-        .map((e) => `${e.kind === 'order' ? 'Ny beställning' : 'Ny cateringförfrågan'} ${entryLabel(e)}`)
+        .map((e) => `${e.kind === 'order' ? 'Ny beställning' : isChangeRequest(e.request) ? 'Ändring önskas' : 'Ny cateringförfrågan'} ${entryLabel(e)}`)
         .join('. ')
     : ''
   const title = mixed
     ? 'Nya ärenden'
-    : onlyRequests
-      ? count === 1 ? 'Ny cateringförfrågan' : 'Nya cateringförfrågningar'
+    : onlyChanges
+      ? count === 1 ? 'Ändring önskas' : 'Ändringar önskas'
+      : onlyRequests
+        ? count === 1 ? 'Ny cateringförfrågan' : 'Nya cateringförfrågningar'
       : count === 1 ? 'Ny beställning' : 'Nya beställningar'
   const listLabel = mixed
     ? 'Beställningar och cateringförfrågningar, nyaste först'
@@ -359,7 +363,7 @@ function OrderSlip({
   )
 }
 
-/** En cateringförfrågan i rutan: kund, när och var, antal gäster. */
+/** En cateringförfrågan (eller kundens ändringsönskan på offerten) i rutan: kund, när och var, antal gäster. */
 function RequestSlip({
   request,
   onOpen,
@@ -369,13 +373,14 @@ function RequestSlip({
   onOpen: (requestId: string) => void
   guarded: (e: { detail: number }) => boolean
 }) {
-  const time = clock(request.createdAt)
+  const change = isChangeRequest(request)
+  const time = clock(requestAlertAt(request))
   const who = request.customerType === 'company' && request.companyName ? request.companyName : request.customerName
   return (
     <button
       type="button"
       className="order-alert-slip"
-      aria-label={`Öppna cateringförfrågan ${requestLabel(request)}`}
+      aria-label={`${change ? 'Öppna ändringsönskan' : 'Öppna cateringförfrågan'} ${requestLabel(request)}`}
       onClick={(e) => {
         if (guarded(e)) {
           e.preventDefault()
@@ -385,7 +390,7 @@ function RequestSlip({
       }}
     >
       <span className="order-alert-top">
-        <span className="order-alert-number order-alert-kind">Catering</span>
+        <span className="order-alert-number order-alert-kind">{change ? 'Ändring' : 'Catering'}</span>
         {time && <span className="order-alert-time">{time}</span>}
         {request.guests ? (
           <span className="order-alert-total order-alert-guests">

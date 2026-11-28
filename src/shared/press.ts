@@ -5,7 +5,7 @@ import { reducedMotion } from './motion/countUp'
 /**
  * Tryckkänsla, samma som booqy.se och Booqy Console: ett modernt, tyst
  * ett krispigt musklick som på en gamingmus (Web Audio, uträknat i förväg, inga filer) och en klämning plus
- * en tunn brun ring, vid tryck och vid Enter eller mellanslag. Aldrig vid
+ * en prick med två bruna ringar (en på täta ställen), vid tryck och vid Enter eller mellanslag. Aldrig vid
  * hovring. Klämningen syns när fingret går ned och släpper när det lyfts. Ljudet är på från början och startar vid första trycket
  * (webbläsarnas regler för ljud); Inställningar, Den här enheten, Utseende och ljud stänger av det
  * ("booqy-sound" i localStorage). Minska rörelse: ringen är av, klämningen blir en kort
@@ -335,15 +335,19 @@ export function pressIn(el: Element): () => void {
   }
 }
 
-// signalen: en tunn ring där man trycker, bara på det som går att trycka på
-function signal(x: number, y: number) {
+/** Täta ställen som trycks hela dagen: en kort ring, inget eko (ux-motion #20). */
+const QUIET = '.data-table, .b-select-list, .palette, [data-glide]'
+
+// signalen: en prick och två ringar där man trycker, som i Booqy Console,
+// bara på det som går att trycka på
+function signal(x: number, y: number, quiet = false) {
   if (reducedMotion()) return
   const ripple = document.createElement('span')
-  ripple.className = 'press-ripple'
+  ripple.className = quiet ? 'press-ripple press-ripple--quiet' : 'press-ripple'
   ripple.style.left = `${x}px`
   ripple.style.top = `${y}px`
   document.body.appendChild(ripple)
-  window.setTimeout(() => ripple.remove(), 420)
+  window.setTimeout(() => ripple.remove(), 620)
 }
 
 let installed = false
@@ -427,7 +431,7 @@ export function installPress() {
     const el = targetOf(e.target)
     if (!el) return
     if (!el.closest(SILENT)) play(kindOf(el))
-    signal(e.clientX, e.clientY)
+    signal(e.clientX, e.clientY, el.closest(QUIET) !== null)
   })
   document.addEventListener('keydown', (e) => {
     if (e.repeat || (e.key !== 'Enter' && e.key !== ' ')) return

@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import BestallningarPage from './BestallningarPage'
-import LayoutEditorPage from '../layout-editor/LayoutEditorPage'
+import NewBookingPage from '../bokningar/NewBookingPage'
 import { KitchenDisplay } from './KitchenDisplay'
 import { orderTable } from '../../shared/tables'
 import type { Order } from './ordersApi'
@@ -92,7 +92,7 @@ function app() {
     <MemoryRouter initialEntries={['/bestallningar']}>
       <Routes>
         <Route path="/bestallningar" element={<BestallningarPage />} />
-        <Route path="/layout" element={<LayoutEditorPage />} />
+        <Route path="/bokningar/ny" element={<NewBookingPage />} />
       </Routes>
     </MemoryRouter>,
   )
@@ -119,12 +119,12 @@ describe('order table chip', () => {
     listOrders.mockResolvedValue({ date: '2026-11-17', ordering: { open: true }, orders: [order({ tableLabel: 'gammalt' })] })
     app()
     const chip = await screen.findByRole('link', { name: 'Bord 3, visa i bordskartan' })
-    expect(chip).toHaveAttribute('href', '/layout?bord=uuid-c&datum=2026-11-17')
+    expect(chip).toHaveAttribute('href', '/bokningar/ny?bord=uuid-c&datum=2026-11-17')
     expect(chip).toHaveTextContent('Bord 3')
     expect(screen.queryByText(/uuid/)).toBeNull()
   })
 
-  it('a tap opens the layout with the table highlighted', async () => {
+  it('a tap opens Ny bokning with the table highlighted', async () => {
     const user = userEvent.setup()
     listOrders.mockResolvedValue({ date: '2026-11-17', ordering: { open: true }, orders: [order()] })
     app()
@@ -157,7 +157,7 @@ describe('order table chip', () => {
     app()
     await screen.findByText(/Bär till/)
     expect(screen.getAllByRole('link', { name: 'Bord 3, visa i bordskartan' })).toHaveLength(2)
-    expect(screen.getByRole('link', { name: 'Bord 1, visa i bordskartan' })).toHaveAttribute('href', '/layout?bord=uuid-a&datum=2026-11-17')
+    expect(screen.getByRole('link', { name: 'Bord 1, visa i bordskartan' })).toHaveAttribute('href', '/bokningar/ny?bord=uuid-a&datum=2026-11-17')
   })
 })
 
@@ -176,7 +176,7 @@ describe('kitchen display chip', () => {
       </MemoryRouter>,
     )
     const chip = await screen.findByRole('link', { name: 'Bord 3, visa i bordskartan' })
-    expect(chip).toHaveAttribute('href', '/layout?bord=uuid-c&datum=2026-11-17')
+    expect(chip).toHaveAttribute('href', '/bokningar/ny?bord=uuid-c&datum=2026-11-17')
   })
 
   it('pickup tickets have no link', async () => {

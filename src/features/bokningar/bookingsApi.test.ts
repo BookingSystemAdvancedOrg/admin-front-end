@@ -5,7 +5,16 @@ import {
   BOOKING_HORIZON_DAYS,
   addDays,
   availableActions,
+  canSendCardLink,
+  cardLinkMarker,
+  cardLinkSkippedText,
+  cardLinkStatus,
+  mockCardLinkBlocked,
+  resetMockCardLinks,
   changeStatus,
+  guestChange,
+  guestChangeText,
+  sendCardLink,
   cardDeadline,
   clockLabel,
   createErrorMessage,
@@ -369,10 +378,14 @@ describe('mockPartyChange', () => {
     expect(fromTotal.noShowFee).toBe(45000)
   })
 
-  it('asks for a card when a reserved booking grows past the threshold, and never sends a link', () => {
+  it('asks for a card when a reserved booking grows past the threshold, and texts the card link', () => {
     const base = { partySize: 2, status: 'reserved' as const, customerPhone: '+46701234567' }
     const crossed = mockPartyChange(base, 4)
-    expect(crossed.change).toMatchObject({ cardRequired: true, cardLinkSent: false, cardWaived: false, noShowFee: 100000, notified: true })
+    expect(crossed.change).toMatchObject({ cardRequired: true, cardLinkSent: true, cardWaived: false, noShowFee: 100000, notified: true })
+    expect(crossed.change.cardLinkSkipped).toBeUndefined()
+    expect(mockPartyChange(base, 4, { notifyGuest: false }).change).toMatchObject({ cardLinkSent: false, cardLinkSkipped: 'notify_off' })
+    expect(mockPartyChange({ ...base, customerPhone: undefined, customerEmail: 'a@b.se' }, 4).change).toMatchObject({ cardLinkSent: false, cardLinkSkipped: 'not_textable' })
+    expect(mockPartyChange(base, 3).change).toMatchObject({ cardLinkSent: false })
     expect(crossed.cardNeeded).toMatchObject({ partySize: 4, noShowFee: 100000 })
     expect(mockPartyChange(base, 4, { waiveCard: true })).toMatchObject({ cardNeeded: null, change: { cardRequired: false, cardWaived: true, noShowFee: 0 } })
     expect(mockPartyChange(base, 3).change).toMatchObject({ cardRequired: false, noShowFee: 0 })
@@ -393,6 +406,13 @@ describe('mockPartyChange', () => {
     expect(mockPartyChange(needy, 5).cardNeeded).toMatchObject({ noShowFee: 125000, since: 'x' })
     expect(mockPartyChange(needy, 3).cardNeeded).toBeNull()
     expect(mockPartyChange(needy, 5, { waiveCard: true })).toMatchObject({ cardNeeded: null, change: { cardWaived: true } })
+    // En öppen länk står kvar: inget nytt sms.
+    const linked = { ...needy, customerPhone: '+46701234567', cardLink: { sends: 1, textedAt: 'x', canSend: true } }
+    expect(mockPartyChange(linked, 5).change).toMatchObject({ cardLinkSent: false, cardLinkSkipped: 'already_sent' })
+    // Som servern: ett sms som säkert inte gick skickas igen, och en ny tid får en ny länk.
+    expect(mockPartyChange({ ...linked, cardLink: { ...linked.cardLink, smsFailed: true } }, 5).change).toMatchObject({ cardLinkSent: true })
+    expect(mockPartyChange(linked, 5, { moved: true }).change).toMatchObject({ cardLinkSent: true })
+    expect(mockPartyChange(linked, 5, { moved: true, sends: 3 }).change).toMatchObject({ cardLinkSent: false, cardLinkSkipped: 'limit' })
   })
 })
 
@@ -420,5 +440,152 @@ describe('updateReservation without an API', () => {
     const waived = await updateReservation('mock', current.reservationId, { waiveCard: true }, current)
     expect(waived.cardNeeded).toBeUndefined()
     vi.mocked(api.isApiConfigured).mockReturnValue(true)
+  })
+})
+
+describe('card link after the party grew', () => {
+  const needy = (over: Partial<Reservation> = {}): Reservation => ({
+    // Långt fram: mocken svarar too_soon när starten är nära (som servern).
+    reservationId: 'r1', locationId: 'mock', date: '2099-10-12', startTime: '19:00', endTime: '21:00', tableIds: ['3'],
+    partySize: 6, status: 'reserved', source: 'phone', customerPhone: '+46701234567',
+    cardNeeded: { partySize: 6, noShowFee: 150000, lateCancelFee: 60000 }, ...over,
+  })
+
+  it('who may send: a reserved booking without card, never a walk-in; the server decides once a link exists', () => {
+    expect(canSendCardLink(needy())).toBe(true)
+    expect(canSendCardLink(needy({ customerPhone: undefined }))).toBe(false)
+    expect(canSendCardLink(needy({ source: 'walk_in' }))).toBe(false)
+    expect(canSendCardLink(needy({ status: 'arrived' }))).toBe(false)
+    expect(canSendCardLink(needy({ cardNeeded: undefined }))).toBe(false)
+    expect(canSendCardLink(needy({ cardLink: { sends: 1, canSend: true } }))).toBe(true)
+    expect(canSendCardLink(needy({ cardLink: { sends: 3, canSend: false } }))).toBe(false)
+  })
+
+  it('every skip reason has Swedish text that says who acts', () => {
+    expect(cardLinkSkippedText('too_soon')).toBe('Ingen kortlänk: för nära starttiden')
+    expect(cardLinkSkippedText('sms_unavailable')).toMatch(/Booqys fel|Booqy/)
+    expect(cardLinkSkippedText('no_account')).toMatch(/koppla Stripe/)
+    expect(cardLinkSkippedText(undefined)).toBe('Kort saknas, ingen länk skickades')
+    for (const r of ['already_sent', 'notify_off', 'not_textable', 'too_soon', 'limit', 'sms_unavailable', 'no_short_link',
+      'no_account', 'payment_unavailable', 'sms_failed', 'sms_unconfirmed', 'changed_retry', 'not_reserved', 'no_card_needed'] as const) {
+      expect(cardLinkSkippedText(r)).not.toMatch(/[\u2013\u2014]/)
+      expect(cardLinkSkippedText(r)).not.toBe('Kort saknas, ingen länk skickades')
+    }
+  })
+
+  it('an unconfirmed sms never reads as "no link sent" (it may have gone out and counts)', () => {
+    expect(cardLinkSkippedText('sms_unconfirmed')).toMatch(/kan ha gått iväg/)
+    expect(cardLinkSkippedText('sms_unconfirmed')).toMatch(/Fråga gästen/)
+    expect(cardLinkSkippedText('not_reserved')).toMatch(/^Ingen kortlänk/)
+    expect(cardLinkSkippedText('no_card_needed')).toMatch(/kortet finns redan/)
+  })
+
+  it('the link state: expired page, failed and unconfirmed sms, sent', () => {
+    const now = Date.parse('2026-10-12T16:00:00Z')
+    const link = { sends: 1, textedAt: '2026-10-12T15:05:00Z', expiresAt: '2026-10-12T17:00:00Z', canSend: true }
+    expect(cardLinkStatus(link, 'Europe/Stockholm', now)).toBe('Skickad 17:05')
+    expect(cardLinkStatus({ ...link, smsFailed: true }, 'Europe/Stockholm', now)).toBe('Sms:et gick inte iväg')
+    expect(cardLinkStatus({ ...link, smsUnconfirmed: true }, 'Europe/Stockholm', now)).toBe('Sms:et bekräftades inte')
+    expect(cardLinkStatus(link, 'Europe/Stockholm', Date.parse('2026-10-12T17:00:00Z'))).toBe('Länken har gått ut')
+    expect(cardLinkStatus({ sends: 0, canSend: true }, undefined, now)).toBe('Inte skickad')
+    expect(cardLinkMarker(link, now)).toBe(' · länk skickad')
+    expect(cardLinkMarker(link, Date.parse('2026-10-12T18:00:00Z'))).toBe(' · länken har gått ut')
+    expect(cardLinkMarker({ ...link, smsFailed: true }, now)).toBe('')
+    expect(cardLinkMarker(undefined, now)).toBe('')
+  })
+
+  it('the mock refuses a link like shared/card_link.py _state_blocked', () => {
+    const now = Date.parse('2099-10-12T10:00:00')
+    const need = needy()
+    expect(mockCardLinkBlocked(need, 0, now)).toBeNull()
+    expect(mockCardLinkBlocked({ ...need, status: 'arrived' }, 0, now)).toBe('not_reserved')
+    expect(mockCardLinkBlocked({ ...need, source: 'walk_in' }, 0, now)).toBe('not_reserved')
+    expect(mockCardLinkBlocked({ ...need, cardNeeded: undefined }, 0, now)).toBe('no_card_needed')
+    expect(mockCardLinkBlocked({ ...need, cardOnFile: true }, 0, now)).toBe('no_card_needed')
+    expect(mockCardLinkBlocked(need, 3, now)).toBe('limit')
+    expect(mockCardLinkBlocked({ ...need, customerPhone: '+46812345678' }, 0, now)).toBe('not_textable')
+    expect(mockCardLinkBlocked({ ...need, customerPhone: '+46700000000' }, 0, now)).toBe('not_textable')
+    expect(mockCardLinkBlocked(need, 0, Date.parse('2099-10-12T18:40:00'))).toBe('too_soon')
+  })
+
+  beforeEach(() => resetMockCardLinks())
+
+  it('sends a new link without an API, at most 3, and refuses when no card is needed', async () => {
+    vi.mocked(api.isApiConfigured).mockReturnValue(false)
+    const first = await sendCardLink('mock', 'r1', needy())
+    expect(first).toMatchObject({ cardLinkSent: true, cardLink: { sends: 1, canSend: true } })
+    const third = await sendCardLink('mock', 'r1', needy({ cardLink: { sends: 2, canSend: true } }))
+    expect(third).toMatchObject({ cardLinkSent: true, cardLink: { sends: 3, canSend: false } })
+    expect(await sendCardLink('mock', 'r1', needy({ cardLink: { sends: 3, canSend: false } }))).toMatchObject({ cardLinkSent: false, cardLinkSkipped: 'limit' })
+    await expect(sendCardLink('mock', 'r1', needy({ cardNeeded: undefined }))).rejects.toThrow('no_card_needed')
+    // Sällskapet faller under gränsen: länken stängs.
+    const dropped = await updateReservation('mock', 'r1', { partySize: 2 }, needy({ cardLink: { sends: 1, canSend: true } }))
+    expect(dropped.cardNeeded).toBeUndefined()
+    expect(dropped.cardLink).toBeUndefined()
+    vi.mocked(api.isApiConfigured).mockReturnValue(true)
+  })
+
+  it('the mock counts sends like cardLinkSends: never reset when the link is dropped', async () => {
+    vi.mocked(api.isApiConfigured).mockReturnValue(false)
+    const third = await sendCardLink('mock', 'r1', needy({ cardLink: { sends: 2, textedAt: 'x', canSend: true } }))
+    expect(third.cardLink?.sends).toBe(3)
+    // Under gränsen: cardNeeded och länken tas bort, räkningen står kvar.
+    const small = await updateReservation('mock', 'r1', { partySize: 2 }, third)
+    expect(small.cardLink).toBeUndefined()
+    const big = await updateReservation('mock', 'r1', { partySize: 6 }, small)
+    expect(big.cardNeeded).toBeDefined()
+    expect(big.partyChange).toMatchObject({ cardRequired: true, cardLinkSent: false, cardLinkSkipped: 'limit' })
+    vi.mocked(api.isApiConfigured).mockReturnValue(true)
+  })
+
+  it('the mock texts a new link on a new time (the old page closes), and again after a failed sms', async () => {
+    vi.mocked(api.isApiConfigured).mockReturnValue(false)
+    const linked = needy({ cardLink: { sends: 1, textedAt: 'x', canSend: true } })
+    const moved = await updateReservation('mock', 'r1', { startTime: '20:00', notifyGuest: true }, linked)
+    expect(moved).toMatchObject({ cardLinkSent: true, cardLink: { sends: 2 } })
+    const quiet = await updateReservation('mock', 'r1', { startTime: '21:00', notifyGuest: false }, moved)
+    expect(quiet).toMatchObject({ cardLinkSent: false, cardLinkSkipped: 'notify_off' })
+    expect(quiet.cardLink).toBeUndefined()
+    resetMockCardLinks()
+    const failed = needy({ cardLink: { sends: 1, textedAt: 'x', smsFailed: true, canSend: true } })
+    const grew = await updateReservation('mock', 'r1', { partySize: 7 }, failed)
+    expect(grew.partyChange).toMatchObject({ cardLinkSent: true })
+    expect(grew.cardLink?.sends).toBe(2)
+    resetMockCardLinks()
+    // Ny tid och nytt sällskap i samma ändring: ny länk, inte already_sent.
+    const both = await updateReservation('mock', 'r1', { partySize: 8, startTime: '20:30' }, needy({ cardLink: { sends: 1, textedAt: 'x', canSend: true } }))
+    expect(both.partyChange).toMatchObject({ cardLinkSent: true })
+    vi.mocked(api.isApiConfigured).mockReturnValue(true)
+  })
+
+  it('the mock evening has a booking with a link out and one the guest changed', () => {
+    const list = mockReservations('2026-10-12')
+    expect(list.find((m) => m.cardLink)?.cardLink).toMatchObject({ sends: 1, canSend: true })
+    expect(list.some((m) => guestChange(m))).toBe(true)
+  })
+
+  it('sends sendCardLink to the server', async () => {
+    vi.mocked(api.apiFetch).mockResolvedValueOnce({})
+    await sendCardLink('loc-1', 'r1')
+    expect(api.apiFetch).toHaveBeenCalledWith('/locations/loc-1/reservations/r1', { method: 'PATCH', body: JSON.stringify({ sendCardLink: true }) })
+  })
+})
+
+describe('guest self-change', () => {
+  it('the latest change counts: a staff edit after it takes over', () => {
+    const g = { action: 'guest_changed', previousPartySize: 2, partySize: 4 }
+    expect(guestChange({ history: [{ action: 'created' }, g] })).toBe(g)
+    expect(guestChange({ history: [g, { action: 'status', status: 'arrived' }] })).toBe(g)
+    expect(guestChange({ history: [g, { action: 'edited', fields: ['notes'] }] })).toBeNull()
+    expect(guestChange({ history: [] })).toBeNull()
+    expect(guestChange({})).toBeNull()
+  })
+
+  it('says what it was before, only what changed', () => {
+    expect(guestChangeText({ previousPartySize: 2, partySize: 4, previousDate: 'd', date: 'd', previousStartTime: '18:00', startTime: '18:00' })).toBe('tidigare 2 pers')
+    expect(guestChangeText({ previousPartySize: 4, partySize: 4, previousDate: 'd', date: 'd', previousStartTime: '18:00', startTime: '19:00' })).toBe('tidigare 18:00')
+    expect(guestChangeText({ previousPartySize: 4, partySize: 4, previousDate: '2026-10-11', date: '2026-10-12', previousStartTime: '18:00', startTime: '18:00' }, () => 'lör 11 okt'))
+      .toBe('tidigare lör 11 okt, 18:00')
+    expect(guestChangeText({ partySize: 4 })).toBe('')
   })
 })

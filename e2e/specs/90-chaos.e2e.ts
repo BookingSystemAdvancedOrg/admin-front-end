@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test'
 import { watch } from '../lib/watch'
 import { ready } from '../lib/ui'
-import { pick, waitForOptions } from '../lib/select'
+import { bookedBack, openNewBooking } from '../lib/booking'
 import { Api, stockholmDate } from '../lib/api'
 import { PHONE, RUN } from '../lib/data'
 
@@ -23,19 +23,12 @@ test.describe('Chaos', () => {
   test('double-click Boka on a new booking creates one booking', async ({ page }, info) => {
     const api = await Api.attach(page)
     const date = stockholmDate(5)
-    await page.getByRole('button', { name: 'Ny bokning' }).first().click()
-    const dlg = page.getByRole('dialog', { name: 'Ny bokning' })
-    await dlg.getByLabel('Antal personer').fill('2')
-    await dlg.getByLabel('Datum').fill(date)
-    await dlg.getByLabel('Datum').press('Tab')
-    await waitForOptions(dlg.getByLabel('Tid'))
-    await pick(dlg.getByLabel('Tid'), { index: 3 })
-    await dlg.locator('.table-chip').first().click()
+    await openNewBooking(page, { size: '2', date, timeIndex: 3 })
     const name = `E2E Dubbelklick ${RUN}${Math.random().toString(36).slice(2, 5)}`
-    await dlg.getByLabel('Namn').fill(name)
-    await dlg.getByRole('textbox', { name: 'Telefon', exact: true }).fill(PHONE)
-    await dlg.getByRole('button', { name: 'Boka' }).dblclick()
-    await expect(dlg).toBeHidden({ timeout: 20000 })
+    await page.getByLabel('Namn').fill(name)
+    await page.getByRole('textbox', { name: 'Telefon', exact: true }).fill(PHONE)
+    await page.getByRole('button', { name: 'Boka bordet' }).dblclick()
+    await bookedBack(page)
     const list = await (await api.get(`/reservations?date=${date}`)).json()
     const mine = (list.items ?? []).filter((r: unknown) => JSON.stringify(r).includes(name))
     info.annotations.push({ type: 'bookings created', description: String(mine.length) })
@@ -47,16 +40,15 @@ test.describe('Chaos', () => {
     await ready(page, 'Meny')
     await page.goto('/bokningar')
     await ready(page, 'Bokningar')
-    await page.getByRole('button', { name: 'Ny bokning' }).first().click()
-    await page.getByRole('dialog', { name: 'Ny bokning' }).getByLabel('Namn').fill('E2E Halvfärdig')
+    await openNewBooking(page)
+    await page.getByLabel('Namn').fill('E2E Halvfärdig')
     await page.goBack()
-    await expect(page).toHaveURL(/\/meny/)
+    await expect(page).toHaveURL(/\/bokningar$/)
     await page.goForward()
-    await ready(page, 'Bokningar')
-    await page.getByRole('button', { name: 'Ny bokning' }).first().click()
+    await ready(page, 'Ny bokning')
     await page.reload()
-    await ready(page, 'Bokningar')
-    await expect(page.getByRole('heading', { level: 1, name: 'Bokningar' })).toBeVisible()
+    await ready(page, 'Ny bokning')
+    await expect(page.getByRole('heading', { level: 1, name: 'Ny bokning' })).toBeVisible()
   })
 
   test('two tabs edit the same dish: last save wins or a conflict is shown', async ({ page, context }, info) => {

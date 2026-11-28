@@ -1,4 +1,4 @@
-import { MemoryRouter } from 'react-router-dom'
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -24,14 +24,6 @@ vi.mock('../../shared/AdminTopbar', () => ({
       <h1>{title}</h1>
       {actions}
     </header>
-  ),
-}))
-const created = vi.fn()
-vi.mock('./NewReservationModal', () => ({
-  NewReservationModal: ({ onCreated }: { onCreated: (r: Reservation) => void }) => (
-    <button type="button" onClick={() => onCreated(created())}>
-      Skapa (test)
-    </button>
   ),
 }))
 // Dagens ritning (GET /layout/active); null = inte hämtad, som när den inte går att nå.
@@ -89,7 +81,31 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
+function renderCreated(created: Reservation) {
+  return render(
+    <MemoryRouter initialEntries={[{ pathname: '/bokningar', state: { created } }]}>
+      <BokningarPage />
+    </MemoryRouter>,
+  )
+}
+
 describe('BokningarPage', () => {
+  it('marks a booking the guest changed and a card link that went out', async () => {
+    listReservations.mockResolvedValue([
+      booking({ history: [{ at: '2026-10-11T08:30:00Z', by: 'guest', action: 'guest_changed', previousPartySize: 2, partySize: 4 }] }),
+      booking({
+        reservationId: 'r2', customerName: 'Sara', startTime: '20:00', partySize: 6,
+        cardNeeded: { partySize: 6, noShowFee: 150000, lateCancelFee: 60000 },
+        cardLink: { sends: 1, textedAt: '2026-10-11T08:30:00Z', canSend: true },
+      }),
+      booking({ reservationId: 'r3', customerName: 'Nils', startTime: '21:00', partySize: 6, cardNeeded: { partySize: 6, noShowFee: 150000, lateCancelFee: 60000 } }),
+    ])
+    render(<MemoryRouter><BokningarPage /></MemoryRouter>)
+    expect(await screen.findByText('Ändrad av gästen')).toBeInTheDocument()
+    expect(screen.getByText('Kort saknas · länk skickad')).toBeInTheDocument()
+    expect(screen.getByText('Kort saknas')).toBeInTheDocument()
+  })
+
   it("names a booking's tables in its own layout version, like the email", async () => {
     // Dagens ritning numrerar bordet 5; bokningen gäller version 2 där det är 6.
     activeLabels = new Map([['8ed5290e-t', '5']])
@@ -127,7 +143,7 @@ describe('BokningarPage', () => {
     const first = deferred<Reservation[]>()
     const second = deferred<Reservation[]>()
     listReservations.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise)
-    render(<BokningarPage />)
+    render(<MemoryRouter><BokningarPage /></MemoryRouter>)
 
     await act(async () => first.resolve([booking({ customerName: 'Anna' })]))
     expect(await screen.findByText('Anna')).toBeInTheDocument()
@@ -146,7 +162,7 @@ describe('BokningarPage', () => {
     const slow = deferred<Reservation[]>()
     const fast = deferred<Reservation[]>()
     listReservations.mockReturnValueOnce(slow.promise).mockReturnValueOnce(fast.promise)
-    render(<BokningarPage />)
+    render(<MemoryRouter><BokningarPage /></MemoryRouter>)
 
     await user.click(screen.getByRole('button', { name: 'Nästa dag' }))
     await act(async () => fast.resolve([booking({ reservationId: 'r2', customerName: 'Bertil' })]))
@@ -165,7 +181,7 @@ describe('BokningarPage', () => {
     listReservations.mockResolvedValueOnce([booking()]).mockReturnValueOnce(refresh.promise)
       .mockResolvedValue([booking({ status: 'arrived' })])
     changeStatus.mockResolvedValue(booking({ status: 'arrived' }))
-    const { container } = render(<BokningarPage />)
+    const { container } = render(<MemoryRouter><BokningarPage /></MemoryRouter>)
     const row = () => container.querySelector('.bookings-table tbody tr') as HTMLElement
 
     expect(await screen.findByText('Lamo')).toBeInTheDocument()
@@ -189,7 +205,7 @@ describe('BokningarPage', () => {
       .mockResolvedValueOnce([booking()])
       .mockRejectedValueOnce(new Error('offline'))
       .mockResolvedValue([booking(), booking({ reservationId: 'r2', customerName: 'Nadia', startTime: '20:00' })])
-    render(<BokningarPage />)
+    render(<MemoryRouter><BokningarPage /></MemoryRouter>)
     expect(await screen.findByText('Lamo')).toBeInTheDocument()
     await act(async () => {
       vi.advanceTimersByTime(15_000)
@@ -208,28 +224,36 @@ describe('BokningarPage', () => {
     expect(await screen.findByText('Nadia')).toBeInTheDocument()
   })
 
-  it('a booking made before the day list arrived still shows up', async () => {
+  it('Ny bokning opens the table map page on the chosen day', async () => {
     const user = userEvent.setup()
-    const first = deferred<Reservation[]>()
-    const second = deferred<Reservation[]>()
-    listReservations.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise)
+    listReservations.mockResolvedValue([])
     const today = todayIn('Europe/Stockholm')
-    created.mockReturnValue(booking({ reservationId: 'r9', date: today, customerName: 'Cecilia' }))
-    render(<BokningarPage />)
-
+    function Where() {
+      const l = useLocation()
+      return <p>at {l.pathname + l.search}</p>
+    }
+    render(
+      <MemoryRouter initialEntries={['/bokningar']}>
+        <Routes>
+          <Route path="/bokningar" element={<BokningarPage />} />
+          <Route path="/bokningar/ny" element={<Where />} />
+        </Routes>
+      </MemoryRouter>,
+    )
     await user.click(screen.getByRole('button', { name: 'Ny bokning' }))
-    await user.click(screen.getByRole('button', { name: 'Skapa (test)' }))
-    expect(listReservations).toHaveBeenCalledTimes(2)
+    expect(await screen.findByText(`at /bokningar/ny?datum=${today}`)).toBeInTheDocument()
+  })
 
-    await act(async () => second.resolve([booking({ reservationId: 'r9', date: today, customerName: 'Cecilia' })]))
+  it('a booking just made on Ny bokning shows on its day, marked', async () => {
+    const day = '2026-12-01'
+    listReservations.mockResolvedValue([booking({ reservationId: 'r9', date: day, customerName: 'Cecilia' })])
+    renderCreated(booking({ reservationId: 'r9', date: day, customerName: 'Cecilia' }))
     expect(await screen.findByText('Cecilia')).toBeInTheDocument()
-    // The first, older answer (without the booking) is dropped.
-    await act(async () => first.resolve([]))
-    expect(screen.getByText('Cecilia')).toBeInTheDocument()
+    expect(listReservations).toHaveBeenLastCalledWith(expect.anything(), day)
+    expect(screen.getByText('Bokningen är sparad')).toBeInTheDocument()
   })
 
   it('a booking waiting for the card shows until when it is held, in the list and after creating it', async () => {
-    const user = userEvent.setup()
     const today = todayIn('Europe/Stockholm')
     const pending = booking({
       reservationId: 'r7',
@@ -253,27 +277,20 @@ describe('BokningarPage', () => {
       pendingExpiresAt: '2026-10-12T16:47:00Z',
     })
     listReservations.mockResolvedValue([pending, online])
-    created.mockReturnValue(pending)
-    render(<BokningarPage />)
+    renderCreated(pending)
     expect(await screen.findByText('Nora')).toBeInTheDocument()
     expect(screen.getAllByText('Väntar på kort')).toHaveLength(2)
     // Gästen fick 30 minuter i sms:et; bokningen hålls 2 minuter till.
     expect(screen.getByText('hålls till 18:30')).toBeInTheDocument()
     expect(screen.getByText('hålls till 18:47')).toBeInTheDocument()
 
-    await user.click(screen.getByRole('button', { name: 'Ny bokning' }))
-    await user.click(screen.getByRole('button', { name: 'Skapa (test)' }))
     const status = await screen.findByText('Kortlänk skickad')
     expect(status.closest('.peak')).toHaveTextContent(/20:00 · 6 pers · hålls till 18:30$/)
   })
 
   it('a booking that skipped the card for the start time says so', async () => {
-    const user = userEvent.setup()
     listReservations.mockResolvedValue([])
-    created.mockReturnValue(booking({ reservationId: 'r8', guaranteeSkipped: 'too_soon' }))
-    render(<BokningarPage />)
-    await user.click(screen.getByRole('button', { name: 'Ny bokning' }))
-    await user.click(screen.getByRole('button', { name: 'Skapa (test)' }))
+    renderCreated(booking({ reservationId: 'r8', guaranteeSkipped: 'too_soon' }))
     expect(await screen.findByText('Bokad utan kort (för nära starttiden)')).toBeInTheDocument()
   })
 })

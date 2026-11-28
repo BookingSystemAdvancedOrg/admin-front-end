@@ -27,7 +27,7 @@ import {
   todayIn,
   validEmail,
 } from '../bokningar/bookingsApi'
-import type { AvailabilitySlot, DayStatus } from '../bokningar/bookingsApi'
+import type { AvailabilitySlot, DayStatus, Reservation } from '../bokningar/bookingsApi'
 import { NotifyGuestCheck, StaffPhoneField } from '../bokningar/StaffBookingFields'
 import { SLOT_REFRESH_MS } from '../bokningar/SlotTablePicker'
 import { DateInput } from '../../shared/DateInput'
@@ -41,7 +41,7 @@ import './floor-booking.css'
 import { ErrorNote } from '../../shared/ErrorNote'
 
 /**
- * Boka direkt från bordskartan: personalen trycker på ett ledigt bord, ser
+ * Ny bokning (Bokningar): personalen trycker på ett ledigt bord, ser
  * dess platser och lediga tider, väljer hur gästen bokade (telefon eller
  * drop-in) och fyller i gästen. Planen är den publicerade, gällande (samma
  * bord-id och "Bord 3" som gästerna ser). Bokningen går genom samma
@@ -49,14 +49,25 @@ import { ErrorNote } from '../../shared/ErrorNote'
  * igen och nekar en dubbelbokning (409), varpå tiderna hämtas om.
  */
 export function FloorBooking({
+  title = 'Ny bokning',
   actions,
   notice,
   focus,
+  initialDate,
+  fallback,
+  onCreated,
 }: {
+  /** Efter en sparad bokning (Ny bokning går tillbaka till Bokningar). Utan: kvar på kartan. */
+  onCreated?: (r: Reservation) => void
+  title?: string
   actions?: ReactNode
   notice?: ReactNode
   /** Bordet att markera (länk "Bord 3" från Bokningar, Översikt eller Kön) och dagen. */
   focus?: { tableIds: string[]; date: string | null } | null
+  /** Dagen att börja på (Bokningars valda dag). */
+  initialDate?: string | null
+  /** Visas i stället när platsen saknar publicerad bordskarta. */
+  fallback?: ReactNode
 }) {
   const tenantState = useTenant()
   const { locationId } = tenantState
@@ -69,7 +80,11 @@ export function FloorBooking({
   const [floorId, setFloorId] = useState<string | null>(null)
 
   const [channel, setChannel] = useState<StaffChannel>('phone')
-  const [date, setDate] = useState(today)
+  const [date, setDate] = useState(() =>
+    initialDate && /^\d{4}-\d{2}-\d{2}$/.test(initialDate) && initialDate >= today && initialDate <= lastBookableDate(today)
+      ? initialDate
+      : today,
+  )
   const [partySize, setPartySize] = useState('2')
   const [slots, setSlots] = useState<AvailabilitySlot[] | null>(null)
   const [day, setDay] = useState<DayStatus | null>(null)
@@ -302,6 +317,10 @@ export function FloorBooking({
         notifyGuest: canNotify && notify,
         ...(channel === 'phone' ? { guarantee: waive ? ('waived' as const) : ('sms' as const) } : {}),
       })
+      if (onCreated) {
+        onCreated(created)
+        return
+      }
       const who = `${created.customerName ?? name.trim()}, bord ${label(table)} kl ${created.startTime ?? chosenTime}`
       setDone(
         created.status === 'pending'
@@ -348,14 +367,15 @@ export function FloorBooking({
 
   return (
     <>
-      <AdminTopbar title="Layout" actions={actions} />
+      <AdminTopbar title={title} actions={actions} />
       <div className="admin-main floor-booking">
         {notice}
         {planState === 'loading' && <Loading label="Hämtar bordskartan" />}
         {planState === 'error' && (
           <ErrorNote text={planError} />
         )}
-        {planState === 'none' && (
+        {planState === 'none' && fallback}
+        {planState === 'none' && !fallback && (
           <section className="admin-card table-card">
             <h2 className="card-title">Ingen bordskarta än</h2>
             <p className="cell-muted">Publicera en layout först.</p>

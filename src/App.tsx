@@ -6,6 +6,7 @@ import { DownloadRedirect } from './features/installningar/DownloadRedirect'
 
 const OversiktPage = lazy(pages.oversikt)
 const BokningarPage = lazy(pages.bokningar)
+const NewBookingPage = lazy(pages.nyBokning)
 const BestallningarPage = lazy(pages.bestallningar)
 const MenyPage = lazy(pages.meny)
 const CateringkalkylPage = lazy(pages.cateringkalkyl)
@@ -49,6 +50,7 @@ function App() {
         <Route index element={<OversiktPage />} />
         <Route path="statistik" element={<StatistikPage />} />
         <Route path="bokningar" element={<BokningarPage />} />
+        <Route path="bokningar/ny" element={<NewBookingPage />} />
         <Route path="bestallningar" element={<BestallningarPage />} />
         <Route path="bestallningar/bord/ny" element={<TakeOrderPage />} />
         <Route path="bestallningar/bord/:tabId/lagg-till" element={<TakeOrderPage />} />

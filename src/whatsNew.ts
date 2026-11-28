@@ -128,6 +128,11 @@ export const WHATS_NEW: WhatsNewEntry[] = [
   { n: 118, text: 'Ping för cateringförfrågan' },
   { n: 119, text: 'Signering i Catering' },
   { n: 120, text: 'Platsrad i toppen' },
+  { n: 121, text: 'Ping för cateringändring' },
+  { n: 122, text: 'Bokning kortlänk' },
+  { n: 123, text: 'Bokningar ändrad av gästen' },
+  { n: 124, text: 'Ny bokning på bordskartan' },
+  { n: 125, text: 'Ringar vid tryck' },
 ]
 
 declare const __WHATS_NEW_N__: number | undefined

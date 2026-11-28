@@ -1753,7 +1753,6 @@
     min-width: 44px;
   }
 
-  .layout-mode-switch button,
   .layout-actions .btn {
     min-height: 44px;
   }
@@ -1894,4 +1893,17 @@
 @media (max-width: 600px) {
   .removed-bookings li { grid-template-columns: 5.5em 3.5em minmax(0, 1fr); }
   .removed-bookings-table { grid-column: 3; }
+}
+
+/* Telefonen: redigeraren visas inte, bara en rad om en större skärm. */
+.layout-small-notice {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: var(--r-md);
+  background: var(--tint-blue);
+  color: var(--ink);
+  font-size: 14px;
+  line-height: 1.4;
 }

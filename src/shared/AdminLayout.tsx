@@ -380,7 +380,7 @@ function ShellPalette({ onLogout }: { onLogout: () => void }) {
     const canBook = nav.some((n) => n.to === '/bokningar')
     const actions: PaletteItem[] = [
       ...(canBook
-        ? [{ id: 'a-booking', group: 'Åtgärder' as const, label: 'Ny bokning', icon: 'plus' as const, keywords: 'boka bord gäst', run: () => { requestPageAction('new-booking'); navigate('/bokningar') } }]
+        ? [{ id: 'a-booking', group: 'Åtgärder' as const, label: 'Ny bokning', icon: 'plus' as const, keywords: 'boka bord gäst', run: () => navigate('/bokningar/ny') }]
         : []),
       ...(nav.some((n) => n.to === '/personal')
         ? [{ id: 'a-staff', group: 'Åtgärder' as const, label: 'Bjud in personal', icon: 'staff' as const, keywords: 'medarbetare anställd användare inloggning', run: () => { requestPageAction('invite-staff'); navigate('/personal') } }]

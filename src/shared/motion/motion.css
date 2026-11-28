@@ -40,27 +40,54 @@
 .press-ripple {
   position: fixed;
   z-index: 200;
-  width: 64px;
-  height: 64px;
-  margin: -32px 0 0 -32px;
+  width: 84px;
+  height: 84px;
+  margin: -42px 0 0 -42px;
   border-radius: 50%;
-  border: 2px solid rgba(107, 74, 46, 0.5);
-  background: none;
   pointer-events: none;
-  animation: press-ring 360ms var(--e-out) forwards;
+  --signal: rgba(107, 74, 46, 0.6);
+  background: radial-gradient(circle, rgba(168, 132, 98, 0.4), rgba(168, 132, 98, 0) 32%);
+  animation: press-dot 360ms var(--e-out) forwards;
 }
+/* två ringar, den andra lite efter (samma som Booqy Console) */
 .press-ripple::before,
 .press-ripple::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 2px solid var(--signal);
+  opacity: 0;
+  animation: press-signal 480ms var(--e-out) forwards;
+}
+.press-ripple::after {
+  animation-delay: 120ms;
+}
+/* täta ställen (tabeller, listor, paletten): en ring, inget eko */
+.press-ripple--quiet::after {
   content: none;
 }
 :root[data-theme='dark'] .press-ripple {
-  border-color: rgba(213, 196, 174, 0.55);
-  background: none;
+  --signal: rgba(213, 196, 174, 0.65);
+  background: radial-gradient(circle, rgba(213, 196, 174, 0.35), rgba(213, 196, 174, 0) 32%);
 }
-@keyframes press-ring {
+@keyframes press-signal {
+  0% {
+    scale: 0.12;
+    opacity: 0.95;
+  }
+  55% {
+    opacity: 0.6;
+  }
+  100% {
+    scale: 1;
+    opacity: 0;
+  }
+}
+@keyframes press-dot {
   from {
-    scale: 0.2;
-    opacity: 0.9;
+    scale: 0.4;
+    opacity: 1;
   }
   to {
     scale: 1;

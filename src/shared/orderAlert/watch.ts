@@ -40,7 +40,7 @@ const CATERING_WATCH = {
   graceMs: CATERING_PAGE_GRACE_MS,
   pageFedAt: pageFedCateringAt,
   fetchAndFeed: async (locationId: string) => {
-    const list = await dedupe(cateringKey(locationId), () => listRequests(locationId, 'requested'))
+    const list = await dedupe(cateringKey(locationId), () => listRequests(locationId, 'requested,change_requested'))
     feedCatering(locationId, list, 'other')
   },
 }
@@ -115,7 +115,7 @@ export function useOrderWatch(locationId: string | null, enabled: boolean): void
   useWatch(locationId, enabled, ORDER_WATCH)
 }
 
-/** Cateringförfrågningar: glesare koll, och skalet hämtar bara de som väntar (status requested). */
+/** Cateringförfrågningar: glesare koll, och skalet hämtar bara de som väntar (nya och ändringsönskningar). */
 export function useCateringWatch(locationId: string | null, enabled: boolean): void {
   useWatch(locationId, enabled, CATERING_WATCH)
 }

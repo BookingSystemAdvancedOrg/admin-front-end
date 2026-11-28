@@ -7,7 +7,6 @@ import { Icon } from './Icon'
 import { MORE_SHEET_ID, MoreSheet } from './MoreSheet'
 import type { QuickAction } from './MoreSheet'
 import { openPalette } from './CommandPalette'
-import { requestPageAction } from './nav'
 import { dockPaths, dockSlots, isActiveItem, sheetGroups, useDockHidden, useDockHiding } from './dock'
 import { selectLocation } from './tenant'
 import type { Tenant } from './tenant'
@@ -136,8 +135,7 @@ export function BottomNav({
               aria-label="Ny bokning"
               onClick={() => {
                 close()
-                requestPageAction('new-booking')
-                navigate('/bokningar')
+                navigate('/bokningar/ny')
               }}
             >
               <span className="bq-dock__disc" aria-hidden="true">

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { sameData, useLiveRefresh } from '../../shared/live'
 import { StatTile } from '../../shared/motion/StatTile'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { onPageAction, takePageAction } from '../../shared/nav'
 import { CtaButton } from '../../shared/CtaButton'
 import { Num } from '../../shared/motion/Num'
@@ -8,7 +9,6 @@ import { AdminTopbar } from '../../shared/AdminTopbar'
 import { isApiConfigured } from '../../shared/api'
 import { currentLocation, useTenant } from '../../shared/tenant'
 import { Slot } from '../../shared/slots'
-import { NewReservationModal } from './NewReservationModal'
 import { ReservationModal } from './ReservationModal'
 import {
   ACTIVE_STATUSES,
@@ -17,8 +17,10 @@ import {
   STATUS_LABEL,
   addDays,
   cardDeadline,
+  cardLinkMarker,
   clockLabel,
   dayLabel,
+  guestChange,
   errorMessage,
   LOCATION_NOT_BOOKABLE,
   feeSummary,
@@ -65,9 +67,17 @@ export default function BokningarPage() {
   const isOwner = tenant?.role === 'owner_user'
   const today = todayIn(location?.timezone)
 
-  const [date, setDate] = useState(today)
+  // Ny bokning (egen sida) skickar tillbaka hit med bokningen i historikens state.
+  const navigate = useNavigate()
+  const route = useLocation()
+  const [justMade] = useState(() => (route.state as { created?: Reservation } | null)?.created ?? null)
+  const [date, setDate] = useState(justMade?.date ?? today)
   // Bokningen man just sparade: bocken ritas in en gång och raden blinkar där den hamnade.
-  const [landed, setLanded] = useState<Reservation | null>(null)
+  const [landed, setLanded] = useState<Reservation | null>(justMade)
+  // Bakåt/framåt eller en omladdning visar inte bocken igen.
+  useEffect(() => {
+    if (justMade) navigate('.', { replace: true, state: null })
+  }, [justMade, navigate])
   // Raden går bort vid nästa tryck eller tangent, inte på en timer: då flyttar
   // sig listan bara när personalen själv gör något (ingen layoutförskjutning).
   useEffect(() => {
@@ -90,9 +100,12 @@ export default function BokningarPage() {
   )
   const [showCancelled, setShowCancelled] = useState(false)
   const [openId, setOpenId] = useState<string | null>(null)
-  const [creating, setCreating] = useState(() => takePageAction('new-booking'))
-  // Kommandopaletten (⌘K) kan öppna formuläret direkt.
-  useEffect(() => onPageAction('new-booking', () => setCreating(true)), [])
+  // Kommandopaletten och hjälpen: Ny bokning är en egen sida (bordskartan).
+  useEffect(() => {
+    const go = () => navigate('/bokningar/ny')
+    if (takePageAction('new-booking')) go()
+    return onPageAction('new-booking', go)
+  }, [navigate])
   // Räknas upp vid varje ändring härifrån: ett svar som hämtades före
   // ändringen skriver inte över den.
   const edits = useRef(0)
@@ -182,7 +195,7 @@ export default function BokningarPage() {
             win="Kör!"
             data-tour="booking-new"
             disabled={!locationId || !isApiConfigured()}
-            onClick={() => setCreating(true)}
+            onClick={() => navigate(`/bokningar/ny?datum=${date}`)}
           />
         }
       />
@@ -319,7 +332,12 @@ export default function BokningarPage() {
                           {r.cardOnFile && r.status === 'reserved' && (
                             <span className="cell-muted" title="Kort sparat (kortgaranti)"> <Icon name="card" size={15} /></span>
                           )}
-                          {r.cardNeeded && r.status === 'reserved' && <div className="cell-muted">Kort saknas</div>}
+                          {r.cardNeeded && r.status === 'reserved' && (
+                            <div className="cell-muted">
+                              Kort saknas{cardLinkMarker(r.cardLink)}
+                            </div>
+                          )}
+                          {guestChange(r) && !isCancelled(r.status) && <div className="cell-muted">Ändrad av gästen</div>}
                           {r.status === 'pending' && r.pendingExpiresAt && (
                             <div className="cell-muted">hålls till {clockLabel(cardDeadline(r), r.timezone ?? location?.timezone)}</div>
                           )}
@@ -350,20 +368,6 @@ export default function BokningarPage() {
           today={today}
           onChanged={replace}
           onClose={() => setOpenId(null)}
-        />
-      )}
-      {creating && locationId && (
-        <NewReservationModal
-          locationId={locationId}
-          initialDate={date}
-          today={today}
-          onCreated={(created) => {
-            setCreating(false)
-            setLanded(created)
-            if (created.date === date) replace(created)
-            else setDate(created.date)
-          }}
-          onCancel={() => setCreating(false)}
         />
       )}
     </>

@@ -2,7 +2,7 @@ import { useRef, useState } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { BRANCHES, BRANCH_HINT, BRANCH_LABEL, LEAVES, TREES, branchVisible, isBranch, isTree, searchLeaves } from './settingsTree'
+import { BRANCHES, BRANCH_HINT, BRANCH_LABEL, LEAVES, TREES, branchVisible, isBranch, isTree, leafVisible, searchLeaves } from './settingsTree'
 import type { BranchId, TreeId } from './settingsTree'
 import { BranchHead, BranchPager, SettingsField, SettingsTreeNav, SettingsTreePage, useQuietCardTitle, useViewFocus } from './SettingsTreeView'
 import { buildApples } from './settingsApples'
@@ -36,6 +36,25 @@ describe('settings tree', () => {
     expect(branchVisible('skrivare', owner)).toBe(false)
     expect(branchVisible('google', tenant('owner_user', {}))).toBe(false)
     expect(branchVisible('utseende', staff)).toBe(true)
+  })
+
+  it('hides Bokning and Avbokning och kortgaranti without reservations, and Kö without waitlist', () => {
+    const plain = tenant('owner_user', { ordering: true })
+    expect(branchVisible('bord', plain)).toBe(false)
+    expect(branchVisible('avbokning', plain)).toBe(false)
+    expect(branchVisible('notiser', plain)).toBe(true)
+    const booking = tenant('owner_user', { reservations: true })
+    expect(branchVisible('bord', booking)).toBe(true)
+    expect(branchVisible('avbokning', booking)).toBe(true)
+    const leaf = (label: string) => LEAVES.find((l) => l.label === label)!
+    expect(leafVisible(leaf('Kö'), booking)).toBe(false)
+    expect(leafVisible(leaf('Kö'), tenant('owner_user', { reservations: true, waitlist: true }))).toBe(true)
+    expect(leafVisible(leaf('Påminnelse före besöket'), plain)).toBe(false)
+    expect(leafVisible(leaf('SMS till gästen'), plain)).toBe(false)
+    expect(leafVisible(leaf('E-post till restaurangen'), plain)).toBe(false)
+    expect(leafVisible(leaf('Avsändarnamn i SMS'), plain)).toBe(true)
+    expect(leafVisible(leaf('SMS till gästen'), booking)).toBe(true)
+    expect(searchLeaves('kortgaranti', (b) => branchVisible(b, plain), (l) => leafVisible(l, plain))).toEqual([])
   })
 
   it('finds leaves by label, keyword and branch, without accents, only in visible branches', () => {

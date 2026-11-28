@@ -1,4 +1,6 @@
 import type { IconName } from '../../shared/Icon'
+import type { FeatureKey } from '../../shared/contracts'
+import { BRANCH_FEATURE, featuresHave } from '../../shared/plan'
 import { slotVisible } from '../../shared/slots'
 import type { Tenant } from '../../shared/tenant'
 import { isDesktopShell } from '../../shared/desktopDownloads'
@@ -105,10 +107,15 @@ export function treeOf(branch: BranchId): Tree {
 /** Grenar som bara ägaren ser (personalen ser de andra, utan att kunna ändra). */
 const OWNER_ONLY: BranchId[] = ['abonnemang', 'bokforing', 'statistik', 'behorighet', 'integritet']
 
-/** Syns grenen för den inloggade (roll, plan, skrivbordsappen)? */
+/**
+ * Syns grenen för den inloggade (roll, plan, skrivbordsappen)? Grenarnas
+ * funktioner står i plan.ts (BRANCH_FEATURE): Bokning och Avbokning och
+ * kortgaranti bara med bordsbokning, Beställning och Kvittoskrivare bara med
+ * beställning.
+ */
 export function branchVisible(branch: BranchId, tenant: Tenant | null | undefined): boolean {
   if (OWNER_ONLY.includes(branch)) return tenant?.role === 'owner_user'
-  if (branch === 'bestallning' || branch === 'skrivare') return Boolean(tenant?.entitlements.features.ordering)
+  if (!featuresHave(tenant?.entitlements.features, BRANCH_FEATURE[branch])) return false
   if (branch === 'google') return slotVisible(tenant, 'installningar.verksamhet.google')
   if (branch === 'skrivbordsappen') return !isDesktopShell()
   return true
@@ -124,6 +131,13 @@ export interface Leaf {
   branch: BranchId
   find?: string
   keywords?: string
+  /** Bara när planen har funktionen (grenen kan synas ändå). */
+  feature?: FeatureKey
+}
+
+/** Syns bladet (grenen och bladets egen funktion)? */
+export function leafVisible(leaf: Leaf, tenant: Tenant | null | undefined): boolean {
+  return branchVisible(leaf.branch, tenant) && featuresHave(tenant?.entitlements.features, leaf.feature)
 }
 
 export const LEAVES: Leaf[] = [
@@ -137,12 +151,12 @@ export const LEAVES: Leaf[] = [
   { label: 'Bokningstid', branch: 'bord', keywords: 'sittning längd' },
   { label: 'Sista sittning', branch: 'bord', find: 'Sista sittning' },
   { label: 'Bord vid onlinebokning', branch: 'bord', keywords: 'bordsregler sällskap kombinationer' },
-  { label: 'Kö', branch: 'bord', find: 'Kö', keywords: 'väntelista hålltid' },
+  { label: 'Kö', branch: 'bord', find: 'Kö', keywords: 'väntelista hålltid', feature: 'waitlist' },
   { label: 'Google-profil', branch: 'google', keywords: 'omdömen recensioner' },
-  { label: 'SMS till gästen', branch: 'notiser', keywords: 'sms' },
+  { label: 'SMS till gästen', branch: 'notiser', keywords: 'sms', feature: 'reservations' },
   { label: 'Avsändarnamn i SMS', branch: 'notiser' },
-  { label: 'Påminnelse före besöket', branch: 'notiser', keywords: 'påminnelse' },
-  { label: 'E-post till restaurangen', branch: 'notiser', keywords: 'mejl bokning' },
+  { label: 'Påminnelse före besöket', branch: 'notiser', keywords: 'påminnelse', feature: 'reservations' },
+  { label: 'E-post till restaurangen', branch: 'notiser', keywords: 'mejl bokning', feature: 'reservations' },
   { label: 'Kortgaranti', branch: 'avbokning', keywords: 'kort garanti' },
   { label: 'No-show-avgift', branch: 'avbokning', find: 'No-show', keywords: 'utebliven' },
   { label: 'Avgift vid sen avbokning', branch: 'avbokning', find: 'Avgift sen avbokning', keywords: 'avboka' },
@@ -172,11 +186,11 @@ export function fold(text: string): string {
 }
 
 /** Blad som matchar sökningen (namn, grenens och trädets namn, sökord). */
-export function searchLeaves(query: string, visible: (b: BranchId) => boolean): Leaf[] {
+export function searchLeaves(query: string, visible: (b: BranchId) => boolean, leafOk: (leaf: Leaf) => boolean = () => true): Leaf[] {
   const words = fold(query).split(/\s+/).filter(Boolean)
   if (words.length === 0) return []
   return LEAVES.filter((leaf) => {
-    if (!visible(leaf.branch)) return false
+    if (!visible(leaf.branch) || !leafOk(leaf)) return false
     const hay = fold(`${leaf.label} ${BRANCH_LABEL[leaf.branch]} ${treeOf(leaf.branch).label} ${leaf.keywords ?? ''}`)
     return words.every((w) => hay.includes(w))
   })

@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react'
 import QRCode from 'qrcode'
 import { tokens } from '@booqy/brand'
-import { DESTINATION_LABEL, LINK_SOURCES, campaignSlug, trackedLink } from './marketingApi'
+import { DESTINATION_LABEL, LINK_SOURCES, campaignSlug, destinationsFor, trackedLink } from './marketingApi'
 import type { Destination } from './marketingApi'
 import { InfoTooltip } from '../../shared/InfoTooltip'
 import { Select } from '../../shared/Select'
+import { useTenant } from '../../shared/tenant'
 
 type Page = Exclude<Destination, 'custom'>
 const PAGES: Page[] = ['home', 'book', 'menu', 'order', 'catering']
@@ -16,7 +17,12 @@ const PAGES: Page[] = ['home', 'book', 'menu', 'order', 'catering']
  */
 export function LinksTab({ primaryDomain }: { primaryDomain: string | null }) {
   const [site, setSite] = useState(primaryDomain ? `https://${primaryDomain}` : '')
-  const [page, setPage] = useState<Page>('book')
+  // Bara gästsidor som finns med restaurangens plan (Boka bord kräver bordsbokning ...).
+  const { tenant } = useTenant()
+  const allowed = destinationsFor(tenant?.entitlements.features)
+  const pages = PAGES.filter((p) => allowed.includes(p))
+  const [chosen, setPage] = useState<Page>('book')
+  const page: Page = pages.includes(chosen) ? chosen : 'home'
   const [source, setSource] = useState('instagram')
   const [campaign, setCampaign] = useState('')
   const [qrFor, setQrFor] = useState<{ link: string; image: string } | null>(null)
@@ -63,7 +69,7 @@ export function LinksTab({ primaryDomain }: { primaryDomain: string | null }) {
             <div className="form-field">
               <label htmlFor="mk-l-page">Sida</label>
               <Select id="mk-l-page" value={page} onChange={(e) => setPage(e.target.value as Page)}>
-                {PAGES.map((p) => (
+                {pages.map((p) => (
                   <option key={p} value={p}>{DESTINATION_LABEL[p]}</option>
                 ))}
               </Select>

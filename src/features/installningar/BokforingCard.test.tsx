@@ -97,6 +97,21 @@ describe('BokforingCard', () => {
     expect(await screen.findByText('Sparat.')).toBeInTheDocument()
   })
 
+  it('lists the catering accounts only with catering in the plan, and keeps them on save', async () => {
+    const user = userEvent.setup()
+    const first = render(<BokforingCard locationId="loc-1" />)
+    await screen.findByLabelText(/Stripe-avräkning/)
+    expect(screen.queryByLabelText(/Kundfordringar/)).toBeNull()
+    expect(screen.queryByLabelText(/Förskott från kunder/)).toBeNull()
+    await user.click(screen.getByRole('button', { name: 'Återställ standardkonton' }))
+    await user.click(screen.getByRole('button', { name: 'Spara' }))
+    expect(saveAccounting).toHaveBeenCalledWith('loc-1', expect.objectContaining({ accounts: defaults }))
+    first.unmount()
+    render(<BokforingCard locationId="loc-1" catering />)
+    expect(await screen.findByLabelText(/Kundfordringar \(cateringfakturor\)/)).toBeInTheDocument()
+    expect(screen.getByLabelText(/Förskott från kunder \(catering\)/)).toBeInTheDocument()
+  })
+
   it('explains a Stripe refusal in Swedish', async () => {
     exportAccounting.mockRejectedValue(new ApiError(502, 'stripe_refused'))
     const user = userEvent.setup()

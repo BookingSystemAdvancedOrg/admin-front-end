@@ -12,7 +12,7 @@ const staff: User = {
 const access: StaffAccessConfig = {
   areas: [], defaults: ['bokningar', 'meny'], users: { s1: { add: ['personal'], remove: [] } }, version: 4,
 }
-const tenant = { entitlements: { maxLocations: null, features: {} } }
+const tenant = { entitlements: { maxLocations: null, features: { reservations: true } } }
 
 function open(onSave = vi.fn().mockResolvedValue(undefined)) {
   render(

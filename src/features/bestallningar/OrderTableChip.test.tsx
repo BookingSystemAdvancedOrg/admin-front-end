@@ -45,10 +45,11 @@ vi.mock('../../shared/location', async (orig) => ({
 vi.mock('../../shared/tenant', async (orig) => ({
   ...(await orig<typeof import('../../shared/tenant')>()),
   useTenant: () => ({
-    tenant: { role: 'staff_user', locations: [{ locationId: 'loc-1', name: 'Sole', timezone: 'Europe/Stockholm' }] },
+    tenant: { role: 'staff_user', entitlements: { features }, locations: [{ locationId: 'loc-1', name: 'Sole', timezone: 'Europe/Stockholm' }] },
     locationId: 'loc-1',
     status: 'ready',
   }),
+  useFeatureOn: (k: string) => Boolean(features[k]),
 }))
 
 const table = (id: string, x: number) => ({
@@ -71,10 +72,12 @@ function order(extra: Partial<Order> = {}): Order {
 }
 
 let small = true
+let features: Record<string, boolean> = { reservations: true, ordering: true }
 beforeEach(async () => {
   const { clearTablesCache } = await import('../../shared/tables')
   clearTablesCache()
   small = true
+  features = { reservations: true, ordering: true }
   window.matchMedia = ((query: string) => ({
     matches: small, media: query, addEventListener: () => {}, removeEventListener: () => {},
   })) as unknown as typeof window.matchMedia
@@ -147,6 +150,15 @@ describe('order table chip', () => {
     const gone = screen.getByRole('article', { name: 'Beställning 9, Bord 12' })
     expect(within(gone).getByText('Bord 12')).toBeInTheDocument()
     expect(within(gone).queryByRole('link')).toBeNull()
+  })
+
+  it('without bookings in the plan the table is plain text (Ny bokning does not exist)', async () => {
+    features = { ordering: true }
+    listOrders.mockResolvedValue({ date: '2026-11-17', ordering: { open: true }, orders: [order()] })
+    app()
+    const card = await screen.findByRole('article', { name: 'Beställning 7, Bord 3' })
+    expect(within(card).getByText('Bord 3')).toBeInTheDocument()
+    expect(within(card).queryByRole('link')).toBeNull()
   })
 
   it('ready and finished orders carry the chip too', async () => {

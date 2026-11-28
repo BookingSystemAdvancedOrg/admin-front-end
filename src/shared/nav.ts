@@ -45,7 +45,8 @@ export const NAV_GROUPS: NavGroup[] = [
     id: 'drift',
     label: 'Drift',
     items: [
-      { to: '/bokningar', label: 'Bokningar', icon: 'calendar', tour: 'nav-bokningar', area: 'bokningar' },
+      // Bara när planen har bordsbokning (Booqy Console); annars syns inget om bokningar.
+      { to: '/bokningar', label: 'Bokningar', icon: 'calendar', tour: 'nav-bokningar', feature: 'reservations', area: 'bokningar' },
       // Bara för restauranger vars plan har matbeställning.
       { to: '/bestallningar', label: 'Beställningar', icon: 'bag', tour: 'nav-bestallningar', feature: 'ordering', area: 'bestallningar' },
       // Förfrågningar; inställningar och rabatter nås därifrån (/cateringkalkyl).
@@ -61,7 +62,8 @@ export const NAV_GROUPS: NavGroup[] = [
     label: 'Restaurang',
     items: [
       { to: '/meny', label: 'Meny', icon: 'book', tour: 'nav-meny', area: 'meny' },
-      { to: '/layout', label: 'Layout', icon: 'tool-floor', tour: 'nav-layout', area: 'layout' },
+      // Bordskartan används av bokningarna och beställningarna vid bordet.
+      { to: '/layout', label: 'Layout', icon: 'tool-floor', tour: 'nav-layout', feature: ['reservations', 'ordering'], area: 'layout' },
       // Medarbetarnas inloggningar och behörigheter.
       { to: '/personal', label: 'Personal', icon: 'staff', tour: 'nav-personal', area: 'personal' },
     ],

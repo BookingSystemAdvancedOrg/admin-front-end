@@ -18,16 +18,23 @@ const labels = (t: Tenant) => {
 
 describe('dockSlots and sheetGroups', () => {
   it('lays out Översikt, Bokningar, Ny bokning, slot 4 and Mer', () => {
-    expect(dockSlots(tenant({ ordering: true })).map((s) => (s.kind === 'page' ? s.item.to : s.kind))).toEqual([
+    expect(dockSlots(tenant({ reservations: true, ordering: true })).map((s) => (s.kind === 'page' ? s.item.to : s.kind))).toEqual([
       '/', '/bokningar', 'new-booking', '/bestallningar', 'more',
     ])
-    expect(dockSlots(tenant({})).map((s) => (s.kind === 'page' ? s.item.to : s.kind))).toEqual([
+    expect(dockSlots(tenant({ reservations: true })).map((s) => (s.kind === 'page' ? s.item.to : s.kind))).toEqual([
       '/', '/bokningar', 'new-booking', '/meny', 'more',
     ])
   })
 
+  it('has no Bokningar and no Ny bokning when the plan has no reservations', () => {
+    const slots = dockSlots(tenant({ ordering: true }))
+    expect(slots.map((s) => (s.kind === 'page' ? s.item.to : s.kind))).toEqual(['/', '/bestallningar', 'more'])
+    const sheet = sheetGroups(tenant({ ordering: true }), dockPaths(slots)).flatMap((g) => g.items.map((i) => i.to))
+    expect(sheet).not.toContain('/bokningar')
+  })
+
   it('splits visibleNav exactly once between bar and sheet', () => {
-    for (const t of [tenant({}), tenant({ ordering: true, catering: true, events: true, marketing: true }), tenant({ ordering: true, giftCards: true }, 'staff_user')]) {
+    for (const t of [tenant({}), tenant({ reservations: true, ordering: true, catering: true, events: true, marketing: true }), tenant({ ordering: true, giftCards: true }, 'staff_user')]) {
       const { bar, sheet } = labels(t)
       expect([...bar, ...sheet].sort()).toEqual(visibleNav(t).map((i) => i.label).sort())
     }

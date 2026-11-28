@@ -1,3 +1,6 @@
+import { ApiError } from '../../shared/api'
+import { errorText } from '../catering/cateringApi'
+
 /**
  * MOCKDATA för Cateringkalkyl - precis som avbokningspolicyn i Inställningar
  * (installningar/data.ts) finns ingen backend-rutt för det här än. Rena
@@ -135,4 +138,12 @@ export function parseKronor(value: string): number | null {
   if (!/^\d+(\.\d{1,2})?$/.test(v)) return null
   const n = Number(v)
   return n <= 10000 ? n : null
+}
+
+/** Cateringmenyns sparfel som text (en samtidig ändring säger vad som hände). */
+export function menuError(err: unknown, action = 'Cateringmenyn sparades inte.'): string {
+  if (err instanceof ApiError && err.message === 'changed_retry') {
+    return 'Någon annan ändrade menyn nyss. Nu syns det senaste. Gör din ändring igen.'
+  }
+  return errorText(err, action)
 }

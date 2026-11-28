@@ -180,3 +180,31 @@ describe('apiFetch quiet', () => {
     window.removeEventListener(DATA_CHANGED_EVENT, changed)
   })
 })
+
+describe('apiFetch och planen', () => {
+  it('säger till skalet när en funktion inte längre ingår i planen (403 feature_not_in_plan)', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(json(403, { error: 'feature_not_in_plan' })))
+    const { apiFetch, PLAN_CHANGED_EVENT } = await loadApi()
+    const heard = vi.fn()
+    window.addEventListener(PLAN_CHANGED_EVENT, heard)
+    await expect(apiFetch('/locations/l/reservations')).rejects.toMatchObject({ status: 403, code: 'feature_not_in_plan' })
+    window.removeEventListener(PLAN_CHANGED_EVENT, heard)
+    expect(heard).toHaveBeenCalledTimes(1)
+    // Samma modulinstans som api.ts fick efter resetModules.
+    const { isPlanPending, resetPlanPending } = await import('./planPending')
+    expect(isPlanPending()).toBe(true)
+    resetPlanPending()
+  })
+
+  it('ett annat 403 säger ingenting om planen', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(json(403, { error: 'no_access' })))
+    const { apiFetch, PLAN_CHANGED_EVENT } = await loadApi()
+    const heard = vi.fn()
+    window.addEventListener(PLAN_CHANGED_EVENT, heard)
+    await expect(apiFetch('/locations/l/reservations')).rejects.toMatchObject({ status: 403 })
+    window.removeEventListener(PLAN_CHANGED_EVENT, heard)
+    expect(heard).not.toHaveBeenCalled()
+    const { isPlanPending } = await import('./planPending')
+    expect(isPlanPending()).toBe(false)
+  })
+})

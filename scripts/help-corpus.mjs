@@ -40,7 +40,7 @@ const EXTRA_PAGES = {
 // Inställningar: personalen kan bara ändra Utseende och ljud (och se appen),
 // resten är ägarens. Grenar som kräver en funktion i planen.
 const SETTINGS_STAFF = ['utseende', 'skrivbordsappen']
-const SETTINGS_FEATURE = { bestallning: 'ordering', skrivare: 'ordering', google: 'googleBusiness' }
+const SETTINGS_FEATURE = { bord: 'reservations', avbokning: 'reservations', bestallning: 'ordering', skrivare: 'ordering', google: 'googleBusiness' }
 // Enskilda rader som bara syns med en funktion eller ett område (data-help-id -> villkor).
 const ANCHOR_ACCESS = { 'utseende:bestallningsljud': { feature: 'ordering', area: 'bestallningar' } }
 // Inte delar av den inloggade appen (eller assistenten själv).

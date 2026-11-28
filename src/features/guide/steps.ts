@@ -9,6 +9,7 @@
  * - `feature`: bara när restaurangens plan har funktionen.
  */
 import type { FeatureKey } from '../../shared/contracts'
+import { featuresHave, pathAllowedBy } from '../../shared/plan'
 
 export interface GuideStep {
   id: string
@@ -31,7 +32,7 @@ export const GUIDE_STEPS: GuideStep[] = [
     route: '/',
     title: 'Välkommen till Booqy Admin',
     text:
-      'Här sköter du restaurangens bokningar, beställningar, meny och catering. ' +
+      'Här sköter du restaurangen i Booqy. ' +
       'Guiden visar steg för steg hur allt fungerar - det tar ett par minuter.',
   },
   {
@@ -49,7 +50,7 @@ export const GUIDE_STEPS: GuideStep[] = [
     target: 'nav-oversikt',
     section: 'Översikt',
     title: 'Översikt',
-    text: 'Dagens läge på ett ställe: öppettider, bokningar, beställningar och det som väntar på dig.',
+    text: 'Dagens läge på ett ställe och det som väntar på dig.',
   },
   {
     id: 'kom-igang',
@@ -113,7 +114,7 @@ export const GUIDE_STEPS: GuideStep[] = [
     ownerOnly: true,
     title: 'Betalningar',
     text:
-      'Koppla restaurangens konto hos Stripe för att ta betalt online - för beställningar, catering och kortgaranti. Pengarna går direkt till er.',
+      'Koppla restaurangens konto hos Stripe för att ta betalt online. Pengarna går direkt till er.',
   },
   {
     id: 'set-notiser',
@@ -121,13 +122,14 @@ export const GUIDE_STEPS: GuideStep[] = [
     target: 'settings-tab-notiser',
     ownerOnly: true,
     title: 'Notiser',
-    text: 'Välj om gästerna får sms, när påminnelsen skickas och om ni vill få mejl vid nya bokningar.',
+    text: 'Välj om gästerna får sms och vilka mejl ni vill få.',
   },
   {
     id: 'set-avbokning',
     route: '/installningar#avbokning',
     target: 'settings-tab-avbokning',
     ownerOnly: true,
+    feature: 'reservations',
     title: 'Avbokning och kortgaranti',
     text:
       'Kortgaranti för större sällskap: gästen lägger in sitt kort när hen bokar, och ni kan ta en avgift om ingen kommer.',
@@ -155,6 +157,7 @@ export const GUIDE_STEPS: GuideStep[] = [
     route: '/installningar#bord',
     target: 'settings-tab-bord',
     ownerOnly: true,
+    feature: 'reservations',
     title: 'Bokning',
     text:
       'Hur länge en bokning varar, hur många gäster varje bord passar online och vilka bord som kan ställas ihop för större sällskap.',
@@ -196,6 +199,7 @@ export const GUIDE_STEPS: GuideStep[] = [
     id: 'bokningar',
     route: '/bokningar',
     target: 'nav-bokningar',
+    feature: 'reservations',
     section: 'Bokningar',
     title: 'Bokningar',
     text: 'Alla bordsbokningar - både de gästerna gör online och de ni lägger in själva.',
@@ -204,6 +208,7 @@ export const GUIDE_STEPS: GuideStep[] = [
     id: 'booking-day',
     route: '/bokningar',
     target: 'booking-day',
+    feature: 'reservations',
     title: 'Välj dag',
     text: 'Bläddra mellan dagar med pilarna eller välj ett datum.',
   },
@@ -211,6 +216,7 @@ export const GUIDE_STEPS: GuideStep[] = [
     id: 'booking-list',
     route: '/bokningar',
     target: 'booking-list',
+    feature: 'reservations',
     title: 'Hantera en bokning',
     text:
       'Tryck på en bokning för att markera gästen som anländ, ändra tid eller bord, markera utebliven eller avboka. Gästen får besked automatiskt.',
@@ -219,6 +225,7 @@ export const GUIDE_STEPS: GuideStep[] = [
     id: 'booking-new',
     route: '/bokningar',
     target: 'booking-new',
+    feature: 'reservations',
     title: 'Ny bokning',
     text: 'Ringer en gäst eller kommer in direkt? Lägg in bokningen här så blir bordet upptaget online också.',
   },
@@ -307,6 +314,7 @@ export const GUIDE_STEPS: GuideStep[] = [
     id: 'layout',
     route: '/layout',
     target: 'nav-layout',
+    feature: ['reservations', 'ordering'],
     section: 'Layout',
     title: 'Layout',
     text: 'Rita matsalen. Gästerna väljer bord på den här planritningen när de bokar online.',
@@ -315,6 +323,7 @@ export const GUIDE_STEPS: GuideStep[] = [
     id: 'layout-tools',
     route: '/layout',
     target: 'layout-tools',
+    feature: ['reservations', 'ordering'],
     title: 'Rita',
     text: 'Välj ett verktyg (eller tryck dess bokstav): rita mark (väggar kommer automatiskt), lägg till fönster, entré och bord. Dra för att flytta, Cmd/Ctrl+Z ångrar. Tryck ? för alla kortkommandon.',
   },
@@ -322,6 +331,7 @@ export const GUIDE_STEPS: GuideStep[] = [
     id: 'layout-publish',
     route: '/layout',
     target: 'layout-publish',
+    feature: ['reservations', 'ordering'],
     title: 'Publicera',
     text: 'Ändringar sparas som utkast. När du publicerar ser gästerna den nya planritningen.',
   },
@@ -367,7 +377,7 @@ export const GUIDE_STEPS: GuideStep[] = [
     section: 'Statistik',
     title: 'Statistik',
     text:
-      'Omsättning, bokningar, uteblivna gäster, när gästerna kommer och vad de beställer, för en period i taget och jämfört med perioden före.',
+      'Restaurangens siffror för en period i taget, jämfört med perioden före.',
   },
 
   // --- Marknadsföring --------------------------------------------------------
@@ -399,12 +409,17 @@ export interface GuideContext {
   locations?: number
 }
 
-/** Stegen för just den här användaren (roll och restaurangens plan). */
+/**
+ * Stegen för just den här användaren (roll och restaurangens plan). Ett
+ * steg vars sida inte ingår i planen visas aldrig (plan.ts), även om steget
+ * själv saknar `feature`: guiden skulle annars gå till en sida som inte finns.
+ */
 export function stepsFor(ctx: GuideContext): GuideStep[] {
   return GUIDE_STEPS.filter(
     (s) =>
       (!s.ownerOnly || ctx.isOwner) &&
-      (!s.feature || [s.feature].flat().some((k) => Boolean(ctx.features[k]))) &&
+      featuresHave(ctx.features, s.feature) &&
+      (!s.route || pathAllowedBy(ctx.features, s.route)) &&
       (!s.multiLocation || (ctx.locations ?? 1) > 1),
   )
 }

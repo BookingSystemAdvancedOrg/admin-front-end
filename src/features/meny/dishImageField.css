@@ -1,0 +1,114 @@
+/* Bildfältet i rättens popup (DishImageField): uppladdning, fokus och
+   förhandsvisning. Används av menyn och cateringmenyn. */
+
+.dish-upload {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 16px;
+}
+
+.dish-upload-actions {
+  display: flex;
+  flex: 1 1 180px;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
+}
+
+.dish-upload-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* --- Bildens fokus (FocusFrame.tsx): dra bilden i ramen ------------------- */
+
+.dish-focus-frame {
+  position: relative;
+  flex: 0 0 auto;
+  width: 176px;
+  aspect-ratio: 4 / 3;
+  overflow: hidden;
+  border-radius: var(--r-md);
+  background: var(--glass-well);
+  box-shadow: inset 0 0 0 1px transparent;
+  cursor: grab;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.dish-focus-frame.is-dragging {
+  cursor: grabbing;
+}
+
+.dish-focus-img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  pointer-events: none;
+  -webkit-user-drag: none;
+}
+
+/* tredjedelslinjer och en tunn kant, tydligare under dragning */
+.dish-focus-grid {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px transparent;
+  background:
+    linear-gradient(90deg, transparent calc(33.333% - 0.5px), rgb(var(--bq-snow-rgb) / 0.55) calc(33.333% - 0.5px), rgb(var(--bq-snow-rgb) / 0.55) calc(33.333% + 0.5px), transparent calc(33.333% + 0.5px), transparent calc(66.666% - 0.5px), rgb(var(--bq-snow-rgb) / 0.55) calc(66.666% - 0.5px), rgb(var(--bq-snow-rgb) / 0.55) calc(66.666% + 0.5px), transparent calc(66.666% + 0.5px)),
+    linear-gradient(180deg, transparent calc(33.333% - 0.5px), rgb(var(--bq-snow-rgb) / 0.55) calc(33.333% - 0.5px), rgb(var(--bq-snow-rgb) / 0.55) calc(33.333% + 0.5px), transparent calc(33.333% + 0.5px), transparent calc(66.666% - 0.5px), rgb(var(--bq-snow-rgb) / 0.55) calc(66.666% - 0.5px), rgb(var(--bq-snow-rgb) / 0.55) calc(66.666% + 0.5px), transparent calc(66.666% + 0.5px));
+  opacity: 0;
+  transition: opacity var(--dur-fast) var(--ease-out);
+  pointer-events: none;
+}
+
+.dish-focus-frame:hover .dish-focus-grid,
+.dish-focus-frame:focus-visible .dish-focus-grid {
+  opacity: 0.6;
+}
+
+.dish-focus-frame.is-dragging .dish-focus-grid {
+  opacity: 1;
+}
+
+.dish-focus-frame:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 1px transparent, 0 0 0 3px var(--focus);
+}
+
+.dish-focus-help {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+/* så här blir den runda tallriken på gästsajten */
+.dish-focus-plate {
+  flex: 0 0 auto;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  object-fit: cover;
+  box-shadow: 0 0 0 2px transparent, 0 0 0 3px transparent;
+}
+
+.dish-focus-hint {
+  margin: 0;
+  min-width: 0;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--muted);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dish-focus-grid {
+    transition: none;
+  }
+}

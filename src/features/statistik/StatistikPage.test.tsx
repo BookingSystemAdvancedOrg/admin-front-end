@@ -62,7 +62,7 @@ beforeEach(() => {
   localStorage.clear()
   fetchInsights.mockReset()
   fetchInsights.mockImplementation(async (f: Filters) => sampleInsights(f, '2026-10-22', tenant.role === 'owner_user'))
-  tenant = { role: 'owner_user', locations, entitlements: { features: { ordering: true, catering: true, marketing: true } } }
+  tenant = { role: 'owner_user', locations, entitlements: { features: { reservations: true, ordering: true, catering: true, marketing: true } } }
 })
 
 describe('StatistikPage', () => {
@@ -85,6 +85,45 @@ describe('StatistikPage', () => {
     }
     // Flera platser: alla platser som standard.
     expect(periodCalls()[0][0]).toMatchObject({ locationId: 'all', compare: 'previous' })
+  })
+
+  it('shows nothing about bookings without reservations in the plan, even with old data', async () => {
+    tenant = { ...tenant, entitlements: { features: { ordering: true } } }
+    renderAt()
+    expect(await screen.findByText('Så gick det')).toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'Idag' })).toBeNull()
+    for (const title of ['Gäster och bokningar', 'Beläggning', 'Catering', 'Hemsidan']) {
+      expect(screen.queryByText(title, { selector: '.ds-acc-title' })).toBeNull()
+    }
+    expect(screen.getByText('Beställningar och meny', { selector: '.ds-acc-title' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Förklaring: Bokningar' })).toBeNull()
+    expect(screen.queryByRole('link', { name: /Till bokningarna/ })).toBeNull()
+  })
+
+  it('has no booking channel filter without reservations, and ignores an old ?channel=', async () => {
+    tenant = { ...tenant, entitlements: { features: { ordering: true } } }
+    renderAt('/statistik?channel=phone')
+    expect(await screen.findByText('Så gick det')).toBeInTheDocument()
+    expect(screen.queryByLabelText('Bokningskanal')).toBeNull()
+    expect(screen.getByLabelText('Pass')).toBeInTheDocument()
+    expect(periodCalls().every((c) => c[0].channel === 'all')).toBe(true)
+  })
+
+  it('shows Hemsidan figures only for what the plan has', async () => {
+    tenant = { ...tenant, entitlements: { features: { ordering: true, marketing: true } } }
+    renderAt()
+    const web = (await screen.findByText('Hemsidan', { selector: '.ds-acc-title' })).closest('details')!
+    expect(web.querySelector('dl')?.textContent).toContain('Beställningar')
+    expect(web.querySelector('dl')?.textContent).not.toContain('Bokningar')
+    expect(web.textContent).not.toMatch(/bokning/i)
+    expect(web.querySelector('[data-label="Bokningar"]')).toBeNull()
+  })
+
+  it('has the booking channel filter and Hemsidan bookings with reservations', async () => {
+    renderAt()
+    expect(await screen.findByLabelText('Bokningskanal')).toBeInTheDocument()
+    const web = (await screen.findByText('Hemsidan', { selector: '.ds-acc-title' })).closest('details')!
+    expect(web.querySelector('dl')?.textContent).toContain('Bokningar')
   })
 
   it('remembers which sections are open', async () => {

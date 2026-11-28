@@ -24,7 +24,7 @@ vi.mock('./guideApi', async (importOriginal) => {
 // jsdom ritar ingen layout: låt alla mål "synas".
 const realRects = Element.prototype.getClientRects
 
-const ALL = { ordering: true, catering: true }
+const ALL = { reservations: true, ordering: true, catering: true }
 
 function Nav() {
   const { start } = useGuide()
@@ -190,7 +190,7 @@ describe('Guide', () => {
 
   it('moves past steps whose button is not on the page (e.g. an empty menu)', async () => {
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
-    await renderGuide({ owner: false, features: {}, emptyMenu: true })
+    await renderGuide({ owner: false, features: { reservations: true }, emptyMenu: true })
     await next(user, 'Visa mig')
     await next(user)
     await next(user)
@@ -235,6 +235,17 @@ describe('Guide', () => {
     await renderGuide()
     expect(screen.queryByRole('dialog')).toBeNull()
     expect(guideDoneOnAccount).not.toHaveBeenCalled()
+  })
+
+  it('has no booking, table settings or layout steps without reservations (layout comes back with ordering)', () => {
+    const ids = (features: Record<string, boolean>) => stepsFor({ isOwner: true, features }).map((s) => s.id)
+    const none = ids({})
+    for (const id of ['bokningar', 'booking-day', 'booking-list', 'booking-new', 'set-bord', 'set-avbokning', 'layout', 'layout-tools', 'layout-publish']) {
+      expect(none).not.toContain(id)
+    }
+    expect(ids({ ordering: true })).toContain('layout')
+    expect(ids({ ordering: true })).not.toContain('bokningar')
+    expect(ids({ reservations: true })).toEqual(expect.arrayContaining(['bokningar', 'set-bord', 'layout']))
   })
 
   it('only counts the location step when the restaurant has several locations', () => {

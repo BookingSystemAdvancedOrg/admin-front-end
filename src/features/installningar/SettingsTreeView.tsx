@@ -269,10 +269,13 @@ export function SettingsField({
   onBranch,
   onLeaf,
   onPersonal,
+  leafOk,
 }: {
   trees: VisibleTree[]
   apples: Partial<Record<TreeId, Apple[]>>
   visible: (b: BranchId) => boolean
+  /** Bladets egen funktion i planen (t.ex. Kö kräver waitlist). */
+  leafOk?: (leaf: Leaf) => boolean
   onTree: (t: TreeId) => void
   onBranch: (b: BranchId) => void
   onLeaf: (leaf: Leaf) => void
@@ -280,7 +283,7 @@ export function SettingsField({
 }) {
   return (
     <div className="stree-field">
-      <LeafSearch visible={visible} onLeaf={onLeaf} />
+      <LeafSearch visible={visible} onLeaf={onLeaf} leafOk={leafOk} />
       <div className="stree-grid">
         {trees.map((tree, i) => (
           <section key={tree.id} className="admin-card stree-card" style={staggerStyle(i)} aria-labelledby={`stree-${tree.id}`}>
@@ -413,11 +416,11 @@ export function BranchPager({ order, branch, onBranch }: { order: BranchId[]; br
 }
 
 /** Sökfältet på fältet: hittar en inställning och hoppar till dess gren. */
-function LeafSearch({ visible, onLeaf }: { visible: (b: BranchId) => boolean; onLeaf: (leaf: Leaf) => void }) {
+function LeafSearch({ visible, onLeaf, leafOk }: { visible: (b: BranchId) => boolean; onLeaf: (leaf: Leaf) => void; leafOk?: (leaf: Leaf) => boolean }) {
   const id = useId()
   const [query, setQuery] = useState('')
   const [active, setActive] = useState(0)
-  const results = useMemo(() => searchLeaves(query, visible), [query, visible])
+  const results = useMemo(() => searchLeaves(query, visible, leafOk), [query, visible, leafOk])
   const current = Math.min(active, Math.max(results.length - 1, 0))
   const searching = query.trim().length > 0
   // Utan träffar ingen lista (en tom listbox är fel); raden nedan säger det.

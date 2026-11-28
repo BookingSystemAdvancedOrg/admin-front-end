@@ -28,7 +28,8 @@ function setTenant(features: Record<string, boolean>, opts: { role?: string; ins
     name: 'Roma',
     role: opts.role ?? 'owner_user',
     locations: opts.locations ?? ONE,
-    entitlements: { maxLocations: null, features },
+    // Bordsbokning ingår om testet inte säger annat ({ reservations: false }).
+    entitlements: { maxLocations: null, features: { reservations: true, ...features } },
     ...(opts.insights ? { insights: { staffAccess: opts.insights } } : {}),
   }
 }
@@ -267,6 +268,15 @@ describe('BottomNav on phones', () => {
     renderAt()
     fireEvent.click(within(dock()).getByRole('button', { name: 'Ny bokning' }))
     expect(screen.getByTestId('where')).toHaveTextContent('/bokningar')
+  })
+
+  it('has no Bokningar and no Ny bokning button without reservations in the plan', () => {
+    setTenant({ reservations: false, ordering: true })
+    renderAt()
+    expect(within(dock()).queryByRole('button', { name: 'Ny bokning' })).toBeNull()
+    expect(within(dock()).queryByRole('link', { name: 'Bokningar' })).toBeNull()
+    const s = openSheet()
+    expect(within(s).queryByText('Bokningar')).toBeNull()
   })
 
   // (g) Guiden på telefonen

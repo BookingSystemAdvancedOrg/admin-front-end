@@ -4,6 +4,8 @@ import type { Tenant } from '../../shared/tenant'
 import { AREAS, canOpen } from '../../shared/access'
 import type { Area } from '../../shared/access'
 import { isDesktopShell } from '../../shared/desktopDownloads'
+import { pathAllowedBy, planAllows } from '../../shared/plan'
+import { branchVisible, isBranch } from '../installningar/settingsTree'
 import data from './helpKb.json'
 
 /**
@@ -158,7 +160,7 @@ export function viewOf(tenant: Tenant | null): HelpView {
 export const DOWNLOAD_ENTRIES = ['ladda-ner-appen']
 
 /** Får den inloggade se hjälptexten (roll, plan, statistik)? Samma regel som servern. */
-export function entryVisible(entry: Pick<HelpEntry, 'id' | 'audience' | 'feature' | 'insights' | 'area'>, view: HelpView): boolean {
+export function entryVisible(entry: Pick<HelpEntry, 'id' | 'audience' | 'feature' | 'insights' | 'area'> & { route?: string | null }, view: HelpView): boolean {
   // Om att ladda ner appen: inte i skrivbordsappen själv.
   if (DOWNLOAD_ENTRIES.includes(entry.id) && isDesktopShell()) return false
   // Med ett område avgör behörigheten, annars rollen.
@@ -172,6 +174,8 @@ export function entryVisible(entry: Pick<HelpEntry, 'id' | 'audience' | 'feature
     const keys = Array.isArray(entry.feature) ? entry.feature : [entry.feature]
     if (!keys.some((k) => view.features[k])) return false
   }
+  // Texten om en sida som inte ingår i planen (Bokningar utan bordsbokning ...).
+  if (entry.route && !pathAllowedBy(view.features, entry.route)) return false
   if (entry.insights && view.role !== 'owner_user' && !view.staffInsights) return false
   return true
 }
@@ -191,6 +195,9 @@ export function actionAllowed(action: HelpAction, tenant: Tenant | null): boolea
   if (isDesktopShell() && (action.to === '/ladda-ner' || action.hash === 'skrivbordsappen')) return false
   const item = NAV_ITEMS.find((n) => onItem(action.to, n))
   if (item && !navVisible(item, tenant)) return false
+  // Sidor och inställningsgrenar utanför planen (även /cateringkalkyl, som inte står i menyn).
+  if (!planAllows(`${action.to}${action.hash ? `#${action.hash}` : ''}`, tenant)) return false
+  if (action.to === '/installningar' && action.hash && isBranch(action.hash) && tenant && !branchVisible(action.hash, tenant)) return false
   if (action.to === '/avtal' && tenant?.role !== 'owner_user') return false
   if (action.pageAction !== undefined && !(PAGE_ACTIONS as readonly string[]).includes(action.pageAction)) return false
   if (action.hash !== undefined && !SAFE.test(action.hash)) return false

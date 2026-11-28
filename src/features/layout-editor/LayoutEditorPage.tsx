@@ -10,6 +10,7 @@ import { useAuth } from '../auth/useAuth'
 import { AdminTopbar } from '../../shared/AdminTopbar'
 import { useUnsavedGuard } from '../../shared/unsaved'
 import { getStoredLocationId, useLocationId } from '../../shared/location'
+import { hasFeature, useTenant } from '../../shared/tenant'
 import { LayoutVersionsModal } from './LayoutVersionsModal'
 import {
   GRID,
@@ -203,7 +204,11 @@ function useSmallScreen(): boolean {
 export default function LayoutEditorPage() {
   const small = useSmallScreen()
   const [params] = useSearchParams()
-  if (params.get('bord')) return <Navigate to={`/bokningar/ny?${params.toString()}`} replace />
+  const { tenant } = useTenant()
+  // Utan bordsbokning i planen finns ingen Ny bokning: då bara redigeraren.
+  if (params.get('bord')) {
+    return <Navigate to={hasFeature(tenant, 'reservations') ? `/bokningar/ny?${params.toString()}` : '/layout'} replace />
+  }
   if (small) {
     return (
       <>

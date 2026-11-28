@@ -1,0 +1,152 @@
+/* Rättens bild i listan och raden som öppnar redigeringen (DishThumb, DishRow,
+   CateringDishRow). Egen fil så att cateringmenyn kan använda dem utan meny.css. */
+
+.dish-photo {
+  display: block;
+  width: 56px;
+  height: 44px;
+  border-radius: var(--r-md);
+  object-fit: cover;
+  border: 1px solid var(--border);
+}
+
+.dish-placeholder {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 56px;
+  height: 44px;
+  border-radius: var(--r-md);
+  background: var(--glass-well);
+  border: 1px dashed var(--border);
+  font-size: 18px;
+  color: var(--muted);
+}
+
+.dish-placeholder.large {
+  width: 96px;
+  height: 72px;
+  font-size: 26px;
+  flex-shrink: 0;
+}
+
+/* Menylistan som kort (meny.css: .meny-scroll): markeringen följer kortet. Står
+   före grundreglerna nedan, som i meny.css förut, så ordningen är densamma. */
+@container meny-list (max-width: 600px) {
+  .dish-row {
+    border-radius: var(--r-md);
+    transition: background-color var(--dur-fast) var(--ease-out);
+  }
+
+  .dish-row:hover > td,
+  .dish-row:focus-visible > td {
+    background-color: transparent !important;
+  }
+
+  .dish-row:hover,
+  .dish-row:focus-visible {
+    background-color: color-mix(in srgb, var(--glass-highlight) 55%, transparent);
+  }
+
+  .dish-row:focus-visible {
+    outline: none;
+    box-shadow: inset 0 0 0 2px var(--focus);
+  }
+}
+
+/* Ägaren: markören byter aldrig form på en rätt-rad, inte heller över
+   bilden, reglaget eller knapparna (vanlig pil överallt). */
+.dish-row,
+.dish-row * {
+  cursor: default;
+}
+
+.dish-row > td {
+  transition: background-color var(--dur-fast) var(--ease-out);
+}
+
+.dish-row:hover > td,
+.dish-row:focus-visible > td {
+  background-color: color-mix(in srgb, var(--glass-highlight) 55%, transparent);
+}
+
+.dish-row:hover > td:first-child,
+.dish-row:focus-visible > td:first-child {
+  border-radius: var(--r-md) 0 0 var(--r-md);
+}
+
+.dish-row:hover > td:last-child,
+.dish-row:focus-visible > td:last-child {
+  border-radius: 0 var(--r-md) var(--r-md) 0;
+}
+
+/* Fokus: en ring runt hela raden (konturen, inte den globala skuggan som
+   en tabellrad bara ritar upptill och nertill). */
+.dish-row:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+  box-shadow: none;
+}
+
+/* Bilden: en knapp som visar den i stort. */
+.dish-thumb {
+  display: block;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-md);
+  background: none;
+  overflow: hidden;
+  /* Safari: overflow + border-radius klipper inte en skalad bild utan eget lager */
+  isolation: isolate;
+}
+
+.dish-thumb .dish-photo {
+  transition: scale var(--dur-base) var(--ease-out), filter var(--dur-base) var(--ease-out);
+}
+
+.dish-thumb:hover .dish-photo {
+  scale: 1.08;
+  filter: brightness(1.06) saturate(1.06);
+}
+
+.dish-thumb:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px var(--focus);
+}
+
+@media (max-width: 600px) {
+  /* raden blir ett kort: markeringen följer kortet */
+  .dish-row {
+    margin: 0 -10px;
+    padding-left: 10px !important;
+    padding-right: 10px !important;
+    border-radius: var(--r-md);
+    transition: background-color var(--dur-fast) var(--ease-out);
+  }
+
+  .dish-row:hover,
+  .dish-row:focus-visible {
+    background-color: color-mix(in srgb, var(--glass-highlight) 55%, transparent);
+  }
+
+  /* raden är ett kort (flex) här, så ringen kan följa de runda hörnen */
+  .dish-row:focus-visible {
+    outline: none;
+    box-shadow: inset 0 0 0 2px var(--focus);
+  }
+}
+
+@media (hover: none) {
+  .dish-thumb:hover .dish-photo {
+    scale: none;
+    filter: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dish-row,
+  .dish-row > td,
+  .dish-thumb .dish-photo {
+    transition: none;
+  }
+}

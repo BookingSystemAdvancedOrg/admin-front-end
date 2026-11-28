@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom'
 import { Icon } from './Icon'
 import { orderTable, removedSuffix, tableNames, tablesText, tableTitle } from './tables'
+import { useFeatureOn } from './tenant'
 
 /** Adressen till bordskartan med bokningens bord markerade (Bokningar, Ny bokning). */
 export function tableHref(tableIds: string | string[], date?: string): string {
@@ -66,7 +67,7 @@ export function TableLinks({
  * En bordsbeställnings bord som en knapp: "Bord 3" med samma nummer som i
  * Layout. Ett tryck öppnar bordskartan (Ny bokning) för beställningens dag med bordet
  * markerat, så personalen ser vart maten ska. Utan bord i ritningen står
- * namnet som text.
+ * namnet som text, och utan bokningar i planen (Ny bokning finns inte då).
  */
 export function OrderTableLink({
   tableId,
@@ -83,9 +84,10 @@ export function OrderTableLink({
   className?: string
   iconSize?: number
 }) {
+  const canBook = useFeatureOn('reservations')
   const table = orderTable(tableId, tableLabel, labels)
   const text = tableTitle(table.label)
-  if (!table.id) return <span className={className}>{text}</span>
+  if (!table.id || !canBook) return <span className={className}>{text}</span>
   return (
     <Link
       className={`table-chip-link${className ? ` ${className}` : ''}`}

@@ -1,3 +1,4 @@
+import type { FeatureKey } from '../../shared/contracts'
 import { channelLabel } from '../marknadsforing/marketingApi'
 import { dishMarginSignals } from '../dish-margin/signals'
 import { addDays, daysBetween, fmtDecimal, fmtInt, fmtPct, isoDay, parseDay } from './stats'
@@ -305,10 +306,24 @@ function servicePasses(s: InsightsSummary, split: number) {
  * De starkaste signalerna i perioden, med vad man kan göra åt dem. Regler,
  * inte gissningar: varje signal kräver tillräckligt underlag.
  */
+/** Funktionen i planen som varje signal handlar om. */
+const SIGNAL_FEATURE: Record<string, FeatureKey | undefined> = {
+  noshow: 'reservations',
+  latecancel: 'reservations',
+  lowpass: 'reservations',
+  fullpass: 'reservations',
+  lead: 'reservations',
+  phone: 'reservations',
+  dish: 'ordering',
+  late: 'ordering',
+  catering: 'catering',
+  channel: 'marketing',
+}
+
 export function signals(
   s: InsightsSummary,
   previous: InsightsSummary | null,
-  { split = 15, marketing = false }: { split?: number; marketing?: boolean } = {},
+  { split = 15, marketing = false, features }: { split?: number; marketing?: boolean; features?: Record<string, boolean | undefined> } = {},
 ): Signal[] {
   const out: Signal[] = []
   const kept = s.bookings
@@ -432,7 +447,9 @@ export function signals(
   }
   // Marginal per rätt (dishMargin): servern skickar bara underlaget till ägaren.
   out.push(...dishMarginSignals(s))
-  return out.sort((a, b) => b.weight - a.weight).slice(0, 3)
+  // Med planen given: bara signaler om det som ingår (gammal data om en avstängd funktion syns inte).
+  const shown = features ? out.filter((x) => !SIGNAL_FEATURE[x.id] || Boolean(features[SIGNAL_FEATURE[x.id] as string])) : out
+  return shown.sort((a, b) => b.weight - a.weight).slice(0, 3)
 }
 
 /* --- CSV ---------------------------------------------------------------------- */

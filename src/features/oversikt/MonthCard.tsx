@@ -35,6 +35,8 @@ export function MonthCard({
   today,
   sample,
   showRevenue,
+  showBookings = true,
+  showOrders = false,
 }: {
   locationId: string
   /** Platsens datum idag, YYYY-MM-DD. */
@@ -42,6 +44,10 @@ export function MonthCard({
   sample: boolean
   /** Restaurangen har beställning eller catering, så omsättning finns att visa. */
   showRevenue: boolean
+  /** Bordsbokning ingår i planen: ringen och bokningarnas siffror. */
+  showBookings?: boolean
+  /** Beställning ingår: antal beställningar när bokningarna inte visas. */
+  showOrders?: boolean
 }) {
   const range = presetRange('month', today)
   const filters: Filters = { preset: 'month', ...range, locationId, service: 'all', channel: 'all', compare: 'previous' }
@@ -98,7 +104,14 @@ export function MonthCard({
   const money = sampleSummary ? true : loaded?.key === key ? loaded.money : false
   const error = errorKey === key && !s
   const monthName = new Intl.DateTimeFormat('sv-SE', { month: 'long' }).format(new Date(`${today}T12:00:00`))
-  const empty = s !== null && s.bookings + s.cancelled === 0 && (s.revenue ?? 0) === 0 && s.orders === 0
+  const empty =
+    s !== null && (showBookings ? s.bookings + s.cancelled : 0) === 0 && (showRevenue ? (s.revenue ?? 0) : 0) === 0 && (showOrders ? s.orders : 0) === 0
+  // Bara det planen har nämns (catering ensam: omsättningen).
+  const emptyText = showBookings
+    ? `Inga ${showOrders ? 'bokningar eller beställningar' : 'bokningar'} än i ${monthName}. Siffrorna fylls på här när gästerna börjar boka.`
+    : showOrders
+      ? `Inga beställningar än i ${monthName}.`
+      : `Ingen omsättning än i ${monthName}.`
 
   return (
     <section ref={ref} className="admin-card month-card" aria-labelledby="month-card-title">
@@ -124,11 +137,11 @@ export function MonthCard({
         </div>
       ) : empty ? (
         <p className="admin-empty">
-          Inga bokningar eller beställningar än i {monthName}. Siffrorna fylls på här när gästerna börjar boka.
+          {emptyText}
         </p>
       ) : (
-        <div className="month-card-body">
-          <Ring
+        <div className={showBookings ? 'month-card-body' : 'month-card-body month-card-body--kpis'}>
+          {showBookings && <Ring
             title="Hur bokningarna slutade"
             total={s.bookings + s.cancelled}
             centerLabel="kom"
@@ -139,7 +152,7 @@ export function MonthCard({
               { key: 'noshow', label: 'Uteblivna', value: s.noShows, tone: 'red' },
               { key: 'cancelled', label: 'Avbokade', value: s.cancelled, tone: 'steel' },
             ]}
-          />
+          />}
           <dl className="month-card-kpis">
             {showRevenue && money && (
               <div className="month-kpi month-kpi--hero">
@@ -149,6 +162,7 @@ export function MonthCard({
                 </KpiValue>
               </div>
             )}
+            {showBookings && <>
             <div className="month-kpi">
               <dt>Bokningar</dt>
               <KpiValue trend={versus(s.bookings, p?.bookings, 'bookings')} index={1}>
@@ -167,6 +181,15 @@ export function MonthCard({
                 {fmtPct(s.noShowPct)}
               </KpiValue>
             </div>
+            </>}
+            {!showBookings && showOrders && (
+              <div className="month-kpi">
+                <dt>Beställningar</dt>
+                <KpiValue trend={versus(s.orders, p?.orders, 'orders')} index={1}>
+                  {fmtInt(s.orders)}
+                </KpiValue>
+              </div>
+            )}
           </dl>
         </div>
       )}

@@ -1,5 +1,6 @@
 import { AuthUnavailableError, getAccessToken, refreshAfterUnauthorized } from '../features/auth/cognito'
 import { busyEnd, busyStart } from './motion/busy'
+import { markPlanPending } from './planPending'
 
 /**
  * Bas-URL till backend-API:t. VITE_API_BASE_URL sätts i .env lokalt och i
@@ -184,6 +185,14 @@ async function fetchWithRetry(method: string, send: () => Promise<Response>, ret
 export const DATA_CHANGED_EVENT = 'booqy:data-changed'
 
 /**
+ * Skickas på window när API:t svarar 403 `feature_not_in_plan`: Booqy har
+ * tagit bort funktionen ur planen sedan restaurangen hämtades. Skalet
+ * (AdminLayout) hämtar då restaurangen direkt, så sidan och länkarna
+ * försvinner i stället för att felet blir kvar på skärmen.
+ */
+export const PLAN_CHANGED_EVENT = 'booqy:plan-changed'
+
+/**
  * `quiet`: ett anrop som inte ändrar något på sidorna (Fråga Booqy). Ingen
  * strimma överst, ingen DATA_CHANGED_EVENT (sidorna hämtar inte om) och
  * inget omförsök (ett 429 spenderar inte en plats till i taket).
@@ -234,6 +243,10 @@ export async function apiFetch<T>(
   }
   if (!res.ok) {
     const err = await toApiError(res)
+    if (res.status === 403 && err.code === 'feature_not_in_plan' && typeof window !== 'undefined') {
+      markPlanPending()
+      window.dispatchEvent(new CustomEvent(PLAN_CHANGED_EVENT, { detail: { path } }))
+    }
     // Någon annan sparade emellan: sidorna hämtar det senaste direkt (shared/live.ts).
     if (writing && res.status === 409 && typeof window !== 'undefined') {
       window.dispatchEvent(new CustomEvent(DATA_CHANGED_EVENT, { detail: { path, conflict: true } }))

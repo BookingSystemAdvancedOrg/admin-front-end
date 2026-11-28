@@ -36,7 +36,7 @@ function range(days: number): { from: string; to: string } {
 }
 
 /** Besök per dag som staplar (bokningar markerade ovanpå). */
-function VisitsChart({ series }: { series: Overview['series'] }) {
+function VisitsChart({ series, bookings }: { series: Overview['series']; bookings: boolean }) {
   const tip = useChartTip(series.length)
   const max = Math.max(1, ...series.map((d) => d.visits))
   const w = 100 / Math.max(1, series.length)
@@ -62,7 +62,7 @@ function VisitsChart({ series }: { series: Overview['series'] }) {
               y={40 - h}
               width={w * 0.7}
               height={Math.max(h, d.visits ? 0.6 : 0)}
-              className={`${d.bookings ? 'mk-bar mk-bar--booked' : 'mk-bar'}${a === i ? ' mk-bar--on' : ''}`}
+              className={`${bookings && d.bookings ? 'mk-bar mk-bar--booked' : 'mk-bar'}${a === i ? ' mk-bar--on' : ''}`}
             />
           )
         })}
@@ -79,7 +79,7 @@ function VisitsChart({ series }: { series: Overview['series'] }) {
                 heading: dayLabel(ad.date),
                 rows: [
                   { label: 'Besök', value: ad.visits.toLocaleString('sv-SE'), tone: 'border' },
-                  { label: 'Bokningar', value: ad.bookings.toLocaleString('sv-SE'), tone: 'red' },
+                  ...(bookings ? [{ label: 'Bokningar', value: ad.bookings.toLocaleString('sv-SE'), tone: 'red' as const }] : []),
                 ],
               }
             : null
@@ -87,7 +87,7 @@ function VisitsChart({ series }: { series: Overview['series'] }) {
       />
       <figcaption className="mk-chart-legend">
         <span><i className="mk-dot" /> Besök</span>
-        <span><i className="mk-dot mk-dot--booked" /> Dag med bokning via webbplatsen</span>
+        {bookings && <span><i className="mk-dot mk-dot--booked" /> Dag med bokning via webbplatsen</span>}
         <span className="cell-muted">Högst {max} besök på en dag</span>
       </figcaption>
     </figure>
@@ -131,16 +131,19 @@ export function OverviewTab({ onOpen }: { onOpen: (tab: TabId) => void }) {
     setResult((cur) => (cur?.key === key ? { key, data: d } : cur))
   }, { enabled: result?.key === key && !result?.error })
 
+  // Bara det planen har: bokningar och beställningar syns inte när de inte ingår.
+  const bookings = Boolean(tenant?.entitlements.features.reservations)
+  const orders = Boolean(tenant?.entitlements.features.ordering)
   const t = data?.totals
   const p = data?.previous
   const against = `de ${days} dagarna innan`
   const tiles = t && p
     ? [
         { label: 'Besök', value: t.visits.toLocaleString('sv-SE'), trend: trendOf(t.visits, p.visits, 'visits', against) },
-        { label: 'Bokningar via webbplatsen', value: t.bookings.toLocaleString('sv-SE'), trend: trendOf(t.bookings, p.bookings, 'bookings', against) },
-        { label: 'Beställningar', value: t.orders.toLocaleString('sv-SE'), trend: trendOf(t.orders, p.orders, 'orders', against) },
+        bookings && { label: 'Bokningar via webbplatsen', value: t.bookings.toLocaleString('sv-SE'), trend: trendOf(t.bookings, p.bookings, 'bookings', against) },
+        orders && { label: 'Beställningar', value: t.orders.toLocaleString('sv-SE'), trend: trendOf(t.orders, p.orders, 'orders', against) },
         { label: 'Prenumeranter', value: data.subscribers.toLocaleString('sv-SE'), trend: undefined },
-      ]
+      ].filter((x) => x !== false)
     : []
 
   return (
@@ -201,7 +204,7 @@ export function OverviewTab({ onOpen }: { onOpen: (tab: TabId) => void }) {
                 Inga besök.
               </p>
             ) : (
-              <VisitsChart series={data.series} />
+              <VisitsChart series={data.series} bookings={bookings} />
             )}
           </section>
 
@@ -219,7 +222,7 @@ export function OverviewTab({ onOpen }: { onOpen: (tab: TabId) => void }) {
                       <tr>
                         <th>Kanal</th>
                         <th>Besök</th>
-                        <th>Bokningar</th>
+                        {bookings && <th>Bokningar</th>}
                         <th>Omsättning</th>
                       </tr>
                     </thead>
@@ -228,7 +231,7 @@ export function OverviewTab({ onOpen }: { onOpen: (tab: TabId) => void }) {
                         <tr key={c.channel}>
                           <td className="cell-strong">{channelLabel(c.channel)}</td>
                           <td><Num>{c.visits}</Num></td>
-                          <td><Num>{c.bookings}</Num></td>
+                          {bookings && <td><Num>{c.bookings}</Num></td>}
                           <td><Num>{kronorFromOre(c.revenueOre)}</Num></td>
                         </tr>
                       ))}
@@ -256,7 +259,7 @@ export function OverviewTab({ onOpen }: { onOpen: (tab: TabId) => void }) {
                       <tr>
                         <th>Kampanj</th>
                         <th>Besök</th>
-                        <th>Bokningar</th>
+                        {bookings && <th>Bokningar</th>}
                         <th>Omsättning</th>
                       </tr>
                     </thead>
@@ -268,7 +271,7 @@ export function OverviewTab({ onOpen }: { onOpen: (tab: TabId) => void }) {
                             <div className="cell-muted">{channelLabel(c.channel)}</div>
                           </td>
                           <td><Num>{c.visits}</Num></td>
-                          <td><Num>{c.bookings}</Num></td>
+                          {bookings && <td><Num>{c.bookings}</Num></td>}
                           <td><Num>{kronorFromOre(c.revenueOre)}</Num></td>
                         </tr>
                       ))}

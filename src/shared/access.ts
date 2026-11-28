@@ -60,13 +60,13 @@ export const LEGACY_STAFF_AREAS = [
 /** Områdena i menyns ordning, med sidans namn och planens funktion. */
 export const AREAS: { area: Area; label: string; feature?: FeatureKey | FeatureKey[] }[] = [
   { area: 'statistik', label: 'Statistik' },
-  { area: 'bokningar', label: 'Bokningar' },
+  { area: 'bokningar', label: 'Bokningar', feature: 'reservations' },
   { area: 'bestallningar', label: 'Beställningar', feature: 'ordering' },
   { area: 'catering', label: 'Catering', feature: 'catering' },
   { area: 'personalliggare', label: 'Personalliggare', feature: 'personalliggare' },
   { area: 'telefon', label: 'Telefon', feature: 'phoneAgent' },
   { area: 'meny', label: 'Meny' },
-  { area: 'layout', label: 'Layout' },
+  { area: 'layout', label: 'Layout', feature: ['reservations', 'ordering'] },
   { area: 'personal', label: 'Personal' },
   { area: 'gaster', label: 'Kunder', feature: 'guestCrm' },
   { area: 'presentkort', label: 'Presentkort', feature: 'giftCards' },

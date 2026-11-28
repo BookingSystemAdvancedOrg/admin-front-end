@@ -1,7 +1,7 @@
 import { errorText } from '../../shared/errors'
 import { useState } from 'react'
 import type { FormEvent } from 'react'
-import { REMINDER_HOURS, replaceTenant, updateTenant } from '../../shared/tenant'
+import { REMINDER_HOURS, hasFeature, replaceTenant, updateTenant } from '../../shared/tenant'
 import type { Tenant, TenantNotifications } from '../../shared/tenant'
 import { ErrorNote } from '../../shared/ErrorNote'
 import { TitleInfo } from '../../shared/TitleInfo'
@@ -43,6 +43,10 @@ export function NotificationsCard({ tenant, isOwner }: { tenant: Tenant; isOwner
   const [senderInvalid, setSenderInvalid] = useState(false)
 
   const senderTrimmed = senderName.trim()
+  // SMS-bekräftelse, påminnelse och mejl till restaurangen gäller bokningar
+  // (application notification: tenant.notifications rör bara bokningar).
+  // Avsändarnamnet gäller alla sms (beställning och catering också).
+  const bookings = hasFeature(tenant, 'reservations')
   const dirty =
     values.sms !== saved.sms ||
     values.staffEmails !== saved.staffEmails ||
@@ -72,7 +76,7 @@ export function NotificationsCard({ tenant, isOwner }: { tenant: Tenant; isOwner
     const senderProblem =
       senderTrimmed && !SENDER_NAME.test(senderTrimmed)
         ? 'Avsändarnamnet får ha högst 11 tecken: bokstäver a-z, siffror och mellanslag. Till exempel Bistro Nord.'
-        : values.sms && !/[A-Za-z]/.test(senderTrimmed)
+        : bookings && values.sms && !/[A-Za-z]/.test(senderTrimmed)
           ? 'Skriv ett avsändarnamn för SMS, till exempel Bistro Nord.'
           : null
     if (senderProblem) {
@@ -106,11 +110,11 @@ export function NotificationsCard({ tenant, isOwner }: { tenant: Tenant; isOwner
     <section id="notiser" className="admin-card table-card">
       <TitleInfo
         title="Notiser"
-        info="Gäster får alltid bokningsbekräftelse per e-post med en länk för att se eller avboka, och besked om ni ändrar eller avbokar."
+        info={bookings ? 'Gäster får alltid bokningsbekräftelse per e-post med en länk för att se eller avboka, och besked om ni ändrar eller avbokar.' : undefined}
       />
       <div style={{ height: 16 }} />
       <form onSubmit={save} className="notifications-form">
-        <div className="toggle-row">
+        {bookings && <div className="toggle-row">
           <div>
             <div className="title-info">
               <p className="toggle-row-label" id="notif-sms-label">SMS till gästen</p>
@@ -129,7 +133,7 @@ export function NotificationsCard({ tenant, isOwner }: { tenant: Tenant; isOwner
             disabled={disabled}
             onClick={() => set('sms', !values.sms)}
           />
-        </div>
+        </div>}
 
         <div className="form-field">
           <label htmlFor="notif-sender">Avsändarnamn i SMS</label>
@@ -149,7 +153,7 @@ export function NotificationsCard({ tenant, isOwner }: { tenant: Tenant; isOwner
           />
         </div>
 
-        <div className="form-field">
+        {bookings && <div className="form-field">
           <label htmlFor="notif-reminder">Påminnelse före besöket</label>
           <Select
             id="notif-reminder"
@@ -163,9 +167,9 @@ export function NotificationsCard({ tenant, isOwner }: { tenant: Tenant; isOwner
               </option>
             ))}
           </Select>
-        </div>
+        </div>}
 
-        <div className="toggle-row">
+        {bookings && <div className="toggle-row">
           <div>
             <p className="toggle-row-label" id="notif-staff-label">E-post till restaurangen</p>
             <p className="cell-muted">Ny bokning och avbokning</p>
@@ -179,7 +183,7 @@ export function NotificationsCard({ tenant, isOwner }: { tenant: Tenant; isOwner
             disabled={disabled}
             onClick={() => set('staffEmails', !values.staffEmails)}
           />
-        </div>
+        </div>}
 
         {error && (
           <ErrorNote text={error} />

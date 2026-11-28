@@ -1,9 +1,11 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useInRouterContext } from 'react-router-dom'
 import { ApiError } from './api'
-import { errorInfo, type ErrorInfo } from './errors'
+import { booqyFaultText, errorInfo, type ErrorInfo } from './errors'
 import { Icon } from './Icon'
 import { refreshNow } from './live'
+import { Loading } from './Loading'
+import { usePlanPending } from './planPending'
 import { sendReport } from './supportReport'
 import './errorNote.css'
 
@@ -19,6 +21,11 @@ type ReportState = { for: string; state: 'sending' | 'sent' | 'duplicate' | 'fai
  *   supportReport.ts för vad som skickas).
  * - Text som inte kom från errorText (en sidas egen regel, "Fyll i namn.")
  *   visas som förut, utan knappar.
+ * - Medan planen ändras (shared/planPending.ts, efter ett svar
+ *   `feature_not_in_plan`): laddning och ny hämtning i stället för fel som
+ *   ligger hos Booqy eller "ingår inte". Sidan och länkarna försvinner av
+ *   sig själva om funktionen togs bort (RoleGate); slogs den på kommer
+ *   datan när API:ts cache har hunnit med. Inget rött, ingen rapport.
  * - `alwaysRetry`: Försök igen (`onRetry`) också när felet är användarens,
  *   t.ex. inget nät, för något som annars inte hämtas om av sig självt.
  */
@@ -38,8 +45,21 @@ export function ErrorNote({
   id?: string
   alwaysRetry?: boolean
 }) {
+  const planPending = usePlanPending()
   if (!text) return null
   const info = given ?? errorInfo(text)
+  const planError = info?.code === 'feature_not_in_plan'
+  if (planPending && (planError || info?.actor === 'booqy')) return <PlanPendingNote onRetry={onRetry} />
+  // Planen och API:t är fortfarande oense efter fönstret: det är Booqys fel.
+  if (planError) {
+    const fault = errorInfo(booqyFaultText('Sidan kunde inte visas.'))
+    return (
+      <div id={id} className={`${className} error-note`} role="alert">
+        <p className="error-note-text">{fault?.text}</p>
+        <ErrorActions text={fault?.text} info={fault} onRetry={onRetry} />
+      </div>
+    )
+  }
   if (!hasActions(info)) {
     if (alwaysRetry && onRetry) {
       return (
@@ -64,6 +84,22 @@ export function ErrorNote({
       <ErrorActions text={text} info={info} onRetry={onRetry} />
     </div>
   )
+}
+
+/** Hur ofta laddningen hämtar om medan planen ändras. */
+const PLAN_RETRY_MS = 10_000
+
+/** Laddning medan planen ändras: hämtar om var tionde sekund tills datan kommer eller sidan försvinner. */
+function PlanPendingNote({ onRetry }: { onRetry?: () => void }) {
+  const retry = useRef(onRetry)
+  useEffect(() => {
+    retry.current = onRetry
+  })
+  useEffect(() => {
+    const t = setInterval(() => (retry.current ? retry.current() : refreshNow()), PLAN_RETRY_MS)
+    return () => clearInterval(t)
+  }, [])
+  return <Loading />
 }
 
 function hasActions(info: ErrorInfo | undefined): info is ErrorInfo {

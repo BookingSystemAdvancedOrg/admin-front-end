@@ -54,6 +54,13 @@ hr {
   color: transparent !important;
 }
 
+/* Undantag: tryckets två ringar (shared/press.ts) är ritade med kanter och
+   skulle annars försvinna, som i Booqy Console (noEdges.css). */
+.press-ripple::before,
+.press-ripple::after {
+  border-color: var(--signal) !important;
+}
+
 /* Undantag 2: ikoner ritade med kanter. */
 .bq-check::after {
   border-color: var(--on-accent) !important;

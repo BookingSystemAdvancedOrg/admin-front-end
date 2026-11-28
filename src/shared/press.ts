@@ -5,7 +5,7 @@ import { reducedMotion } from './motion/countUp'
 /**
  * Tryckkänsla, samma som booqy.se och Booqy Console: ett modernt, tyst
  * ett krispigt musklick som på en gamingmus (Web Audio, uträknat i förväg, inga filer) och en klämning plus
- * en prick med två bruna ringar (en på täta ställen), vid tryck och vid Enter eller mellanslag. Aldrig vid
+ * en prick med två bruna ringar var man än trycker, vid tryck och vid Enter eller mellanslag. Aldrig vid
  * hovring. Klämningen syns när fingret går ned och släpper när det lyfts. Ljudet är på från början och startar vid första trycket
  * (webbläsarnas regler för ljud); Inställningar, Den här enheten, Utseende och ljud stänger av det
  * ("booqy-sound" i localStorage). Minska rörelse: ringen är av, klämningen blir en kort
@@ -335,18 +335,27 @@ export function pressIn(el: Element): () => void {
   }
 }
 
-/** Täta ställen som trycks hela dagen: en kort ring, inget eko (ux-motion #20). */
-const QUIET = '.data-table, .b-select-list, .palette, [data-glide]'
-
 // signalen: en prick och två ringar där man trycker, som i Booqy Console,
-// bara på det som går att trycka på
-function signal(x: number, y: number, quiet = false) {
-  if (reducedMotion()) return
+// överallt i appen (även på tom yta och i öppna dialoger). Ringen visas som
+// en popover så att den hamnar i webbläsarens översta lager, ovanför
+// modaler som öppnats med showModal().
+export function signal(x: number, y: number) {
+  if (reducedMotion() || typeof document === 'undefined') return
   const ripple = document.createElement('span')
-  ripple.className = quiet ? 'press-ripple press-ripple--quiet' : 'press-ripple'
+  ripple.className = 'press-ripple'
+  ripple.setAttribute('aria-hidden', 'true')
   ripple.style.left = `${x}px`
   ripple.style.top = `${y}px`
+  const top = typeof ripple.showPopover === 'function'
+  if (top) ripple.popover = 'manual'
   document.body.appendChild(ripple)
+  if (top) {
+    try {
+      ripple.showPopover()
+    } catch {
+      /* utan översta lagret syns ringen ändå på sidan */
+    }
+  }
   window.setTimeout(() => ripple.remove(), 620)
 }
 
@@ -428,10 +437,10 @@ export function installPress() {
     if (ctx && document.visibilityState === 'visible') stale = true
   })
   onTap((e) => {
+    signal(e.clientX, e.clientY)
     const el = targetOf(e.target)
     if (!el) return
     if (!el.closest(SILENT)) play(kindOf(el))
-    signal(e.clientX, e.clientY, el.closest(QUIET) !== null)
   })
   document.addEventListener('keydown', (e) => {
     if (e.repeat || (e.key !== 'Enter' && e.key !== ' ')) return
@@ -441,6 +450,7 @@ export function installPress() {
     const r = el.getBoundingClientRect()
     last = { x: r.left + r.width / 2, y: r.top + r.height / 2, at: performance.now() }
     if (!el.closest(SILENT)) play(kindOf(el))
+    signal(last.x, last.y)
     window.setTimeout(pressIn(el), PRESS_MIN_MS)
   })
 }

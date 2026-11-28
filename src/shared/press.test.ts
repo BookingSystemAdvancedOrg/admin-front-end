@@ -1,5 +1,5 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
-import { PRESS_MIN_MS, pressIn } from './press'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { PRESS_MIN_MS, installPress, pressIn, signal } from './press'
 
 describe('pressIn', () => {
   afterEach(() => vi.useRealTimers())
@@ -47,5 +47,64 @@ describe('pressIn', () => {
     vi.advanceTimersByTime(PRESS_MIN_MS + 200)
     expect(btn.style.transition).toBe('color 1s')
     btn.remove()
+  })
+})
+
+describe('signal (the click rings, as in Booqy Console)', () => {
+  const realMatch = window.matchMedia
+  beforeEach(() => {
+    window.matchMedia = ((query: string) => ({
+      matches: false, media: query, addEventListener: () => {}, removeEventListener: () => {},
+    })) as unknown as typeof window.matchMedia
+  })
+  afterEach(() => {
+    window.matchMedia = realMatch
+    vi.useRealTimers()
+    document.querySelectorAll('.press-ripple').forEach((r) => r.remove())
+  })
+
+  function tap(target: Element, x = 40, y = 60) {
+    const e = new MouseEvent('pointerdown', { bubbles: true, clientX: x, clientY: y, button: 0 })
+    Object.defineProperty(e, 'pointerType', { value: 'mouse' })
+    Object.defineProperty(e, 'pointerId', { value: 1 })
+    target.dispatchEvent(e)
+  }
+
+  it('draws a dot with two rings where you press and cleans up', () => {
+    vi.useFakeTimers()
+    signal(12, 34)
+    const ripple = document.querySelector('.press-ripple') as HTMLElement
+    expect(ripple).not.toBeNull()
+    expect(ripple.className).toBe('press-ripple')
+    expect(ripple.style.left).toBe('12px')
+    expect(ripple.style.top).toBe('34px')
+    expect(ripple.getAttribute('aria-hidden')).toBe('true')
+    vi.advanceTimersByTime(620)
+    expect(document.querySelector('.press-ripple')).toBeNull()
+  })
+
+  it('rings on every press in the app: empty space, a table cell, a disabled button', () => {
+    installPress()
+    const empty = document.createElement('div')
+    const table = document.createElement('table')
+    table.className = 'data-table'
+    table.innerHTML = '<tbody><tr><td>Rad</td></tr></tbody>'
+    const off = document.createElement('button')
+    off.disabled = true
+    document.body.append(empty, table, off)
+    for (const el of [empty, table.querySelector('td')!, off]) tap(el)
+    expect(document.querySelectorAll('.press-ripple')).toHaveLength(3)
+    document.querySelectorAll('.press-ripple').forEach((r) => expect(r.className).toBe('press-ripple'))
+    empty.remove()
+    table.remove()
+    off.remove()
+  })
+
+  it('a right click draws nothing', () => {
+    installPress()
+    const e = new MouseEvent('pointerdown', { bubbles: true, button: 2 })
+    Object.defineProperty(e, 'pointerType', { value: 'mouse' })
+    document.body.dispatchEvent(e)
+    expect(document.querySelector('.press-ripple')).toBeNull()
   })
 })

@@ -804,7 +804,14 @@
   }
 }
 
-/* Kundkortet: datumraderna med ikon framför rubriken. */
+/* Kundkortet: datumraderna med ikon framför rubriken. Rubriken står ovanför
+   datumet på alla bredder, så "Fakturan ska vara betald senast" inte bryts i
+   tre rader i den smala rubrikkolumnen. */
+.catering-facts > .catering-fact-date {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2px;
+}
+
 .catering-fact-date dt {
   display: inline-flex;
   align-items: center;

@@ -21,6 +21,8 @@ import type { RequestSummary } from '../../features/catering/cateringApi'
  * - En kunds ändringsönskan på en offert (change_requested) larmar som en ny
  *   förfrågan. Den har eget id per offertversion (requestAlertId), så den
  *   larmar fast förfrågan redan är sedd, en gång per önskan.
+ * - Kunden har signerat offerten (customer_signed): larmar en gång per
+ *   offertversion (id #signed-N), nu signerar restaurangen.
  * - En förfrågan står en gång i rutan: en ändringsönskan på en förfrågan som
  *   står där ersätter dess rad.
  * - Nya läggs överst i den öppna rutan, aldrig två gånger. OK tömmer rutan;
@@ -81,12 +83,19 @@ export function isChangeRequest(r: Pick<RequestSummary, 'status'>): boolean {
   return r.status === 'change_requested'
 }
 
+/** Kunden har signerat offerten; nu signerar restaurangen (status customer_signed). */
+export function isCustomerSigned(r: Pick<RequestSummary, 'status'>): boolean {
+  return r.status === 'customer_signed'
+}
+
 /**
- * Larmets id: förfrågan själv, eller en ändringsönskan på offertversion N
- * (kunden kan önska en ändring per skickad version).
+ * Larmets id: förfrågan själv, en ändringsönskan på offertversion N (kunden
+ * kan önska en ändring per skickad version) eller kundens signatur på version N.
  */
 export function requestAlertId(r: Pick<RequestSummary, 'requestId' | 'status' | 'currentOfferVersion'>): string {
-  return isChangeRequest(r) ? `${r.requestId}#change-${r.currentOfferVersion ?? 0}` : r.requestId
+  if (isChangeRequest(r)) return `${r.requestId}#change-${r.currentOfferVersion ?? 0}`
+  if (isCustomerSigned(r)) return `${r.requestId}#signed-${r.currentOfferVersion ?? 0}`
+  return r.requestId
 }
 
 /**
@@ -96,7 +105,8 @@ export function requestAlertId(r: Pick<RequestSummary, 'requestId' | 'status' | 
  * först såg, så bara en återställd ruta (omladdning) kan visa den senare tiden.
  * Byt till en egen tid för ändringsönskan när listan får en.
  */
-export function requestAlertAt(r: Pick<RequestSummary, 'status' | 'createdAt' | 'updatedAt'>): string {
+export function requestAlertAt(r: Pick<RequestSummary, 'status' | 'createdAt' | 'updatedAt' | 'customerSignedAt'>): string {
+  if (isCustomerSigned(r)) return r.customerSignedAt ?? r.updatedAt ?? r.createdAt ?? ''
   return (isChangeRequest(r) ? r.updatedAt : undefined) ?? r.createdAt ?? ''
 }
 
@@ -110,7 +120,7 @@ export function newestRequestFirst(a: RequestSummary, b: RequestSummary): number
 
 export const CATERING_KIND: AlertKind<RequestSummary> = {
   id: requestAlertId,
-  isNew: (r) => (r.status === 'requested' && !r.reviewedAt) || isChangeRequest(r),
+  isNew: (r) => (r.status === 'requested' && !r.reviewedAt) || isChangeRequest(r) || isCustomerSigned(r),
   order: newestRequestFirst,
   group: (r) => r.requestId,
 }

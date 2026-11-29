@@ -1674,14 +1674,14 @@
         "avboka catering",
         "faktura betald"
       ],
-      "answer": "Ägaren svarar på en förfrågan med en offert och signerar den med BankID innan den skickas till kunden.",
+      "answer": "Ägaren svarar på en förfrågan med en offert. Kunden signerar först, sedan signerar ägaren med BankID. Då är avtalet bindande.",
       "steps": [
         "Öppna Catering och tryck på förfrågan.",
-        "Justera raderna, rabatt, leverans och moms. Lägg till från cateringmenyn vid behov.",
-        "Välj Giltig till och med och skriv ett meddelande till kunden.",
-        "Tryck Nästa: signera (eller Spara utkast).",
-        "Signera med BankID. Kunden får inget innan ni har signerat.",
-        "Tryck Skicka till kunden. En ny version måste signeras igen innan den kan skickas.",
+        "Justera raderna, rabatt, leverans, antal bleck och moms. Lägg till från cateringmenyn vid behov.",
+        "Kolla Datum: Leverans, Sista dag att signera och (företag) Fakturan ska vara betald senast.",
+        "Tryck Skicka offerten (eller Spara utkast). Kunden får den direkt och signerar först.",
+        "När kunden har signerat får ni sms och mejl. Öppna förfrågan och tryck Signera med BankID. Då är avtalet bindande.",
+        "Står det Nästa: signera i stället: signera med BankID först och tryck sedan Skicka till kunden.",
         "Vill du säga nej: tryck Neka förfrågan."
       ],
       "actions": [

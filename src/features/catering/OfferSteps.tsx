@@ -1,20 +1,26 @@
 import { Icon } from '../../shared/Icon'
 import { TitleInfo } from '../../shared/TitleInfo'
 import { ErrorNote } from '../../shared/ErrorNote'
+import { InfoTooltip } from '../../shared/InfoTooltip'
 import { RestaurantSigning } from './RestaurantSigning'
-import { offerStep } from './cateringApi'
+import { customerFirst, formatDate, offerStep } from './cateringApi'
 import type { CateringRequest, OfferStep } from './cateringApi'
 
-export const OFFER_STEPS = ['Granska offerten', 'Signera med BankID', 'Skicka till kunden'] as const
+/** Den gamla ordningen (offerter som redan är ute): ni signerar först. */
+const OFFER_STEPS = ['Granska offerten', 'Signera med BankID', 'Skicka till kunden'] as const
+/** Kunden signerar först, sedan ni. */
+const CUSTOMER_FIRST_STEPS = ['Skicka offerten', 'Kunden signerar', 'Ni signerar', 'Klart'] as const
 
-/** De tre stegen med det aktuella markerat och de klara bockade. */
-export function OfferStepList({ step }: { step: OfferStep }) {
+/** Stegen med det aktuella markerat och de klara bockade. */
+export function OfferStepList({ step, order = 'legacy' }: { step: OfferStep; order?: 'customer_first' | 'legacy' }) {
+  const steps = order === 'customer_first' ? CUSTOMER_FIRST_STEPS : OFFER_STEPS
   return (
-    <ol className="offer-steps" aria-label="Steg">
-      {OFFER_STEPS.map((label, i) => {
+    <ol className={`offer-steps${order === 'customer_first' ? ' offer-steps--four' : ''}`} aria-label="Steg">
+      {steps.map((label, i) => {
         const n = i + 1
-        const done = step > n
-        const current = step === n
+        // Klart är klart när man står på det.
+        const done = step > n || (step === 4 && n === 4)
+        const current = step === n && !done
         return (
           <li key={label} className={done ? 'is-done' : current ? 'is-current' : undefined}
             aria-current={current ? 'step' : undefined}>
@@ -30,15 +36,18 @@ export function OfferStepList({ step }: { step: OfferStep }) {
   )
 }
 
-/**
- * Offertens ordning, så enkel att ett barn förstår den: 1 granska, 2 signera
- * med BankID, 3 skicka till kunden. Skicka är låst tills restaurangen har
- * signerat den aktuella versionen (servern nekar också, 409
- * restaurant_signature_required). Varje ny version börjar om på steg 2.
- */
 /** The steps card's id: Nästa: signera brings it into view. */
 export const OFFER_STEPS_ID = 'offertens-steg'
 
+/**
+ * Offertens ordning, så enkel att ett barn förstår den.
+ * Kunden först: 1 skicka offerten, 2 kunden signerar, 3 ni signerar med
+ * BankID, 4 klart. Ni kan bara signera när kunden har signerat (servern nekar
+ * också, 409 awaiting_customer).
+ * Den gamla ordningen (offerter som redan är ute): 1 granska, 2 signera med
+ * BankID, 3 skicka till kunden. Skicka är låst tills ni har signerat
+ * (409 restaurant_signature_required). Varje ny version börjar om.
+ */
 export function OfferSteps({ request, canAct, returned, onSigned, onSend, sending, sendError, landed = false, signNow = false, onSignStarted }: {
   request: CateringRequest
   /** Ägaren: signerar och skickar. Personal ser bara stegen. */
@@ -58,6 +67,41 @@ export function OfferSteps({ request, canAct, returned, onSigned, onSend, sendin
 }) {
   const step = offerStep(request)
   const version = request.currentOfferVersion
+  if (customerFirst(request)) {
+    return (
+      <section id={OFFER_STEPS_ID} className={`admin-card table-card offer-steps-card${landed ? ' is-landed' : ''}`}
+        aria-label="Offertens steg" tabIndex={-1}>
+        <div className="card-head">
+          <TitleInfo
+            title={step === 3 ? 'Kunden har signerat' : `Offert v${version}`}
+            info="Kunden signerar först. Sedan signerar ni med BankID. Då är avtalet bindande."
+          />
+        </div>
+        <OfferStepList step={step} order="customer_first" />
+        {step === 2 && (
+          <p className="offer-steps-wait" role="status">
+            <Icon name="send" size={16} />
+            <span>Skickad till kunden. Sista dag att signera: <strong className="catering-nowrap">{formatDate(request.validUntil ?? '')}</strong></span>
+          </p>
+        )}
+        {step === 3 && (
+          <>
+            {request.countersignBy && (
+              <p className="offer-steps-deadline">
+                <span>Ni signerar senast <strong className="catering-nowrap">{formatDate(request.countersignBy)}</strong></span>
+                <InfoTooltip label="Ni signerar senast">Sista dagen ni kan signera. Efter det går offerten ut.</InfoTooltip>
+              </p>
+            )}
+            {canAct && (
+              <div className="offer-steps-actions">
+                <RestaurantSigning request={request} onSigned={onSigned} returned={returned} />
+              </div>
+            )}
+          </>
+        )}
+      </section>
+    )
+  }
   return (
     <section id={OFFER_STEPS_ID} className={`admin-card table-card offer-steps-card${landed ? ' is-landed' : ''}`}
       aria-label="Offertens steg" tabIndex={-1}>

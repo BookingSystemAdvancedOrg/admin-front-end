@@ -13,7 +13,7 @@ import { Num } from '../motion/Num'
 import { hasFeature, useTenant } from '../tenant'
 import { requestLeave } from '../unsaved'
 import { unlockOrderAudio } from './alertSound'
-import { isChangeRequest, orderSummary, requestAlertAt, requestAlertId } from './queue'
+import { isChangeRequest, isCustomerSigned, orderSummary, requestAlertAt, requestAlertId } from './queue'
 import { acknowledgeKind, acknowledgeOrders, requestOrderFocus, setAlertEscape, setAlertScope, setCateringScope, useOrderAlerts } from './store'
 import { useCateringWatch, useOrderWatch } from './watch'
 import './orderAlert.css'
@@ -29,7 +29,7 @@ const OK_GUARD_MS = 600
  * öppnar Beställningar med den beställningen markerad (och tömmer beställningarna i rutan:
  * alla nya står där under Nya; förfrågningarna står kvar). En cateringförfrågan har samma ljud och
  * ruta ("Ny cateringförfrågan") och öppnar förfrågan; likaså kundens ändringsönskan på en offert
- * ("Ändring önskas"). Slagen larmar var för
+ * ("Ändring önskas") och kundens signatur ("Kunden har signerat", nu signerar ni). Slagen larmar var för
  * sig efter plan och behörighet (Beställningar, Catering).
  */
 export function OrderAlert({ guardMs = OK_GUARD_MS }: { guardMs?: number } = {}) {
@@ -209,6 +209,7 @@ export function OrderAlertDialog({
   const count = list.length
   const onlyRequests = orders.length === 0
   const onlyChanges = onlyRequests && requests.every(isChangeRequest)
+  const onlySigned = onlyRequests && requests.every(isCustomerSigned)
   const mixed = orders.length > 0 && requests.length > 0
   const appended = rev !== firstRev
   const fresh = new Set(appended ? latest : [])
@@ -216,13 +217,16 @@ export function OrderAlertDialog({
   const announce = appended
     ? list
         .filter((e) => fresh.has(e.id))
-        .map((e) => `${e.kind === 'order' ? 'Ny beställning' : isChangeRequest(e.request) ? 'Ändring önskas' : 'Ny cateringförfrågan'} ${entryLabel(e)}`)
+        .map((e) => `${e.kind === 'order' ? 'Ny beställning' : isChangeRequest(e.request) ? 'Ändring önskas'
+          : isCustomerSigned(e.request) ? 'Kunden har signerat' : 'Ny cateringförfrågan'} ${entryLabel(e)}`)
         .join('. ')
     : ''
   const title = mixed
     ? 'Nya ärenden'
     : onlyChanges
       ? count === 1 ? 'Ändring önskas' : 'Ändringar önskas'
+      : onlySigned
+        ? 'Kunden har signerat'
       : onlyRequests
         ? count === 1 ? 'Ny cateringförfrågan' : 'Nya cateringförfrågningar'
       : count === 1 ? 'Ny beställning' : 'Nya beställningar'
@@ -374,13 +378,14 @@ function RequestSlip({
   guarded: (e: { detail: number }) => boolean
 }) {
   const change = isChangeRequest(request)
+  const signedByCustomer = isCustomerSigned(request)
   const time = clock(requestAlertAt(request))
   const who = request.customerType === 'company' && request.companyName ? request.companyName : request.customerName
   return (
     <button
       type="button"
       className="order-alert-slip"
-      aria-label={`${change ? 'Öppna ändringsönskan' : 'Öppna cateringförfrågan'} ${requestLabel(request)}`}
+      aria-label={`${change ? 'Öppna ändringsönskan' : signedByCustomer ? 'Signera offerten' : 'Öppna cateringförfrågan'} ${requestLabel(request)}`}
       onClick={(e) => {
         if (guarded(e)) {
           e.preventDefault()
@@ -390,7 +395,7 @@ function RequestSlip({
       }}
     >
       <span className="order-alert-top">
-        <span className="order-alert-number order-alert-kind">{change ? 'Ändring' : 'Catering'}</span>
+        <span className="order-alert-number order-alert-kind">{change ? 'Ändring' : signedByCustomer ? 'Signerad' : 'Catering'}</span>
         {time && <span className="order-alert-time">{time}</span>}
         {request.guests ? (
           <span className="order-alert-total order-alert-guests">
@@ -402,6 +407,7 @@ function RequestSlip({
         <span className="order-alert-name">{who}</span>
       </span>
       <span className="order-alert-what">
+        {signedByCustomer ? 'Signera offerten · ' : ''}
         {[formatDate(request.deliveryDate), request.deliveryTime].filter(Boolean).join(' ')}, {fulfilmentLabel(request)}
       </span>
       <Icon name="chevron-right" size={20} className="order-alert-go" />

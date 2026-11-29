@@ -36,6 +36,16 @@ export function OfferStepList({ step, order = 'legacy' }: { step: OfferStep; ord
   )
 }
 
+/** Staff see who acts at a signing step. */
+function OwnerSigns() {
+  return (
+    <p className="offer-steps-wait" role="status">
+      <Icon name="lock" size={16} />
+      <span>Ägaren signerar med BankID</span>
+    </p>
+  )
+}
+
 /** The steps card's id: Nästa: signera brings it into view. */
 export const OFFER_STEPS_ID = 'offertens-steg'
 
@@ -92,11 +102,11 @@ export function OfferSteps({ request, canAct, returned, onSigned, onSend, sendin
                 <InfoTooltip label="Ni signerar senast">Sista dagen ni kan signera. Efter det går offerten ut.</InfoTooltip>
               </p>
             )}
-            {canAct && (
+            {canAct ? (
               <div className="offer-steps-actions">
                 <RestaurantSigning request={request} onSigned={onSigned} returned={returned} />
               </div>
-            )}
+            ) : <OwnerSigns />}
           </>
         )}
       </section>
@@ -131,6 +141,7 @@ export function OfferSteps({ request, canAct, returned, onSigned, onSend, sendin
           )}
         </div>
       )}
+      {!canAct && step === 2 && <OwnerSigns />}
       {canAct && step === 3 && <ErrorNote text={sendError ?? null} />}
       {step === 4 && (
         <p className="offer-steps-done" role="status">

@@ -5,6 +5,8 @@ import { easeOutCubic, reducedMotion } from './countUp'
 import { claimReveal } from './MotionScope'
 
 const COLUMNS = 48
+/** Längsta efterdyning efter påfyllningen innan ytan läggs plan. */
+const SETTLE_MS = 2200
 
 export interface LiquidFillOptions {
   /** Kör animationen (false = vänta, t.ex. tills datan kommit). */
@@ -104,6 +106,8 @@ export function useLiquidFill(
     let settledFrames = 0
     let lastPour = 0
     let finished = false
+    // Från när efterdyningen räknas: slutet av påfyllningen, eller senaste touch.
+    let tailFrom = start + fillMs
 
     const surfaceAt = (level: number, i: number) => height - level + liquid.y[i]
 
@@ -203,11 +207,19 @@ export function useLiquidFill(
       if (done) finished = true
       draw(level, pouring, now)
 
+      // Stilla nog: under en tiondels pixel kvar i ytan (energi < 0,5), eller
+      // senast SETTLE_MS efter påfyllningen eller senaste touch (ytan stegar
+      // per bildruta, så på en långsam dator tar den annars mycket längre).
+      // Då ritas ytan helt plan och loopen stannar, så att inget ritas om
+      // (och inget glas bakom räknas om) när sidan står still.
       if (done) {
-        if (liquid.energy() < 0.02 && liquid.drops.length === 0) settledFrames++
+        if (liquid.energy() < 0.5 && liquid.drops.length === 0) settledFrames++
         else settledFrames = 0
       }
-      if (done && settledFrames > 20) {
+      if (done && (settledFrames > 6 || now - tailFrom > SETTLE_MS)) {
+        liquid.y.fill(0)
+        liquid.v.fill(0)
+        liquid.drops = []
         draw(height, false, now)
         raf = 0
         return
@@ -218,6 +230,7 @@ export function useLiquidFill(
     progressRef.current?.(0, false)
     raf = requestAnimationFrame(frame)
     wakeRef.current = () => {
+      tailFrom = Math.max(tailFrom, performance.now())
       if (!raf && running) raf = requestAnimationFrame(frame)
     }
 

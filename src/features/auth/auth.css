@@ -77,8 +77,6 @@
   padding: 40px 32px;
   background: var(--glass-text-bg) var(--liquid-sheen);
   border-radius: var(--r-lg);
-  -webkit-backdrop-filter: blur(var(--blur-modal)) saturate(1.5);
-  backdrop-filter: blur(var(--blur-modal)) saturate(1.5);
   box-shadow: var(--liquid-edge), var(--liquid-depth);
 }
 

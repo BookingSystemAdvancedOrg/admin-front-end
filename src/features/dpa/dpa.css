@@ -17,8 +17,6 @@
   border-left: 4px solid var(--warning);
   border-radius: var(--r-lg);
   box-shadow: var(--liquid-edge), var(--liquid-depth);
-  -webkit-backdrop-filter: blur(var(--blur-main)) saturate(1.6);
-  backdrop-filter: blur(var(--blur-main)) saturate(1.6);
 }
 
 .dpa-banner--blocking {

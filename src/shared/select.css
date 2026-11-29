@@ -128,12 +128,8 @@
   padding: 6px;
   border: 1px solid var(--border);
   border-radius: var(--r-lg);
-  background: var(--glass-pop);
   color: var(--ink);
   box-shadow: var(--shadow-lg);
-  /* Safari läser inte var() i -webkit-backdrop-filter: fast värde där. */
-  -webkit-backdrop-filter: blur(24px) saturate(1.5);
-  backdrop-filter: blur(var(--blur-pop)) saturate(1.5);
   pointer-events: auto;
   visibility: hidden;
 }

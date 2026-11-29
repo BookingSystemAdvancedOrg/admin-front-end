@@ -2,7 +2,7 @@ import { SkelCard, SkelPage, SkelTiles } from '../../shared/Skeleton'
 
 /**
  * Medan statistiken hämtas: samma nyckeltal, diagram och två kort som den
- * riktiga översikten, som suddiga glasrutor (shared/Skeleton).
+ * riktiga översikten, som tomma glasrutor (shared/Skeleton).
  */
 export function OverviewSkeleton() {
   return (

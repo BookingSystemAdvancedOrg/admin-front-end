@@ -685,7 +685,7 @@ function NewTableOrderButton() {
   )
 }
 
-/** Medan beställningarna hämtas: tavlans tre kolumner med suddiga lappar. */
+/** Medan beställningarna hämtas: tavlans tre kolumner med tomma glaslappar. */
 function OrdersBoardSkeleton() {
   return (
     <div className="orders-board" aria-hidden="true">

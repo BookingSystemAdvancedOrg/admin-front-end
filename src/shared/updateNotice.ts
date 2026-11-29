@@ -54,8 +54,7 @@ const CSS = `
 transform:translateX(-50%);display:flex;align-items:center;gap:12px;overflow:hidden;isolation:isolate;
 width:max-content;max-width:calc(100vw - 32px);box-sizing:border-box;padding:10px 10px 10px 18px;
 border-radius:16px;border:1px solid var(--glass-edge,rgba(253,250,246,.55));
-background:var(--glass-pop,rgba(251,250,246,.74));color:var(--ink,#1c1918);
--webkit-backdrop-filter:blur(20px) saturate(1.5);backdrop-filter:blur(20px) saturate(1.5);
+background:var(--glass-pop,rgba(251,250,246,.86));color:var(--ink,#1c1918);
 box-shadow:0 14px 34px -12px rgba(28,25,24,.45),inset 0 1px 0 transparent;
 font:600 0.95rem/1.3 system-ui,-apple-system,"Segoe UI",sans-serif;animation:booqy-update-in .42s cubic-bezier(.16,1,.3,1)}
 .booqy-update__text{flex:1 1 auto;position:relative}
@@ -91,13 +90,12 @@ background:radial-gradient(120% 160% at 100% 50%,rgba(142,197,255,.55),transpare
 .booqy-update.is-done .booqy-update__glow{opacity:1}
 .booqy-update.is-done{animation:booqy-update-pop .42s cubic-bezier(.16,1,.3,1)}
 .booqy-curtain{position:fixed;inset:0;z-index:2147482999;pointer-events:none;opacity:0;
-background:rgba(242,232,218,.38);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);transition:opacity .38s ease-out}
+background:rgba(242,232,218,.42);transition:opacity .38s ease-out}
 .booqy-curtain.is-on{opacity:1}
 .booqy-updated{position:fixed;z-index:2147483000;left:50%;bottom:max(16px,env(safe-area-inset-bottom));
 transform:translateX(-50%);display:flex;align-items:center;gap:10px;box-sizing:border-box;padding:10px 18px 10px 12px;
 border-radius:999px;border:1px solid var(--glass-edge,rgba(253,250,246,.55));
-background:var(--glass-pop,rgba(251,250,246,.74));color:var(--ink,#1c1918);pointer-events:none;
--webkit-backdrop-filter:blur(20px) saturate(1.5);backdrop-filter:blur(20px) saturate(1.5);
+background:var(--glass-pop,rgba(251,250,246,.86));color:var(--ink,#1c1918);pointer-events:none;
 box-shadow:0 14px 34px -12px rgba(28,25,24,.45),inset 0 1px 0 transparent;
 font:700 0.95rem/1.3 system-ui,-apple-system,"Segoe UI",sans-serif;
 animation:booqy-update-in .42s cubic-bezier(.16,1,.3,1),booqy-updated-out .4s ease-in 1.1s forwards}
@@ -352,6 +350,9 @@ function showNotice(labels: UpdateNoticeLabels, deps: NoticeDeps, onDismiss: () 
   if (document.querySelector('.booqy-update')) return
   injectStyle()
   const box = el('div', 'booqy-update')
+  // Riktigt glas (shared/liquidGlass): en lins över sidans innehåll, ingen oskärpa.
+  box.dataset.glass = 'pop'
+  box.dataset.glassOver = 'content'
   box.setAttribute('role', 'status')
   box.setAttribute('aria-live', 'polite')
 
@@ -507,6 +508,8 @@ export function showUpdatedIfFlagged(labels: Pick<UpdateNoticeLabels, 'updated'>
   if (!flagged) return false
   injectStyle()
   const toast = el('div', 'booqy-updated')
+  toast.dataset.glass = 'pop'
+  toast.dataset.glassOver = 'content'
   toast.setAttribute('role', 'status')
   toast.setAttribute('aria-live', 'polite')
   const badge = el('span', 'booqy-updated__badge')

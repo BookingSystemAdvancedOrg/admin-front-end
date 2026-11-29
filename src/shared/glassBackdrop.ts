@@ -3,11 +3,10 @@ import { GLASS_BACKDROP_KEY } from './storageRegistry'
 /**
  * Bakgrunden bakom glaset ("Bakgrund" under Inställningar, Den här enheten, Utseende och ljud).
  *
- * - Genomskinligt (standard, inget sparat): i skrivbordsappen syns det som
- *   ligger bakom fönstret; i webbläsaren Booqys bakgrund.
- * - Färg (bara om man väljer det): glaset ligger över ett mjukt färgfält i den
- *   valda färgen. I skrivbordsappen täcker fältet systemets glas helt, så
- *   inget behöver bytas i skalet och inget kan blinka.
+ * - Booqys bakgrund (läget 'clear', standard, inget sparat): skarpa band i
+ *   Booqys bruna och vinrött, i skrivbordsappen och webbläsaren.
+ * - Färg (bara om man väljer det): glaset ligger över ett färgfält i den
+ *   valda färgen.
  *
  * - Egen bild (bara om man väljer det): glaset ligger över användarens bild,
  *   som sparas på servern och följer med till andra enheter. Valet av läge

@@ -18,12 +18,9 @@
   width: min(340px, calc(100vw - 32px));
   padding: 20px;
   border-radius: var(--r-lg);
-  background: var(--glass-pop);
   color: var(--ink);
   box-shadow: var(--shadow-lg);
   animation: guide-in 0.2s var(--ease);
-  -webkit-backdrop-filter: blur(var(--blur-pop)) saturate(1.5);
-  backdrop-filter: blur(var(--blur-pop)) saturate(1.5);
 }
 
 /* Ramen och bubblan glider från förra målet till nästa (efter första ritningen). */

@@ -100,8 +100,6 @@
   background: var(--surface);
   color: var(--ink);
   box-shadow: var(--shadow-lg);
-  -webkit-backdrop-filter: blur(var(--blur-pop)) saturate(1.5);
-  backdrop-filter: blur(var(--blur-pop)) saturate(1.5);
 }
 
 .date-cal-head {

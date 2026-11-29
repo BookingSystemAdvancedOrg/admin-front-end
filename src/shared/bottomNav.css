@@ -25,18 +25,11 @@
     margin-inline: auto;
     padding: 0 6px;
     border-radius: 24px;
-    background: var(--glass-pop) var(--liquid-sheen);
     box-shadow: var(--liquid-edge), var(--dock-shadow);
-    -webkit-backdrop-filter: blur(var(--blur-pop)) saturate(1.5);
-    backdrop-filter: blur(var(--blur-pop)) saturate(1.5);
     transition:
       transform 200ms var(--ease-out),
       opacity 200ms var(--ease-out),
       visibility 0s;
-  }
-
-  .glass-refract .bq-dock {
-    backdrop-filter: url(#booqy-glass) blur(var(--blur-pop)) saturate(1.5);
   }
 
   /* Arket är öppet: raden ligger över skuggan, så att Mer stänger och de andra byter sida. */
@@ -195,11 +188,8 @@
     max-height: calc(100dvh - var(--dock-space) - 40px);
     margin-inline: auto;
     border-radius: 24px;
-    /* Nästan helt täckande, som rullistornas ark: inget av sidan lyser igenom listan. */
-    background: var(--dock-sheet) var(--liquid-sheen);
-    box-shadow: var(--liquid-edge), var(--elev-3);
-    -webkit-backdrop-filter: blur(var(--blur-modal)) saturate(1.5);
-    backdrop-filter: blur(var(--blur-modal)) saturate(1.5);
+    /* Riktigt glas med en nästan täckande mitt (liquid-glass.css): inget av
+       sidan lyser igenom listan, kanten böjer det som ligger bakom. */
     color: var(--ink);
     transform-origin: 50% 100%;
     /* Övergångar, inte keyframes: arket kan vändas mitt i rörelsen. translate
@@ -529,23 +519,7 @@
     color: var(--danger-ink);
   }
 
-  /* --- Utan oskärpa, minskad genomskinlighet och minskad rörelse ----------- */
-
-  @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-    .bq-dock,
-    .bq-more {
-      background: var(--surface);
-    }
-  }
-
-  @media (prefers-reduced-transparency: reduce) {
-    .bq-dock,
-    .bq-more {
-      background: var(--surface);
-      -webkit-backdrop-filter: none;
-      backdrop-filter: none;
-    }
-  }
+  /* --- Minskad rörelse (minskad genomskinlighet: liquid-glass.css) --------- */
 
   @media (prefers-reduced-motion: reduce) {
     .bq-dock,

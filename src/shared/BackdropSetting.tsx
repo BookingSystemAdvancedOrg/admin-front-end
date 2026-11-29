@@ -2,7 +2,6 @@ import { Icon } from './Icon'
 import { useEffect, useState, type MouseEvent } from 'react'
 import { BackdropLibrary } from './BackdropLibrary'
 import { getLibrary, selectedItem } from './backdropStore'
-import { isDesktopShell } from './desktopDownloads'
 import {
   hasBackdropImage,
   readGlassBackdrop,
@@ -14,19 +13,18 @@ import {
 
 const at = (e: MouseEvent) => (e.clientX || e.clientY ? { x: e.clientX, y: e.clientY } : undefined)
 
-type Tab = 'clear' | 'colour' | 'image'
+type Tab = 'colour' | 'image'
 
 /**
- * Bakgrund bakom glaset. Skrivbordsappen: Genomskinligt (standard), Färg eller
- * Egen bild. Webbläsaren: Färg (med Booqys bakgrund som standard) eller Egen
- * bild; genomskinligt går bara i appen.
+ * Bakgrund bakom glaset, samma i skrivbordsappen och webbläsaren: Färg (med
+ * Booqys bakgrund, läget 'clear', som standard) eller Egen bild. Glaset bryter
+ * alltid appens egen bakgrund; skrivbordet syns aldrig igenom.
  */
 export function BackdropSetting() {
-  const shell = isDesktopShell()
   const [value, setValue] = useState<GlassBackdrop>(readGlassBackdrop)
   const [hasImage, setHasImage] = useState(hasBackdropImage)
   const [lastColour, setLastColour] = useState(value.mode === 'colour' ? value.colour : SWATCHES[0].colour)
-  const [tab, setTab] = useState<Tab>(value.mode === 'clear' ? (shell ? 'clear' : 'colour') : value.mode)
+  const [tab, setTab] = useState<Tab>(value.mode === 'image' ? 'image' : 'colour')
 
   useEffect(
     () =>
@@ -46,13 +44,10 @@ export function BackdropSetting() {
 
   const choose = (next: Tab, e: MouseEvent) => {
     setTab(next)
-    if (next === 'clear') clear(e)
-    else if (next === 'colour' && shell && colour === null) pick(lastColour, e)
-    else if (next === 'image' && (hasImage || (getLibrary().loaded && selectedItem()))) setGlassBackdrop({ mode: 'image' }, at(e))
+    if (next === 'image' && (hasImage || (getLibrary().loaded && selectedItem()))) setGlassBackdrop({ mode: 'image' }, at(e))
   }
 
   const tabs: { id: Tab; label: string }[] = [
-    ...(shell ? [{ id: 'clear' as const, label: 'Genomskinligt' }] : []),
     { id: 'colour', label: 'Färg' },
     { id: 'image', label: 'Egen bild' },
   ]
@@ -69,16 +64,14 @@ export function BackdropSetting() {
 
       {tab === 'colour' && (
         <div className="backdrop-swatches" role="group" aria-label="Färg bakom glaset">
-          {!shell && (
-            <button
-              type="button"
-              className="backdrop-swatch backdrop-swatch--brand"
-              aria-pressed={value.mode === 'clear'}
-              aria-label="Booqys bakgrund"
-              title="Booqys bakgrund"
-              onClick={clear}
-            />
-          )}
+          <button
+            type="button"
+            className="backdrop-swatch backdrop-swatch--brand"
+            aria-pressed={value.mode === 'clear'}
+            aria-label="Booqys bakgrund"
+            title="Booqys bakgrund"
+            onClick={clear}
+          />
           {SWATCHES.map((s) => (
             <button
               key={s.colour}

@@ -16,10 +16,7 @@
   max-block-size: 100%;
   padding: 8px;
   border-radius: var(--r-lg);
-  background: var(--glass-modal) var(--liquid-sheen);
   box-shadow: var(--glass-edge), var(--liquid-depth);
-  -webkit-backdrop-filter: blur(var(--blur-modal)) saturate(1.5);
-  backdrop-filter: blur(var(--blur-modal)) saturate(1.5);
   animation: lightbox-in var(--dur-base) var(--ease-out);
 }
 
@@ -45,11 +42,8 @@
   padding: 0;
   border: 0;
   border-radius: var(--r-pill);
-  background: var(--glass-pop);
   color: var(--ink);
   box-shadow: var(--liquid-edge), var(--elev-1);
-  -webkit-backdrop-filter: blur(var(--blur-pop)) saturate(1.5);
-  backdrop-filter: blur(var(--blur-pop)) saturate(1.5);
   transition: scale var(--dur-fast) var(--ease-out);
 }
 
@@ -100,10 +94,4 @@
   }
 }
 
-@media (prefers-reduced-transparency: reduce) {
-  .lightbox {
-    background: var(--glass-surface);
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
-  }
-}
+/* Minskad genomskinlighet: liquid-glass.css gör glaset helt. */

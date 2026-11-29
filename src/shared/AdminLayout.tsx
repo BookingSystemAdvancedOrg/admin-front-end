@@ -225,7 +225,7 @@ export function AdminLayout() {
         }}
       >
         {pour && <canvas ref={sidebarCanvas} className="admin-sidebar-liquid" aria-hidden="true" />}
-        {/* Allt i menyn ligger i en egen rullyta: glaset och oskärpan stannar på
+        {/* Allt i menyn ligger i en egen rullyta: glaset (linsen) stannar på
             panelen, och telefonens låda går att rulla till sista raden. */}
         <div className="admin-sidebar-scroll">
         <div className="admin-logo">

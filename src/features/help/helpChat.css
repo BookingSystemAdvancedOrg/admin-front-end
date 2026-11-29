@@ -12,10 +12,7 @@
   padding: 0 var(--space-5) 0 var(--space-4);
   border: 0;
   border-radius: var(--radius-pill);
-  background: var(--glass-pop);
   box-shadow: var(--glass-edge), var(--elev-2);
-  -webkit-backdrop-filter: blur(var(--blur-pop)) saturate(1.5);
-  backdrop-filter: blur(var(--blur-pop)) saturate(1.5);
   font: var(--fw-strong) var(--fs-sm) / 1 var(--font);
   color: var(--ink);
   /* --dodge (dodge.ts): floats up above a sticky or fixed bar under the button. */
@@ -56,10 +53,7 @@
   width: min(420px, calc(100vw - 2 * var(--shell-gap)));
   height: min(680px, calc(100dvh - 2 * var(--shell-gap)));
   border-radius: var(--radius-panel);
-  background: var(--glass-pop);
   box-shadow: var(--glass-edge), var(--elev-3);
-  -webkit-backdrop-filter: blur(var(--blur-pop)) saturate(1.6);
-  backdrop-filter: blur(var(--blur-pop)) saturate(1.6);
   color: var(--ink);
   overflow: hidden;
   animation: help-in var(--dur-slow) var(--ease-out);
@@ -318,22 +312,6 @@
   }
 }
 
-@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-  .help-panel,
-  .help-launcher {
-    background: var(--glass-surface);
-  }
-}
-
-@media (prefers-reduced-transparency: reduce) {
-  .help-panel,
-  .help-launcher {
-    background: var(--glass-surface);
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
-  }
-}
-
 @media print {
   .help-panel,
   .help-launcher {
@@ -342,7 +320,7 @@
 }
 
 /* Det assistenten pekar på: ett mjukt sken som tonar bort (spotlight.ts).
-   Ingen ram: ringen är genomskinlig, bara den suddiga glöden syns. */
+   Ingen ram: ringen är genomskinlig, bara det mjuka skenet (en skugga) syns. */
 .help-spotlight {
   position: relative;
   z-index: 5;

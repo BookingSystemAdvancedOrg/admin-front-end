@@ -8,7 +8,7 @@ and x64), `.exe` (Windows, NSIS, per-user, no admin rights), AppImage and
 ## Why Electron, and why a shell around the hosted app
 
 Electron over Tauri: Tauri renders with the OS webview (WebKitGTK on Linux,
-WKWebView on macOS), where the glass `backdrop-filter`, Web Audio clicks
+WKWebView on macOS), where the glass lens (`backdrop-filter: url()`), Web Audio clicks
 (see the Safari workaround) and camera scanning behave differently from
 Chrome, and it needs a Rust toolchain on every build machine. Electron ships
 the same Chromium on all three platforms, so the desktop app behaves exactly
@@ -47,27 +47,19 @@ app and persist in the app's own profile. Data stays per environment: the dev
 build is "Booqy Admin Dev" with its own app id and profile, so both can be
 installed side by side.
 
-## See-through glass window
+## Glass
 
-The window is translucent and the desktop behind it shows through, blurred:
-
-| Platform | How | Notes |
-| --- | --- | --- |
-| macOS | `vibrancy: 'under-window'`, `visualEffectState: 'active'`, clear background | Native blur of everything behind the window, also when it is not focused. |
-| Windows 11 22H2+ | `backgroundMaterial: 'acrylic'`, clear background | Acrylic blurs the desktop. Windows 10 and older 11 builds get the normal solid window. |
-| Linux | `transparent: true`, clear background | No reliable native blur: the page lays a dense tint behind all text instead. |
-
-The shell adds `BooqyGlass/<vibrancy|acrylic|tint|none>` to the user agent;
-the web app reads it and puts `is-desktop-glass` (and `data-desktop-glass`) on
-`<html>`, makes every layer from `html` and `body` down to the app shell
-transparent (no brand photo, colour pools or veil in the desktop app: the
-panels themselves are the glass) and gives each panel a low tint, dense
-enough for WCAG AA. Other windows behind the app show through live, blurred.
-macOS fixes the blur strength of its materials: colours and large shapes
-behind read clearly, small text behind does not. In a browser nothing changes. macOS "Reduce
-transparency", `prefers-reduced-transparency`, or `BOOQY_GLASS=off npm start`
-give the solid window. The native material follows the app's own light/dark
-theme (the shell reads `data-theme` on `<html>`, it never writes to the page).
+The window is a normal solid window in the app's background colour. The
+glass is drawn by the web app itself, exactly as in Chrome: the in-app
+wallpaper (sharp ribbons, or the user's own Bakgrund colour or image) sits
+behind every panel, and each panel is real glass (`src/shared/liquidGlass`):
+a lens bends the sharp backdrop at the rounded rim with RGB fringes, no blur.
+Electron is Chromium, so every surface gets the live lens
+(`backdrop-filter: url(#lg-...)`). macOS vibrancy and Windows acrylic were
+dropped on 2026-11-29: they blurred the desktop and left the lens nothing
+sharp to bend. Older shells still send `BooqyGlass/<mode>` in the user agent;
+the web app ignores it and paints its own wallpaper over their transparent
+window.
 
 ## Build locally
 

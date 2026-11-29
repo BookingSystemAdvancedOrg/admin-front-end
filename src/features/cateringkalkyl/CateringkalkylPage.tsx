@@ -16,6 +16,7 @@ import { ApiError, isApiConfigured } from '../../shared/api'
 import { getLocation } from '../installningar/locationApi'
 import { useTenant } from '../../shared/tenant'
 import { PhoneInput } from '../../shared/PhoneInput'
+import { InfoTooltip } from '../../shared/InfoTooltip'
 import {
   DEFAULT_SETTINGS,
   createTier,
@@ -583,15 +584,20 @@ export default function CateringkalkylPage() {
         <section className="admin-card table-card">
           <TitleInfo
             title="Retur av utrustning"
-            info="Gästen väljer om fat och utrustning lämnas tillbaka rengjorda (ingen extra kostnad) eller ej rengjorda. Avgiften visas som egen rad i offerten. Ändrar du avgiften gäller den nya förfrågningar och nya offertversioner; redan skickade och signerade offerter behåller sitt pris."
+            info="Gästen väljer om bleck och utrustning lämnas tillbaka rengjorda (ingen extra kostnad) eller ej rengjorda. Då blir avgiften antal bleck gånger priset per bleck, som en egen rad i offerten. Ändrar du priset gäller det nya förfrågningar och nya offertversioner; redan skickade och signerade offerter behåller sitt pris."
           />
           <div style={{ height: 16 }} />
           <div className="form-grid">
             <div className="form-field">
-              <label htmlFor="cat-cleaning-fee">Rengöringsavgift, ej rengjord utrustning (kr inkl. moms)</label>
-              <input id="cat-cleaning-fee" inputMode="numeric" value={settings.cleaningFee}
-                onChange={(e) => updateSettings({ cleaningFee: whole('cleaningFee', e.target.value, settings.cleaningFee) })} />
-              {wholeHint('cleaningFee', 'Skriv hela kronor, till exempel 250.')}
+              <span className="form-field-label-row">
+                <label htmlFor="cat-tray-fee">Pris per bleck (kr)</label>
+                <InfoTooltip label="Pris per bleck (kr)">
+                  Rengöringsavgift per bleck när kunden lämnar tillbaka utrustningen orengjord.
+                </InfoTooltip>
+              </span>
+              <input id="cat-tray-fee" inputMode="numeric" value={settings.cleaningFeePerTray}
+                onChange={(e) => updateSettings({ cleaningFeePerTray: whole('cleaningFeePerTray', e.target.value, settings.cleaningFeePerTray) })} />
+              {wholeHint('cleaningFeePerTray', 'Skriv hela kronor, till exempel 99.')}
             </div>
           </div>
         </section>
@@ -607,13 +613,23 @@ export default function CateringkalkylPage() {
               {wholeHint('maxPortionsPerDay')}
             </div>
             <div className="form-field">
-              <label htmlFor="cat-valid">Offert gäller (dagar)</label>
+              <span className="form-field-label-row">
+                <label htmlFor="cat-valid">Sista dag att signera, dagar efter att offerten skickas</label>
+                <InfoTooltip label="Sista dag att signera, dagar efter att offerten skickas">
+                  Förval. Blir aldrig senare än 2 dagar före leverans.
+                </InfoTooltip>
+              </span>
               <input id="cat-valid" inputMode="numeric" value={settings.offerValidDays}
                 onChange={(e) => updateSettings({ offerValidDays: whole('offerValidDays', e.target.value, settings.offerValidDays) })} />
               {wholeHint('offerValidDays')}
             </div>
             <div className="form-field">
-              <label htmlFor="cat-terms-days">Betalningsvillkor företag (dagar)</label>
+              <span className="form-field-label-row">
+                <label htmlFor="cat-terms-days">Fakturan ska vara betald, dagar efter leverans</label>
+                <InfoTooltip label="Fakturan ska vara betald, dagar efter leverans">
+                  Förval för företag. 30 dagar är vanligast.
+                </InfoTooltip>
+              </span>
               <input id="cat-terms-days" inputMode="numeric" value={settings.paymentTermsDays}
                 onChange={(e) => updateSettings({ paymentTermsDays: whole('paymentTermsDays', e.target.value, settings.paymentTermsDays) })} />
               {wholeHint('paymentTermsDays')}

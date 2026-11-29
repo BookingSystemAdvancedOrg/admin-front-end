@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { RequestSummary } from '../../features/catering/cateringApi'
-import { CATERING_KIND, EMPTY_ALERT, fromStored, observeKind, requestAlertId, toStored } from './queue'
+import { CATERING_KIND, EMPTY_ALERT, fromStored, observeKind, requestAlertAt, requestAlertId, toStored } from './queue'
 import type { AlertState } from './queue'
 
 function req(n: number, extra: Partial<RequestSummary> = {}): RequestSummary {
@@ -71,6 +71,16 @@ describe('catering queue', () => {
     // En rad per förfrågan: den nya önskan ersätter den förra i rutan.
     expect(state.open.map(requestAlertId)).toEqual(['req-1#change-2'])
     expect(state.seen).toEqual(['req-1', 'req-1#change-1', 'req-1#change-2'])
+  })
+
+  it('the customer signing a version alerts once per version, the box shows it at the signing time', () => {
+    const sent = (v: number) => req(1, { status: 'offer_sent', reviewedAt: 'x', currentOfferVersion: v, signOrder: 'customer_first' })
+    const signed = (v: number) => req(1, { status: 'customer_signed', reviewedAt: 'x', currentOfferVersion: v, signOrder: 'customer_first',
+      customerSignedAt: `2026-11-21T1${v}:00:00Z` })
+    const { state, added } = run([[sent(1)], [signed(1)], [signed(1)], [sent(2)], [signed(2)]])
+    expect(added).toEqual([[], ['req-1'], [], [], ['req-1']])
+    expect(state.open.map(requestAlertId)).toEqual(['req-1#signed-2'])
+    expect(requestAlertAt(state.open[0])).toBe('2026-11-21T12:00:00Z')
   })
 
   it('a change request already waiting when the tab first looks is the baseline', () => {

@@ -84,7 +84,7 @@ describe('catering alert in the shell', () => {
     listRequests.mockResolvedValue([req(1)])
     shell()
     await tick(0)
-    expect(listRequests).toHaveBeenCalledWith('loc-1', 'requested,change_requested')
+    expect(listRequests).toHaveBeenCalledWith('loc-1', 'requested,change_requested,customer_signed')
     expect(screen.queryByRole('alertdialog')).toBeNull()
     expect(playOrderAlert).not.toHaveBeenCalled()
 
@@ -128,6 +128,27 @@ describe('catering alert in the shell', () => {
     expect(playOrderAlert).toHaveBeenCalledTimes(1)
     fireEvent.click(slip)
     expect(screen.queryByRole('alertdialog')).toBeNull()
+    expect(screen.getByTestId('where')).toHaveTextContent('/catering/loc-1/req-2')
+  })
+
+  it('the customer signing pings once per version: Kunden har signerat, Signera offerten', async () => {
+    vi.useFakeTimers()
+    const sent = req(2, { status: 'offer_sent', reviewedAt: 'x', currentOfferVersion: 1, signOrder: 'customer_first' })
+    listRequests.mockResolvedValue([sent])
+    shell('/meny')
+    await tick(0)
+    const signed = { ...sent, status: 'customer_signed' as const, customerSignedAt: '2026-11-21T12:50:00Z' }
+    listRequests.mockResolvedValue([signed])
+    await tick()
+    const dialog = screen.getByRole('alertdialog', { name: 'Kunden har signerat' })
+    expect(playOrderAlert).toHaveBeenCalledTimes(1)
+    const slip = within(dialog).getByRole('button', { name: /^Signera offerten Berg & Co, Gäst 2/ })
+    expect(slip).toHaveTextContent('Signerad')
+    expect(slip).toHaveTextContent('Signera offerten')
+    expect(localStorage.getItem('booqy-catering-pinged:loc-1')).toContain('req-2#signed-1')
+    await tick()
+    expect(playOrderAlert).toHaveBeenCalledTimes(1)
+    fireEvent.click(slip)
     expect(screen.getByTestId('where')).toHaveTextContent('/catering/loc-1/req-2')
   })
 

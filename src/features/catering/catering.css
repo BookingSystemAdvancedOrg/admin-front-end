@@ -701,3 +701,159 @@
   0%, 35% { background-color: var(--wash-strong); }
   100% { background-color: transparent; }
 }
+
+/* Fyra steg (kunden signerar först): på en bred skärm fyra i rad. */
+.offer-steps--four {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+@container (max-width: 760px) {
+  .offer-steps--four {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@container (max-width: 420px) {
+  .offer-steps--four {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Kunden först, steg 2 och 3: var offerten står och sista dagen. */
+.offer-steps-wait,
+.offer-steps-deadline {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 20px 0 0;
+  color: var(--ink);
+}
+
+.offer-steps-deadline + .offer-steps-actions {
+  margin-top: 12px;
+}
+
+/* Datum: tre olika saker (leverans, sista dag att signera, betalning), var
+   för sig med ikon och rubrik så att de aldrig blandas ihop. Tre i rad på
+   dator och platta, under varandra på telefon. */
+.catering-dates {
+  container-type: inline-size;
+  margin: 20px 0 16px;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.catering-dates-title {
+  padding: 0;
+  margin-bottom: 10px;
+  font: 700 15px/1.3 var(--font);
+  color: var(--ink);
+}
+
+.catering-dates-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.catering-date {
+  display: grid;
+  align-content: start;
+  gap: 8px;
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  background: var(--glass-well);
+}
+
+.catering-date-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.catering-date .catering-date-head label,
+.catering-date-label {
+  font: 600 14px/1.3 var(--font);
+  color: var(--ink);
+}
+
+.catering-date-icon {
+  flex: none;
+  color: var(--accent);
+}
+
+.catering-date-pair {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(88px, 0.6fr);
+  gap: 8px;
+}
+
+.catering-date-text {
+  margin: 0;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+@container (max-width: 720px) {
+  .catering-dates-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Kundkortet: datumraderna med ikon framför rubriken. Rubriken står ovanför
+   datumet på alla bredder, så "Fakturan ska vara betald senast" inte bryts i
+   tre rader i den smala rubrikkolumnen. */
+.catering-facts > .catering-fact-date {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2px;
+}
+
+.catering-fact-date dt {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.catering-fact-date dt svg {
+  flex: none;
+  color: var(--accent);
+}
+
+/* Kundens kalkyl: kunden fördelade mängden själv. */
+.catering-split-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 10px;
+  border-radius: var(--r-pill);
+  background: var(--tint-green);
+  color: var(--success-ink);
+  font: 600 12px/1.3 var(--font);
+  white-space: nowrap;
+}
+
+.catering-percent {
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+/* Antal bleck x pris = avgift, under fältet. */
+.offer-bleck-sum {
+  margin: 6px 0 0;
+  color: var(--muted);
+}
+
+/* Telefon: långa statusar och chips bryts i stället för att skjuta ut sidan. */
+.catering-request .card-head {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.catering-request .card-head .status-badge,
+.catering-request .offer-resign-chip {
+  max-width: 100%;
+  white-space: normal;
+}

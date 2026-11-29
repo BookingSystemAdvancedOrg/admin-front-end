@@ -50,13 +50,14 @@ vi.mock('../../shared/location', () => ({
   useLocationId: () => ({ locationId: 'loc-1', resolving: false, setLocationId: () => {} }),
 }))
 
+const WHEN = { deliveryDate: '2026-11-20', deliveryTime: '12:00' }
 const TOTALS = { subtotal: 100000, discountPercent: 0, discount: 0, deliveryFee: 0, total: 100000, vat: 10714, vatRate: 12 }
 
 function request(extra: Partial<CateringRequest> = {}): CateringRequest {
   return {
     requestId: 'req-1', locationId: 'loc-1', status: 'requested', version: 1,
     customerType: 'private', customerName: 'Anna Andersson', customerEmail: 'anna@example.se',
-    customerPhone: '+46701234567', deliveryDate: '2026-11-20', deliveryTime: '12:00',
+    customerPhone: '+46701234567', deliveryDate: '2027-02-20', deliveryTime: '12:00',
     fulfilment: 'pickup', createdAt: '2026-10-12T10:00:00Z', portions: 20, total: 100000,
     request: { lines: [{ menuItemId: 'm1', name: 'Lasagne', unitPrice: 5000, quantity: 20 }], portions: 20, ...TOTALS },
     offers: [], capacityLeft: null, history: [{ action: 'requested', by: 'guest', at: '2026-10-12T10:00:00Z' }],
@@ -83,20 +84,29 @@ beforeEach(() => {
 describe('offerTotals', () => {
   it('matches the server: discount on dishes, 12 % VAT included', () => {
     const t = offerTotals({ lines: [{ name: 'A', unitPrice: 50, quantity: 20 }], discountPercent: 10, deliveryFee: 395,
-      equipmentReturn: 'cleaned', cleaningFee: 300, message: '', serviceIncluded: true }, '2026-11-20')
+      equipmentReturn: 'cleaned', cleaningTrays: 3, message: '', serviceIncluded: true, ...WHEN }, '2026-11-20')
     expect(t).toMatchObject({ subtotal: 100000, discount: 10000, deliveryFee: 39500, cleaningFee: 0, total: 129500, vat: 13875 })
   })
 
-  it('adds the cleaning fee when the equipment comes back not cleaned, outside the discount', () => {
+  it('adds bleck x price per bleck when the equipment comes back not cleaned, outside the discount', () => {
     const t = offerTotals({ lines: [{ name: 'A', unitPrice: 50, quantity: 20 }], discountPercent: 10, deliveryFee: 395,
-      equipmentReturn: 'not_cleaned', cleaningFee: 300, message: '', serviceIncluded: true }, '2026-11-20')
-    // same numbers as the server test: 1000 - 100 + 395 + 300 kr, VAT 12/112
+      equipmentReturn: 'not_cleaned', cleaningTrays: 3, message: '', serviceIncluded: true, ...WHEN }, '2026-11-20', 100)
+    // same numbers as the server test: 1000 - 100 + 395 + 3 x 100 kr, VAT 12/112
     expect(t).toMatchObject({ discount: 10000, cleaningFee: 30000, total: 159500, vat: 17089 })
+    expect(offerTotals({ lines: [{ name: 'A', unitPrice: 50, quantity: 20 }], discountPercent: 0, deliveryFee: 0,
+      equipmentReturn: 'not_cleaned', cleaningTrays: 3, message: '', serviceIncluded: true, ...WHEN }, '2026-11-20').cleaningFee).toBe(29700)
   })
 
   it('food without service takes 6 % in the reduced period, 12 % after it', () => {
     const offer = { lines: [{ name: 'A', unitPrice: 106, quantity: 1 }], discountPercent: 0, deliveryFee: 0,
-      equipmentReturn: 'cleaned' as const, cleaningFee: 0, message: '', serviceIncluded: false }
+      equipmentReturn: 'cleaned' as const, cleaningTrays: 0, message: '', serviceIncluded: false, deliveryTime: '12:00' }
+    expect(offerTotals({ ...offer, deliveryDate: '2026-11-20' }, '2026-11-20')).toMatchObject({ vatRate: 6, vat: 600 })
+    expect(offerTotals({ ...offer, deliveryDate: '2028-01-05' }, '2026-11-20').vatRate).toBe(12)
+  })
+
+  it('food without service uses the request date when the offer has no Leverans', () => {
+    const offer = { lines: [{ name: 'A', unitPrice: 106, quantity: 1 }], discountPercent: 0, deliveryFee: 0,
+      equipmentReturn: 'cleaned' as const, cleaningTrays: 0, message: '', serviceIncluded: false, deliveryDate: '', deliveryTime: '' }
     expect(offerTotals(offer, '2026-11-20')).toMatchObject({ vatRate: 6, vat: 600 })
     expect(offerTotals(offer, '2028-01-05').vatRate).toBe(12)
   })
@@ -163,34 +173,43 @@ describe('CateringRequestPage', () => {
     expect(screen.getByRole('button', { name: 'Skicka till kunden' })).toBeEnabled()
   })
 
-  it('shows a not cleaned return and keeps its fee in the offer', async () => {
+  it('a not cleaned return: bleck prefilled from the estimate, x 99 kr, editable and sent as a count', async () => {
     const user = userEvent.setup()
     getRequest.mockResolvedValue(request({
-      equipmentReturn: 'not_cleaned',
+      equipmentReturn: 'not_cleaned', cleaningTraysEstimate: 2,
       request: { lines: [{ menuItemId: 'm1', name: 'Lasagne', unitPrice: 5000, quantity: 20 }], portions: 20,
-        equipmentReturn: 'not_cleaned', ...TOTALS, cleaningFee: 35000, total: 135000 },
-      settings: { cleaningFee: 500 },
+        equipmentReturn: 'not_cleaned', ...TOTALS, cleaningTrays: 2, cleaningFeePerTray: 9900, cleaningFee: 19800, total: 119800 },
+      settings: { cleaningFeePerTray: 99 },
     }))
     createOfferVersion.mockResolvedValue(request({ status: 'offer_sent' }))
     renderAt()
     expect(await screen.findByText('Ej rengjord: vi diskar och rengör')).toBeInTheDocument()
+    // the customer's calculation and the offer totals
+    expect(screen.getAllByText('Rengöringsavgift (2 bleck x 99 kr)')).toHaveLength(2)
     expect(screen.getByLabelText('Retur av utrustning')).toHaveValue('not_cleaned')
-    // the fee the guest saw, not the location's newer one
-    expect(screen.getByLabelText('Rengöringsavgift (kr)')).toHaveValue('350')
-    expect(screen.getAllByText('Rengöringsavgift')).toHaveLength(2)
+    expect(screen.queryByLabelText('Rengöringsavgift (kr)')).toBeNull()
+    const trays = screen.getByLabelText('Antal bleck')
+    expect(trays).toHaveValue('2')
+    expect(trays).toHaveAccessibleDescription('2 bleck x 99 kr = 198 kr')
+    expect(screen.getByRole('button', { name: 'Förklaring: Antal bleck' })).toBeInTheDocument()
+    await user.clear(trays)
+    await user.type(trays, '3')
+    expect(screen.getByText(/^3 bleck x 99 kr =/)).toHaveTextContent('3 bleck x 99 kr = 297 kr')
+    expect(screen.getAllByText('Rengöringsavgift (3 bleck x 99 kr)')).toHaveLength(1)
     await user.click(screen.getByRole('button', { name: 'Nästa: signera' }))
     expect(createOfferVersion).toHaveBeenCalledWith('loc-1', 'req-1', expect.objectContaining({
-      equipmentReturn: 'not_cleaned', cleaningFee: 350,
+      equipmentReturn: 'not_cleaned', cleaningTrays: 3,
     }))
+    expect(createOfferVersion.mock.calls[0][2]).not.toHaveProperty('cleaningFee')
   })
 
   it('switches an offer to cleaned and drops the fee', async () => {
-    getRequest.mockResolvedValue(request({ equipmentReturn: 'not_cleaned', settings: { cleaningFee: 500 } }))
+    getRequest.mockResolvedValue(request({ equipmentReturn: 'not_cleaned', settings: { cleaningFeePerTray: 99 } }))
     renderAt()
-    expect(await screen.findByLabelText('Rengöringsavgift (kr)')).toHaveValue('500')
+    expect(await screen.findByLabelText('Antal bleck')).toHaveValue('2')
     await chooseOption(screen.getByLabelText('Retur av utrustning'), 'cleaned')
-    expect(screen.queryByLabelText('Rengöringsavgift (kr)')).not.toBeInTheDocument()
-    expect(screen.queryByText('Rengöringsavgift')).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('Antal bleck')).not.toBeInTheDocument()
+    expect(screen.queryByText(/^Rengöringsavgift/)).not.toBeInTheDocument()
   })
 
   it('takes decimal prices typed with a comma', async () => {
@@ -255,16 +274,16 @@ describe('CateringRequestPage', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('fullbokad')
   })
 
-  it('prefills the validity date and puts focus on it when the server refuses it', async () => {
+  it('prefills Sista dag att signera and puts focus on it when the server refuses it', async () => {
     const user = userEvent.setup()
-    getRequest.mockResolvedValue(request({ deliveryDate: '2026-11-03' }))
-    createOfferVersion.mockRejectedValue(new ApiError(400, 'validUntil must not be after the delivery date',
+    getRequest.mockResolvedValue(request({ deliveryDate: '2027-03-03' }))
+    createOfferVersion.mockRejectedValue(new ApiError(400, 'validUntil must be before the delivery date',
       { field: 'validUntil', fromServer: true }))
     renderAt()
-    const valid = await screen.findByLabelText('Giltig till och med')
+    const valid = await screen.findByLabelText('Sista dag att signera')
     expect(valid).not.toHaveValue('')
     await user.click(screen.getByRole('button', { name: 'Nästa: signera' }))
-    expect(await screen.findByRole('alert')).toHaveTextContent('efter leveransdagen')
+    expect(await screen.findByRole('alert')).toHaveTextContent('Sista dag att signera måste vara före leveransdagen')
     expect(valid).toHaveFocus()
     expect(valid).toHaveAttribute('aria-invalid', 'true')
     expect(getRequest).toHaveBeenCalledTimes(1)
@@ -524,6 +543,226 @@ describe('Offer steps: 1 granska, 2 signera, 3 skicka', () => {
     expect(card).toHaveClass('is-landed')
     expect(await within(card).findByRole('status')).toBeInTheDocument()
     expect(within(card).queryByRole('button', { name: 'Signera med BankID' })).not.toBeInTheDocument()
+  })
+})
+
+describe('Datum: three dates that never mix', () => {
+  it('shows Leverans first in the customer info and the three dates in the editor, each with its own explanation', async () => {
+    getRequest.mockResolvedValue(request({ customerType: 'company', companyName: 'Acme AB', deliveryTime: '11:30' }))
+    renderAt()
+    const facts = (await screen.findByRole('heading', { name: 'Kund' })).closest('section') as HTMLElement
+    const first = within(facts).getAllByRole('term')[0]
+    expect(first).toHaveTextContent('Leverans')
+    expect(first.nextElementSibling).toHaveTextContent(`${formatDate('2027-02-20')} kl 11:30 · Avhämtning`)
+    const group = screen.getByRole('group', { name: 'Datum' })
+    expect(within(group).getByLabelText('Leverans')).toHaveValue('20/02/2027')
+    expect(within(group).getByLabelText('Leverans, tid')).toHaveValue('11:30')
+    expect(within(group).getByLabelText('Sista dag att signera')).not.toHaveValue('')
+    expect(within(group).getByLabelText('Fakturan ska vara betald senast')).toHaveValue('22/03/2027')
+    for (const name of ['Leverans', 'Sista dag att signera', 'Fakturan ska vara betald senast']) {
+      expect(within(group).getByRole('button', { name: `Förklaring: ${name}` })).toBeInTheDocument()
+    }
+    expect(screen.queryByText(/Giltig till och med/)).toBeNull()
+  })
+
+  it('a private customer has no invoice date: Betalning online, and none is sent', async () => {
+    const user = userEvent.setup()
+    getRequest.mockResolvedValue(request())
+    createOfferVersion.mockResolvedValue(request({ status: 'offer_sent' }))
+    renderAt()
+    const group = await screen.findByRole('group', { name: 'Datum' })
+    expect(within(group).queryByLabelText('Fakturan ska vara betald senast')).toBeNull()
+    expect(within(group).getByText('Kunden betalar online när båda har signerat.')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Nästa: signera' }))
+    const body = createOfferVersion.mock.calls[0][2]
+    expect(body).not.toHaveProperty('invoiceDueDate')
+    expect(body).not.toHaveProperty('deliveryDate')
+    expect(body).toHaveProperty('validUntil')
+  })
+
+  it('a company invoice date is sent; moving Leverans moves the dates still on their defaults', async () => {
+    const user = userEvent.setup()
+    getRequest.mockResolvedValue(request({ customerType: 'company', companyName: 'Acme AB' }))
+    createOfferVersion.mockResolvedValue(request({ status: 'offer_sent' }))
+    renderAt()
+    const leverans = await screen.findByLabelText('Leverans')
+    await user.clear(leverans)
+    await user.type(leverans, '10/03/2027')
+    await user.tab()
+    expect(screen.getByLabelText('Fakturan ska vara betald senast')).toHaveValue('09/04/2027')
+    await user.click(screen.getByRole('button', { name: 'Nästa: signera' }))
+    expect(createOfferVersion).toHaveBeenCalledWith('loc-1', 'req-1', expect.objectContaining({
+      deliveryDate: '2027-03-10', invoiceDueDate: '2027-04-09',
+    }))
+    expect(createOfferVersion.mock.calls[0][2]).not.toHaveProperty('deliveryTime')
+  })
+
+  it.each([
+    ['invoiceDueDate', 'invoiceDueDate must not be before today', 'Fakturan ska vara betald senast', 'Fakturadatumet har redan varit'],
+    ['deliveryTime', 'deliveryTime must be at least an hour from now', 'Leverans, tid', 'Leverans måste vara ett datum och en tid'],
+    ['cleaningTrays', 'cleaningTrays must be a whole number between 0 and 200', 'Antal bleck', 'Antal bleck ska vara ett heltal'],
+  ])('a server error on %s lands on its field', async (field, message, label, text) => {
+    const user = userEvent.setup()
+    getRequest.mockResolvedValue(request({ customerType: 'company', companyName: 'Acme AB', equipmentReturn: 'not_cleaned' }))
+    createOfferVersion.mockRejectedValue(new ApiError(400, message, { field, fromServer: true }))
+    renderAt()
+    await user.click(await screen.findByRole('button', { name: 'Nästa: signera' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent(text)
+    expect(screen.getByLabelText(label)).toHaveFocus()
+  })
+})
+
+describe('Fördelning from the customer', () => {
+  const split = () => request({
+    guests: 50, split: true,
+    request: { lines: [
+      { dishId: 'd-ox', name: 'Oxfilé', unitPrice: 18500, quantity: 20, percent: 40 },
+      { dishId: 'd-sal', name: 'Sallad', unitPrice: 4500, quantity: 10, percent: 20 },
+      { dishId: 'd-pot', name: 'Potatissallad', unitPrice: 3500, quantity: 20, percent: 40 },
+    ], portions: 50, split: true, ...TOTALS },
+  })
+
+  it('shows each percent next to the dish and prefills the offer with the portions from it', async () => {
+    getRequest.mockResolvedValue(split())
+    renderAt()
+    const card = (await screen.findByRole('heading', { name: 'Kundens kalkyl' })).closest('section') as HTMLElement
+    expect(within(card).getByText('Fördelning från kunden')).toBeInTheDocument()
+    expect(within(card).getByText(/20 × Oxfilé/)).toHaveTextContent('20 × Oxfilé (40 %)')
+    expect(within(card).getByText(/10 × Sallad/)).toHaveTextContent('10 × Sallad (20 %)')
+    expect(screen.getByLabelText('Rad 1 antal')).toHaveValue('20')
+    expect(screen.getByLabelText('Rad 2 antal')).toHaveValue('10')
+  })
+
+  it('without a split no chip and no percents', async () => {
+    getRequest.mockResolvedValue(request())
+    renderAt()
+    const card = (await screen.findByRole('heading', { name: 'Kundens kalkyl' })).closest('section') as HTMLElement
+    expect(screen.queryByText('Fördelning från kunden')).toBeNull()
+    expect(within(card).getByText(/20 × Lasagne/)).toHaveTextContent(/^20 × Lasagne$/)
+  })
+})
+
+describe('Customer signs first, then the restaurant', () => {
+  const SIGNER = { name: 'Roma AB', method: 'bankid', signedAt: '2026-10-12T12:00:00Z' }
+  const cf = (extra: Partial<CateringRequest> = {}) => request({
+    status: 'offer_sent', currentOfferVersion: 1, signOrder: 'customer_first', signing: { offerVersion: 1 },
+    sentToCustomerAt: '2026-10-12T12:00:00Z', validUntil: '2027-02-10',
+    offers: [{ version: 1, lines: [], totals: TOTALS, validUntil: '2027-02-10', signOrder: 'customer_first' }],
+    ...extra,
+  })
+  const stepOf = (name: string) => within(screen.getByRole('list', { name: 'Steg' })).getByText(name).closest('li') as HTMLElement
+
+  it('Skicka offerten locks the version and sends it in one press, no signing step for you', async () => {
+    const user = userEvent.setup()
+    restaurantSign.mockReset()
+    getRequest.mockResolvedValueOnce(request({ nextSignOrder: 'customer_first' })).mockResolvedValue(cf())
+    createOfferVersion.mockResolvedValue(cf())
+    renderAt()
+    expect(within(await screen.findByRole('list', { name: 'Steg' })).getAllByRole('listitem').map((li) => li.textContent))
+      .toEqual(['1Skicka offerten', '2Kunden signerar', '3Ni signerar', '4Klart'])
+    await user.click(screen.getByRole('button', { name: 'Skicka offerten' }))
+    expect(createOfferVersion).toHaveBeenCalledTimes(1)
+    expect(sendOfferToCustomer).not.toHaveBeenCalled()
+    expect(await screen.findByText('v1 är skickad till kunden.')).toBeInTheDocument()
+    expect(await screen.findByText('Väntar på kundens signatur')).toBeInTheDocument()
+    expect(stepOf('Kunden signerar')).toHaveAttribute('aria-current', 'step')
+    expect(screen.queryByRole('button', { name: 'Signera med BankID' })).toBeNull()
+    expect(restaurantSign).not.toHaveBeenCalled()
+  })
+
+  it('the server answer decides: an older server keeps the old order after Nästa: signera', async () => {
+    const user = userEvent.setup()
+    getRequest.mockResolvedValue(request())
+    createOfferVersion.mockResolvedValue(request({ status: 'offer_sent', currentOfferVersion: 1, signing: { offerVersion: 1 } }))
+    renderAt()
+    await user.click(await screen.findByRole('button', { name: 'Nästa: signera' }))
+    expect(await screen.findByText('v1 är klar. Signera den med BankID.')).toBeInTheDocument()
+  })
+
+  it('while the customer has not signed you cannot sign; the card says the last day for the customer', async () => {
+    getRequest.mockResolvedValue(cf())
+    renderAt()
+    expect(await screen.findByText('Väntar på kundens signatur')).toBeInTheDocument()
+    const card = screen.getByRole('region', { name: 'Offertens steg' })
+    expect(within(card).getByRole('status')).toHaveTextContent(`Sista dag att signera: ${formatDate('2027-02-10')}`)
+    expect(within(card).queryByRole('button', { name: /Signera|Skicka/ })).toBeNull()
+    expect(screen.getByText(/skickad, väntar på kunden/)).toBeInTheDocument()
+    expect(screen.getByText('Ersätter v1')).toBeInTheDocument()
+  })
+
+  it('after the customer signed: you sign with BankID before the deadline and the agreement is binding', async () => {
+    const user = userEvent.setup()
+    const waiting = cf({ status: 'customer_signed', customerSignedAt: '2026-10-13T09:00:00Z', countersignBy: '2027-02-19',
+      signing: { offerVersion: 1, customer: { name: 'Anna Andersson', method: 'bankid', signedAt: '2026-10-13T09:00:00Z' } } })
+    const done = cf({ status: 'signed', restaurantSignedAt: '2026-10-13T10:00:00Z',
+      signature: { name: 'Anna Andersson', personalNumberMasked: '19800101-****', signedAt: '2026-10-13T09:00:00Z', documentHash: 'h' },
+      signing: { offerVersion: 1, restaurant: SIGNER, customer: { name: 'Anna Andersson', signedAt: '2026-10-13T09:00:00Z' } },
+      offer: { version: 1, lines: [], totals: TOTALS, validUntil: '2027-02-10' } })
+    getRequest.mockResolvedValueOnce(waiting).mockResolvedValue(done)
+    restaurantSign.mockReset()
+    restaurantSign.mockResolvedValue({ kind: 'bankid', qrData: 'bankid.a.0.b', autoStartToken: 'ast' })
+    restaurantSignStatus.mockReset()
+    restaurantSignStatus.mockResolvedValue({ state: 'signed', request: done })
+    renderAt()
+    expect(await screen.findByText('Kunden har signerat, signera nu')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Kunden har signerat' })).toBeInTheDocument()
+    expect(screen.getByText(/^Ni signerar senast/)).toHaveTextContent(`Ni signerar senast ${formatDate('2027-02-19')}`)
+    expect(screen.getByRole('button', { name: 'Förklaring: Ni signerar senast' })).toBeInTheDocument()
+    // the customer's own deadline is shown as met, so the two dates are never read as one
+    expect(screen.getByText(/, kunden har signerat$/)).toBeInTheDocument()
+    expect(stepOf('Ni signerar')).toHaveAttribute('aria-current', 'step')
+    expect(stepOf('Kunden signerar')).toHaveClass('is-done')
+    expect(screen.getByText('Kundens signatur gäller inte längre')).toBeInTheDocument()
+    expect(restaurantSign).not.toHaveBeenCalled()
+    await user.click(screen.getByRole('button', { name: 'Signera med BankID' }))
+    expect(await screen.findByText('Klart. Avtalet är bindande.', {}, { timeout: 3000 })).toBeInTheDocument()
+    const sig = screen.getByRole('heading', { name: 'Signerad av båda parter' }).closest('section') as HTMLElement
+    expect(within(sig).getAllByRole('term').map((t) => t.textContent).slice(0, 3)).toEqual(['Kunden', 'Tid', 'Restaurangen'])
+  })
+
+  it('explains awaiting_customer and countersign_expired from the server', async () => {
+    const user = userEvent.setup()
+    getRequest.mockResolvedValue(cf({ status: 'customer_signed', countersignBy: '2027-02-19' }))
+    restaurantSign.mockReset()
+    restaurantSign.mockRejectedValue(new ApiError(409, 'countersign_expired'))
+    renderAt()
+    await user.click(await screen.findByRole('button', { name: 'Signera med BankID' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Tiden att signera har gått ut. Gör en ny version och skicka den till kunden.')
+  })
+
+  it('an offer already out in the old order still finishes the old way', async () => {
+    getRequest.mockResolvedValue(request({ status: 'offer_sent', currentOfferVersion: 1, restaurantSignedAt: SIGNER.signedAt,
+      sentToCustomerAt: '2026-10-12T12:05:00Z', signing: { offerVersion: 1, restaurant: SIGNER },
+      offers: [{ version: 1, lines: [], totals: TOTALS, validUntil: '2027-02-10' }] }))
+    renderAt()
+    expect(await screen.findByText('Skickad. Kunden signerar med BankID.')).toBeInTheDocument()
+    expect(within(screen.getByRole('list', { name: 'Steg' })).getAllByRole('listitem')).toHaveLength(3)
+    expect(screen.getByRole('button', { name: 'Nästa: signera' })).toBeInTheDocument()
+  })
+
+  it('history names the customer signature and the binding restaurant signature', async () => {
+    getRequest.mockResolvedValue(cf({ status: 'confirmed', offer: { version: 1, lines: [], totals: TOTALS, validUntil: '2027-02-10' },
+      signature: { name: 'A', signedAt: '2026-10-13T09:00:00Z', documentHash: 'h' },
+      history: [
+        { action: 'signed_customer_pending', by: 'customer', at: '2026-10-13T09:00:00Z', version: 1 },
+        { action: 'signed_restaurant', by: 'restaurant', at: '2026-10-13T10:00:00Z', version: 1 },
+      ] }))
+    renderAt()
+    expect(await screen.findByText(/Signerad av kunden \(v1\)/)).toBeInTheDocument()
+    expect(screen.getByText(/Signerad av er, avtalet är bindande \(v1\)/)).toBeInTheDocument()
+  })
+
+  it('a company invoice shows its due date until it is paid; a private payment its last day', async () => {
+    const offer = { version: 1, lines: [], totals: TOTALS, validUntil: '2027-02-10' }
+    const sig = { name: 'A', signedAt: '2026-10-13T09:00:00Z', documentHash: 'h' }
+    getRequest.mockResolvedValue(cf({ status: 'confirmed', customerType: 'company', companyName: 'AB', offer, signature: sig,
+      stripeInvoiceId: 'in_1', invoiceNumber: 'F-1', invoiceStatus: 'open', invoiceDueDate: '2027-03-22' }))
+    const { unmount } = renderAt()
+    expect(await screen.findByText(/^Faktura F-1/)).toHaveTextContent(`Faktura F-1 · open · betald senast ${formatDate('2027-03-22')}`)
+    unmount()
+    getRequest.mockResolvedValue(cf({ status: 'signed', offer, signature: sig, payBy: '2027-02-19' }))
+    renderAt()
+    expect(await screen.findByText(/^Väntar på kundens betalning/)).toHaveTextContent(`Väntar på kundens betalning, senast ${formatDate('2027-02-19')}`)
   })
 })
 

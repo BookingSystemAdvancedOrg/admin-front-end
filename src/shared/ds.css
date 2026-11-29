@@ -11,7 +11,8 @@
    - Hörn: 14 inne i kort, 22 kort, 28 glasytor, piller för knappar.
    - Djup: tre nivåer skugga och fyra lager glas, ett tätare för varje lager
      som ligger ovanpå (arbetsyta, sidomeny, popup, dialog/palett). Tunn,
-     svag kant och mjuk skugga; utan oskärpa blir glaset helt.
+     svag kant och mjuk skugga. Glaset är riktigt glas (shared/liquidGlass):
+     det bakom är skarpt och böjs i kanten, ingen oskärpa.
    ========================================================================== */
 
 :root {
@@ -59,11 +60,10 @@
   --glass-modal: rgb(var(--bq-snow-rgb) / 0.86);
 
   /* Glasets gemensamma tokens (samma namn i console, kundsidan och booqy.se):
-     ton, kant, oskärpa, den ljusa överkanten och en tätare ton bakom
-     brödtext och tabeller (WCAG AA). */
+     ton, kant, den ljusa överkanten och en tätare ton bakom brödtext och
+     tabeller (WCAG AA). */
   --glass-bg: var(--glass-main);
   --glass-border: transparent;
-  --glass-blur: var(--blur-main);
   --glass-highlight: rgb(var(--bq-snow-rgb) / 0.85);
   --glass-text-bg: rgb(var(--bq-snow-rgb) / 0.5);
   /* Flytande glas: tänd överkant, mjukt inre sken, glans uppifrån och djup
@@ -79,11 +79,6 @@
   --field-ring: rgb(107 74 46 / 0.34);
   --field-inset: inset 0 2px 4px rgb(26 18 14 / 0.14), inset 0 -1px 0 transparent;
   --field-placeholder: #5f5751;
-  --glass-saturate: 1.6;
-  --blur-main: 18px;
-  --blur-side: 22px;
-  --blur-pop: 24px;
-  --blur-modal: 28px;
   --dim: rgba(26, 18, 14, 0.38);
 
   --dur-fast: var(--bq-duration-fast, 160ms);
@@ -183,10 +178,7 @@
   gap: var(--space-1);
   padding: var(--space-5) 0 var(--space-4);
   border-radius: var(--radius-panel);
-  background: var(--glass-side) var(--liquid-sheen);
   box-shadow: var(--glass-edge), var(--liquid-depth);
-  -webkit-backdrop-filter: blur(var(--blur-side)) saturate(1.6);
-  backdrop-filter: blur(var(--blur-side)) saturate(1.5);
 }
 
 .admin-logo {
@@ -364,10 +356,7 @@
 .admin-topbar {
   gap: var(--space-3) var(--space-4);
   padding: var(--space-5) var(--space-6);
-  background: var(--glass-side) var(--liquid-sheen);
   box-shadow: var(--glass-edge), var(--liquid-depth);
-  -webkit-backdrop-filter: blur(var(--blur-side)) saturate(1.5);
-  backdrop-filter: blur(var(--blur-side)) saturate(1.5);
 }
 
 .admin-topbar-titles h1 {
@@ -447,10 +436,7 @@
 .admin-main {
   gap: var(--space-6);
   padding: var(--space-8);
-  background: var(--glass-main) var(--liquid-sheen);
   box-shadow: var(--glass-edge), var(--liquid-depth);
-  -webkit-backdrop-filter: blur(var(--blur-main)) saturate(1.6);
-  backdrop-filter: blur(var(--blur-main)) saturate(1.6);
 }
 
 .admin-card {
@@ -709,29 +695,13 @@
   transition: opacity 100ms var(--e-out);
 }
 
-/* Hela sidan bakom paletten blir suddig, även på en lång rullad sida, så
-   listan inte tävlar med skarp text nedanför panelen. Eget lager (inte på
-   bakgrunden själv) så panelens glas fortfarande ser sidan. */
-.palette-backdrop::before {
-  content: '';
-  position: fixed;
-  inset: 0;
-  z-index: -1;
-  -webkit-backdrop-filter: blur(var(--blur-pop));
-  backdrop-filter: blur(var(--blur-pop));
-  pointer-events: none;
-}
-
 .palette {
   display: flex;
   flex-direction: column;
   width: min(620px, 100%);
   max-height: min(560px, 76vh);
   border-radius: var(--radius-card);
-  background: var(--glass-modal);
   box-shadow: var(--glass-edge), var(--elev-3);
-  -webkit-backdrop-filter: blur(var(--blur-modal)) saturate(1.6);
-  backdrop-filter: blur(var(--blur-modal)) saturate(1.6);
   overflow: hidden;
   transform-origin: 50% 0;
   transition:
@@ -882,17 +852,11 @@
 
 /* Popup och dialog: samma glas, ett lager tätare än sidan under. */
 .modal {
-  background: var(--glass-modal);
   box-shadow: var(--glass-edge), var(--elev-3);
-  -webkit-backdrop-filter: blur(var(--blur-modal)) saturate(1.5);
-  backdrop-filter: blur(var(--blur-modal)) saturate(1.5);
 }
 
 .info-tooltip-panel {
-  background: var(--glass-pop);
   box-shadow: var(--glass-edge), var(--elev-2);
-  -webkit-backdrop-filter: blur(var(--blur-pop)) saturate(1.5);
-  backdrop-filter: blur(var(--blur-pop)) saturate(1.5);
 }
 
 /* --- Smala skärmar: menyn blir en glaslåda --------------------------------- */
@@ -914,10 +878,7 @@
     min-height: 48px;
     padding: var(--space-2) var(--space-4);
     border-radius: var(--radius-panel);
-    background: var(--glass-side) var(--liquid-sheen);
     box-shadow: var(--glass-edge), var(--elev-1);
-    -webkit-backdrop-filter: blur(var(--blur-side)) saturate(1.5);
-    backdrop-filter: blur(var(--blur-side)) saturate(1.5);
   }
 
   .admin-mobilebar-brand {
@@ -1011,42 +972,7 @@
   }
 }
 
-/* --- Utan oskärpa eller med minskad genomskinlighet: hela ytor -------------- */
-
-@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-  .admin-sidebar,
-  .admin-sidebar.liquid--full,
-  .admin-topbar,
-  .admin-main,
-  .admin-mobilebar,
-  .modal,
-  .info-tooltip-panel,
-  .palette {
-    background: var(--glass-surface);
-  }
-}
-
-@media (prefers-reduced-transparency: reduce) {
-  .admin-sidebar,
-  .admin-sidebar.liquid--full,
-  .admin-topbar,
-  .admin-main,
-  .admin-mobilebar,
-  .modal,
-  .info-tooltip-panel,
-  .palette {
-    background: var(--glass-surface);
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
-  }
-}
-
-@media (prefers-reduced-transparency: reduce) {
-  .palette-backdrop::before {
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
-  }
-}
+/* Minskad genomskinlighet: glasytorna blir hela (shared/liquidGlass/liquid-glass.css). */
 
 @media (prefers-reduced-motion: reduce) {
   .palette,
@@ -1229,15 +1155,13 @@
 }
 
 /* ============================================================================
-   Genomskinligt glas (2026-11-13). Glasytorna är nästan genomskinliga och
-   suddar det som ligger bakom. I webbläsaren är det rummet bakom (foto och
-   mjuka bruna och vinröda fläckar, se index.css); i skrivbordsappen är det
-   användarens eget skrivbord (html.is-desktop-glass, se desktopGlass.ts).
-   Högst tre lager oskärpa ovanpå varandra och oskärpan animeras aldrig.
+   Glaset (2026-11-29): riktigt glas, shared/liquidGlass. Det som ligger bakom
+   (rummets skarpa band, en egen färg eller bild) syns skarpt och böjs av en
+   tjock kant; ingen oskärpa. Samma i webbläsaren och i skrivbordsappen.
    ========================================================================== */
 
-/* Korten är frostat glas ovanpå arbetsytans glas (ingen egen oskärpa, den
-   under räcker); brödtext och tabeller får den tätare tonen för AA. */
+/* Korten ligger på arbetsytans glas med en tätare ton för brödtext och
+   tabeller (AA). */
 .admin-card,
 .table-card,
 .bookings-card {
@@ -1255,62 +1179,11 @@
   box-shadow: inset 0 -1px 0 transparent, 0 2px 6px rgba(26, 18, 14, 0.28);
 }
 
-/* --- Skrivbordsappen: skrivbordet syns igenom ------------------------------ */
-
-/* Lätt ton och tunt glas så att skrivbordsbilden läses (former och kanter),
-   medan korten bär texten med tätare glas (AA). */
-html.is-desktop-glass {
-  --glass-main: rgb(var(--bq-snow-rgb) / 0.34);
-  --glass-side: rgb(var(--bq-snow-rgb) / 0.42);
-  --glass-surface: rgb(var(--bq-snow-rgb) / 0.5);
-  --glass-text-bg: rgb(var(--bq-snow-rgb) / 0.72);
-}
-
-html.is-desktop-glass[data-theme='dark'] {
-  --glass-main: rgba(26, 18, 14, 0.42);
-  --glass-side: rgba(30, 21, 16, 0.5);
-  --glass-surface: rgba(42, 29, 22, 0.52);
-  --glass-text-bg: rgba(26, 18, 14, 0.74);
-}
-
-/* Linux: ingen oskärpa bakom fönstret, så tonen bär läsbarheten själv. */
-html.is-desktop-glass[data-desktop-glass='tint'] {
-  --desk-veil: rgb(var(--bq-snow-rgb) / 0.55);
-  --glass-main: rgb(var(--bq-snow-rgb) / 0.86);
-  --glass-side: rgb(var(--bq-snow-rgb) / 0.9);
-  --glass-surface: rgb(var(--bq-snow-rgb) / 0.86);
-  --glass-text-bg: rgb(var(--bq-snow-rgb) / 0.9);
-}
-
-html.is-desktop-glass[data-desktop-glass='tint'][data-theme='dark'] {
-  --desk-veil: rgba(26, 18, 14, 0.6);
-  --glass-main: rgba(26, 18, 14, 0.88);
-  --glass-side: rgba(30, 21, 16, 0.9);
-  --glass-surface: rgba(42, 29, 22, 0.88);
-  --glass-text-bg: rgba(26, 18, 14, 0.9);
-}
-
-/* Systemet suddar redan skrivbordet; sidans egen oskärpa skulle bara sudda
-   det genomskinliga fönstret och kosta en ritning per ruta. Dialoger och
-   paletten behåller sin, de ligger över sidans innehåll. */
-html.is-desktop-glass .admin-sidebar,
-html.is-desktop-glass .admin-sidebar.liquid--full,
-html.is-desktop-glass .admin-topbar,
-html.is-desktop-glass .admin-main {
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
-}
-
-/* Minskad genomskinlighet: hela ytor, också i skrivbordsappen. */
+/* Minskad genomskinlighet: hela kort. */
 @media (prefers-reduced-transparency: reduce) {
   .admin-card,
   .table-card,
   .bookings-card {
-    background: var(--glass-surface);
-  }
-  html.is-desktop-glass .admin-sidebar,
-  html.is-desktop-glass .admin-topbar,
-  html.is-desktop-glass .admin-main {
     background: var(--glass-surface);
   }
 }
@@ -1428,26 +1301,6 @@ html.is-desktop-glass .admin-main {
   }
 }
 
-/* Flytande brytning, bara Chromium och Electron (glassFilter.ts sätter
-   .glass-refract där). Safari behåller den vanliga -webkit-oskärpan. */
-.glass-refract .admin-main,
-.glass-refract .admin-topbar,
-.glass-refract .admin-sidebar {
-  backdrop-filter: url(#booqy-glass) blur(var(--blur-main)) saturate(1.7);
-}
-html.is-desktop-glass.glass-refract .admin-main,
-html.is-desktop-glass.glass-refract .admin-topbar,
-html.is-desktop-glass.glass-refract .admin-sidebar {
-  backdrop-filter: none;
-}
-@media (prefers-reduced-transparency: reduce) {
-  .glass-refract .admin-main,
-  .glass-refract .admin-topbar,
-  .glass-refract .admin-sidebar {
-    backdrop-filter: none;
-  }
-}
-
 /* Inbyggda datum- och tidsfält (skyddsnät, appen använder shared/DateInput):
    iOS Safari ger dem en egen minsta bredd och centrerad text, så att de
    annars sticker ut ur kortet. Här följer de samma mått som andra fält. */
@@ -1493,6 +1346,22 @@ input[type='number']::-webkit-outer-spin-button {
   flex-direction: column;
   gap: inherit;
   min-block-size: 0;
+}
+
+/* Datorer: menyn är skärmhög och rullar här inne (brand.css), så att glaset
+   på panelen står still. */
+@media (min-width: 901px) {
+  .admin-sidebar-scroll {
+    flex: 1 1 auto;
+    overflow-y: auto;
+    overflow-x: hidden;
+    overscroll-behavior: auto;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(58, 36, 24, 0.22) transparent;
+  }
+  :root[data-theme='dark'] .admin-sidebar-scroll {
+    scrollbar-color: rgba(213, 196, 174, 0.22) transparent;
+  }
 }
 
 /* Sidan bakom en öppen låda rullar inte (AdminLayout). */

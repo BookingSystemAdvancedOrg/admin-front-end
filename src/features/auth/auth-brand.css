@@ -18,6 +18,13 @@
   display: none;
 }
 
+/* Ordmärket står på en glasplatta (liquidGlass, bar), så det läses över
+   rummets skarpa band. */
+.auth-logo {
+  padding: 14px 28px 12px;
+  border-radius: var(--r-lg);
+}
+
 .auth-logo-text span {
   font: 700 10.5px/1 var(--mono);
   letter-spacing: 0.12em;
@@ -29,8 +36,6 @@
   padding-bottom: 46px;
   color: #1a120e;
   box-shadow: var(--liquid-edge);
-  -webkit-backdrop-filter: blur(var(--blur-modal)) saturate(1.6);
-  backdrop-filter: blur(var(--blur-modal)) saturate(1.6);
   -webkit-mask: conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) bottom / 12px 6px
       repeat-x,
     linear-gradient(#000 0 0) top / 100% calc(100% - 5px) no-repeat;

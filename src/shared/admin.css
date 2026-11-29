@@ -643,9 +643,6 @@
   padding: 4px;
   min-width: 160px;
   border-radius: var(--r-md);
-  background: var(--glass-modal, var(--glass-surface));
-  -webkit-backdrop-filter: blur(28px) saturate(1.4);
-  backdrop-filter: blur(28px) saturate(1.4);
   box-shadow: var(--liquid-edge), var(--elev-2, 0 8px 24px rgb(0 0 0 / 0.18));
 }
 
@@ -909,10 +906,7 @@
   padding: 14px 16px;
   border-radius: var(--r-md);
   border: 1px solid var(--border);
-  background: var(--glass-pop);
   box-shadow: var(--shadow-lg);
-  -webkit-backdrop-filter: blur(var(--blur-pop)) saturate(1.5);
-  backdrop-filter: blur(var(--blur-pop)) saturate(1.5);
 }
 
 .info-tooltip-panel p {
@@ -972,8 +966,6 @@ dialog.modal-layer::backdrop {
   justify-content: center;
   padding: 24px;
   background: var(--scrim);
-  -webkit-backdrop-filter: blur(8px);
-  backdrop-filter: blur(8px);
 }
 
 .modal {
@@ -1018,10 +1010,7 @@ dialog.modal-layer::backdrop {
   z-index: 5;
   margin: 0 calc(-1 * var(--modal-pad, 24px));
   padding: 12px var(--modal-pad, 24px) var(--modal-pad, 24px);
-  /* Same glass as the dialog; rows that scroll under it are blurred. */
-  background: var(--glass-modal, var(--surface));
-  -webkit-backdrop-filter: blur(var(--blur-modal, 18px)) saturate(1.2);
-  backdrop-filter: blur(var(--blur-modal, 18px)) saturate(1.2);
+  /* Glass inside the dialog (liquidGlass, bar): rows that scroll under it bend at the rim. */
   box-shadow: 0 -10px 18px -14px rgba(26, 18, 14, 0.35);
 }
 
@@ -1205,8 +1194,6 @@ dialog.modal-layer::backdrop {
   border-left: 4px solid var(--warning);
   border-radius: var(--r-lg);
   box-shadow: var(--liquid-edge), var(--liquid-depth);
-  -webkit-backdrop-filter: blur(var(--blur-main)) saturate(1.6);
-  backdrop-filter: blur(var(--blur-main)) saturate(1.6);
 }
 
 @media (max-width: 900px) {
@@ -1817,13 +1804,9 @@ dialog.modal-layer::backdrop {
   align-self: start;
 }
 
-/* The sticky save bar (Bar sticky) floats over the page:
-   frosted enough that the text under it never shows through. */
-.bq-bar--stuck {
-  background: var(--glass-pop);
-  -webkit-backdrop-filter: blur(var(--blur-pop, 24px)) saturate(1.4);
-  backdrop-filter: blur(var(--blur-pop, 24px)) saturate(1.4);
-}
+/* The sticky save bar (Bar sticky) floats over the page as glass
+   (liquidGlass, bar): a dense centre so the text under it never shows
+   through, the rim bends it. */
 /* Room under the last thing on every page, so nothing ends up stuck behind
    the floating Fråga Booqy button. */
 .admin-main {
@@ -1850,7 +1833,7 @@ dialog.modal-layer::backdrop {
 }
 
 /* Brand cards (Card from @booqy/brand, surface "paper" by default) on admin
-   pages look like every other admin card: frosted glass with the liquid edge,
+   pages look like every other admin card: tinted glass with the liquid edge,
    and stacked cards keep the same space as the rest of the page (owner
    2026-11-14, Personalliggare). Cards inside cards keep their own look. */
 .admin-main .bq-card--paper:not(.bq-card .bq-card) {

@@ -26,9 +26,6 @@
   top: 100%;
   right: 0;
   z-index: 30;
-  background: var(--glass-modal, var(--glass-surface));
-  -webkit-backdrop-filter: blur(28px) saturate(1.4);
-  backdrop-filter: blur(28px) saturate(1.4);
   box-shadow: var(--liquid-edge), var(--elev-2, 0 8px 24px rgb(0 0 0 / 0.18));
 }
 

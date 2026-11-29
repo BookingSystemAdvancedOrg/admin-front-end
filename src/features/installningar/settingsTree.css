@@ -173,8 +173,6 @@
   border-radius: var(--radius-card, 18px);
   /* Täckande yta: kortens text bakom listan får inte lysa igenom raderna. */
   background: linear-gradient(var(--glass-pop, var(--glass-surface)), var(--glass-pop, var(--glass-surface))), var(--surface);
-  -webkit-backdrop-filter: blur(var(--blur-pop, 18px)) saturate(1.4);
-  backdrop-filter: blur(var(--blur-pop, 18px)) saturate(1.4);
   box-shadow: var(--elev-3, var(--shadow));
   animation: stree-pop 180ms var(--ease) both;
 }

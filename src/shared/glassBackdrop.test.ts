@@ -22,7 +22,7 @@ afterEach(() => {
 })
 
 describe('bakgrund bakom glaset', () => {
-  it('är genomskinlig när inget är valt', () => {
+  it('visar Booqys bakgrund när inget är valt', () => {
     expect(readGlassBackdrop()).toEqual({ mode: 'clear' })
     installGlassBackdrop()
     expect(document.documentElement.dataset.glassBackdrop).toBeUndefined()
@@ -48,7 +48,7 @@ describe('bakgrund bakom glaset', () => {
     expect(document.documentElement.style.getPropertyValue('--user-colour')).toBe('#7f9479')
   })
 
-  it('tillbaka till genomskinligt tar bort det sparade', () => {
+  it('tillbaka till Booqys bakgrund tar bort det sparade', () => {
     setGlassBackdrop({ mode: 'colour', colour: '#7f9479' })
     setGlassBackdrop({ mode: 'clear' })
     expect(localStorage.getItem(GLASS_BACKDROP_KEY)).toBeNull()

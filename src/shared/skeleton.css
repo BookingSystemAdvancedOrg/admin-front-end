@@ -7,15 +7,16 @@
   gap: 20px;
 }
 
-/* En suddig glasruta: en tonad yta, mjukad med oskärpa, som andas. */
+/* Ett platt glaspiller: tonad yta med tänd kant, skarp, som andas (ingen
+   oskärpa och ingen lins: för många små ytor). */
 .skel-block {
   display: block;
   flex: none;
   max-width: 100%;
   border: 0;
   border-radius: var(--r-md);
-  background: color-mix(in srgb, var(--ink) 10%, transparent);
-  filter: blur(4px);
+  background: color-mix(in srgb, var(--ink) 9%, transparent);
+  box-shadow: var(--lg-rim);
   animation: skel-breathe 1.8s ease-in-out infinite;
 }
 
@@ -136,7 +137,7 @@
   }
 }
 
-/* Sidomenyn i SkelShell: länkarna som suddiga rader med luft emellan. */
+/* Sidomenyn i SkelShell: länkarna som tomma glasrader med luft emellan. */
 .skel-sidebar .admin-nav {
   display: flex;
   flex-direction: column;

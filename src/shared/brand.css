@@ -597,26 +597,19 @@ html.is-saving .btn:disabled {
   top: 12px;
   min-height: calc(100svh - 24px);
   border-radius: var(--r-panel);
-  background: var(--glass-hi);
   box-shadow: var(--rim), var(--shadow-lg);
-  -webkit-backdrop-filter: blur(16px) saturate(1.6);
-  backdrop-filter: blur(16px) saturate(1.6);
 }
 /* Datorer: sidomenyn är exakt skärmhög och rullar för sig. Med pekaren över
    den rullar bara menyn tills den är i botten; därefter tar sidan över
-   (webbläsarens vanliga kedja). Över sidan rullar bara sidan. */
+   (webbläsarens vanliga kedja). Över sidan rullar bara sidan. Det är
+   rullytan inuti som rullar (.admin-sidebar-scroll i ds.css), inte panelen:
+   glaset (linsen) står still på panelen, också i Safari. */
 @media (min-width: 901px) {
   .admin-sidebar,
   .admin-sidebar.liquid--full {
     height: calc(100svh - 24px);
     min-height: 0;
-    overflow-y: auto;
-    overflow-x: hidden;
-    scrollbar-width: thin;
-    scrollbar-color: rgba(58, 36, 24, 0.22) transparent;
-  }
-  :root[data-theme='dark'] .admin-sidebar {
-    scrollbar-color: rgba(213, 196, 174, 0.22) transparent;
+    overflow: hidden;
   }
 }
 .admin-sidebar--pouring {
@@ -679,10 +672,7 @@ html.is-saving .btn:disabled {
   position: relative;
   border: 0;
   border-radius: var(--r-panel);
-  background: var(--glass-hi);
   box-shadow: var(--rim), var(--shadow);
-  -webkit-backdrop-filter: blur(16px) saturate(1.6);
-  backdrop-filter: blur(16px) saturate(1.6);
 }
 .admin-topbar-titles h1 {
   font: 800 32px/1.05 var(--display);
@@ -702,13 +692,6 @@ html.is-saving .btn:disabled {
   background: var(--glass-hi);
   box-shadow: var(--rim), var(--shadow-lg);
 }
-@media (min-width: 768px) {
-  .admin-main {
-    background: var(--glass);
-    -webkit-backdrop-filter: blur(18px) saturate(1.5);
-    backdrop-filter: blur(18px) saturate(1.5);
-  }
-}
 .admin-card,
 .modal {
   border: 0;
@@ -720,24 +703,39 @@ html.is-saving .btn:disabled {
   box-shadow: var(--rim), var(--shadow-lg);
 }
 
-/* Nyckeltalen som brytande glas (samma glas som skenorna och booqy.se): en
-   varm, halvklar yta som böjer det som ligger bakom på Chromium (filtret
-   "booqy-glass") och frostar i andra webbläsare. Kanten är en tunn, tänd
-   linje: vit i överkant, som tonar till sand nedåt, så rutan får tjocklek
-   utan en hård ram. Rutan som kräver något ("att hantera") tonas i Booqys
-   bruna i stället för rött. */
+/* Nyckeltalen är kvitton (ägaren 2026-11-29): ogenomskinligt vitt
+   kvittopapper i båda lägena, svart tryck, ingen lins och ingen oskärpa
+   (som inloggningslappen). Vätskan fyller papperet med en varm sandton;
+   rutan som kräver något ("att hantera") med babyblått. */
 .admin-card.stat-tile,
 .stat-tile.stat-tile--full,
-.stat-tile.liquid--full {
-  --tile-glass: linear-gradient(165deg, rgb(var(--bq-snow-rgb) / 0.78), rgba(255, 252, 247, 0.56) 55%, rgba(242, 232, 218, 0.5));
+.stat-tile.liquid--full,
+:root[data-theme='dark'] .admin-card.stat-tile,
+:root[data-theme='dark'] .stat-tile.stat-tile--full,
+:root[data-theme='dark'] .stat-tile.liquid--full {
+  --tile-glass: var(--bq-paper, #fbf8f3);
   --tile-edge: transparent;
+  --liquid-tile: 213, 196, 174;
+  --liquid-tile-alpha: 0.14;
+  --liquid-attention: 142, 197, 255;
+  --liquid-attention-alpha: 0.26;
+  --ink: #3b2418;
+  --muted: #5b4638;
+  --accent-ink: #6b4a2e;
+  --cta-ink: #1f5c99;
+  --danger: #9e1d26;
+  --danger-ink: #9e1d26;
+  --success: #2c6a3f;
+  --success-ink: #2c6a3f;
+  --trend-good: #2c6a3f;
+  --trend-bad: #9e1d26;
+  --warning-ink: #8a5a00;
+  --wall-tint: rgba(58, 36, 24, 0.08);
+  --wall-tint-2: rgba(58, 36, 24, 0.14);
   background: var(--tile-glass);
-  -webkit-backdrop-filter: blur(14px) saturate(1.6);
-  backdrop-filter: blur(14px) saturate(1.6);
-  box-shadow: inset 0 1px 0 transparent, 0 1px 2px rgba(58, 36, 24, 0.06), 0 18px 36px -24px rgba(58, 36, 24, 0.45);
-}
-.glass-refract .stat-tile {
-  backdrop-filter: url(#booqy-glass) blur(14px) saturate(1.6);
+  color: var(--ink);
+  color-scheme: light;
+  box-shadow: 0 1px 2px rgba(58, 36, 24, 0.08), 0 18px 36px -24px rgba(58, 36, 24, 0.45);
 }
 .stat-tile::after {
   content: '';
@@ -752,26 +750,17 @@ html.is-saving .btn:disabled {
   mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
   pointer-events: none;
 }
-.admin-card.stat-tile.stat-tile--attention {
-  --tile-glass: linear-gradient(165deg, rgba(255, 250, 244, 0.8), rgba(232, 214, 192, 0.52) 60%, rgba(213, 196, 174, 0.46));
-  --tile-edge: transparent;
-  box-shadow: inset 0 1px 0 transparent, 0 1px 2px rgba(58, 36, 24, 0.08), 0 18px 36px -22px rgba(107, 74, 46, 0.5);
+.admin-card.stat-tile.stat-tile--attention,
+:root[data-theme='dark'] .admin-card.stat-tile.stat-tile--attention {
+  box-shadow: 0 1px 2px rgba(58, 36, 24, 0.08), 0 18px 36px -22px rgba(107, 74, 46, 0.5);
 }
 .admin-card.stat-tile--link:hover,
 .admin-card.stat-tile.stat-tile--attention.stat-tile--link:hover {
-  box-shadow: inset 0 1px 0 transparent, 0 2px 6px -2px rgba(58, 36, 24, 0.12), 0 26px 44px -24px rgba(58, 36, 24, 0.55);
+  box-shadow: 0 2px 6px -2px rgba(58, 36, 24, 0.12), 0 26px 44px -24px rgba(58, 36, 24, 0.55);
 }
 :root[data-theme='dark'] .admin-card.stat-tile,
-:root[data-theme='dark'] .stat-tile.stat-tile--full,
 :root[data-theme='dark'] .stat-tile.liquid--full {
-  --tile-glass: linear-gradient(165deg, rgba(58, 36, 24, 0.78), rgba(42, 29, 22, 0.66) 55%, rgba(26, 18, 14, 0.62));
-  --tile-edge: transparent;
-  background: var(--tile-glass);
-  box-shadow: inset 0 1px 0 transparent, 0 1px 2px rgba(0, 0, 0, 0.3), 0 18px 36px -22px rgba(0, 0, 0, 0.8);
-}
-:root[data-theme='dark'] .admin-card.stat-tile.stat-tile--attention {
-  --tile-glass: linear-gradient(165deg, rgba(107, 74, 46, 0.62), rgba(58, 36, 24, 0.7) 60%, rgba(42, 29, 22, 0.68));
-  --tile-edge: transparent;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 18px 36px -22px rgba(0, 0, 0, 0.8);
 }
 
 /* Knappar: piller; huvudknappen är babyblå med brun text */
@@ -829,38 +818,10 @@ html.is-saving .btn:disabled {
   }
 }
 
-/* Utan backdrop-filter eller med minskad genomskinlighet: hela ytor */
-@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-  .admin-sidebar,
-  .admin-topbar,
-  .admin-main {
-    background: var(--glass-well);
-  }
-  .admin-card.stat-tile,
-  .stat-tile.stat-tile--full,
-  .stat-tile.liquid--full,
-  :root[data-theme='dark'] .admin-card.stat-tile {
-    background: var(--glass-surface);
-  }
-}
+/* Minskad genomskinlighet: rummet blir en hel ton (glaset: shared/liquidGlass). */
 @media (prefers-reduced-transparency: reduce) {
   body::before {
     background: var(--glass-well);
-  }
-  .admin-sidebar,
-  .admin-topbar,
-  .admin-main {
-    background: var(--glass-well);
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
-  }
-  .admin-card.stat-tile,
-  .stat-tile.stat-tile--full,
-  .stat-tile.liquid--full,
-  :root[data-theme='dark'] .admin-card.stat-tile {
-    background: var(--glass-surface);
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -1044,9 +1005,9 @@ html.is-saving .btn:disabled {
 
 /* --- Väljare som glider (shared/glide.ts) --------------------------------
    En smal glasskena med en espressofärgad pill som glider och sträcker sig
-   till det valda, som flikarna på booqy.se. Skenan är frostat glas med en
-   tänd överkant; på Chromium böjer filtret "booqy-glass" (shared/glassFilter)
-   det som ligger bakom. Mörkt läge: mörkt glas och en ljus pill. Sidornas egna
+   till det valda, som flikarna på booqy.se. Skenan är riktigt glas
+   (shared/liquidGlass, control): det bakom böjs i kanten, ingen oskärpa.
+   Mörkt läge: mörkt glas och en ljus pill. Sidornas egna
    regler för valda knappar slås av här (därav !important), annars skulle två
    piller synas under glidningen. */
 [data-glide] {
@@ -1064,15 +1025,7 @@ html.is-saving .btn:disabled {
   scrollbar-width: none;
   border: 0 !important;
   border-radius: var(--r-pill) !important;
-  /* nästan vit, så att skenan ser likadan ut på papper och på glas */
-  background: rgb(var(--bq-snow-rgb) / 0.9) !important;
-  -webkit-backdrop-filter: blur(10px) saturate(1.5);
-  backdrop-filter: blur(10px) saturate(1.5);
-  box-shadow: inset 0 1px 0 transparent, inset 0 0 0 1px transparent, 0 6px 16px -12px rgba(58, 36, 24, 0.35) !important;
-}
-
-.glass-refract [data-glide='track'] {
-  backdrop-filter: url(#booqy-glass) blur(10px) saturate(1.5);
+  /* Glaset (bakgrund, kant, skugga) kommer från shared/liquidGlass. */
 }
 
 [data-glide='track']::-webkit-scrollbar {
@@ -1153,11 +1106,6 @@ html.is-saving .btn:disabled {
     opacity 140ms var(--ease);
 }
 
-:root[data-theme='dark'] [data-glide='track'] {
-  background: rgb(var(--bq-snow-rgb) / 0.06) !important;
-  box-shadow: inset 0 1px 0 transparent, inset 0 0 0 1px transparent, 0 6px 16px -12px rgba(0, 0, 0, 0.6) !important;
-}
-
 :root[data-theme='dark'] [data-glide='track'] > :is(button, a) {
   color: #d5c4ae !important;
 }
@@ -1183,14 +1131,6 @@ html.is-saving .btn:disabled {
   }
 }
 
-@media (prefers-reduced-transparency: reduce) {
-  [data-glide='track'],
-  .glass-refract [data-glide='track'] {
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
-    background: var(--glass-surface) !important;
-  }
-}
 
 /* Telefon: skenan går över hela bredden och valen delar på den, som på
    booqy.se; en grupp som ändå inte ryms rullar i sidled. */
@@ -1398,8 +1338,6 @@ html.is-saving .btn:disabled {
   min-height: 38px;
   border-radius: var(--r-pill);
   background-color: rgb(var(--bq-snow-rgb) / 0.9);
-  -webkit-backdrop-filter: blur(10px) saturate(1.5);
-  backdrop-filter: blur(10px) saturate(1.5);
   box-shadow: inset 0 1px 0 transparent, inset 0 0 0 1px transparent, 0 6px 16px -12px rgba(58, 36, 24, 0.35);
   transition: background-color 160ms var(--ease), box-shadow 160ms var(--ease);
 }
@@ -1634,10 +1572,7 @@ html.is-saving .btn:disabled {
   padding: var(--space-1);
   padding-inline-end: calc(var(--bg-chip) + var(--space-2));
   border-radius: inherit;
-  background: var(--glass-pop) var(--liquid-sheen);
   box-shadow: var(--liquid-edge);
-  -webkit-backdrop-filter: blur(var(--blur-pop)) saturate(1.5);
-  backdrop-filter: blur(var(--blur-pop)) saturate(1.5);
   pointer-events: auto;
 }
 .bg-menu .row-action {
@@ -1733,10 +1668,19 @@ html.is-saving .btn:disabled {
 }
 .bg-preview-thumb {
   object-fit: cover;
-  filter: blur(14px);
-  transform: scale(1.06);
+}
+/* Tills hela bilden är här: en platt glasslöja (ingen oskärpa) med kvittot som skrivs. */
+.bg-preview-wait {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  background: var(--lg-flat);
+  box-shadow: var(--lg-rim);
 }
 .bg-preview-full {
+  z-index: 2;
   object-fit: contain;
   opacity: 0;
   transition: opacity 220ms var(--ease);

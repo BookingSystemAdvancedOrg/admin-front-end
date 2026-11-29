@@ -1,6 +1,6 @@
 /**
- * Medan layouten hämtas: i stället för en laddare ligger planen bakom frostat
- * glas och en skiss av en lokal dukas fram, väggar först och sedan borden ett
+ * Medan layouten hämtas: i stället för en laddare ligger planen bakom
+ * riktigt glas och en skiss av en lokal dukas fram, väggar först och sedan borden ett
  * i taget, som när personalen ställer i ordning före öppning. Försvinner med
  * en mjuk toning när den riktiga planen är här. Minska rörelse: skissen står
  * still.

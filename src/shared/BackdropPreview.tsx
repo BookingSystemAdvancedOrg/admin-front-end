@@ -1,4 +1,5 @@
 import { Icon } from './Icon'
+import { Loading } from './Loading'
 import { useEffect, useRef, useState } from 'react'
 import ModalOverlay from './ModalOverlay'
 import type { BackdropItem } from './backdropStore'
@@ -6,7 +7,8 @@ import type { BackdropItem } from './backdropStore'
 /**
  * Förhandsvisning av en egen bild: glasdialog i mitten med hela bilden.
  * Pilar och svep byter bild, Esc och klick utanför stänger. Den förminskade
- * bilden visas suddig tills hela bilden har laddats.
+ * bilden visas skarp under en platt glasslöja med kvittot som skrivs tills
+ * hela bilden har laddats, sedan tonar hela bilden in.
  */
 export function BackdropPreview({
   items,
@@ -71,6 +73,11 @@ export function BackdropPreview({
           style={{ aspectRatio: `${item.width} / ${item.height}` }}
         >
           <img className="bg-preview-thumb" src={item.thumbUrl} alt="" aria-hidden="true" />
+          {!loaded && (
+            <span className="bg-preview-wait">
+              <Loading label="Hämtar bilden" />
+            </span>
+          )}
           <img
             key={item.id}
             className={`bg-preview-full${loaded ? ' is-loaded' : ''}`}

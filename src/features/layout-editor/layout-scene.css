@@ -104,14 +104,14 @@
 }
 
 .scene-table .table-base {
-  transition: inset 0.15s, background 0.15s, filter 0.15s;
+  transition: inset 0.15s, background 0.15s, box-shadow 0.15s;
 }
 
 @media (hover: hover) {
   .scene-table:not(.is-blocked):hover .table-base {
     inset: -6px;
-    background: color-mix(in srgb, var(--accent-ink) 60%, transparent);
-    filter: blur(4px);
+    background: color-mix(in srgb, var(--accent-ink) 42%, transparent);
+    box-shadow: 0 0 8px 3px color-mix(in srgb, var(--accent-ink) 45%, transparent);
   }
 
   .scene-table:not(.is-blocked):hover .table-body {
@@ -177,12 +177,13 @@
   0%,
   100% {
     inset: 0;
-    background: rgba(0, 0, 0, 0.14);
+    background: rgba(0, 0, 0, 0.1);
+    box-shadow: 0 0 4px 1px rgba(0, 0, 0, 0.12);
   }
   50% {
     inset: -10px;
-    background: var(--accent);
-    filter: blur(5px);
+    background: color-mix(in srgb, var(--accent) 70%, transparent);
+    box-shadow: 0 0 10px 4px color-mix(in srgb, var(--accent) 60%, transparent);
   }
 }
 
@@ -190,8 +191,8 @@
   .scene-table.is-focus .table-base {
     animation: none;
     inset: -8px;
-    background: var(--accent);
-    filter: blur(5px);
+    background: color-mix(in srgb, var(--accent) 70%, transparent);
+    box-shadow: 0 0 10px 4px color-mix(in srgb, var(--accent) 60%, transparent);
   }
 
   .scene-table .table-body,
@@ -205,8 +206,8 @@
    och lyfta, tills ett bord väljs. */
 .scene-table.is-linked .table-base {
   inset: -8px;
-  background: color-mix(in srgb, var(--accent-ink) 75%, transparent);
-  filter: blur(5px);
+  background: color-mix(in srgb, var(--accent-ink) 55%, transparent);
+  box-shadow: 0 0 10px 4px color-mix(in srgb, var(--accent-ink) 55%, transparent);
 }
 
 .scene-table.is-linked .table-body {

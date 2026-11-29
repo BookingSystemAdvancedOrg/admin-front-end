@@ -3,7 +3,7 @@ import './skeleton.css'
 
 /**
  * Medan en sida hämtar sin data: sidan står redan på plats, byggd av samma
- * kort och rutnät som den riktiga, med suddiga glasrutor där text, siffror
+ * kort och rutnät som den riktiga, med tomma glasrutor där text, siffror
  * och rader kommer och ett långsamt glasskimmer över korten. När datan är här
  * hamnar den där användaren redan ser rutorna. Varje sida sätter ihop sitt
  * eget skelett av delarna här (gärna med sidans egna layoutklasser), så
@@ -12,7 +12,7 @@ import './skeleton.css'
 
 type Size = number | string
 
-/** En suddig glasruta. */
+/** En tom glasruta (platt glas, ingen oskärpa). */
 export function SkelBlock({ w = '100%', h = 14, round, className = '', style }: {
   w?: Size
   h?: Size

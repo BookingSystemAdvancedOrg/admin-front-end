@@ -5,6 +5,7 @@ import react from '@vitejs/plugin-react'
 import { fileURLToPath } from 'node:url'
 import { helpCorpusPlugin } from './scripts/help-corpus.mjs'
 import { devBadgePlugin, isDevBuild, readDevApiBaseUrl } from './scripts/dev-badge.mjs'
+import { noBlurPlugin } from './scripts/no-blur.mjs'
 import { WHATS_NEW, latestN } from './src/whatsNew.ts'
 
 /**
@@ -45,6 +46,8 @@ export default defineConfig(({ mode }) => {
 
   return {
     plugins: [
+      // Ingen oskärpa i bygget: tar bort den gamla frostade CSS:en ur @booqy/brand 0.1.0.
+      noBlurPlugin(),
       react(),
       helpCorpusPlugin(),
       whatsNewPlugin(),

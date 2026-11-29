@@ -34,7 +34,7 @@ export function AppearanceCard() {
             <div className="title-info">
               <p className="appearance-title">Bakgrund</p>
               <InfoTooltip label="Bakgrund">
-                Det som ligger bakom glaset: en färg eller en egen bild. Genomskinligt, där skrivbordet syns igenom, finns i skrivbordsappen.
+                Det som ligger bakom glaset: Booqys bakgrund, en färg eller en egen bild.
               </InfoTooltip>
             </div>
           </div>

@@ -178,6 +178,18 @@ describe('review fixes: the 90-day cap and the invoice date after the last signi
     expect(lastBindingDay('2026-10-08', '2027-06-01', true, today)).toBe('2026-12-30')
     expect(defaultInvoiceDue({ deliveryDate: '2026-10-20', settings: { paymentTermsDays: 0 } }, today, '2026-10-19')).toBe('2026-10-20')
   })
+  it('terms 0 and Leverans today: the prefilled invoice date is tomorrow in both orders, as the server', () => {
+    const r = {
+      requestId: 'r', status: 'requested', customerType: 'company', deliveryDate: '2026-10-01', deliveryTime: '18:00',
+      request: { lines: [{ dishId: 'd1', name: 'Oxfilé', unitPrice: 18500, quantity: 20 }], portions: 20,
+        subtotal: 0, discountPercent: 0, discount: 0, deliveryFee: 0, total: 0, vat: 0, vatRate: 12 },
+      offers: [], history: [], settings: { paymentTermsDays: 0, leadTimeDays: 0 },
+    } as unknown as CateringRequest
+    const legacy = offerFromRequest({ ...r, nextSignOrder: 'restaurant_first' }, today)
+    expect(legacy).toMatchObject({ validUntil: '2026-10-01', invoiceDueDate: '2026-10-02' })
+    const first = offerFromRequest({ ...r, nextSignOrder: 'customer_first' }, today)
+    expect(first).toMatchObject({ validUntil: '2026-10-01', invoiceDueDate: '2026-10-02' })
+  })
   it('explains the new server errors in Swedish', () => {
     const dueErr = new ApiError(400, 'invoiceDueDate must be after 2026-10-19, the last day to sign', { field: 'invoiceDueDate', code: 'invalid_value', fromServer: true })
     expect(errorText(dueErr)).toContain('Fakturan ska vara betald senast måste vara efter')

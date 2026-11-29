@@ -798,6 +798,10 @@ export function offerFromRequest(r: CateringRequest, today = new Date()): OfferI
   const deliveryTime = source?.deliveryTime ?? r.deliveryTime
   const trays = source?.cleaningTrays ?? (source ? estimateTrays(lines) : r.cleaningTraysEstimate ?? r.request.cleaningTrays)
   const company = r.customerType === 'company'
+  const validUntil = source?.validUntil ?? defaultValidUntil({ ...r, deliveryDate }, today)
+  // Samma regel som servern: betalas tidigast dagen efter sista dagen avtalet kan bli bindande.
+  const nextCustomerFirst = r.nextSignOrder ? r.nextSignOrder === 'customer_first' : customerFirst(r)
+  const bindsBy = lastBindingDay(validUntil, deliveryDate, nextCustomerFirst, today)
   return {
     lines: lines.map((l) => ({
       ...(l.menuItemId ? { menuItemId: l.menuItemId } : {}),
@@ -813,8 +817,8 @@ export function offerFromRequest(r: CateringRequest, today = new Date()): OfferI
     equipmentReturn,
     cleaningTrays: Number(trays ?? estimateTrays(lines)),
     message: source?.message ?? '',
-    validUntil: source?.validUntil ?? defaultValidUntil({ ...r, deliveryDate }, today),
-    ...(company ? { invoiceDueDate: source?.invoiceDueDate ?? defaultInvoiceDue({ ...r, deliveryDate }, today) } : {}),
+    validUntil,
+    ...(company ? { invoiceDueDate: source?.invoiceDueDate ?? defaultInvoiceDue({ ...r, deliveryDate }, today, bindsBy) } : {}),
     deliveryDate,
     deliveryTime,
   }

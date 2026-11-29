@@ -45,6 +45,7 @@ export function NewReservationModal({
   locationId,
   initialDate,
   today,
+  timezone,
   onCreated,
   onCancel,
   inline = false,
@@ -55,6 +56,8 @@ export function NewReservationModal({
   initialDate: string
   /** Dagens datum i platsens tidszon. */
   today: string
+  /** Platsens tidszon: en drop-in följer dagens datum i den, även över midnatt. */
+  timezone?: string | null
   onCreated: (r: Reservation) => void
   onCancel: () => void
 }) {
@@ -185,6 +188,7 @@ export function NewReservationModal({
             tableIds={slot.tableIds}
             partySize={sizeOk ? size : 0}
             today={today}
+            timezone={timezone}
             walkIn={source === 'walk_in'}
             refreshKey={refreshKey}
             onChange={(next) => {

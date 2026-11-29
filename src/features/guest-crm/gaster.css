@@ -153,7 +153,7 @@
   min-height: calc(4 * 1.4em + 2 * var(--bq-space-2));
   padding: var(--bq-space-2) var(--bq-space-4);
   line-height: 1.4;
-  resize: vertical;
+  resize: none;
 }
 /* Ett långt kundnamn i rubriken bryts och lämnar plats åt stängknappen. */
 .bq-modal__panel:has(.gaster-facts, .gaster-note) .bq-modal__title {

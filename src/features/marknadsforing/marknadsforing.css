@@ -27,7 +27,6 @@
   background: transparent;
   font: 600 14px/1.2 var(--font);
   color: var(--muted);
-  cursor: default;
   transition: background 180ms var(--ease), color 180ms var(--ease), box-shadow 180ms var(--ease);
 }
 
@@ -82,7 +81,6 @@
   background: var(--glass-surface);
   font: 600 13px/1.2 var(--font);
   color: var(--muted);
-  cursor: default;
 }
 
 .mk-segment button:last-child {
@@ -241,7 +239,6 @@
   color: var(--muted);
 }
 
-
 @media (max-width: 480px) {
   .mk-sub-search input {
     flex-basis: 100%;
@@ -267,7 +264,6 @@
   background: var(--glass-surface);
   text-align: left;
   font: 400 13px/1.4 var(--font);
-  cursor: default;
   transition: border-color 160ms var(--ease), transform 160ms var(--ease), box-shadow 160ms var(--ease);
 }
 
@@ -342,7 +338,6 @@
   background: var(--glass-surface);
   font: 600 14px/1 var(--font);
   color: var(--ink);
-  cursor: default;
 }
 
 .mk-icon-btn:hover:not(:disabled) {
@@ -351,7 +346,6 @@
 
 .mk-icon-btn:disabled {
   opacity: 0.35;
-  cursor: default;
 }
 
 .mk-icon-btn.danger {
@@ -674,7 +668,6 @@
   border-radius: var(--r-md);
   background: transparent;
   color: var(--ink);
-  cursor: default;
   transition: background-color 160ms var(--ease);
 }
 
@@ -730,7 +723,6 @@
   opacity: 0;
   border: 0;
   padding: 0;
-  cursor: default;
 }
 
 @media (hover: hover) {

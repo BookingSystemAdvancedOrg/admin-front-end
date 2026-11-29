@@ -79,12 +79,6 @@ hr {
   stroke: var(--neutral-fill);
 }
 
-/* SVG: kanterna runt rutor och bord på bordskartan. */
-.floor-map-ground,
-.floor-map-top {
-  stroke: transparent !important;
-}
-
 /* Märkespaketets ringar i färger som inte är kant-tokens (vendrat, oredigerat):
    sekundärknappen vid hovring, det röda kortet och felfält. Djupet står kvar,
    felet visas med en röd ton i fältet i stället för en ram. */

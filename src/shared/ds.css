@@ -341,7 +341,6 @@
   border-radius: var(--radius-pill);
   background: transparent;
   color: var(--muted);
-  cursor: default;
 }
 
 .admin-app-hint-close:hover,
@@ -1367,7 +1366,6 @@ html.is-desktop-glass .admin-main {
 }
 :where(input, .b-select, textarea):disabled {
   opacity: 0.6;
-  cursor: not-allowed;
 }
 
 /* Fältskal: pillret (ikon + fält, t.ex. sök) är själva fältet. Fältet inuti
@@ -1384,7 +1382,6 @@ html.is-desktop-glass .admin-main {
   background-color: var(--field-bg);
   box-shadow: var(--field-inset);
   color: var(--muted);
-  cursor: text;
   transition: border-color 160ms var(--ease), background-color 160ms var(--ease), box-shadow 160ms var(--ease);
 }
 .field-shell:hover {

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useInRouterContext } from 'react-router-dom'
-import { dayNotice, errorMessage, getAvailability, lastBookableDate, LOCATION_NOT_BOOKABLE } from './bookingsApi'
+import { dayNotice, errorMessage, getAvailability, lastBookableDate, LOCATION_NOT_BOOKABLE, todayIn } from './bookingsApi'
 import type { AvailabilitySlot, DayStatus } from './bookingsApi'
 import { tableNames, tableTitle } from '../../shared/tables'
 import { DateInput } from '../../shared/DateInput'
@@ -11,12 +11,46 @@ import { Select } from '../../shared/Select'
 import { loadActiveLayout, loadVersionPlans } from '../layout-editor/activeLayout'
 import type { ActivePlan, VersionPlans } from '../layout-editor/activeLayout'
 import type { TableElement } from '../layout-editor/data'
-import { FloorMap, FloorTabs } from '../layout-editor/FloorMap'
-import type { TableView } from '../layout-editor/FloorMap'
+import { FloorTabs } from '../layout-editor/FloorTabs'
+import { LayoutScene } from '../layout-editor/LayoutScene'
+import type { TableView } from '../layout-editor/FloorTabs'
 import './slot-map.css'
 
 /** Hur ofta listan med lediga tider hämtas om medan formuläret är öppet. */
 export const SLOT_REFRESH_MS = 60_000
+
+/** Millisekunder till strax efter nästa minutskifte (drop-in-tiden går vidare på klockan). */
+export function msToNextMinute(now: number = Date.now()): number {
+  return 60_000 - (now % 60_000) + 1_500
+}
+
+/**
+ * Anropar `onTick` var minut. Med `aligned` (drop-in) precis efter varje
+ * minutskifte: den närmaste halvtimmen minst 30 minuter fram går vidare på
+ * hel- och halvtimmen, och sidan ska inte visa den gamla tiden i upp till en
+ * minut. Annars en fri timer på SLOT_REFRESH_MS.
+ */
+export function useRefreshTick(aligned: boolean, onTick: () => void) {
+  const ref = useRef(onTick)
+  useEffect(() => {
+    ref.current = onTick
+  })
+  useEffect(() => {
+    if (!aligned) {
+      const timer = window.setInterval(() => ref.current(), SLOT_REFRESH_MS)
+      return () => window.clearInterval(timer)
+    }
+    let timer = 0
+    const arm = () => {
+      timer = window.setTimeout(() => {
+        ref.current()
+        arm()
+      }, msToNextMinute())
+    }
+    arm()
+    return () => window.clearTimeout(timer)
+  }, [aligned])
+}
 
 export interface SlotValue {
   date: string
@@ -27,8 +61,12 @@ export interface SlotValue {
 /**
  * Datum, tid och bord för en ny eller flyttad bokning, från platsens lediga
  * tider (GET /availability) - samma tider som servern godkänner: hel- och
- * halvtimmar, minst 30 minuter fram. `walkIn` (drop-in) tar även med
- * pågående tider och de inom 30 minuter, och låser datumet till idag.
+ * halvtimmar, minst 30 minuter fram. `walkIn` (true = ny drop-in) har bara en
+ * tid, den närmaste (servern ger den och de bord som är lediga från nu): den
+ * väljs själv och visas utan lista, och datumet är idag (följer klockan över
+ * midnatt när `timezone` ges). `walkIn="running"` (kön och en sittande
+ * drop-in som flyttas) har kvar den äldre listan med pågående tider, datumet
+ * låst. Redigeras en drop-in-bokning (`keep`) står dess egen tid kvar som val.
  *
  * `keep` = bokningens egen tid och egna bord när den redigeras: de räknas
  * som lediga för den själv (servern ignorerar bokningens egna bord), även
@@ -52,11 +90,12 @@ export interface SlotValue {
  */
 export function SlotTablePicker({
   locationId,
-  date,
+  date: dateProp,
   startTime,
   tableIds,
   partySize,
   today,
+  timezone,
   keep,
   walkIn = false,
   refreshKey = 0,
@@ -70,9 +109,11 @@ export function SlotTablePicker({
   partySize: number
   /** Dagens datum i platsens tidszon (YYYY-MM-DD). */
   today: string
+  /** Platsens tidszon: en ny drop-in följer dagens datum i den (annars `today`). */
+  timezone?: string | null
   /** Bokningens egen tid och egna bord (och deras platser totalt). */
   keep?: { date: string; startTime: string; tableIds: string[]; seats?: number }
-  walkIn?: boolean
+  walkIn?: boolean | 'running'
   refreshKey?: number
   onChange: (next: SlotValue) => void
   /** Valda bords platser (null = okänt än), så formuläret kan stänga av Spara när de inte rymmer sällskapet. */
@@ -92,31 +133,35 @@ export function SlotTablePicker({
   const [error, setError] = useState<string | null>(null)
   const [slotNotice, setSlotNotice] = useState<string | null>(null)
   const [tick, setTick] = useState(0)
+  // Ny drop-in: idag, i platsens tidszon (hålls aktuell över midnatt).
+  const dropIn = walkIn === true
+  const date = dropIn ? (timezone !== undefined ? todayIn(timezone) : today) : dateProp
   const requestKey = `${locationId}|${date}|${walkIn}`
 
   // Den senaste valda tiden/borden - läses när en ny lista kommer, utan att
   // varje val startar en ny hämtning.
   const planFailed = planRes?.loc === locationId && planRes.error !== null
-  const latest = useRef({ date, startTime, tableIds, keep, onChange, planFailed })
+  const latest = useRef({ date: dateProp, startTime, tableIds, keep, onChange, planFailed })
   useEffect(() => {
-    latest.current = { date, startTime, tableIds, keep, onChange, planFailed }
+    latest.current = { date: dateProp, startTime, tableIds, keep, onChange, planFailed }
   })
 
+  useRefreshTick(dropIn, () => {
+    setTick((n) => n + 1)
+    // Kartan som inte gick att hämta försöks igen med tiderna.
+    if (latest.current.planFailed) setPlanTry((n) => n + 1)
+  })
   useEffect(() => {
-    const timer = window.setInterval(() => {
-      setTick((n) => n + 1)
-      // Kartan som inte gick att hämta försöks igen med tiderna.
-      if (latest.current.planFailed) setPlanTry((n) => n + 1)
-    }, SLOT_REFRESH_MS)
     const online = () => {
       if (latest.current.planFailed) setPlanTry((n) => n + 1)
     }
     window.addEventListener('online', online)
-    return () => {
-      window.clearInterval(timer)
-      window.removeEventListener('online', online)
-    }
+    return () => window.removeEventListener('online', online)
   }, [])
+  // Datumet gick vidare (midnatt): formuläret får dagens datum och väljer tid om.
+  useEffect(() => {
+    if (dropIn && dateProp !== date) latest.current.onChange({ date, startTime: '', tableIds: [] })
+  }, [dropIn, dateProp, date])
 
   // Bordskartan: en gång per plats (och vid ett nytt försök), inte för varje tid.
   useEffect(() => {
@@ -154,6 +199,14 @@ export function SlotTablePicker({
           ? cur.keep
           : null
         const slot = fresh.find((s) => s.startTime === cur.startTime)
+        if (dropIn && !slot && !own) {
+          // Närmaste drop-in-tid har gått vidare: den nya tiden gäller, och bord som är lediga då behålls.
+          const next = fresh[0]
+          const nextFree = new Set((next?.tables ?? []).map((t) => t.tableId))
+          setSlotNotice('Drop-in-tiden har ändrats - kontrollera bordet.')
+          cur.onChange({ date, startTime: next?.startTime ?? '', tableIds: cur.tableIds.filter((id) => nextFree.has(id)) })
+          return
+        }
         if (!slot && !own) {
           setSlotNotice(`${cur.startTime} går inte att boka längre - välj en ny tid.`)
           cur.onChange({ date, startTime: '', tableIds: [] })
@@ -176,13 +229,21 @@ export function SlotTablePicker({
     return () => {
       cancelled = true
     }
-  }, [locationId, date, walkIn, requestKey, refreshKey, tick])
+  }, [locationId, date, walkIn, dropIn, requestKey, refreshKey, tick])
 
   const loading = loadedFor !== requestKey
   const ownSlot = keep && keep.date === date ? keep : null
   const times = (loading ? [] : (slots ?? [])).map((s) => s.startTime)
   if (ownSlot && !times.includes(ownSlot.startTime)) times.push(ownSlot.startTime)
   times.sort()
+  // Drop-in: en enda tid, som väljs av sig själv (ingen lista att välja i).
+  const soleTime = dropIn && !loading && times.length === 1 ? times[0] : ''
+  useEffect(() => {
+    if (soleTime && !latest.current.startTime && latest.current.date === date) {
+      setSlotNotice(null)
+      latest.current.onChange({ date, startTime: soleTime, tableIds: [] })
+    }
+  }, [soleTime, startTime, date])
 
   const slot = loading ? undefined : (slots ?? []).find((s) => s.startTime === startTime)
   const ownIds = ownSlot && ownSlot.startTime === startTime ? ownSlot.tableIds : []
@@ -298,15 +359,16 @@ export function SlotTablePicker({
     roomyFree
   const anyTooSmall = mapTables.some(isTooSmall)
 
-  /** Ledigt (går att välja), valt, eller upptaget den tiden (randigt, går inte att välja). */
+  /** Ledigt (går att välja), valt, för litet eller upptaget den tiden (de två sista går inte att välja). */
   function tableView(t: TableElement): TableView {
     const selected = tableIds.includes(t.id)
     // Ett valt bord som hunnit bokas går ändå att välja bort.
     const open = freeIds.has(t.id) || selected
     const tooSmall = isTooSmall(t)
     return {
-      state: open ? 'free' : 'full',
+      state: !open ? 'full' : tooSmall ? 'small' : 'free',
       selected,
+      // Alla bord går att nå med tabb (skärmläsaren får veta varför ett bord inte går att välja).
       focusable: true,
       disabled: !open || tooSmall,
       name: `${tableTitle(label(t))}, ${t.seats} pl, ${selected ? 'valt' : tooSmall ? 'för litet' : open ? 'ledigt' : 'upptaget'}`,
@@ -326,7 +388,7 @@ export function SlotTablePicker({
             value={date}
             min={today}
             max={lastBookableDate(today)}
-            disabled={walkIn}
+            disabled={Boolean(walkIn)}
             onChange={(e) =>
               e.target.value && pick({ date: e.target.value, startTime: '', tableIds: [] })
             }
@@ -335,24 +397,28 @@ export function SlotTablePicker({
         </div>
         <div className="form-field">
           <label htmlFor="slot-time">Tid</label>
-          <Select
-            id="slot-time"
-            value={startTime}
-            disabled={loading || times.length === 0}
-            onChange={(e) => {
-              const same = ownSlot && ownSlot.startTime === e.target.value
-              pick({ date, startTime: e.target.value, tableIds: same ? ownSlot.tableIds : [] })
-            }}
-          >
-            <option value="">
-              {loading ? 'Hämtar tider…' : times.length === 0 ? 'Inga lediga tider' : 'Välj tid'}
-            </option>
-            {times.map((t) => (
-              <option key={t} value={t}>
-                {t}
+          {dropIn && !loading && times.length <= 1 ? (
+            <input id="slot-time" className="slot-time-fixed" value={times[0] ?? ''} placeholder="Inga drop-in-tider" readOnly disabled />
+          ) : (
+            <Select
+              id="slot-time"
+              value={startTime}
+              disabled={loading || times.length === 0}
+              onChange={(e) => {
+                const same = ownSlot && ownSlot.startTime === e.target.value
+                pick({ date, startTime: e.target.value, tableIds: same ? ownSlot.tableIds : [] })
+              }}
+            >
+              <option value="">
+                {loading ? 'Hämtar tider…' : times.length === 0 ? 'Inga lediga tider' : 'Välj tid'}
               </option>
-            ))}
-          </Select>
+              {times.map((t) => (
+                <option key={t} value={t}>
+                  {t}
+                </option>
+              ))}
+            </Select>
+          )}
         </div>
       </div>
       {notice && (
@@ -394,10 +460,11 @@ export function SlotTablePicker({
                 <div className="floor-map-legend" aria-hidden="true">
                   <span className="legend-free">Ledigt</span>
                   <span className="legend-selected">Valt</span>
+                  {anyTooSmall && <span className="legend-small">För litet</span>}
                   <span className="legend-full">Upptaget</span>
                 </div>
               </div>
-              <FloorMap floor={floor} label={label} view={tableView} hitPad={30} minHitPx={44} minSeatPx={9} />
+              <LayoutScene floor={floor} view={tableView} />
               <p className="slot-map-chosen" aria-live="polite">
                 {tableIds.length > 0 ? tableNames(tableIds, plan?.labels ?? null) : 'Inget bord valt'}
               </p>

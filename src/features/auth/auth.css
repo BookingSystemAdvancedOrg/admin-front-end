@@ -182,7 +182,6 @@
   background: var(--cta);
   color: var(--on-cta);
   font: 500 17px/1.2 var(--auth-sans);
-  cursor: default;
   transition: background 200ms var(--ease), transform 200ms var(--ease), opacity 200ms var(--ease);
 }
 
@@ -196,7 +195,6 @@
 
 .auth-submit:disabled {
   opacity: 0.55;
-  cursor: not-allowed;
 }
 
 .auth-hint {
@@ -215,7 +213,6 @@
   font: 600 13px/1.4 var(--auth-sans);
   text-decoration: underline;
   text-underline-offset: 3px;
-  cursor: default;
 }
 
 .auth-link:hover {

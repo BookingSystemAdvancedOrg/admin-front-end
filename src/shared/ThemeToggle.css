@@ -6,7 +6,6 @@
   display: inline-flex;
   align-items: center;
   gap: 10px;
-  cursor: default;
 }
 
 .theme-toggle-icon {

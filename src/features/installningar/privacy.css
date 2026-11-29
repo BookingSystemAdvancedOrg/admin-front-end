@@ -32,7 +32,7 @@
   font: inherit;
   font-size: 14px;
   line-height: 1.55;
-  resize: vertical;
+  resize: none;
   box-sizing: border-box;
 }
 
@@ -136,7 +136,6 @@
 }
 
 .consent-history summary {
-  cursor: default;
   color: var(--muted);
   font-size: 12.5px;
 }

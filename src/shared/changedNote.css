@@ -28,7 +28,6 @@
   color: inherit;
   text-decoration: underline;
   text-underline-offset: 2px;
-  cursor: default;
 }
 
 .changed-note-use:focus-visible {

@@ -45,6 +45,7 @@ export default function NewBookingPage() {
             locationId={locationId}
             initialDate={date ?? today}
             today={today}
+            timezone={currentLocation(tenantState)?.timezone ?? null}
             onCreated={done}
             onCancel={() => navigate('/bokningar')}
           />

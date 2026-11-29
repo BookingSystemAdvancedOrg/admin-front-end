@@ -51,6 +51,8 @@ export const CATERING_ALERT_KEY = 'booqy-catering-alert'
 export const CATERING_PINGED_KEY_PREFIX = 'booqy-catering-pinged:'
 export const NAV_CLOSED_KEY = 'booqy-nav-closed'
 export const SAMPLE_DATA_KEY = 'booqy-sample-data'
+/** 2D eller 3D på bordskartan i Bokningar, per enhet. */
+export const FLOOR_VIEW_KEY = 'booqy-floor-view'
 export const STATISTIK_OPEN_KEY_PREFIX = 'booqy-statistik-open:'
 export const UPDATED_FLAG_KEY = 'booqy-updated'
 export const CALL_TEXT_VIEW_KEY_PREFIX = 'booqy-samtal-sprak:'
@@ -179,6 +181,14 @@ export const STORAGE_REGISTRY: readonly StorageEntry[] = [
     kind: 'localStorage',
     setBy: 'Booqy',
     purpose: 'Vilka grupper i sidomenyn (Under passet, Restaurangen) du har fällt ihop. Sparas bara när du fäller ihop eller öppnar en grupp. Inga personuppgifter.',
+    lifetime: 'Tills du rensar webbläsaren',
+    category: 'nödvändig',
+  },
+  {
+    name: FLOOR_VIEW_KEY,
+    kind: 'localStorage',
+    setBy: 'Booqy',
+    purpose: 'Om bordskartan i Bokningar visas i 2D eller 3D på den här enheten. Sparas bara när du byter. Inga personuppgifter.',
     lifetime: 'Tills du rensar webbläsaren',
     category: 'nödvändig',
   },

@@ -1,0 +1,220 @@
+/* Bordskartan i Bokningar (LayoutScene.tsx): samma scen som Layout
+   (layout-editor.css), men bara för läsning. Bordens lägen syns på själva
+   bordsskivan. Pekaren ändras aldrig (ett globalt cursor-default i index.css). */
+
+.scene-ro-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+/* Omkopplaren i en rad ovanför kartan, uppe till höger: den täcker aldrig
+   något bord, och rummet får hela rutan under. */
+.scene-ro-wrap .scene-bar {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.scene-ro-wrap .scene-bar .view-toggle {
+  flex: none;
+  width: auto;
+}
+
+.scene-ro-wrap .scene-bar .view-toggle button {
+  flex: none;
+}
+
+@media (pointer: coarse) {
+  .scene-ro-wrap .scene-bar .view-toggle button {
+    min-height: 44px;
+  }
+}
+
+/* Höjden sätts av LayoutScene efter rummets proportioner (inga tomma band);
+   här bara reservvärdet innan första måttet och taken. */
+.floor-scene.scene-ro {
+  flex: none;
+  width: 100%;
+  min-width: 0;
+  aspect-ratio: 8 / 5;
+  min-height: 140px;
+  max-height: 70dvh;
+  /* Sidan går att skrolla med fingret över kartan. */
+  touch-action: pan-y;
+}
+
+/* --- Bordens lägen ------------------------------------------------------ */
+
+.scene-table {
+  outline: none;
+}
+
+/* Ett litet extra område runt bordet att träffa med fingret. */
+.scene-table::after {
+  content: '';
+  position: absolute;
+  inset: calc(-10px / var(--zoom, 1));
+}
+
+.scene-table .table-top {
+  background: var(--floor-free, var(--tint-green));
+  transition: background 0.15s, box-shadow 0.15s;
+}
+
+.scene-table.is-small .table-top {
+  background: var(--floor-small, var(--tint-orange));
+}
+
+.scene-table.is-full .table-top,
+.scene-table.is-loading .table-top {
+  background: var(--floor-full-base, var(--neutral-fill));
+}
+
+/* Fullbokat: samma ränder som i teckenförklaringen. */
+.scene-table.is-full .table-top {
+  background: repeating-linear-gradient(
+    45deg,
+    var(--floor-full, var(--neutral-fill)) 0 5px,
+    var(--floor-full-base, var(--neutral-fill)) 5px 10px
+  );
+}
+
+.scene-table .table-label {
+  color: var(--ink);
+}
+
+.scene-table.is-full .table-label,
+.scene-table.is-loading .table-label {
+  color: var(--muted);
+}
+
+.scene-table.selected .table-label {
+  color: var(--on-accent);
+}
+
+.scene-table:focus-visible .table-top {
+  box-shadow: 0 0 0 3px var(--ink);
+}
+
+/* Ett ledigt bord under pekaren lyfts och får ett sken under sig (inga
+   ramar, edges.css); pekaren är densamma. Skenet är bordets skuggplatta. */
+.scene-table .table-body {
+  transition: transform 0.15s;
+}
+
+.scene-table .table-base {
+  transition: inset 0.15s, background 0.15s, filter 0.15s;
+}
+
+@media (hover: hover) {
+  .scene-table:not(.is-blocked):hover .table-base {
+    inset: -6px;
+    background: color-mix(in srgb, var(--accent-ink) 60%, transparent);
+    filter: blur(4px);
+  }
+
+  .scene-table:not(.is-blocked):hover .table-body {
+    transform: translateZ(5px);
+  }
+
+  .scene-table.is-blocked:hover .scene-stop {
+    opacity: 1;
+    scale: 1;
+  }
+}
+
+/* Stoppmarkering på bordet: en rund skylt med snedstreck mitt på bordsskivan,
+   i lägets färg (siffrorna under tonas ned). Den sitter i bordsnumrets skylt
+   och vrids med den mot kameran. */
+.scene-stop {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: min(clamp(20px, calc(28px / var(--zoom, 1)), 44px), calc(var(--tmin, 60px) - 4px));
+  aspect-ratio: 1;
+  box-sizing: border-box;
+  margin: calc(min(clamp(20px, calc(28px / var(--zoom, 1)), 44px), calc(var(--tmin, 60px) - 4px)) / -2) 0 0
+    calc(min(clamp(20px, calc(28px / var(--zoom, 1)), 44px), calc(var(--tmin, 60px) - 4px)) / -2);
+  border: 3px solid currentColor;
+  border-radius: 50%;
+  background:
+    linear-gradient(135deg, transparent 44%, currentColor 44% 56%, transparent 56%),
+    var(--surface);
+  color: var(--muted);
+  opacity: 0;
+  scale: 0.7;
+  pointer-events: none;
+  transition: opacity 0.12s, scale 0.12s;
+}
+
+.scene-table.is-blocked:hover .table-label,
+.scene-table.is-blocked:hover .table-seats {
+  opacity: 0.25;
+}
+
+.scene-table.is-small .scene-stop {
+  color: var(--warning-ink, var(--warning));
+}
+
+.scene-table.is-full .scene-stop,
+.scene-table.is-loading .scene-stop {
+  color: var(--ink);
+}
+
+/* Tangentbord: ett fokuserat bord som inte går att välja visar markeringen. */
+.scene-table.is-blocked:focus-visible .scene-stop {
+  opacity: 1;
+  scale: 1;
+}
+
+/* Bordet en länk "Bord 3" pekade på: skenet under det pulserar en kort stund. */
+.scene-table.is-focus .table-base {
+  animation: scene-focus 0.8s ease-in-out 3;
+}
+
+@keyframes scene-focus {
+  0%,
+  100% {
+    inset: 0;
+    background: rgba(0, 0, 0, 0.14);
+  }
+  50% {
+    inset: -10px;
+    background: var(--accent);
+    filter: blur(5px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .scene-table.is-focus .table-base {
+    animation: none;
+    inset: -8px;
+    background: var(--accent);
+    filter: blur(5px);
+  }
+
+  .scene-table .table-body,
+  .scene-table .table-base,
+  .scene-stop {
+    transition: none;
+  }
+}
+
+/* Bokningens bord (länken "Bord 3 + 4") ligger kvar med ett tydligt sken
+   och lyfta, tills ett bord väljs. */
+.scene-table.is-linked .table-base {
+  inset: -8px;
+  background: color-mix(in srgb, var(--accent-ink) 75%, transparent);
+  filter: blur(5px);
+}
+
+.scene-table.is-linked .table-body {
+  transform: translateZ(8px);
+}
+
+/* Valt bord: går före för litet och fullbokat (bordet kan bli valt först och
+   sedan växas ur), så att siffran på bordet alltid syns mot den gröna skivan. */
+.scene-table.selected .table-top {
+  background: var(--green);
+}

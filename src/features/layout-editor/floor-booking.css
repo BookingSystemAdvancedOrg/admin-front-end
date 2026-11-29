@@ -72,6 +72,49 @@
   text-align: center;
 }
 
+/* Drop-in: datum, antal och den enda tiden på en rad. */
+.floor-booking-fields.has-time {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  max-width: 600px;
+}
+
+.floor-booking-time {
+  font-family: var(--mono);
+  font-weight: 600;
+}
+
+/* Våningsflikarna ovanför kartan. */
+.booking-floor-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.booking-floor-tabs button {
+  padding: 8px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  background: var(--glass-surface);
+  font: 600 13px/1.2 var(--sans);
+  color: var(--muted);
+}
+
+.booking-floor-tabs button.active {
+  background: var(--green);
+  border-color: var(--green);
+  color: var(--on-accent);
+}
+
+@media (max-width: 560px) {
+  .floor-booking-fields.has-time {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .floor-booking-fields.has-time > :last-child {
+    grid-column: 1 / -1;
+  }
+}
+
 @media (max-width: 900px) {
   .floor-booking-grid {
     grid-template-columns: minmax(0, 1fr);
@@ -95,38 +138,8 @@
   }
 }
 
-/* Bordet en länk "Bord 3" pekade på: en ring pulserar runt det en kort stund. */
-.floor-map-table.is-focus .floor-map-top {
-  animation: floor-map-focus 0.8s ease-in-out 3;
-}
-
-@keyframes floor-map-focus {
-  0%, 100% { stroke-width: 3; }
-  50% { stroke-width: 9; stroke: var(--accent); }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .floor-map-table.is-focus .floor-map-top {
-    animation: none;
-    stroke-width: 6;
-  }
-}
-
-/* Bokningens bord (länken "Bord 3 + 4"): en tydlig ring ligger kvar runt dem
-   tills ett bord väljs. Bokade bord är oftast fullbokade (dämpade); de här
-   lyser ändå upp. */
-.floor-map-table.is-linked {
-  opacity: 1;
-}
-.floor-map-table.is-linked .floor-map-top {
-  stroke: var(--ink);
-  stroke-width: 4;
-  stroke-dasharray: none;
-  filter: drop-shadow(0 0 7px color-mix(in srgb, var(--accent-ink) 75%, transparent));
-}
-
 /* En våning med något av bokningens bord får en prick i fliken. */
-.floor-tabs button.has-linked::after {
+.booking-floor-tabs button.has-linked::after {
   content: '';
   display: inline-block;
   width: 6px;

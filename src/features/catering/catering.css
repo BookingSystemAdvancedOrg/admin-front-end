@@ -371,11 +371,6 @@
 /* Hela raden öppnar förfrågan (CateringPage): ljusare vid hovring och tryck,
    en ring runt raden när Öppna har tangentbordsfokus. Pilen, inte handen
    (ägarens regel); markeringen och knappen visar att raden går att trycka på. */
-.catering-row,
-.catering-row * {
-  cursor: default;
-}
-
 .catering-row > td {
   transition: background-color var(--dur-fast) var(--ease-out);
 }

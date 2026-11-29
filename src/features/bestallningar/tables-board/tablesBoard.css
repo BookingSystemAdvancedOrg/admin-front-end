@@ -101,7 +101,6 @@
   color: var(--ink);
   text-align: left;
   font: inherit;
-  cursor: default;
 }
 
 .tab-card-open:focus-visible {
@@ -406,7 +405,6 @@
 
 .tab-history summary {
   font-weight: 600;
-  cursor: default;
 }
 
 .tab-history li {
@@ -604,7 +602,6 @@
   background: var(--wash-strong, var(--glass-surface));
   color: var(--ink);
   font: 600 14px/1 var(--sans);
-  cursor: default;
 }
 
 .board-chip.active {
@@ -640,7 +637,6 @@
   background: var(--wash, var(--glass-surface));
   color: var(--ink);
   font: inherit;
-  cursor: default;
 }
 
 .move-table.booked {

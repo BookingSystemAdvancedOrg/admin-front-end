@@ -56,11 +56,6 @@
 
 /* Ägaren: markören byter aldrig form på en rätt-rad, inte heller över
    bilden, reglaget eller knapparna (vanlig pil överallt). */
-.dish-row,
-.dish-row * {
-  cursor: default;
-}
-
 .dish-row > td {
   transition: background-color var(--dur-fast) var(--ease-out);
 }

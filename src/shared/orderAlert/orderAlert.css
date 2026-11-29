@@ -86,7 +86,6 @@
   background: var(--tint-orange);
   color: var(--warning-ink);
   font: 700 16px/1.2 var(--font);
-  cursor: pointer;
   animation: order-alert-nudge 1600ms ease-in-out infinite;
 }
 
@@ -146,7 +145,6 @@
   color: var(--ink);
   font: inherit;
   text-align: left;
-  cursor: pointer;
 }
 
 .order-alert-slip::before,

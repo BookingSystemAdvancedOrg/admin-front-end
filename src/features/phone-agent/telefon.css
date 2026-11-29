@@ -200,7 +200,6 @@
   font: inherit;
   font-size: var(--bq-text-base);
   text-align: left;
-  cursor: default;
 }
 .telefon-checklist__row:hover,
 .telefon-checklist__row:focus-visible {
@@ -343,7 +342,6 @@
   background: var(--bq-surface);
   color: var(--bq-ink);
   font-size: var(--bq-text-base);
-  cursor: default;
 }
 .telefon-card input {
   width: 20px;
@@ -361,7 +359,6 @@
 }
 .telefon-card.is-disabled {
   opacity: 0.5;
-  cursor: not-allowed;
 }
 .telefon-bignumber {
   display: flex;
@@ -423,7 +420,6 @@
   font-size: var(--bq-text-sm);
   text-decoration: underline;
   text-underline-offset: 3px;
-  cursor: default;
 }
 .telefon-checks {
   margin: var(--bq-space-2) 0;

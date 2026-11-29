@@ -320,7 +320,6 @@ a {
   white-space: nowrap;
   vertical-align: baseline;
   /* Pilen, inte handen: knappen själv reagerar när pekaren är över den. */
-  cursor: default;
   box-shadow: inset 0 1px 0 transparent;
   transition: background-color 0.16s, border-color 0.16s, transform 0.09s, box-shadow 0.16s;
 }
@@ -505,4 +504,21 @@ html.is-desktop-glass[data-glass-backdrop='image'][data-theme='dark'] body::befo
    syntes knappt. Tom ruta ritas ljus, ikryssad följer accentfärgen. */
 :root[data-theme='dark'] input[type='checkbox']:not(:checked) {
   color-scheme: light;
+}
+
+/* Pekaren är alltid den vanliga pilen, överallt (ägaren 2026-11-29): aldrig
+   hand, text, korshår, grepp, storleksändring, stopp eller vänta, inte heller
+   över knappar, länkar, fält, avstängda saker eller Layouts verktyg. Det som
+   byter utseende är det man pekar på, aldrig pekaren. Inga andra
+   cursor-regler får finnas i src (pointerRule.test.ts vaktar det). */
+*,
+*::before,
+*::after {
+  cursor: default !important;
+}
+
+/* No resize grip either: its pointer (a resize arrow) comes from the browser
+   before any cursor rule is read. */
+textarea {
+  resize: none;
 }

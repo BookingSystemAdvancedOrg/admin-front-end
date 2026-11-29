@@ -29,13 +29,14 @@ import {
 } from '../bokningar/bookingsApi'
 import type { AvailabilitySlot, DayStatus, Reservation } from '../bokningar/bookingsApi'
 import { NotifyGuestCheck, StaffPhoneField } from '../bokningar/StaffBookingFields'
-import { SLOT_REFRESH_MS } from '../bokningar/SlotTablePicker'
+import { useRefreshTick } from '../bokningar/SlotTablePicker'
 import { DateInput } from '../../shared/DateInput'
 import { loadActiveLayout } from './activeLayout'
 import type { ActivePlan } from './activeLayout'
 import type { TableElement } from './data'
-import { FloorMap, FloorTabs } from './FloorMap'
-import type { TableView } from './FloorMap'
+import { FloorTabs } from './FloorTabs'
+import type { TableView } from './FloorTabs'
+import { LayoutScene } from './LayoutScene'
 import '../bokningar/bokningar.css'
 import './floor-booking.css'
 import { ErrorNote } from '../../shared/ErrorNote'
@@ -43,7 +44,9 @@ import { ErrorNote } from '../../shared/ErrorNote'
 /**
  * Ny bokning (Bokningar): personalen trycker på ett ledigt bord, ser
  * dess platser och lediga tider, väljer hur gästen bokade (telefon eller
- * drop-in) och fyller i gästen. Planen är den publicerade, gällande (samma
+ * drop-in) och fyller i gästen. Drop-in har ingen tidslista: gästen sitter
+ * ner nu, så det finns bara en tid, den närmaste (servern ger en enda tid
+ * och de bord som är lediga från nu). Kartan är Layouts scen (2D eller 3D). Planen är den publicerade, gällande (samma
  * bord-id och "Bord 3" som gästerna ser). Bokningen går genom samma
  * POST /reservations som Bokningar, så servern prövar tiden och bordet
  * igen och nekar en dubbelbokning (409), varpå tiderna hämtas om.
@@ -91,7 +94,9 @@ export function FloorBooking({
   const [slotsError, setSlotsError] = useState<string | null>(null)
   const [tick, setTick] = useState(0)
 
-  const [tableId, setTableId] = useState<string | null>(null)
+  // Ett bord, eller flera när inget enskilt bord rymmer sällskapet (då slås de ihop).
+  const [tableIds, setTableIds] = useState<string[]>([])
+  const [timeNotice, setTimeNotice] = useState<string | null>(null)
   const [startTime, setStartTime] = useState('')
   const [name, setName] = useState('')
   const [phone, setPhone] = useState('')
@@ -147,18 +152,17 @@ export function FloorBooking({
           ? 'ready'
           : 'none'
 
-  useEffect(() => {
-    const timer = window.setInterval(() => setTick((n) => n + 1), SLOT_REFRESH_MS)
-    return () => window.clearInterval(timer)
-  }, [])
-
   const walkIn = channel === 'walk_in'
-  const slotsKey = `${locationId}|${date}|${walkIn}`
+  // Drop-in bokas alltid idag och följer klockan (också över midnatt); annars valt datum.
+  const bookDate = walkIn ? today : date
+  // Drop-in: hämta om precis efter varje minutskifte, då den närmaste tiden går vidare.
+  useRefreshTick(walkIn, () => setTick((n) => n + 1))
+  const slotsKey = `${locationId}|${bookDate}|${walkIn}`
   const [slotsFor, setSlotsFor] = useState<string | null>(null)
   useEffect(() => {
     if (!locationId || planState !== 'ready') return
     let live = true
-    getAvailability(locationId, date, { walkIn }).then(
+    getAvailability(locationId, bookDate, { walkIn }).then(
       (r) => {
         if (!live) return
         setSlots(r.slots)
@@ -177,14 +181,30 @@ export function FloorBooking({
     return () => {
       live = false
     }
-  }, [locationId, date, walkIn, planState, tick, slotsKey])
+  }, [locationId, bookDate, walkIn, planState, tick, slotsKey])
   const slotsLoading = slotsFor !== slotsKey
+  /** Drop-in: den enda tiden (närmaste halvtimme minst 30 minuter fram), eller null när det inte finns någon just nu. */
+  const dropIn = useMemo(
+    () => (walkIn && !slotsLoading ? ([...(slots ?? [])].sort((a, b) => a.startTime.localeCompare(b.startTime))[0] ?? null) : null),
+    [walkIn, slots, slotsLoading],
+  )
+  const dropInTime = dropIn?.startTime ?? ''
+  // Den närmaste tiden gick vidare medan ett bord var valt: säg det.
+  const lastDropIn = useRef('')
+  useEffect(() => {
+    if (!walkIn || slotsLoading) {
+      lastDropIn.current = ''
+      return
+    }
+    if (lastDropIn.current && lastDropIn.current !== dropInTime) setTimeNotice('Drop-in-tiden har ändrats - kontrollera bordet.')
+    lastDropIn.current = dropInTime
+  }, [walkIn, slotsLoading, dropInTime])
 
-  /** Lediga tider per bord den valda dagen. */
+  /** Lediga tider per bord den valda dagen (drop-in: bara den enda tiden). */
   const freeTimes = useMemo(() => {
     const map = new Map<string, string[]>()
     if (slotsLoading) return map
-    for (const s of slots ?? []) {
+    for (const s of walkIn ? (dropIn ? [dropIn] : []) : (slots ?? [])) {
       for (const t of s.tables) {
         const list = map.get(t.tableId) ?? []
         list.push(s.startTime)
@@ -193,11 +213,13 @@ export function FloorBooking({
     }
     for (const list of map.values()) list.sort()
     return map
-  }, [slots, slotsLoading])
+  }, [slots, slotsLoading, walkIn, dropIn])
 
   const floor = plan?.floors.find((f) => f.id === floorId) ?? plan?.floors[0] ?? null
   const allTables = plan?.floors.flatMap((f) => f.tables) ?? []
-  const table = allTables.find((t) => t.id === tableId) ?? null
+  const chosen = tableIds.map((id) => allTables.find((t) => t.id === id)).filter((t): t is TableElement => Boolean(t))
+  const table = chosen[0] ?? null
+  const chosenSeats = chosen.reduce((sum, t) => sum + t.seats, 0)
   const label = (t: TableElement) => plan?.labels.get(t.id) ?? t.label
   const linked = allTables.filter((t) => linkedIds.includes(t.id))
 
@@ -216,7 +238,7 @@ export function FloorBooking({
     const d = focus.date
     if (d && /^\d{4}-\d{2}-\d{2}$/.test(d) && d >= today && d <= lastBookableDate(today)) setDate(d)
     // Ett bord: det väljs (tider och formulär). Flera: alla markeras, inget väljs.
-    setTableId(ids.length === 1 ? ids[0] : null)
+    setTableIds(ids.length === 1 ? ids : [])
     setStartTime('')
     setLinkedIds(ids)
     setFlashIds(ids)
@@ -233,16 +255,26 @@ export function FloorBooking({
   const emailOk = !email.trim() || validEmail(email)
   const canNotify = Boolean(phone.trim() || email.trim())
   // En vald tid som inte längre är ledig (någon hann före) gäller inte.
-  const timeGone = Boolean(table && startTime && !slotsLoading && !(freeTimes.get(table.id) ?? []).includes(startTime))
-  const chosenTime = timeGone ? '' : startTime
-  const valid = Boolean(table && chosenTime && sizeOk && name.trim() && staff.ok && emailOk)
-  const times = table ? (freeTimes.get(table.id) ?? []) : []
+  const freeAt = (time: string) => chosen.every((t) => (freeTimes.get(t.id) ?? []).includes(time))
+  const timeGone = !walkIn && Boolean(table && startTime && !slotsLoading && !freeAt(startTime))
+  // Drop-in: tiden är alltid den närmaste, och bordet måste vara ledigt från nu.
+  const dropInGone = walkIn && Boolean(table && !slotsLoading && !freeAt(dropInTime))
+  const chosenTime = walkIn ? (dropInGone ? '' : dropInTime) : timeGone ? '' : startTime
+  // Bordet (eller borden) ska rymma sällskapet: servern nekar annars.
+  const seatsOk = Boolean(table) && chosenSeats >= size
+  const valid = Boolean(table && chosenTime && sizeOk && seatsOk && name.trim() && staff.ok && emailOk)
+  // Tider då alla valda bord är lediga.
+  const times = table ? (freeTimes.get(table.id) ?? []).filter((time) => freeAt(time)) : []
+  // Ett ledigt bord rymmer sällskapet: ett för litet bord väljs inte. Rymmer inget det slås bord ihop.
+  const roomyFree = sizeOk && allTables.some((t) => (freeTimes.get(t.id) ?? []).length > 0 && t.seats >= size)
+  const combine = sizeOk && !slotsLoading && !roomyFree
 
   function chooseChannel(next: StaffChannel) {
     if (next === channel) return
     setChannel(next)
     setNotify(next === 'phone')
     setStartTime('')
+    setTimeNotice(null)
     clearAttempt()
     if (next === 'walk_in') setDate(today)
   }
@@ -263,7 +295,9 @@ export function FloorBooking({
   }
 
   function pickTable(id: string) {
-    setTableId(id)
+    // Inget enskilt bord rymmer sällskapet: bord slås ihop (tryck igen för att ta bort).
+    setTableIds((cur) => (combine && cur.length > 0 ? (cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]) : [id]))
+    setTimeNotice(null)
     setLinkedIds([])
     setStartTime('')
     clearAttempt()
@@ -276,17 +310,29 @@ export function FloorBooking({
     })
   }
 
-  /** Ett bords läge i kartan (ledigt, för litet, fullbokat) och vad ett tryck gör. */
+  /**
+   * Ett bords läge i kartan: ledigt (går att välja), för litet eller
+   * fullbokat (båda går inte att välja och visar stopp under pekaren).
+   */
   function tableView(t: TableElement): TableView {
     const free = (freeTimes.get(t.id) ?? []).length
-    const fits = !sizeOk || t.seats >= size
+    // För litet bara när något ledigt bord rymmer sällskapet; rymmer inget går borden att slå ihop.
+    const fits = !sizeOk || t.seats >= size || !roomyFree
     const state = slotsLoading ? 'loading' : free === 0 ? 'full' : fits ? 'free' : 'small'
     const stateText =
-      state === 'loading' ? 'hämtar tider' : state === 'full' ? 'fullbokat' : state === 'small' ? `${free} lediga tider, för litet` : `${free} lediga tider`
-    const off = state === 'full' || state === 'loading'
+      state === 'loading'
+        ? 'hämtar tider'
+        : state === 'full'
+          ? 'fullbokat'
+          : state === 'small'
+            ? 'för litet'
+            : walkIn
+              ? 'ledigt'
+              : `${free} lediga tider`
+    const off = state !== 'free'
     return {
       state,
-      selected: t.id === tableId,
+      selected: tableIds.includes(t.id),
       extra: `${flashIds.includes(t.id) ? ' is-focus' : ''}${linkedIds.includes(t.id) ? ' is-linked' : ''}`,
       focusable: !off,
       disabled: off,
@@ -305,9 +351,9 @@ export function FloorBooking({
     setLastWaive(waive)
     try {
       const created = await createManualReservation(locationId, {
-        date,
+        date: bookDate,
         startTime: chosenTime,
-        tableIds: [table.id],
+        tableIds: chosen.map((t) => t.id),
         partySize: size,
         name: name.trim(),
         ...(staff.phone ? { phone: staff.phone } : {}),
@@ -321,7 +367,7 @@ export function FloorBooking({
         onCreated(created)
         return
       }
-      const who = `${created.customerName ?? name.trim()}, bord ${label(table)} kl ${created.startTime ?? chosenTime}`
+      const who = `${created.customerName ?? name.trim()}, bord ${chosen.map((t) => label(t)).join(' + ')} kl ${created.startTime ?? chosenTime}`
       setDone(
         created.status === 'pending'
           ? `Kortlänk skickad: ${who}. Hålls till ${clockLabel(cardDeadline(created), created.timezone ?? location?.timezone)}.`
@@ -329,7 +375,7 @@ export function FloorBooking({
             ? `Bokad utan kort (för nära starttiden): ${who}.`
             : `Bokat: ${who}.`,
       )
-      setTableId(null)
+      setTableIds([])
       setStartTime('')
       setName('')
       setPhone('')
@@ -385,12 +431,12 @@ export function FloorBooking({
           <>
             <section className="admin-card floor-booking-controls" aria-label="Bokningens uppgifter">
               <ChannelPicker value={channel} onChange={chooseChannel} />
-              <div className="floor-booking-fields">
+              <div className={`floor-booking-fields${walkIn ? ' has-time' : ''}`}>
                 <div className="form-field">
                   <label htmlFor="fb-date">Datum</label>
                   <DateInput
                     id="fb-date"
-                    value={date}
+                    value={bookDate}
                     min={today}
                     max={lastBookableDate(today)}
                     disabled={walkIn}
@@ -416,8 +462,19 @@ export function FloorBooking({
                     aria-invalid={!sizeOk || undefined}
                   />
                 </div>
+                {walkIn && (
+                  <div className="form-field">
+                    <label htmlFor="fb-time">Tid</label>
+                    <input id="fb-time" className="floor-booking-time" value={slotsLoading ? '' : dropInTime || '-'} readOnly disabled />
+                  </div>
+                )}
               </div>
               {walkIn && <p className="field-hint">Drop-in bokas alltid idag.</p>}
+              {walkIn && !slotsLoading && !slotsError && !dropIn && (
+                <p className="field-hint" role="note">
+                  Inga drop-in-tider just nu.
+                </p>
+              )}
               {!slotsLoading && dayNotice(day) && (
                 <p className="field-hint" role="note">
                   {dayNotice(day)}
@@ -437,7 +494,7 @@ export function FloorBooking({
             <div className="floor-booking-grid">
               <section className="admin-card floor-map-card" aria-label="Bordskarta" ref={mapRef}>
                 {plan.floors.length > 1 && (
-                  <FloorTabs floors={plan.floors} activeId={floor.id} onPick={setFloorId} markIds={linkedIds} />
+                  <FloorTabs floors={plan.floors} activeId={floor.id} onPick={setFloorId} markIds={linkedIds} className="booking-floor-tabs" />
                 )}
                 <div className="floor-map-legend" aria-hidden="true">
                   <span className="legend-free">Ledigt</span>
@@ -445,7 +502,7 @@ export function FloorBooking({
                   <span className="legend-full">Fullbokat</span>
                   {slotsLoading && <Loading variant="inline" label="Hämtar tider" />}
                 </div>
-                <FloorMap floor={floor} label={label} view={tableView} />
+                <LayoutScene floor={floor} view={tableView} />
               </section>
 
               <section className="admin-card floor-booking-panel" ref={panelRef} aria-live="polite">
@@ -461,45 +518,62 @@ export function FloorBooking({
                 ) : (
                   <form className="booking-form" onSubmit={submit}>
                     <div className="floor-booking-head">
-                      <h2 className="card-title">{tableTitle(label(table))}</h2>
+                      <h2 className="card-title">
+                        {chosen.length > 1 ? tablesText(chosen.map((t) => label(t)), (p) => p.join(' + ')) : tableTitle(label(table))}
+                      </h2>
                       <p className="cell-muted">
-                        {table.seats} platser{table.zone ? ` · ${table.zone}` : ''}
+                        {chosenSeats} platser{chosen.length === 1 && table.zone ? ` · ${table.zone}` : ''}{walkIn && dropInTime ? ` · kl ${dropInTime}` : ''}
                       </p>
                     </div>
-                    {sizeOk && table.seats < size && (
+                    {sizeOk && chosenSeats < size && (
                       <p className="field-hint error">
-                        Bordet har {table.seats} platser, sällskapet är {size}.
+                        {combine
+                          ? `Borden har ${chosenSeats} platser, sällskapet är ${size}. Tryck på fler lediga bord.`
+                          : `Bordet har ${chosenSeats} platser, sällskapet är ${size}.`}
                       </p>
                     )}
-                    <fieldset className="table-picker">
-                      <legend className="form-section-label">Lediga tider</legend>
-                      {timeGone && (
+                    {timeNotice && (
+                      <p className="form-error" role="status">
+                        {timeNotice}
+                      </p>
+                    )}
+                    {walkIn ? (
+                      dropInGone && (
                         <p className="form-error" role="status">
-                          {startTime} är inte längre ledig vid bordet. Välj en ny tid.
+                          Bordet är inte längre ledigt för drop-in. Välj ett annat bord.
                         </p>
-                      )}
-                      {times.length === 0 ? (
-                        <p className="cell-muted">{slotsLoading ? 'Hämtar tider…' : 'Inga lediga tider vid bordet den dagen.'}</p>
-                      ) : (
-                        <div className="table-chips" role="radiogroup" aria-label="Tid">
-                          {times.map((time) => (
-                            <button
-                              key={time}
-                              type="button"
-                              role="radio"
-                              aria-checked={chosenTime === time}
-                              className={`table-chip time-chip${chosenTime === time ? ' selected' : ''}`}
-                              onClick={() => {
-                                setStartTime(time)
-                                clearAttempt()
-                              }}
-                            >
-                              {time}
-                            </button>
-                          ))}
-                        </div>
-                      )}
-                    </fieldset>
+                      )
+                    ) : (
+                      <fieldset className="table-picker">
+                        <legend className="form-section-label">Lediga tider</legend>
+                        {timeGone && (
+                          <p className="form-error" role="status">
+                            {startTime} är inte längre ledig vid bordet. Välj en ny tid.
+                          </p>
+                        )}
+                        {times.length === 0 ? (
+                          <p className="cell-muted">{slotsLoading ? 'Hämtar tider…' : 'Inga lediga tider vid bordet den dagen.'}</p>
+                        ) : (
+                          <div className="table-chips" role="radiogroup" aria-label="Tid">
+                            {times.map((time) => (
+                              <button
+                                key={time}
+                                type="button"
+                                role="radio"
+                                aria-checked={chosenTime === time}
+                                className={`table-chip time-chip${chosenTime === time ? ' selected' : ''}`}
+                                onClick={() => {
+                                  setStartTime(time)
+                                  clearAttempt()
+                                }}
+                              >
+                                {time}
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                      </fieldset>
+                    )}
                     <div className="form-field">
                       <label htmlFor="fb-name">Namn</label>
                       <input id="fb-name" maxLength={NAME_MAX} value={name} onChange={(e) => setName(e.target.value)} autoComplete="off" />
@@ -544,7 +618,8 @@ export function FloorBooking({
                         type="button"
                         className="btn outline square"
                         onClick={() => {
-                          setTableId(null)
+                          setTableIds([])
+                          setTimeNotice(null)
                           clearAttempt()
                         }}
                       >

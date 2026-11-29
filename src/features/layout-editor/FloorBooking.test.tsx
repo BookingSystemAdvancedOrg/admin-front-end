@@ -1,10 +1,12 @@
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError } from '../../shared/api'
+import { msToNextMinute } from '../bokningar/SlotTablePicker'
 import { FloorBooking } from './FloorBooking'
 
+const todayNow = vi.hoisted(() => ({ value: '2026-11-13' }))
 const apiFetch = vi.fn()
 vi.mock('../../shared/api', async (orig) => ({
   ...(await orig<typeof import('../../shared/api')>()),
@@ -18,7 +20,7 @@ vi.mock('../bokningar/bookingsApi', async (orig) => ({
   ...(await orig<typeof import('../bokningar/bookingsApi')>()),
   getAvailability: (...a: unknown[]) => getAvailability(...a),
   createManualReservation: (...a: unknown[]) => createManualReservation(...a),
-  todayIn: () => '2026-11-13',
+  todayIn: () => todayNow.value,
 }))
 
 vi.mock('../../shared/tenant', async (orig) => ({
@@ -40,16 +42,23 @@ const LAYOUT = {
 }
 
 beforeEach(() => {
+  todayNow.value = '2026-11-13'
   apiFetch.mockReset()
   getAvailability.mockReset()
   createManualReservation.mockReset()
   apiFetch.mockResolvedValue(LAYOUT)
-  getAvailability.mockResolvedValue({
-    slots: [
-      { startTime: '18:00', endTime: '20:00', layoutVersion: 3, tables: [{ tableId: 't-a', seats: 4 }, { tableId: 't-b', seats: 2 }] },
-      { startTime: '18:30', endTime: '20:30', layoutVersion: 3, tables: [{ tableId: 't-a', seats: 4 }] },
-    ],
-  })
+  // The server answers a drop-in with ONE slot: the nearest, and the tables free from now.
+  getAvailability.mockImplementation(async (_loc: string, _date: string, opts?: { walkIn?: boolean }) =>
+    opts?.walkIn
+      ? { slots: [{ startTime: '18:30', endTime: '20:30', layoutVersion: 3, tables: [{ tableId: 't-a', seats: 4 }, { tableId: 't-b', seats: 2 }] }], day: null }
+      : {
+          slots: [
+            { startTime: '18:00', endTime: '20:00', layoutVersion: 3, tables: [{ tableId: 't-a', seats: 4 }, { tableId: 't-b', seats: 2 }] },
+            { startTime: '18:30', endTime: '20:30', layoutVersion: 3, tables: [{ tableId: 't-a', seats: 4 }] },
+          ],
+          day: null,
+        },
+  )
 })
 
 function renderIt() {
@@ -61,21 +70,24 @@ function renderIt() {
 }
 
 describe('FloorBooking', () => {
-  it('books a free table as a walk-in with the chosen time', async () => {
+  it('books a drop-in at the one nearest time, with no list of times', async () => {
     const user = userEvent.setup()
     createManualReservation.mockResolvedValue({ customerName: 'Anna', startTime: '18:30' })
     renderIt()
     // tables are numbered like the guest site: 1, 2, 3 in drawing order
-    const first = await screen.findByRole('button', { name: /Bord 1, 4 pl, 2 lediga tider/ })
+    await screen.findByRole('button', { name: /Bord 1, 4 pl, 2 lediga tider/ })
     expect(screen.getByRole('button', { name: /Bord 3, 6 pl, fullbokat/ })).toHaveAttribute('aria-disabled', 'true')
 
     await user.click(screen.getByRole('radio', { name: 'Drop-in' }))
     expect(getAvailability).toHaveBeenLastCalledWith('loc-1', '2026-11-13', { walkIn: true })
-    await user.click(await screen.findByRole('button', { name: /Bord 1, 4 pl, 2 lediga tider/ }))
-    expect(first).toBeTruthy()
-    const times = screen.getByRole('radiogroup', { name: 'Tid' })
-    expect(within(times).getAllByRole('radio').map((r) => r.textContent)).toEqual(['18:00', '18:30'])
-    await user.click(within(times).getByRole('radio', { name: '18:30' }))
+    const first = await screen.findByRole('button', { name: /Bord 1, 4 pl, ledigt/ })
+    // The time is shown once, read only; the date is locked to today.
+    expect(screen.getByLabelText('Tid')).toHaveValue('18:30')
+    expect(screen.getByLabelText('Tid')).toBeDisabled()
+    expect(screen.getByLabelText('Datum')).toBeDisabled()
+    await user.click(first)
+    expect(screen.queryByRole('radiogroup', { name: 'Tid' })).toBeNull()
+    expect(screen.queryByText('Lediga tider')).toBeNull()
     await user.type(screen.getByLabelText('Namn'), 'Anna')
     await user.click(screen.getByRole('button', { name: 'Boka bordet' }))
 
@@ -91,11 +103,146 @@ describe('FloorBooking', () => {
     expect(await screen.findByText('Bokat: Anna, bord 1 kl 18:30.')).toBeInTheDocument()
   })
 
-  it('keeps the visible table text inside the accessible name (axe label-content-name-mismatch)', async () => {
+  it('a table that is too small or not free cannot be picked: stop, not clickable', async () => {
+    const user = userEvent.setup()
+    renderIt()
+    await user.click(await screen.findByRole('radio', { name: 'Drop-in' }))
+    const size = screen.getByLabelText('Antal personer')
+    await user.clear(size)
+    await user.type(size, '3')
+    // Bord 2 has 2 seats: free for the drop-in but too small for 3. Bord 3 is not in the slot.
+    const small = await screen.findByRole('button', { name: /Bord 2, 2 pl, för litet/ })
+    const full = screen.getByRole('button', { name: /Bord 3, 6 pl, fullbokat/ })
+    for (const el of [small, full]) {
+      expect(el).toHaveAttribute('aria-disabled', 'true')
+      expect(el).toHaveAttribute('tabindex', '-1')
+      expect(el.className).toContain('is-blocked')
+      await user.click(el)
+    }
+    expect(small.className).toContain('is-small')
+    expect(full.className).toContain('is-full')
+    expect(screen.getByText('Tryck på ett ledigt bord.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Bord 1, 4 pl, ledigt/ })).not.toHaveAttribute('aria-disabled')
+  })
+
+  it('a party bigger than every free table books several tables together', async () => {
+    const user = userEvent.setup()
+    createManualReservation.mockResolvedValue({ customerName: 'Stor', startTime: '18:30' })
+    renderIt()
+    await user.click(await screen.findByRole('radio', { name: 'Drop-in' }))
+    const size = screen.getByLabelText('Antal personer')
+    await user.clear(size)
+    await user.type(size, '6')
+    // Free: Bord 1 (4) and Bord 2 (2); none fits 6, so nothing is "för litet" and they combine.
+    const one = await screen.findByRole('button', { name: /Bord 1, 4 pl, ledigt/ })
+    const two = screen.getByRole('button', { name: /Bord 2, 2 pl, ledigt/ })
+    expect(one).not.toHaveAttribute('aria-disabled')
+    await user.click(one)
+    expect(screen.getByText('Borden har 4 platser, sällskapet är 6. Tryck på fler lediga bord.')).toBeInTheDocument()
+    await user.type(screen.getByLabelText('Namn'), 'Stor')
+    expect(screen.getByRole('button', { name: 'Boka bordet' })).toBeDisabled()
+    await user.click(two)
+    expect(screen.getByRole('button', { name: 'Boka bordet' })).toBeEnabled()
+    await user.click(screen.getByRole('button', { name: 'Boka bordet' }))
+    expect(createManualReservation).toHaveBeenCalledWith('loc-1', expect.objectContaining({ tableIds: ['t-a', 't-b'], partySize: 6, startTime: '18:30' }))
+  })
+
+  it('a table picked first and then outgrown by the party cannot be booked', async () => {
+    const user = userEvent.setup()
+    renderIt()
+    await user.click(await screen.findByRole('radio', { name: 'Drop-in' }))
+    await user.click(await screen.findByRole('button', { name: /Bord 2, 2 pl, ledigt/ }))
+    await user.type(screen.getByLabelText('Namn'), 'Anna')
+    expect(screen.getByRole('button', { name: 'Boka bordet' })).toBeEnabled()
+    const size = screen.getByLabelText('Antal personer')
+    await user.clear(size)
+    await user.type(size, '3')
+    // Bord 1 (4 seats) is free and roomy: Bord 2 is now too small, still selected, and not bookable.
+    expect(screen.getByText('Bordet har 2 platser, sällskapet är 3.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Boka bordet' })).toBeDisabled()
+  })
+
+  it('a drop-in follows today over midnight: the date sent is today now, not the day it was opened', async () => {
+    const user = userEvent.setup()
+    createManualReservation.mockResolvedValue({ customerName: 'Nat', startTime: '18:30' })
+    renderIt()
+    await user.click(await screen.findByRole('radio', { name: 'Drop-in' }))
+    todayNow.value = '2026-11-14'
+    // Any re-render (here: typing) sees the new day.
+    await user.clear(screen.getByLabelText('Antal personer'))
+    await user.type(screen.getByLabelText('Antal personer'), '2')
+    await waitFor(() => expect(getAvailability).toHaveBeenLastCalledWith('loc-1', '2026-11-14', { walkIn: true }))
+    await user.click(await screen.findByRole('button', { name: /Bord 1, 4 pl, ledigt/ }))
+    await user.type(screen.getByLabelText('Namn'), 'Nat')
+    await user.click(screen.getByRole('button', { name: 'Boka bordet' }))
+    expect(createManualReservation).toHaveBeenCalledWith('loc-1', expect.objectContaining({ date: '2026-11-14', source: 'walk_in' }))
+  })
+
+  it('says when the drop-in time moved on while a table is chosen', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+      renderIt()
+      await user.click(await screen.findByRole('radio', { name: 'Drop-in' }))
+      await user.click(await screen.findByRole('button', { name: /Bord 1, 4 pl, ledigt/ }))
+      getAvailability.mockImplementation(async () => ({
+        slots: [{ startTime: '19:00', endTime: '21:00', layoutVersion: 3, tables: [{ tableId: 't-a', seats: 4 }] }],
+        day: null,
+      }))
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(msToNextMinute())
+      })
+      expect(await screen.findByText('Drop-in-tiden har ändrats - kontrollera bordet.')).toBeInTheDocument()
+      expect(screen.getByLabelText('Tid')).toHaveValue('19:00')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('says so when there is no drop-in time and every table is fullbokat', async () => {
+    const user = userEvent.setup()
+    getAvailability.mockImplementation(async () => ({ slots: [], day: null }))
+    renderIt()
+    await user.click(await screen.findByRole('radio', { name: 'Drop-in' }))
+    expect(await screen.findByText('Inga drop-in-tider just nu.')).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: /Bord 1, 4 pl, fullbokat/ })).toHaveAttribute('aria-disabled', 'true')
+    expect(screen.getByLabelText('Tid')).toHaveValue('-')
+  })
+
+  it('a drop-in that lost the race shows the error and fetches the nearest time again', async () => {
+    const user = userEvent.setup()
+    createManualReservation.mockRejectedValue(new ApiError(409, 'table_taken'))
+    renderIt()
+    await user.click(await screen.findByRole('radio', { name: 'Drop-in' }))
+    await user.click(await screen.findByRole('button', { name: /Bord 2, 2 pl, ledigt/ }))
+    await user.type(screen.getByLabelText('Namn'), 'Bo')
+    const calls = getAvailability.mock.calls.length
+    await user.click(screen.getByRole('button', { name: 'Boka bordet' }))
+    expect(await screen.findByRole('alert')).toBeInTheDocument()
+    expect(getAvailability.mock.calls.length).toBeGreaterThan(calls)
+  })
+
+  it('draws the tables as the Layout scene, with a 2D/3D switch that is remembered', async () => {
+    const user = userEvent.setup()
+    window.localStorage.removeItem('booqy-floor-view')
+    const { container } = renderIt()
+    await screen.findByRole('button', { name: /Bord 1, 4 pl/ })
+    expect(container.querySelector('.floor-world')).not.toBeNull()
+    expect(container.querySelector('.table-el .table-seat')).not.toBeNull()
+    expect(screen.getByRole('button', { name: '3D' })).toHaveAttribute('aria-pressed', 'true')
+    await user.click(screen.getByRole('button', { name: '2D' }))
+    expect(screen.getByRole('button', { name: '2D' })).toHaveAttribute('aria-pressed', 'true')
+    expect(container.querySelector<HTMLElement>('.floor-world')!.style.getPropertyValue('--tilt')).toBe('0deg')
+    expect(window.localStorage.getItem('booqy-floor-view')).toBe('2d')
+    window.localStorage.removeItem('booqy-floor-view')
+  })
+
+  it('keeps the visible table text out of the accessible name (axe label-content-name-mismatch)', async () => {
     renderIt()
     const first = await screen.findByRole('button', { name: /Bord 1, 4 pl, 2 lediga tider/ })
-    // axe joins the two <text> nodes without a separator; "14 pl" would not be part of "Bord 1, 4 pl"
-    expect(first.textContent).toBe('1 4 pl')
+    // The number and seats on the table top are decoration for sighted users: the button is named by its label.
+    expect(first.querySelector('.table-labels')).toHaveAttribute('aria-hidden', 'true')
+    expect(first.textContent).toBe('T1P4')
   })
 
   it('a phone booking that lost the race shows the server error and refetches the times', async () => {
@@ -219,8 +366,7 @@ describe('FloorBooking', () => {
     createManualReservation.mockRejectedValueOnce(new ApiError(503, 'sms_unavailable', { fromServer: true }))
     renderIt()
     await user.click(await screen.findByRole('radio', { name: 'Drop-in' }))
-    await user.click(await screen.findByRole('button', { name: /Bord 2, 2 pl/ }))
-    await user.click(screen.getByRole('radio', { name: '18:00' }))
+    await user.click(await screen.findByRole('button', { name: /Bord 2, 2 pl, ledigt/ }))
     await user.type(screen.getByLabelText('Namn'), 'Bo')
     await user.click(screen.getByRole('button', { name: 'Boka bordet' }))
     await screen.findByRole('alert')

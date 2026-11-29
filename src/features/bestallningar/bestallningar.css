@@ -212,7 +212,6 @@
 }
 
 .orders-done summary {
-  cursor: default;
   font-weight: 600;
 }
 
@@ -447,7 +446,6 @@
   background: var(--glass-surface);
   color: var(--ink);
   font: 600 14px/1 var(--sans);
-  cursor: default;
 }
 
 .orders-views button.active,
@@ -596,7 +594,6 @@
   background: var(--wash, var(--glass-surface));
   color: var(--ink);
   font: 600 13px/1 var(--sans);
-  cursor: default;
 }
 
 .kds-sources button.active {

@@ -30,8 +30,9 @@
   box-shadow: 0 -10px 18px -14px rgba(26, 18, 14, 0.35);
 }
 
-.bq-modal .slot-map .floor-map {
-  max-height: clamp(160px, calc(90svh - 436px), 360px);
+.bq-modal .slot-map .floor-scene.scene-ro {
+  min-height: 140px;
+  max-height: clamp(220px, calc(90svh - 400px), 380px);
 }
 
 .slot-map {
@@ -48,8 +49,14 @@
   list-style: none;
 }
 
-.slot-map .floor-map {
-  max-height: min(52vh, 480px);
+.slot-map .floor-scene.scene-ro {
+  min-height: 140px;
+  max-height: min(70dvh, 520px);
+}
+
+.slot-time-fixed {
+  font-family: var(--mono);
+  font-weight: 600;
 }
 
 /* Ledigt i kartan (formulärkontroller): fyllnaden har minst 3:1 mot golvet
@@ -60,19 +67,6 @@
 
 :root[data-theme='dark'] .slot-map.floor-map-scope {
   --floor-free: color-mix(in srgb, var(--success) 50%, var(--surface));
-}
-
-/* Kanterna är genomskinliga (edges.css): fokus syns som ett sken runt bordet. */
-.slot-map .floor-map-table:focus-visible .floor-map-top {
-  filter: drop-shadow(0 0 2px var(--accent-ink)) drop-shadow(0 0 6px var(--accent-ink));
-}
-
-/* Med mus: ett ledigt bord under pekaren får ett svagare sken. */
-@media (hover: hover) {
-  .slot-map .floor-map-table.is-free:not(:focus-visible):hover .floor-map-top,
-  .slot-map .floor-map-table.is-free.is-hover:not(:focus-visible) .floor-map-top {
-    filter: drop-shadow(0 0 4px var(--accent-ink));
-  }
 }
 
 /* Våningsflikarna och teckenförklaringen på en rad när de ryms. */
@@ -99,7 +93,6 @@
   background: color-mix(in srgb, var(--ink) 8%, transparent);
   font: 600 13px/1.2 var(--sans);
   color: var(--muted);
-  cursor: default;
 }
 
 .slot-map-tabs button.active {
@@ -137,8 +130,9 @@
 }
 
 @media (max-width: 600px) {
-  .slot-map .floor-map {
-    max-height: 46vh;
+  .slot-map .floor-scene.scene-ro {
+    min-height: 140px;
+    max-height: 75dvh;
   }
 
   /* Telefon: flikarna på en rad som skrollar i sidled, så kartan får plats. */

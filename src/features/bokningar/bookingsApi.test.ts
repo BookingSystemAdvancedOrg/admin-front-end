@@ -27,6 +27,7 @@ import {
   formatKr,
   mockPartyChange,
   getAvailability,
+  mockAvailability,
   isSmsLimitText,
   isStaleSlotError,
   lastBookableDate,
@@ -168,6 +169,20 @@ describe('bookingsApi', () => {
     expect(apiFetch).toHaveBeenLastCalledWith('/locations/loc-1/availability?date=2026-10-12')
     await getAvailability('loc-1', '2026-10-12', { walkIn: true })
     expect(apiFetch).toHaveBeenLastCalledWith('/locations/loc-1/availability?date=2026-10-12&walkIn=true')
+    await getAvailability('loc-1', '2026-10-12', { walkIn: 'running' })
+    expect(apiFetch).toHaveBeenLastCalledWith('/locations/loc-1/availability?date=2026-10-12&walkIn=running')
+  })
+
+  it('answers availability without an API like the server: one drop-in slot, today only', async () => {
+    const now = new Date('2026-11-29T23:38:00Z') // 00:38 in Stockholm on the 30th
+    expect(mockAvailability('2026-11-30', true, now).slots.map((s) => s.startTime)).toEqual(['01:30'])
+    expect(() => mockAvailability('2026-11-29', true, now)).toThrow(/a walk-in is booked for today/)
+    // 12:30 exactly: the first start at least 30 minutes away is 13:00
+    expect(mockAvailability('2026-11-29', true, new Date('2026-11-29T11:30:00Z')).slots.map((s) => s.startTime)).toEqual(['13:00'])
+    // no start left today after 23:30: no slot, no jump to tomorrow
+    expect(mockAvailability('2026-11-29', true, new Date('2026-11-29T22:40:00Z')).slots).toEqual([])
+    vi.mocked(api.isApiConfigured).mockReturnValueOnce(false)
+    await expect(getAvailability('mock', '2026-10-12')).resolves.toMatchObject({ day: null })
   })
 
   it('lists example bookings without an API (local development)', async () => {
@@ -360,6 +375,7 @@ describe('guest fields (same rules as the server)', () => {
     expect(isStaleSlotError(new ApiError(409, 'table_taken'))).toBe(true)
     expect(isStaleSlotError(new ApiError(400, 'startTime is not a bookable time for this date'))).toBe(true)
     expect(isStaleSlotError(new ApiError(400, "tableIds contains a table that isn't bookable at this time"))).toBe(true)
+    expect(isStaleSlotError(new ApiError(400, 'a walk-in is booked for today'))).toBe(true)
     expect(isStaleSlotError(new ApiError(400, 'partySize must be between 1 and 50'))).toBe(false)
     expect(isStaleSlotError(new ApiError(409, 'not_movable'))).toBe(false)
     expect(isStaleSlotError(new Error('x'))).toBe(false)

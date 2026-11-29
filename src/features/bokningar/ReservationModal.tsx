@@ -941,7 +941,7 @@ function EditForm({
           tableIds={slot.tableIds}
           partySize={sizeOk ? size : 0}
           today={today}
-          walkIn={r.source === 'walk_in'}
+          walkIn={r.source === 'walk_in' ? 'running' : false}
           refreshKey={refreshKey}
           keep={{ date: r.date, startTime: r.startTime, tableIds: r.tableIds, seats: r.seats }}
           onChange={(next) => {

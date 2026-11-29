@@ -16,14 +16,10 @@ import {
   GRID,
   MIN_TABLE_SIZE,
   OPENING_LABEL,
-  SEAT_D,
-  SEAT_W,
   WORKSPACE,
   ZONES,
   defaultTableSize,
   emptyFloor,
-  seatPositions,
-  tableSize,
 } from './data'
 import type {
   Floor,
@@ -70,19 +66,13 @@ import {
 } from './editorTools'
 import type { Clip, EditorAction, Guide, History, ShortcutTool } from './editorTools'
 import './layout-editor.css'
+import { HALF_H, HALF_W, PERSPECTIVE, TILT_DEG, contentBounds, sceneFit, wallIsLowered } from './sceneGeometry'
+import { OpeningEl, SceneTable, WallEl } from './sceneParts'
 import { Icon, type IconName } from '../../shared/Icon'
 import { InfoTooltip } from '../../shared/InfoTooltip'
 import { ErrorNote } from '../../shared/ErrorNote'
 import { BackButton } from '../../shared/BackButton'
 
-const TILT_DEG = 55
-const PERSPECTIVE = 1600
-const TABLE_HEIGHT = 22
-const WALL_HEIGHT = 90
-/** Sockelhöjd för väggar som vetter mot kameran - borden ska alltid synas. */
-const WALL_LOW = 16
-const WALL_THICKNESS = 10
-const OPENING_THICKNESS = 14
 /**
  * Hur långt från en vägg man får klicka och ändå träffa den. Måttet gäller
  * i golvplanet, och i 3D-vyn blir den zonen visuellt smal - därför generöst
@@ -96,8 +86,6 @@ const OPENING_DEFAULT_LENGTH: Record<OpeningKind, number> = {
   entrance: 120,
   kitchen: 80,
 }
-const HALF_W = WORKSPACE.w / 2
-const HALF_H = WORKSPACE.h / 2
 /** Början på felet när publiceringen stoppas av bord som står ovanpå varandra. */
 const OVERLAP_ERROR = 'Några bord står ovanpå varandra'
 
@@ -571,21 +559,7 @@ function LayoutEditor({ modeSwitch, active = true }: { modeSwitch?: ReactNode; a
   /* --- Auto-zoom -------------------------------------------------------- */
 
   const bounds = fitBounds
-  const pad = 90
-  const bw = bounds.w + pad * 2
-  const bh = bounds.h + pad * 2
-  let fit: number
-  if (is3d) {
-    const T = (TILT_DEG * Math.PI) / 180
-    const diag = (bw + bh) * 0.707
-    fit = Math.min(sceneSize.w / diag, sceneSize.h / (diag * Math.cos(T) + 150))
-  } else {
-    const straight = spin % 180 === 0
-    const quarter = spin % 90 === 0 && !straight
-    const pw = straight ? bw : quarter ? bh : Math.hypot(bw, bh)
-    const ph = straight ? bh : quarter ? bw : Math.hypot(bw, bh)
-    fit = Math.min(sceneSize.w / pw, sceneSize.h / ph)
-  }
+  const fit = sceneFit(bounds, sceneSize, is3d, spin)
   const zoom = clamp(fit, 0.2, 1.15) * manualZoom
   const tx = -(bounds.x + bounds.w / 2)
   const ty = -(bounds.y + bounds.h / 2)
@@ -616,35 +590,6 @@ function LayoutEditor({ modeSwitch, active = true }: { modeSwitch?: ReactNode; a
   // Riktning i golvkoordinater som pekar mot kameran (skärmens nederkant).
   const viewDir = { x: Math.sin(spinRad), y: Math.cos(spinRad) }
 
-  function groundContains(x: number, y: number): boolean {
-    return floor.grounds.some(
-      (g) => x >= g.x && x <= g.x + g.w && y >= g.y && y <= g.y + g.h,
-    )
-  }
-
-  /**
-   * Lokalens mittpunkt utifrån väggarnas utsträckning. Behövs för att veta
-   * vilket håll som är "inomhus" när det inte finns någon ritad markyta -
-   * vilket alltid är fallet för en layout som lästs in från API:t, eftersom
-   * markytor bara sparas lokalt.
-   */
-  function wallsCentre(): { x: number; y: number } | null {
-    if (floor.walls.length === 0) return null
-    let minX = Infinity
-    let maxX = -Infinity
-    let minY = Infinity
-    let maxY = -Infinity
-    for (const w of floor.walls) {
-      const x2 = w.dir === 'h' ? w.x + w.length : w.x
-      const y2 = w.dir === 'v' ? w.y + w.length : w.y
-      minX = Math.min(minX, w.x, x2)
-      maxX = Math.max(maxX, w.x, x2)
-      minY = Math.min(minY, w.y, y2)
-      maxY = Math.max(maxY, w.y, y2)
-    }
-    return { x: (minX + maxX) / 2, y: (minY + maxY) / 2 }
-  }
-
   /**
    * En vägg sänks till sockel när den står mellan kameran och rummet -
    * så att borden alltid syns. Vald vägg (eller vägg med vald öppning)
@@ -657,30 +602,7 @@ function LayoutEditor({ modeSwitch, active = true }: { modeSwitch?: ReactNode; a
       const o = floor.openings.find((op) => op.id === selection.id)
       if (o?.wallId === w.id) return false
     }
-    const midX = w.dir === 'h' ? w.x + w.length / 2 : w.x
-    const midY = w.dir === 'h' ? w.y : w.y + w.length / 2
-    const n = w.dir === 'h' ? { x: 0, y: 1 } : { x: 1, y: 0 }
-    const off = 14
-    const aIn = groundContains(midX + n.x * off, midY + n.y * off)
-    const bIn = groundContains(midX - n.x * off, midY - n.y * off)
-
-    let nInt: { x: number; y: number }
-    if (aIn !== bIn) {
-      nInt = aIn ? n : { x: -n.x, y: -n.y }
-    } else {
-      // Ingen markyta att gå på (t.ex. en layout inläst från API:t, där
-      // markytor inte lagras). Använd lokalens mitt som "inomhus" istället,
-      // annars skulle ingen vägg någonsin sänkas och de närmaste väggarna
-      // skymma hela rummet.
-      const centre = wallsCentre()
-      if (!centre) return false
-      const toCentre = { x: centre.x - midX, y: centre.y - midY }
-      const dot = n.x * toCentre.x + n.y * toCentre.y
-      // Väggen går genom mitten - den skymmer inget, låt den stå.
-      if (Math.abs(dot) < 1) return false
-      nInt = dot > 0 ? n : { x: -n.x, y: -n.y }
-    }
-    return nInt.x * viewDir.x + nInt.y * viewDir.y < 0
+    return wallIsLowered(floor, w, viewDir)
   }
 
   /* --- Koordinater ------------------------------------------------------ */
@@ -2446,98 +2368,46 @@ function LayoutEditor({ modeSwitch, active = true }: { modeSwitch?: ReactNode; a
                   )
                 })}
 
-                {floor.tables.map((t) => {
-                  const size = tableSize(t)
-                  return (
-                    <div
-                      key={t.id}
-                      className={[
-                        'table-el',
-                        t.shape,
-                        isSel('table', t.id) ? 'selected' : '',
-                        overlapping.has(t.id) ? 'overlap' : '',
-                      ].join(' ')}
-                      data-sel-kind="table"
-                      data-sel-id={t.id}
-                      style={{
-                        left: t.x - size.w / 2 + HALF_W,
-                        top: t.y - size.h / 2 + HALF_H,
-                        width: size.w,
-                        height: size.h,
-                        ['--th' as string]: `${TABLE_HEIGHT}px`,
-                        ['--tmin' as string]: `${Math.min(size.w, size.h)}px`,
-                      }}
-                      onPointerDown={(e) => onElementPointerDown(e, 'table', t.id, t.x, t.y)}
-                    >
-                      {/* En stol per plats, inskjuten under bordet med ryggstödet
-                          utåt - antalet syns direkt i planen. Bara bild: inte klickbar. */}
-                      {seatPositions(t).map((s, i) => (
-                        <div
-                          key={i}
-                          className="table-seat"
-                          aria-hidden="true"
-                          style={{
-                            left: size.w / 2 + s.x - SEAT_W / 2,
-                            top: size.h / 2 + s.y - SEAT_D / 2,
-                            width: SEAT_W,
-                            height: SEAT_D,
-                            transform: `rotate(${s.rot}deg)`,
-                          }}
-                        >
-                          <div className="table-seat-top" />
-                          <div className="table-seat-back" />
-                        </div>
-                      ))}
-                      <div className="table-base" />
-                      <div className="table-body">
-                        {t.shape === 'square' ? (
-                          <>
-                            <div className="table-face back" />
-                            <div className="table-face left" />
-                            <div className="table-face right" />
-                            <div className="table-face front" />
-                          </>
-                        ) : (
-                          <div className="table-face side-ring" />
-                        )}
-                        <div className="table-top">
-                          <span className="table-labels">
-                            <span className="table-label" title={t.label}>{t.label}</span>
-                            {/* Platsantalet i samma stil som bordsnumret: T3 / P4. */}
-                            <span className="table-seats">P{t.seats}</span>
-                          </span>
-                        </div>
-                      </div>
-                      {!readOnly &&
-                        tool === 'select' &&
-                        selection?.kind === 'table' &&
-                        selection.id === t.id && (
-                          <>
-                            <div
-                              className="table-handle n"
-                              title="Dra för att ändra djup"
-                              onPointerDown={(e) => onTableHandlePointerDown(e, t.id, 'n')}
-                            />
-                            <div
-                              className="table-handle s"
-                              title="Dra för att ändra djup"
-                              onPointerDown={(e) => onTableHandlePointerDown(e, t.id, 's')}
-                            />
-                            <div
-                              className="table-handle e"
-                              title="Dra för att ändra bredd"
-                              onPointerDown={(e) => onTableHandlePointerDown(e, t.id, 'e')}
-                            />
-                            <div
-                              className="table-handle w"
-                              title="Dra för att ändra bredd"
-                              onPointerDown={(e) => onTableHandlePointerDown(e, t.id, 'w')}
-                            />
-                          </>
-                        )}
-                    </div>
-                  )
-                })}
+                {floor.tables.map((t) => (
+                  <SceneTable
+                    key={t.id}
+                    table={t}
+                    className={[isSel('table', t.id) ? 'selected' : '', overlapping.has(t.id) ? 'overlap' : ''].filter(Boolean).join(' ')}
+                    domProps={{
+                      'data-sel-kind': 'table',
+                      'data-sel-id': t.id,
+                      onPointerDown: (e) => onElementPointerDown(e, 'table', t.id, t.x, t.y),
+                    }}
+                  >
+                    {!readOnly &&
+                      tool === 'select' &&
+                      selection?.kind === 'table' &&
+                      selection.id === t.id && (
+                        <>
+                          <div
+                            className="table-handle n"
+                            title="Dra för att ändra djup"
+                            onPointerDown={(e) => onTableHandlePointerDown(e, t.id, 'n')}
+                          />
+                          <div
+                            className="table-handle s"
+                            title="Dra för att ändra djup"
+                            onPointerDown={(e) => onTableHandlePointerDown(e, t.id, 's')}
+                          />
+                          <div
+                            className="table-handle e"
+                            title="Dra för att ändra bredd"
+                            onPointerDown={(e) => onTableHandlePointerDown(e, t.id, 'e')}
+                          />
+                          <div
+                            className="table-handle w"
+                            title="Dra för att ändra bredd"
+                            onPointerDown={(e) => onTableHandlePointerDown(e, t.id, 'w')}
+                          />
+                        </>
+                      )}
+                  </SceneTable>
+                ))}
 
                 {/* Hjälplinjer medan ett bord dras. */}
                 {guides.map((g, i) => (
@@ -2974,203 +2844,6 @@ async function versionLabelFor(locationId: string): Promise<string> {
     // Utan versionslista är utkastet ändå inläst - visa inget hellre än fel.
     return ''
   }
-}
-
-/** Innehållets omslutande rektangel - styr auto-zoom och centrering. */
-function contentBounds(floor: Floor): {
-  x: number
-  y: number
-  w: number
-  h: number
-} {
-  let minX = Infinity
-  let minY = Infinity
-  let maxX = -Infinity
-  let maxY = -Infinity
-  const add = (x0: number, y0: number, x1: number, y1: number) => {
-    minX = Math.min(minX, x0)
-    minY = Math.min(minY, y0)
-    maxX = Math.max(maxX, x1)
-    maxY = Math.max(maxY, y1)
-  }
-  for (const g of floor.grounds) add(g.x, g.y, g.x + g.w, g.y + g.h)
-  for (const w of floor.walls) {
-    if (w.dir === 'h') add(w.x, w.y, w.x + w.length, w.y)
-    else add(w.x, w.y, w.x, w.y + w.length)
-  }
-  for (const t of floor.tables) {
-    const s = tableSize(t)
-    add(t.x - s.w / 2, t.y - s.h / 2, t.x + s.w / 2, t.y + s.h / 2)
-  }
-  if (!Number.isFinite(minX)) {
-    return { x: -400, y: -260, w: 800, h: 520 }
-  }
-  const w = Math.max(maxX - minX, 400)
-  const h = Math.max(maxY - minY, 300)
-  const cx = (minX + maxX) / 2
-  const cy = (minY + maxY) / 2
-  return { x: cx - w / 2, y: cy - h / 2, w, h }
-}
-
-/** En hel vägg. Sänks mjukt till sockel när den skymmer rummet. */
-function WallEl({
-  wall,
-  lowered,
-  selected,
-  selId,
-  showHandles,
-  onPointerDown,
-  onHandlePointerDown,
-}: {
-  wall: WallSegment & { draft?: boolean }
-  lowered: boolean
-  selected: boolean
-  /** Satt för väggar på våningen som går att markera med ruta. */
-  selId?: string
-  showHandles: boolean
-  onPointerDown: (e: ReactPointerEvent) => void
-  onHandlePointerDown: (e: ReactPointerEvent, end: 'a' | 'b') => void
-}) {
-  const t = WALL_THICKNESS
-  const horizontal = wall.dir === 'h'
-  // Väggen ritas en halv tjocklek längre i båda ändar, så att två väggar som
-  // möts i ett hörn täcker hela hörnet (annars syns golvet som en vit skåra).
-  // Bara ritningen; väggens sparade läge och längd är oförändrade.
-  const style = {
-    left: wall.x - t / 2 + HALF_W,
-    top: wall.y - t / 2 + HALF_H,
-    width: horizontal ? Math.max(wall.length, 2) + t : t,
-    height: horizontal ? t : Math.max(wall.length, 2) + t,
-    ['--wh' as string]: `${lowered ? WALL_LOW : WALL_HEIGHT}px`,
-    // handtagen sitter kvar på väggens riktiga ändpunkter
-    ['--half-t' as string]: `${t / 2}px`,
-  }
-  const faceA = horizontal ? 'h-n' : 'v-w'
-  const faceB = horizontal ? 'h-s' : 'v-e'
-  // Gavlarna: väggen är en hel låda, så man aldrig ser in i den från änden.
-  const endA = horizontal ? 'v-w' : 'h-n'
-  const endB = horizontal ? 'v-e' : 'h-s'
-
-  return (
-    <div
-      className={[
-        'seg',
-        'wall',
-        lowered ? 'lowered' : '',
-        selected ? 'selected' : '',
-        wall.draft ? 'draft' : '',
-      ].join(' ')}
-      style={style}
-      data-sel-kind={selId ? 'wall' : undefined}
-      data-sel-id={selId}
-      onPointerDown={onPointerDown}
-    >
-      <div className={`seg-face full ${faceA}`} />
-      <div className={`seg-face full ${faceB}`} />
-      <div className={`seg-face end ${endA}`} />
-      <div className={`seg-face end ${endB}`} />
-      <div className="seg-cap" />
-      {showHandles && (
-        <>
-          <div
-            className={`seg-handle ${horizontal ? 'h-a' : 'v-a'}`}
-            title="Dra för att ändra längd"
-            onPointerDown={(e) => onHandlePointerDown(e, 'a')}
-          />
-          <div
-            className={`seg-handle ${horizontal ? 'h-b' : 'v-b'}`}
-            title="Dra för att ändra längd"
-            onPointerDown={(e) => onHandlePointerDown(e, 'b')}
-          />
-        </>
-      )}
-    </div>
-  )
-}
-
-/** En öppning som sitter PÅ en vägg: fönster, entré eller kökets ingång. */
-function OpeningEl({
-  opening,
-  wall,
-  lowered,
-  selected,
-  showHandles,
-  onPointerDown,
-  onHandlePointerDown,
-}: {
-  opening: Opening & { draft?: boolean }
-  wall: WallSegment
-  lowered: boolean
-  selected: boolean
-  showHandles: boolean
-  onPointerDown: (e: ReactPointerEvent) => void
-  onHandlePointerDown: (e: ReactPointerEvent, end: 'a' | 'b') => void
-}) {
-  const t = OPENING_THICKNESS
-  const horizontal = wall.dir === 'h'
-  const x = horizontal ? wall.x + opening.offset : wall.x
-  const y = horizontal ? wall.y : wall.y + opening.offset
-  const style = {
-    left: (horizontal ? x : x - t / 2) + HALF_W,
-    top: (horizontal ? y - t / 2 : y) + HALF_H,
-    width: horizontal ? Math.max(opening.length, 2) : t,
-    height: horizontal ? t : Math.max(opening.length, 2),
-    ['--wh' as string]: `${lowered ? WALL_LOW : WALL_HEIGHT}px`,
-  }
-  const faceA = horizontal ? 'h-n' : 'v-w'
-  const faceB = horizontal ? 'h-s' : 'v-e'
-
-  return (
-    <div
-      className={[
-        'seg',
-        opening.kind,
-        lowered ? 'lowered' : '',
-        selected ? 'selected' : '',
-        opening.draft ? 'draft' : '',
-      ].join(' ')}
-      style={style}
-      data-sel-kind={opening.draft ? undefined : 'opening'}
-      data-sel-id={opening.draft ? undefined : opening.id}
-      onPointerDown={onPointerDown}
-    >
-      {opening.kind === 'window' && (
-        <>
-          {/* glasband som sitter i väggen - väggen bakom är kvar */}
-          <div className={`seg-face glass ${faceA}`} />
-          <div className={`seg-face glass ${faceB}`} />
-          <div className="seg-cap glass-cap" />
-        </>
-      )}
-
-      {/* Entré och kök ritas likadant - bara skylten skiljer dem åt. */}
-      {(opening.kind === 'kitchen' || opening.kind === 'entrance') && (
-        <>
-          <div className={`seg-face full ${faceA}`} />
-          <div className={`seg-face full ${faceB}`} />
-          <div className="seg-cap" />
-          <div className="seg-tag">
-            <span>{opening.kind === 'kitchen' ? 'KÖK' : 'ENTRÉ'}</span>
-          </div>
-        </>
-      )}
-
-      {showHandles && (
-        <>
-          <div
-            className={`seg-handle ${horizontal ? 'h-a' : 'v-a'}`}
-            title="Dra för att ändra längd"
-            onPointerDown={(e) => onHandlePointerDown(e, 'a')}
-          />
-          <div
-            className={`seg-handle ${horizontal ? 'h-b' : 'v-b'}`}
-            title="Dra för att ändra längd"
-            onPointerDown={(e) => onHandlePointerDown(e, 'b')}
-          />
-        </>
-      )}
-    </div>
-  )
 }
 
 function ToolButton({

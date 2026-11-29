@@ -156,7 +156,7 @@ function TablePickModal({ locationId, date, entry, mode, onClose, onPicked }: {
         </Bar>
       }>
       <SlotTablePicker locationId={locationId} date={date} today={date} startTime={value.startTime}
-        tableIds={value.tableIds} partySize={entry.partySize} walkIn onChange={setValue} />
+        tableIds={value.tableIds} partySize={entry.partySize} walkIn="running" onChange={setValue} />
     </Modal>
   )
 }

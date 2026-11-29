@@ -111,7 +111,6 @@
     background: none;
     color: var(--dock-ink-off);
     text-decoration: none;
-    cursor: default;
     -webkit-tap-highlight-color: transparent;
     transition: color var(--dur-fast) var(--ease-out);
   }
@@ -260,7 +259,6 @@
     padding: 0;
     border: 0;
     background: none;
-    cursor: grab;
     touch-action: none;
   }
 
@@ -371,7 +369,6 @@
     background: none;
     color: var(--ink);
     font: var(--fw-strong) var(--fs-sm) / 1.2 var(--font);
-    cursor: default;
   }
 
   .bq-more__tile.is-pressed {
@@ -449,7 +446,6 @@
     font: var(--fw-regular) var(--fs-base) / 1.2 var(--font);
     text-align: left;
     text-decoration: none;
-    cursor: default;
   }
 
   .bq-more__row.is-pressed {

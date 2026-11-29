@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import NewBookingPage from './NewBookingPage'
@@ -65,14 +65,14 @@ describe('NewBookingPage', () => {
     renderAt('/bokningar/ny?datum=2026-11-20')
     expect(screen.getByRole('heading', { name: 'Ny bokning' })).toBeInTheDocument()
     expect(await screen.findByRole('button', { name: /Bord 1, 4 pl/ })).toBeInTheDocument()
-    expect(getAvailability).toHaveBeenLastCalledWith('loc-1', '2026-11-20', { walkIn: false })
+    await waitFor(() => expect(getAvailability).toHaveBeenLastCalledWith('loc-1', '2026-11-20', { walkIn: false }))
     expect(screen.getByRole('link', { name: 'Tillbaka' })).toHaveAttribute('href', '/bokningar')
   })
 
   it('ignores a day outside the booking window', async () => {
     renderAt('/bokningar/ny?datum=2025-01-01')
     await screen.findByRole('button', { name: /Bord 1, 4 pl/ })
-    expect(getAvailability).toHaveBeenLastCalledWith('loc-1', '2026-11-13', { walkIn: false })
+    await waitFor(() => expect(getAvailability).toHaveBeenLastCalledWith('loc-1', '2026-11-13', { walkIn: false }))
   })
 
   it('falls back to the time and table list without a published table map', async () => {

@@ -62,7 +62,6 @@
   border-radius: 999px;
   background: transparent;
   color: var(--muted);
-  cursor: default;
   transition: background-color 140ms var(--ease), color 140ms var(--ease);
 }
 .setup-ask:hover {
@@ -105,7 +104,6 @@
   background: transparent;
   font: inherit;
   font-size: 12px;
-  cursor: default;
   transition: border-color 140ms var(--ease), color 140ms var(--ease);
 }
 .setup-sub__ask:hover {

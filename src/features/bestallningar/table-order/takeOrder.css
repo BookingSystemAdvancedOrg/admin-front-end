@@ -74,7 +74,6 @@
   font-size: var(--fs-sm);
   font-weight: var(--fw-strong);
   white-space: nowrap;
-  cursor: pointer;
   transition: background var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
 }
 
@@ -264,7 +263,6 @@
   color: var(--ink);
   font: inherit;
   text-align: left;
-  cursor: pointer;
   -webkit-tap-highlight-color: transparent;
   transition: transform var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out);
 }
@@ -404,7 +402,6 @@
   background: none;
   color: var(--ink);
   font: inherit;
-  cursor: pointer;
   -webkit-tap-highlight-color: transparent;
   touch-action: manipulation;
   outline: none;
@@ -479,7 +476,6 @@
 }
 
 .to-map-table.is-disabled {
-  cursor: not-allowed;
   opacity: 0.4;
 }
 
@@ -606,7 +602,6 @@
   background: var(--wash);
   color: var(--ink);
   font: var(--fw-strong) var(--fs-xl) / 1 var(--mono);
-  cursor: pointer;
 }
 
 .to-key--muted {
@@ -620,7 +615,6 @@
 
 .to-key:disabled {
   opacity: 0.45;
-  cursor: default;
 }
 
 /* --- Workspace ------------------------------------------------------------- */
@@ -670,7 +664,6 @@
   color: var(--ink);
   font: inherit;
   font-weight: var(--fw-strong);
-  cursor: pointer;
   overflow: hidden;
 }
 
@@ -715,7 +708,6 @@
   color: var(--warning-ink);
   font: inherit;
   font-weight: var(--fw-strong);
-  cursor: pointer;
 }
 
 .to-draft-drop {
@@ -727,7 +719,6 @@
   border-radius: var(--r-pill);
   background: var(--wash);
   color: var(--ink);
-  cursor: pointer;
 }
 
 /* --- Menu ------------------------------------------------------------------ */
@@ -781,7 +772,6 @@
   font-weight: var(--fw-strong);
   white-space: nowrap;
   scroll-snap-align: start;
-  cursor: pointer;
 }
 
 .to-cats button.active {
@@ -872,7 +862,6 @@
   color: var(--ink);
   font: inherit;
   text-align: left;
-  cursor: pointer;
   -webkit-touch-callout: none;
   -webkit-tap-highlight-color: transparent;
   user-select: none;
@@ -885,7 +874,6 @@
 }
 
 .to-tile.has-count .to-tile-main {
-  cursor: default;
   padding-bottom: 66px;
 }
 
@@ -982,7 +970,6 @@
   border-radius: var(--r-pill);
   background: transparent;
   color: var(--muted);
-  cursor: pointer;
 }
 
 /* Minus, count, plus: shown once the dish is chosen. Plus is the filled
@@ -1031,7 +1018,6 @@
   border-radius: var(--r-pill);
   background: transparent;
   color: var(--ink);
-  cursor: pointer;
   -webkit-tap-highlight-color: transparent;
   touch-action: manipulation;
   transition: background-color var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-out);
@@ -1198,7 +1184,6 @@
   padding: 0 var(--space-3);
   font-weight: var(--fw-strong);
   font-size: var(--fs-sm);
-  cursor: pointer;
 }
 
 .to-sent ul {
@@ -1277,7 +1262,6 @@
   color: var(--ink);
   font: inherit;
   text-align: left;
-  cursor: pointer;
 }
 
 .to-line-name {
@@ -1326,12 +1310,10 @@
   border-radius: var(--r-pill);
   background: transparent;
   color: var(--ink);
-  cursor: pointer;
 }
 
 .to-stepper button:disabled {
   opacity: 0.35;
-  cursor: default;
 }
 
 .to-stepper output {
@@ -1528,7 +1510,6 @@
   color: var(--ink);
   font: inherit;
   font-weight: var(--fw-strong);
-  cursor: pointer;
 }
 
 .to-chip-btn.is-on {
@@ -1564,7 +1545,7 @@
   color: var(--ink);
   font: inherit;
   font-size: 16px;
-  resize: vertical;
+  resize: none;
 }
 
 .to-note textarea:focus,
@@ -1632,7 +1613,6 @@
   color: var(--ink);
   font: inherit;
   text-align: left;
-  cursor: pointer;
 }
 
 .to-sendbar-label {
@@ -1721,7 +1701,6 @@
   border-radius: var(--r-pill);
   background: var(--wash);
   color: var(--ink);
-  cursor: pointer;
 }
 
 .to-float {

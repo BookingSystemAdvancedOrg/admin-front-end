@@ -19,7 +19,6 @@
   color: var(--bq-ink);
   font: inherit;
   text-align: left;
-  cursor: default;
 }
 .inlagg-row[aria-current='true'] .inlagg-caption {
   font-weight: 600;

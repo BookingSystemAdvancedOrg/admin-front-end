@@ -44,7 +44,6 @@
 .refund-dialog .btn.refund-confirm:not(:disabled) {
   background: var(--danger);
   color: var(--on-accent);
-  cursor: default;
 }
 
 .refund-dialog .btn.refund-confirm:hover:not(:disabled) {

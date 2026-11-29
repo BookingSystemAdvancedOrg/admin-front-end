@@ -1,5 +1,5 @@
 import { MemoryRouter } from 'react-router-dom'
-import { act, render, screen, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useState } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -322,7 +322,8 @@ describe('NewReservationModal', () => {
     createManualReservation.mockResolvedValue(booking({ reservationId: 'new' }))
     render(<NewReservationModal locationId="loc-1" initialDate="2026-10-12" today={TODAY} onCreated={() => {}} onCancel={() => {}} />)
     await user.click(screen.getByRole('radio', { name: 'Drop-in' }))
-    await chooseOption(await screen.findByLabelText('Tid'), '19:00')
+    // A drop-in has one time, the nearest: shown read only and chosen by itself.
+    await waitFor(() => expect(screen.getByLabelText('Tid')).toHaveValue('19:00'))
     await user.click(screen.getByLabelText(/Bord 2/))
     await user.type(screen.getByLabelText('Namn'), 'Anna')
     expect(screen.getByLabelText('Telefon (valfritt)')).toHaveValue('')
@@ -460,7 +461,7 @@ describe('NewReservationModal', () => {
     createManualReservation.mockRejectedValueOnce(new ApiError(503, 'sms_unavailable', { fromServer: true }))
     render(<NewReservationModal locationId="loc-1" initialDate="2026-10-12" today={TODAY} onCreated={() => {}} onCancel={() => {}} />)
     await user.click(screen.getByRole('radio', { name: 'Drop-in' }))
-    await chooseOption(await screen.findByLabelText('Tid'), '19:00')
+    await waitFor(() => expect(screen.getByLabelText('Tid')).toHaveValue('19:00'))
     await user.click(screen.getByLabelText(/Bord 2/))
     await user.type(screen.getByLabelText('Namn'), 'Anna')
     await user.click(screen.getByRole('button', { name: 'Boka' }))
@@ -541,7 +542,7 @@ describe('time rules in the forms', () => {
       <ReservationModal today={TODAY} reservation={booking({ source: 'walk_in' })} isOwner onChanged={() => {}} onClose={() => {}} />,
     )
     await user.click(screen.getByRole('button', { name: 'Ändra' }))
-    expect(getAvailability).toHaveBeenLastCalledWith('loc-1', '2026-10-12', { walkIn: true })
+    expect(getAvailability).toHaveBeenLastCalledWith('loc-1', '2026-10-12', { walkIn: 'running' })
     unmount()
     render(<ReservationModal today={TODAY} reservation={booking()} isOwner onChanged={() => {}} onClose={() => {}} />)
     await user.click(screen.getByRole('button', { name: 'Ändra' }))

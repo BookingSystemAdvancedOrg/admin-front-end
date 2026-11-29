@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { listMenuItems } from '../meny/menuApi'
 import type { MenuItem } from '../meny/menuApi'
 import { useTenant } from '../../shared/tenant'
+import { emailPreviewDoc } from '../../shared/emailPreview'
 import {
   BLOCK_LABEL,
   DESTINATION_LABEL,
@@ -290,7 +291,7 @@ export function TemplateEditor({
                 className="mk-preview-frame"
                 title="Förhandsvisning av mejlet"
                 sandbox=""
-                srcDoc={preview.html}
+                srcDoc={emailPreviewDoc(preview.html)}
               />
             </>
           ) : (

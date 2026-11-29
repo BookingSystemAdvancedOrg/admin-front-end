@@ -46,7 +46,6 @@
 .props-fieldset:disabled button,
 .props-fieldset:disabled input {
   opacity: 0.55;
-  cursor: not-allowed;
 }
 
 .editor-row {
@@ -101,7 +100,6 @@
   border: 1px solid transparent;
   background: transparent;
   color: var(--ink);
-  cursor: default;
   transition: background 160ms var(--ease), border-color 160ms var(--ease), transform 160ms var(--ease);
 }
 
@@ -167,7 +165,6 @@
 
 .tool-btn:disabled {
   opacity: 0.4;
-  cursor: not-allowed;
 }
 
 /* --- Canvas / 3D-scen --------------------------------------------------- */
@@ -185,19 +182,6 @@
   user-select: none;
   touch-action: none;
 }
-
-.floor-scene.tool-draw {
-  cursor: crosshair;
-}
-
-.floor-scene.tool-hand {
-  cursor: grab;
-}
-
-.floor-scene.tool-hand-grabbing {
-  cursor: grabbing;
-}
-
 .scene-controls {
   position: absolute;
   top: 16px;
@@ -225,7 +209,6 @@
   background: var(--glass-surface);
   font: 600 13px/1.2 var(--sans);
   color: var(--muted);
-  cursor: default;
 }
 
 .floor-tabs button.active {
@@ -257,7 +240,6 @@
   background: transparent;
   font: 600 13px/1.2 var(--sans);
   color: var(--muted);
-  cursor: default;
 }
 
 .view-toggle button.active {
@@ -269,7 +251,6 @@
   /* Dämpad men läsbar: texten håller 4,5:1 i båda lägena. */
   color: var(--muted);
   opacity: 0.85;
-  cursor: default;
 }
 
 /* --- Kortkommandon ("?") ---------------------------------------------------- */
@@ -291,7 +272,6 @@
   border: 1px solid var(--border);
   border-radius: var(--r-md);
   box-shadow: 0 12px 32px -12px rgba(26, 18, 14, 0.35);
-  cursor: default;
   -webkit-backdrop-filter: blur(var(--blur-pop)) saturate(1.5);
   backdrop-filter: blur(var(--blur-pop)) saturate(1.5);
 }
@@ -308,7 +288,6 @@
   background: transparent;
   color: var(--muted);
   font-size: 14px;
-  cursor: default;
 }
 
 .shortcut-groups {
@@ -466,7 +445,6 @@
     linear-gradient(rgba(0, 0, 0, 0.05) 1px, transparent 1px),
     linear-gradient(90deg, rgba(0, 0, 0, 0.05) 1px, transparent 1px);
   background-size: 20px 20px;
-  cursor: default;
   /* En pixel under väggarnas fot: annars delar golvet kant med väggarna och
      Safaris 3D-sortering skär upp det i kilar som ritas ovanpå väggen. */
   transform: translateZ(-1px);
@@ -520,7 +498,6 @@
 .seg {
   position: absolute;
   transform-style: preserve-3d;
-  cursor: default;
 }
 
 .seg-face {
@@ -645,7 +622,6 @@
   border: 2px solid var(--bq-snow);
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
   transform: translateZ(calc(var(--wh, 90px) + 4px));
-  cursor: ew-resize;
   z-index: 2;
 }
 
@@ -665,14 +641,12 @@
   top: calc(var(--half-t, 0px) - 11px);
   left: 50%;
   margin-left: -11px;
-  cursor: ns-resize;
 }
 
 .seg-handle.v-b {
   bottom: calc(var(--half-t, 0px) - 11px);
   left: 50%;
   margin-left: -11px;
-  cursor: ns-resize;
 }
 
 /* Etiketter (KÖK/ENTRÉ) - vänder sig alltid mot kameran */
@@ -710,13 +684,7 @@
 .table-el {
   position: absolute;
   transform-style: preserve-3d;
-  cursor: grab;
 }
-
-.table-el:active {
-  cursor: grabbing;
-}
-
 .table-base {
   position: absolute;
   inset: 0;
@@ -818,28 +786,24 @@
   top: 50%;
   right: -11px;
   margin-top: -11px;
-  cursor: ew-resize;
 }
 
 .table-handle.w {
   top: 50%;
   left: -11px;
   margin-top: -11px;
-  cursor: ew-resize;
 }
 
 .table-handle.n {
   left: 50%;
   top: -11px;
   margin-left: -11px;
-  cursor: ns-resize;
 }
 
 .table-handle.s {
   left: 50%;
   bottom: -11px;
   margin-left: -11px;
-  cursor: ns-resize;
 }
 
 .table-body {
@@ -1077,7 +1041,6 @@
   background: var(--glass-surface);
   font: 400 13px/1.2 var(--sans);
   color: var(--muted);
-  cursor: default;
 }
 
 .shape-toggle button.active {
@@ -1114,12 +1077,10 @@
   background: var(--green);
   color: var(--on-accent);
   font: 700 13px/1 var(--sans);
-  cursor: default;
 }
 
 .step-btn:disabled {
   opacity: 0.4;
-  cursor: not-allowed;
 }
 
 .zone-chip {
@@ -1130,7 +1091,6 @@
   background: var(--green);
   color: var(--on-accent);
   font: 600 13px/1.2 var(--sans);
-  cursor: default;
 }
 
 .props-pos {
@@ -1163,7 +1123,6 @@
   background: var(--glass-surface);
   font: 600 13px/1.2 var(--sans);
   color: var(--muted);
-  cursor: default;
 }
 
 .floor-pill.active {
@@ -1580,7 +1539,6 @@
   color: var(--ink);
   font: 500 13px/1.2 var(--sans);
   text-align: left;
-  cursor: default;
 }
 
 .context-menu-item:hover:not(:disabled),
@@ -1592,7 +1550,6 @@
 .context-menu-item:disabled {
   color: var(--muted);
   opacity: 0.55;
-  cursor: default;
 }
 
 .context-menu-item.danger {
@@ -1816,7 +1773,6 @@
 }
 .props-tip summary {
   list-style: none;
-  cursor: default;
 }
 .props-tip summary::-webkit-details-marker {
   display: none;

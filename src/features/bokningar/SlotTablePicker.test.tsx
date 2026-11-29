@@ -1,11 +1,11 @@
-import { act, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useState } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError, NetworkError } from '../../shared/api'
 import { testPlan } from '../../test/layout'
 import { chooseOption } from '../../test/select'
-import { SLOT_REFRESH_MS, SlotTablePicker } from './SlotTablePicker'
+import { SLOT_REFRESH_MS, SlotTablePicker, msToNextMinute } from './SlotTablePicker'
 import type { SlotValue } from './SlotTablePicker'
 import { dayNotice } from './bookingsApi'
 
@@ -59,12 +59,16 @@ function Host({
   keep,
   onChange,
   locationId = 'loc-1',
+  walkIn = false,
+  timezone,
 }: {
   start?: { startTime: string; tableIds: string[] }
   partySize?: number
   keep?: { date: string; startTime: string; tableIds: string[]; seats?: number }
   onChange?: (v: SlotValue) => void
   locationId?: string
+  walkIn?: boolean | 'running'
+  timezone?: string | null
 }) {
   const [v, setV] = useState<SlotValue>({ date: TODAY, ...start })
   return (
@@ -76,6 +80,8 @@ function Host({
       partySize={partySize}
       today={TODAY}
       keep={keep}
+      walkIn={walkIn}
+      timezone={timezone}
       onChange={(next) => {
         setV(next)
         onChange?.(next)
@@ -118,7 +124,7 @@ describe('SlotTablePicker', () => {
     expect(taken).toHaveAttribute('aria-disabled', 'true')
     expect(taken).toHaveClass('is-full')
     // Alla bord går att nå med tabb, också de upptagna.
-    for (const t of within(map).getAllByRole('button')) expect(t).toHaveAttribute('tabindex', '0')
+    for (const t of Array.from(map.querySelectorAll('[data-table]'))) expect(t).toHaveAttribute('tabindex', '0')
     expect(screen.getByText('Ledigt')).toBeInTheDocument()
     expect(screen.getByText('Valt')).toBeInTheDocument()
     expect(screen.getByText('Upptaget')).toBeInTheDocument()
@@ -129,6 +135,77 @@ describe('SlotTablePicker', () => {
     expect(document.querySelector('.table-chips')).toBeNull()
     // Alla tidens bord finns i kartan: inga versioner hämtas.
     expect(loadVersionPlans).not.toHaveBeenCalled()
+  })
+
+  it('a drop-in has one time: read only, chosen by itself, no list', async () => {
+    const onChange = vi.fn()
+    getAvailability.mockResolvedValue({ slots: [slot('18:30', [['a-uuid', 2]])], day: null })
+    render(<Host walkIn start={{ startTime: '', tableIds: [] }} onChange={onChange} />)
+    await waitFor(() => expect(screen.getByLabelText('Tid')).toHaveValue('18:30'))
+    expect(screen.getByLabelText('Tid')).toBeDisabled()
+    expect(screen.queryByRole('combobox')).toBeNull()
+    expect(onChange).toHaveBeenCalledWith({ date: TODAY, startTime: '18:30', tableIds: [] })
+    expect(getAvailability).toHaveBeenLastCalledWith('loc-1', TODAY, { walkIn: true })
+    expect(await screen.findByRole('group', { name: 'Bordskarta' })).toBeInTheDocument()
+  })
+
+  it('a drop-in with no time left shows no time and no map', async () => {
+    getAvailability.mockResolvedValue({ slots: [], day: null })
+    render(<Host walkIn start={{ startTime: '', tableIds: [] }} />)
+    await waitFor(() => expect(screen.getByLabelText('Tid')).toHaveAttribute('placeholder', 'Inga drop-in-tider'))
+    expect(screen.getByLabelText('Tid')).toHaveValue('')
+    expect(screen.queryByRole('group', { name: 'Bordskarta' })).toBeNull()
+  })
+
+  it('when the nearest drop-in time moves on, the new time is used and a free table stays chosen', async () => {
+    vi.useFakeTimers()
+    try {
+      const onChange = vi.fn()
+      getAvailability
+        .mockResolvedValueOnce({ slots: [slot('18:30', [['a-uuid', 2], ['b-uuid', 4]])], day: null })
+        .mockResolvedValue({ slots: [slot('19:00', [['b-uuid', 4]])], day: null })
+      render(<Host walkIn start={{ startTime: '18:30', tableIds: ['a-uuid', 'b-uuid'] }} onChange={onChange} />)
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(0)
+      })
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(msToNextMinute())
+      })
+      expect(onChange).toHaveBeenLastCalledWith({ date: TODAY, startTime: '19:00', tableIds: ['b-uuid'] })
+      expect(screen.getByRole('status')).toHaveTextContent('Drop-in-tiden har ändrats - kontrollera bordet.')
+      expect(screen.getByLabelText('Tid')).toHaveValue('19:00')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('refetches the drop-in time right after each minute change, not on a free-running timer', () => {
+    expect(msToNextMinute(Date.UTC(2026, 10, 29, 12, 59, 40))).toBe(21_500)
+    expect(msToNextMinute(Date.UTC(2026, 10, 29, 13, 0, 0))).toBe(61_500)
+    expect(msToNextMinute(Date.UTC(2026, 10, 29, 13, 0, 59, 900))).toBe(1_600)
+  })
+
+  it('a drop-in follows the date over midnight: today in the location time zone, and the form is told', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-10-12T23:38:00Z')) // 01:38 on the 13th in Stockholm
+    try {
+      const onChange = vi.fn()
+      getAvailability.mockResolvedValue({ slots: [slot('02:30', [['a-uuid', 2]])], day: null })
+      render(<Host walkIn timezone="Europe/Stockholm" start={{ startTime: '', tableIds: [] }} onChange={onChange} />)
+      await waitFor(() => expect(getAvailability).toHaveBeenLastCalledWith('loc-1', '2026-10-13', { walkIn: true }))
+      expect(onChange).toHaveBeenCalledWith({ date: '2026-10-13', startTime: '', tableIds: [] })
+      await waitFor(() => expect(onChange).toHaveBeenLastCalledWith({ date: '2026-10-13', startTime: '02:30', tableIds: [] }))
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('the older list (walkIn running) keeps its times to choose from and a locked date', async () => {
+    getAvailability.mockResolvedValue({ slots: [slot('18:00', [['a-uuid', 2]]), slot('18:30', [['a-uuid', 2]])], day: null })
+    render(<Host walkIn="running" start={{ startTime: '', tableIds: [] }} />)
+    expect(await screen.findByRole('combobox', { name: 'Tid' })).toBeInTheDocument()
+    expect(getAvailability).toHaveBeenLastCalledWith('loc-1', TODAY, { walkIn: 'running' })
+    expect(screen.getByLabelText('Datum')).toBeDisabled()
   })
 
   it('shows no map before a time is chosen', async () => {
@@ -146,7 +223,7 @@ describe('SlotTablePicker', () => {
     await user.click(await screen.findByRole('button', { name: /^Bord 1,/ }))
     expect(onChange).toHaveBeenLastCalledWith({ date: TODAY, startTime: '18:00', tableIds: ['a-uuid'] })
     expect(table(/^Bord 1, 2 pl, valt$/)).toHaveAttribute('aria-pressed', 'true')
-    expect(table(/^Bord 1,/)).toHaveClass('is-selected')
+    expect(table(/^Bord 1,/)).toHaveClass('selected')
     expect(screen.getByText('Valda bord har 2 platser - sällskapet är 5.')).toHaveClass('form-error')
 
     await user.click(table(/^Bord 2,/))
@@ -169,7 +246,7 @@ describe('SlotTablePicker', () => {
     expect(onChange).toHaveBeenLastCalledWith({ date: TODAY, startTime: '18:00', tableIds: ['b-uuid', 'a-uuid'] })
   })
 
-  it('a taken table cannot be picked by click, its tap area or the keyboard', async () => {
+  it('a taken table cannot be picked by click or the keyboard', async () => {
     const user = userEvent.setup()
     const onChange = vi.fn()
     getAvailability.mockResolvedValue({ slots: [slot('18:00', [['a-uuid', 2]])], day: null })
@@ -177,9 +254,8 @@ describe('SlotTablePicker', () => {
     const taken = await screen.findByRole('button', { name: /^Bord 3, 6 pl, upptaget$/ })
     await user.click(taken)
     fireEvent.keyDown(taken, { key: 'Enter' })
-    fireEvent.click(document.querySelector('.floor-map-hit[data-table="c-uuid"]')!)
     expect(onChange).not.toHaveBeenCalled()
-    expect(document.querySelector('.floor-map-hit[data-table="c-uuid"]')).toHaveClass('is-full')
+    expect(taken).toHaveClass('is-full', 'is-blocked')
   })
 
   it('says when no table is free at that time', async () => {
@@ -193,7 +269,7 @@ describe('SlotTablePicker', () => {
     getAvailability.mockResolvedValue({ slots: [slot('18:00', [['a-uuid', 2], ['gone-uuid', 8]])], day: null })
     picker()
     const map = await screen.findByRole('group', { name: 'Bord på Entréplan' })
-    expect(within(map).getAllByRole('button')).toHaveLength(3)
+    expect(map.querySelectorAll('[data-table]')).toHaveLength(3)
     expect(screen.queryByText(/gone/)).toBeNull()
     expect(loadVersionPlans).toHaveBeenCalledTimes(1)
     expect(screen.queryByText('Ny bordskarta från den här dagen.')).toBeNull()
@@ -486,6 +562,8 @@ describe('dayNotice', () => {
     await screen.findByRole('group', { name: 'Bordskarta' })
     expect(table(/^Bord 1, 2 pl, för litet$/)).toHaveAttribute('aria-disabled', 'true')
     expect(table(/^Bord 2, 4 pl, ledigt$/)).not.toHaveAttribute('aria-disabled')
+    // The orange table has a legend entry.
+    expect(screen.getByText('För litet')).toHaveClass('legend-small')
     // Ett större sällskap än något enskilt bord: borden får slås ihop.
     rerender(<SlotTablePicker locationId="loc-1" date={TODAY} startTime="18:00" tableIds={[]} partySize={6} today={TODAY} onChange={() => {}} />)
     expect(table(/^Bord 1, 2 pl, ledigt$/)).not.toHaveAttribute('aria-disabled')

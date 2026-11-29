@@ -242,7 +242,6 @@ button.stat-tile {
   border: 1px solid var(--border);
   text-align: left;
   font: inherit;
-  cursor: default;
 }
 
 /* Trenden står till höger på rubrikraden även när rubriken bryts på två
@@ -411,7 +410,6 @@ button.stat-tile {
   font-weight: 650;
 }
 
-
 .switch[aria-checked='true'] {
   background: var(--ink);
 }
@@ -511,7 +509,6 @@ button.stat-tile {
   font: inherit;
   font-weight: 600;
   color: var(--accent-ink);
-  cursor: default;
   text-decoration: underline;
   text-underline-offset: 3px;
 }
@@ -533,15 +530,9 @@ button.stat-tile {
 
 /* Medan något sparas: pekaren säger det också, och knappar som redan är
    avstängda (Sparar…) får inte se döda ut. */
-html.is-saving {
-  cursor: progress;
-}
-
 html.is-saving .btn:disabled {
   opacity: 0.85;
 }
-
-
 
 /* --- Sidomenyns grupper ------------------------------------------------
    Översikt och Statistik överst utan rubrik, sedan "Under passet" och
@@ -812,23 +803,6 @@ html.is-saving .btn:disabled {
   box-shadow: none;
 }
 
-/* Muspekaren byter aldrig form, inte heller på länkar och knappar */
-a[href],
-button,
-summary,
-label,
-select,
-[role='tab'],
-[role='button'],
-input[type='checkbox'],
-input[type='radio'] {
-  cursor: default;
-}
-html.is-busy,
-html.is-busy * {
-  cursor: progress;
-}
-
 /* Tryckkänsla och krusningen: shared/motion/motion.css. */
 
 @media (max-width: 600px), (pointer: coarse) and (max-height: 500px) {
@@ -1010,7 +984,6 @@ html.is-busy * {
   box-shadow: inset 0 1px 0 transparent, inset 0 0 0 1px transparent;
   color: var(--ink);
   text-align: left;
-  cursor: default;
   transition: background-color 200ms var(--ease), box-shadow 200ms var(--ease);
 }
 .settings-menu-item.current {
@@ -1253,7 +1226,6 @@ html.is-busy * {
   border-radius: var(--r-pill);
   background: linear-gradient(90deg, #3b2418 var(--fill, 70%), rgba(59, 36, 24, 0.16) var(--fill, 70%));
   box-shadow: none;
-  cursor: default;
 }
 
 .sound-volume input[type='range']::-webkit-slider-thumb {
@@ -1311,7 +1283,6 @@ html.is-busy * {
   }
 }
 
-
 /* Volymraden i Utseende och ljud: texten överst, reglaget på en egen rad
    under, så att förklaringen inte trycks ihop i det smala kortet. */
 .appearance-row:has(.sound-volume) {
@@ -1342,7 +1313,6 @@ html.is-busy * {
   border-radius: var(--r-md);
   background: transparent;
   text-align: left;
-  cursor: default;
   transition: background-color 160ms var(--ease), color 160ms var(--ease);
 }
 
@@ -1470,7 +1440,6 @@ html.is-busy * {
   background: transparent;
   color: var(--ink);
   font: 600 14px/1 var(--sans);
-  cursor: default;
   transition: background-color 160ms var(--ease), color 160ms var(--ease);
 }
 .backdrop-segment button[aria-pressed='true'] {
@@ -1498,7 +1467,6 @@ html.is-busy * {
   border-radius: 999px;
   box-shadow: inset 0 0 0 1px transparent, inset 0 1px 0 transparent;
   color: var(--ink);
-  cursor: default;
 }
 .backdrop-swatch[aria-pressed='true'],
 .backdrop-swatch[data-selected='true'] {
@@ -1523,7 +1491,6 @@ html.is-busy * {
   width: 100%;
   height: 100%;
   opacity: 0;
-  cursor: default;
 }
 @container (max-width: 520px) {
   .backdrop-setting,
@@ -1593,7 +1560,6 @@ html.is-busy * {
   overflow: hidden;
   background: var(--glass-fill);
   box-shadow: inset 0 0 0 1px transparent;
-  cursor: default;
 }
 .bg-thumb img {
   display: block;
@@ -1652,7 +1618,6 @@ html.is-busy * {
   box-shadow: var(--liquid-edge);
   font: 600 15px/1 var(--sans);
   pointer-events: auto;
-  cursor: default;
 }
 .bg-tile-more:focus-visible {
   outline: none;
@@ -1691,7 +1656,6 @@ html.is-busy * {
   box-shadow: inset 0 0 0 1px transparent;
   color: var(--ink);
   text-align: center;
-  cursor: default;
 }
 .bg-tile--upload:has(.bg-upload-input:focus-visible) {
   box-shadow: inset 0 0 0 1px transparent, 0 0 0 3px var(--field-ring);
@@ -1705,7 +1669,6 @@ html.is-busy * {
   inline-size: 100%;
   block-size: 100%;
   opacity: 0;
-  cursor: default;
 }
 .bg-upload-label {
   display: grid;
@@ -1796,7 +1759,6 @@ html.is-busy * {
   color: var(--ink);
   box-shadow: var(--liquid-edge), var(--elev-1);
   font: 500 24px/1 var(--sans);
-  cursor: default;
 }
 .bg-preview-nav--prev {
   inset-inline-start: var(--space-2);
@@ -1870,7 +1832,6 @@ html.is-busy * {
   border: 0;
   border-radius: 50%;
   background: none;
-  cursor: default;
 }
 .admin-avatar-btn:focus-visible {
   outline: none;
@@ -1885,7 +1846,6 @@ html.is-busy * {
   border-radius: 50%;
   background: none;
   color: inherit;
-  cursor: default;
 }
 .avatar-btn:focus-visible {
   outline: none;
@@ -1940,12 +1900,7 @@ html.is-busy * {
   }
 }
 /* Personal: hela raden öppnar Redigera för den som får redigera. Markören
-   byter aldrig form (ägarens regel från Meny); markeringen räcker. */
-.person-row,
-.person-row * {
-  cursor: default;
-}
-.person-row > td {
+   byter aldrig form (ägarens regel från Meny); markeringen räcker. */.person-row > td {
   transition: background-color var(--dur-fast) var(--ease-out);
 }
 .person-row:hover > td,
@@ -1999,7 +1954,6 @@ html.is-busy * {
   inset: 0;
   inline-size: 100%;
   opacity: 0;
-  cursor: default;
 }
 .profile-picture-choose:has(.profile-picture-input:focus-visible) {
   box-shadow: 0 0 0 3px var(--field-ring);
@@ -2017,12 +1971,7 @@ html.is-busy * {
   background: var(--glass-fill);
   box-shadow: var(--liquid-edge), 0 0 0 1px transparent;
   touch-action: none;
-  cursor: grab;
-}
-.avatar-crop-view:active {
-  cursor: grabbing;
-}
-.avatar-crop-view:focus-visible {
+}.avatar-crop-view:focus-visible {
   outline: none;
   box-shadow: 0 0 0 3px var(--field-ring);
 }

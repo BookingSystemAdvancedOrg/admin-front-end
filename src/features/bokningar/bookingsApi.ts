@@ -682,7 +682,8 @@ export function isStaleSlotError(err: unknown): boolean {
     err instanceof ApiError &&
     (err.message === 'table_taken' ||
       (err.status === 400 &&
-        (/^startTime is not a bookable time/.test(err.message) ||
+        (/^a walk-in is booked for today/.test(err.message) ||
+          /^startTime is not a bookable time/.test(err.message) ||
           /^tableIds contains a table that isn't bookable/.test(err.message))))
   )
 }
@@ -1067,8 +1068,6 @@ export function paymentAction(
   )
 }
 
-/** Lediga tider. `walkIn` tar även med pågående tider och de inom
- * 30-minutersgränsen (gästen står redan i restaurangen). */
 /** En avvikande dag (stängt, andra tider, ingen onlinebokning). */
 export interface DayStatus {
   kind: 'closed' | 'hours' | 'no_online'
@@ -1082,15 +1081,67 @@ export interface AvailabilityResult {
   day: DayStatus | null
 }
 
+/**
+ * Lediga tider. `walkIn: true` är drop-in: en enda tid (den första halvtimmen
+ * minst 30 minuter fram, idag) med de bord som är lediga från nu. `'running'`
+ * är den äldre listan för kön och en sittande drop-in som flyttas: också den
+ * pågående tiden och de inom 30-minutersgränsen.
+ */
 export async function getAvailability(
   locationId: string,
   date: string,
-  { walkIn = false }: { walkIn?: boolean } = {},
+  { walkIn = false }: { walkIn?: boolean | 'running' } = {},
 ): Promise<AvailabilityResult> {
+  if (!isApiConfigured()) return mockAvailability(date, walkIn)
+  const flag = walkIn === 'running' ? '&walkIn=running' : walkIn ? '&walkIn=true' : ''
   const res = await apiFetch<{ slots?: AvailabilitySlot[]; day?: DayStatus }>(
-    `${base(locationId)}/availability?date=${encodeURIComponent(date)}${walkIn ? '&walkIn=true' : ''}`,
+    `${base(locationId)}/availability?date=${encodeURIComponent(date)}${flag}`,
   )
   return { slots: res.slots ?? [], day: res.day ?? null }
+}
+
+/** Bord i exempeldatan (id och platser). */
+const MOCK_TABLES = [
+  { tableId: '3', seats: 2 },
+  { tableId: '4', seats: 4 },
+  { tableId: '5', seats: 4 },
+  { tableId: '7', seats: 6 },
+]
+
+const mockMinute = (m: number) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`
+
+/**
+ * Utan API: samma regler som servern. Telefon: halvtimmarna minst 30 minuter
+ * fram (andra dagar: kvällen). Drop-in (bara idag, annars samma fel som
+ * servern): en enda tid, första halvtimmen minst 30 minuter fram, utan
+ * tid efter 23:30; 'running' tar även med den pågående halvtimmen.
+ */
+export function mockAvailability(
+  date: string,
+  walkIn: boolean | 'running',
+  now: Date = new Date(),
+): AvailabilityResult {
+  const zone = 'Europe/Stockholm'
+  const today = todayIn(zone, now)
+  const parts = new Intl.DateTimeFormat('sv-SE', { timeZone: zone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(now)
+  const num = (t: string) => Number(parts.find((p) => p.type === t)?.value ?? 0)
+  const nowMinute = num('hour') * 60 + num('minute')
+  const firstGrid = Math.ceil((nowMinute + 30) / 30) * 30
+  const slot = (start: number): AvailabilitySlot => ({
+    startTime: mockMinute(start),
+    endTime: mockMinute(start + 120),
+    layoutVersion: 1,
+    tables: MOCK_TABLES,
+  })
+  if (walkIn === true) {
+    if (date !== today) throw new ApiError(400, 'a walk-in is booked for today')
+    return { slots: firstGrid < 24 * 60 ? [slot(firstGrid)] : [], day: null }
+  }
+  const first = walkIn === 'running' ? Math.floor(nowMinute / 30) * 30 - 60 : firstGrid
+  const from = date === today ? Math.max(first, 0) : 17 * 60
+  const slots: AvailabilitySlot[] = []
+  for (let m = from; m <= 21 * 60 && m < 24 * 60; m += 30) if (m >= 11 * 60) slots.push(slot(m))
+  return { slots, day: null }
 }
 
 /** Personalens rad om en avvikande dag, eller null. */

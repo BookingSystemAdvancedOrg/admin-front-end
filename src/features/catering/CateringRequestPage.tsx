@@ -7,17 +7,25 @@ import { useTenant } from '../../shared/tenant'
 import {
   EQUIPMENT_RETURN_LABEL,
   cancelRequest,
+  addDaysIso,
   createOfferVersion,
+  customerFirst,
   declineRequest,
+  defaultInvoiceDue,
+  defaultValidUntil,
   documentLink,
   errorText,
   formatDate,
   getRequest,
   kronor,
+  lastBindingDay,
+  lastSignDay,
   listCateringDishes,
   listCateringPackages,
   markDelivered,
   markInvoicePaid,
+  MAX_TRAYS,
+  offerBody,
   offerFromRequest,
   offerStep,
   offerTotals,
@@ -28,6 +36,8 @@ import {
   signatureLink,
   statusClass,
   statusLabel,
+  todayIso,
+  trayFee,
 } from './cateringApi'
 import type { CateringDish, CateringPackage, CateringRequest, EquipmentReturn, OfferInput } from './cateringApi'
 import { MAX_ITEM_PRICE_KR } from '../meny/menuApi'
@@ -35,7 +45,7 @@ import './catering.css'
 import { OFFER_STEPS_ID, OfferStepList, OfferSteps } from './OfferSteps'
 import { InfoTooltip } from '../../shared/InfoTooltip'
 import { Icon } from '../../shared/Icon'
-import { DateInput } from '../../shared/DateInput'
+import { DateInput, TimeInput } from '../../shared/DateInput'
 import { focusErrorField } from '../../shared/errors'
 import { Num } from '../../shared/motion/Num'
 import { SkelCard, SkelPage } from '../../shared/Skeleton'
@@ -52,10 +62,20 @@ import '../../shared/saveBar.css'
 /** API:ts fältnamn i offerten -> fältets id, så ett fel flyttar fokus dit. */
 const OFFER_FIELD_IDS: Record<string, string> = {
   discountPercent: 'offer-discount', deliveryFee: 'offer-delivery', equipmentReturn: 'offer-return',
-  cleaningFee: 'offer-cleaning', serviceIncluded: 'offer-service', validUntil: 'offer-valid', message: 'offer-message',
+  cleaningTrays: 'offer-bleck', cleaningFee: 'offer-bleck', serviceIncluded: 'offer-service', validUntil: 'offer-sign-by',
+  invoiceDueDate: 'offer-invoice-due', deliveryDate: 'offer-delivery-date', deliveryTime: 'offer-delivery-time',
+  message: 'offer-message',
 }
 
-const EDITABLE = ['requested', 'change_requested', 'offer_sent']
+/** Datumens förklaringar (i)-rutor, samma i redigeraren och på kundkortet. */
+const DATE_INFO = {
+  leverans: 'Dag och tid då kunden vill ha maten. Kunden väljer, ni kan ändra.',
+  signBy: 'Sista dagen kunden kan signera offerten. Efter det går den ut.',
+  invoiceDue: 'Sista dagen att betala fakturan. Står på offerten och fakturan.',
+  payment: 'Privatpersoner får ingen faktura. De betalar med kort eller Swish här på sidan när båda har signerat.',
+} as const
+
+const EDITABLE = ['requested', 'change_requested', 'offer_sent', 'customer_signed']
 
 const ACTION_LABEL: Record<string, string> = {
   requested: 'Förfrågan skickad',
@@ -70,6 +90,10 @@ const ACTION_LABEL: Record<string, string> = {
   signing_started_restaurant: 'Ni startade signeringen',
   signing_failed_restaurant: 'Er signering avbröts',
   signed_restaurant: 'Signerad av restaurangen',
+  signed_customer_pending: 'Signerad av kunden',
+  customer_signature_voided: 'Kundens signatur ersatt av ny version',
+  delivery_changed: 'Leverans ändrad',
+  reminder_countersign: 'Påminnelse: signera',
   signing_started_customer: 'Kunden startade signeringen',
   signing_failed_customer: 'Kundens signering avbröts',
   signing_webhook: 'Besked från signeringstjänsten',
@@ -87,9 +111,26 @@ const ACTION_LABEL: Record<string, string> = {
   refund_failed: 'Återbetalningen kom inte fram',
 }
 
-/** Var en version står: varje version signeras av er och skickas för sig. */
+/** Kunden först: samma händelser betyder något annat för den versionen. */
+const CUSTOMER_FIRST_LABEL: Record<string, string> = {
+  offer_version: 'Offert skickad till kunden',
+  signed_restaurant: 'Signerad av er, avtalet är bindande',
+}
+
+/** Kunden har signerat den nuvarande versionen (då är kundens sista signeringsdag avklarad). */
+function customerHasSigned(r: CateringRequest): boolean {
+  if (r.status === 'customer_signed') return true
+  if (r.signing?.customer && r.signing.offerVersion === r.currentOfferVersion) return true
+  return Boolean(r.signature) && r.offer?.version === r.currentOfferVersion
+}
+
+/** Var en version står: varje version signeras och (den gamla ordningen) skickas för sig. */
 function versionState(r: CateringRequest, version: number): string {
-  if (r.signature && r.offer?.version === version && r.status !== 'offer_sent') return 'signerad av båda'
+  if (r.signature && r.offer?.version === version && !['offer_sent', 'customer_signed'].includes(r.status)) return 'signerad av båda'
+  if (customerFirst(r) && version === r.currentOfferVersion) {
+    if (r.status === 'customer_signed') return 'signerad av kunden, ej av er'
+    if (r.status === 'offer_sent') return 'skickad, väntar på kunden'
+  }
   if (version !== r.currentOfferVersion || r.signing?.offerVersion !== version) return 'ersatt'
   if (!r.signing.restaurant) return 'ej signerad av er'
   return r.sentToCustomerAt ? 'skickad till kunden' : 'signerad av er, ej skickad'
@@ -197,7 +238,9 @@ export default function CateringRequestPage() {
   }, [isOwner, locationId])
 
   const signed = useCallback((r?: CateringRequest) => {
-    setNotice('Signerad. Nu kan ni skicka offerten till kunden.')
+    // Kunden först: er signatur gör avtalet bindande.
+    setNotice(r && (customerFirst(r) || r.status === 'signed') ? 'Klart. Avtalet är bindande.'
+      : 'Signerad. Nu kan ni skicka offerten till kunden.')
     if (r) {
       setRequest(r)
       setOffer(offerFromRequest(r))
@@ -231,16 +274,17 @@ export default function CateringRequestPage() {
     }
   }
 
-  async function run(action: () => Promise<CateringRequest | unknown>, done: string, onOk?: () => void) {
+  async function run<T>(action: () => Promise<T>, done: string | ((result: T) => string), onOk?: (result: T) => void) {
     setBusy(true)
     setError(null)
     setNotice(null)
     let onField = false
     let ok = false
+    let result: T | undefined
     try {
-      await action()
+      result = await action()
       ok = true
-      setNotice(done)
+      setNotice(typeof done === 'function' ? done(result) : done)
       setConfirm(null)
       setReason('')
     } catch (err) {
@@ -250,7 +294,7 @@ export default function CateringRequestPage() {
     } finally {
       if (!onField) await load()
       setBusy(false)
-      if (ok) onOk?.()
+      if (ok) onOk?.(result as T)
     }
   }
 
@@ -299,10 +343,17 @@ export default function CateringRequestPage() {
   }
 
   const editable = EDITABLE.includes(request.status) && isOwner
-  const totals = offerTotals(offer, request.deliveryDate)
+  const perTray = trayFee(request)
+  const totals = offerTotals(offer, request.deliveryDate, perTray)
+  const company = request.customerType === 'company'
+  const today = todayIso()
+  // Ordningen nästa version får: serverns besked, annars samma som den nuvarande versionen.
+  const nextCustomerFirst = request.nextSignOrder ? request.nextSignOrder === 'customer_first' : customerFirst(request)
   const addFromMenu = (value: string) => {
     const [kind, id] = value.split(':')
-    const qty = request.guests ?? 1
+    // Kunden fördelade mängden: rättens portioner från fördelningen, annars en per gäst.
+    const fromSplit = kind === 'd' ? request.request.lines.find((l) => l.dishId === id && l.percent) : undefined
+    const qty = fromSplit?.quantity ?? request.guests ?? 1
     const pkg = kind === 'p' ? menu.packages.find((p) => p.packageId === id) : undefined
     const dish = kind === 'd' ? menu.dishes.find((d) => d.dishId === id) : undefined
     const line = pkg ? { packageId: pkg.packageId, name: pkg.name, unitPrice: Number(pkg.pricePerGuest), quantity: qty }
@@ -320,11 +371,37 @@ export default function CateringRequestPage() {
     !sameData(offerFromRequest(request), offerFromRequest(offerBase as CateringRequest)) &&
     !sameData(offer, offerFromRequest(request))
   const overPriced = offer.lines.some((l) => l.unitPrice > MAX_ITEM_PRICE_KR)
+  const signByMax = lastSignDay(offer.deliveryDate || request.deliveryDate, new Date())
+  // Fakturadatum efter sista dagen avtalet kan bli bindande, annars kan restaurangen aldrig signera.
+  const invoiceDueMin = (() => {
+    const last = lastBindingDay(offer.validUntil ?? today, offer.deliveryDate || request.deliveryDate, nextCustomerFirst)
+    const day = addDaysIso(last, 1)
+    return day > today ? day : today
+  })()
+  const datesValid = Boolean(offer.deliveryDate && offer.deliveryTime && offer.validUntil) &&
+    (offer.validUntil ?? '') <= signByMax &&
+    (!company || (Boolean(offer.invoiceDueDate) && (offer.invoiceDueDate ?? '') >= invoiceDueMin))
   const offerValid =
     offer.lines.length > 0 &&
     offer.lines.every((l) => l.name.trim() && l.unitPrice >= 0 && Number.isInteger(l.quantity) && l.quantity >= 1) &&
+    Number.isInteger(offer.cleaningTrays) && offer.cleaningTrays >= 0 && offer.cleaningTrays <= MAX_TRAYS &&
+    datesValid &&
     !overPriced &&
     totals.total > 0
+  /** Leverans flyttas: datum som stod på förvalet följer med, ett för sent sista signeringsdatum flyttas in. */
+  const moveDelivery = (deliveryDate: string) => {
+    const before = { ...request, deliveryDate: offer.deliveryDate }
+    const after = { ...request, deliveryDate }
+    const valid = !offer.validUntil || offer.validUntil === defaultValidUntil(before) || offer.validUntil > lastSignDay(deliveryDate)
+      ? defaultValidUntil(after) : offer.validUntil
+    const bindsBy = lastBindingDay(valid ?? today, deliveryDate, nextCustomerFirst)
+    const due = company && (!offer.invoiceDueDate || offer.invoiceDueDate === defaultInvoiceDue(before)
+      || offer.invoiceDueDate <= bindsBy)
+      ? defaultInvoiceDue(after, new Date(), bindsBy) : offer.invoiceDueDate
+    setOffer({ ...offer, deliveryDate, validUntil: valid, ...(company ? { invoiceDueDate: due } : {}) })
+  }
+  const body = offerBody(offer, request)
+  const splitLines = request.split || request.request.split
 
   return (
     <>
@@ -343,6 +420,37 @@ export default function CateringRequestPage() {
               <span className={`status-badge ${statusClass(request.status)}`}>{statusLabel(request)}</span>
             </div>
             <dl className="catering-facts">
+              <div className="catering-fact-date">
+                <dt><Icon name="calendar" size={16} />Leverans</dt>
+                <dd>
+                  <strong className="catering-nowrap">{formatDate(request.deliveryDate)} kl {request.deliveryTime}</strong>
+                  {request.fulfilment === 'pickup' ? ' · Avhämtning' : ''}
+                </dd>
+              </div>
+              {request.validUntil && request.currentOfferVersion ? (
+                <div className="catering-fact-date">
+                  <dt><Icon name="note" size={16} />Sista dag att signera</dt>
+                  <dd>
+                    <span className="catering-nowrap">{formatDate(request.validUntil)}</span>
+                    {customerHasSigned(request) ? ', kunden har signerat' : ''}
+                  </dd>
+                </div>
+              ) : null}
+              {request.currentOfferVersion ? (
+                company ? (
+                  (request.invoiceDueDate ?? request.offer?.invoiceDueDate) && (
+                    <div className="catering-fact-date">
+                      <dt><Icon name="receipt" size={16} />Fakturan ska vara betald senast</dt>
+                      <dd className="catering-nowrap">{formatDate((request.invoiceDueDate ?? request.offer?.invoiceDueDate)!)}</dd>
+                    </div>
+                  )
+                ) : (
+                  <div className="catering-fact-date">
+                    <dt><Icon name="receipt" size={16} />Betalning</dt>
+                    <dd>Online när båda har signerat{request.payBy ? <>, senast <span className="catering-nowrap">{formatDate(request.payBy)}</span></> : ''}</dd>
+                  </div>
+                )
+              ) : null}
               <div><dt>Namn</dt><dd>{request.customerName}</dd></div>
               {request.companyName && <div><dt>Företag</dt><dd>{request.companyName}{request.orgNumber ? ` (${request.orgNumber})` : ''}</dd></div>}
               {request.invoiceReference && <div><dt>Referens</dt><dd>{request.invoiceReference}</dd></div>}
@@ -385,11 +493,24 @@ export default function CateringRequestPage() {
           </section>
 
           <section className="admin-card table-card">
-            <h2 className="card-title">Kundens kalkyl</h2>
+            <div className="card-head">
+              <h2 className="card-title">Kundens kalkyl</h2>
+              {splitLines && (
+                <span className="title-info">
+                  <span className="catering-split-chip">Fördelning från kunden</span>
+                  <InfoTooltip label="Fördelning från kunden">
+                    Kunden valde hur stor del av maten varje rätt ska vara. Portionerna är räknade på antalet gäster.
+                  </InfoTooltip>
+                </span>
+              )}
+            </div>
             <ul className="catering-lines">
-              {request.request.lines.map((l) => (
-                <li key={l.name}>
-                  <span>{l.quantity} × {l.name}</span>
+              {request.request.lines.map((l, i) => (
+                <li key={`${l.name}-${i}`}>
+                  <span>
+                    {l.quantity} × {l.name}
+                    {typeof l.percent === 'number' && <span className="catering-percent"> ({l.percent} %)</span>}
+                  </span>
                   <span><Num>{kronor(l.unitPrice * l.quantity)}</Num></span>
                 </li>
               ))}
@@ -401,7 +522,11 @@ export default function CateringRequestPage() {
                 ? <li><span>Leverans</span><span>Sätt priset i offerten</span></li>
                 : request.request.deliveryFee > 0 && <li><span>Leverans</span><span><Num>{kronor(request.request.deliveryFee)}</Num></span></li>}
               {(request.request.cleaningFee ?? 0) > 0 && (
-                <li><span>Rengöringsavgift</span><span><Num>{kronor(request.request.cleaningFee)}</Num></span></li>
+                <li>
+                  <span>Rengöringsavgift{request.request.cleaningTrays != null && request.request.cleaningFeePerTray != null
+                    ? ` (${request.request.cleaningTrays} bleck x ${kronor(request.request.cleaningFeePerTray)})` : ''}</span>
+                  <span><Num>{kronor(request.request.cleaningFee)}</Num></span>
+                </li>
               )}
               <li className="catering-lines-total"><span>Totalt inkl. moms</span><span><Num>{kronor(request.request.total)}</Num></span></li>
               <li className="cell-muted"><span>varav moms {request.request.vatRate ?? 12} %</span><span><Num>{kronor(request.request.vat)}</Num></span></li>
@@ -439,7 +564,21 @@ export default function CateringRequestPage() {
                   <h2 className="card-title">
                     {request.status === 'requested' ? 'Offert' : `Ny offertversion (v${nextVersion})`}
                   </h2>
-                  {nextVersion > 1 && (
+                  {nextVersion > 1 && request.status === 'customer_signed' ? (
+                    <>
+                      <span className="offer-resign-chip"><Icon name="lock" size={14} />Kundens signatur gäller inte längre</span>
+                      <InfoTooltip label="Kundens signatur gäller inte längre">
+                        En ny version skickas till kunden. Kunden behöver signera igen.
+                      </InfoTooltip>
+                    </>
+                  ) : nextVersion > 1 && nextCustomerFirst ? (
+                    <>
+                      <span className="offer-resign-chip"><Icon name="lock" size={14} />{`Ersätter v${nextVersion - 1}`}</span>
+                      <InfoTooltip label={`Ersätter v${nextVersion - 1}`}>
+                        {`Kunden får v${nextVersion} och kan inte längre signera v${nextVersion - 1}.`}
+                      </InfoTooltip>
+                    </>
+                  ) : nextVersion > 1 && (
                     <>
                       <span className="offer-resign-chip"><Icon name="lock" size={14} />Ny signatur krävs</span>
                       <InfoTooltip label="Ny signatur krävs">
@@ -453,7 +592,7 @@ export default function CateringRequestPage() {
                 </p>
                 {offerChangedThere && (
                   <ChangedNote
-                    value={`offert på ${kronor(offerTotals(offerFromRequest(request), request.deliveryDate).total)}`}
+                    value={`offert på ${kronor(offerTotals(offerFromRequest(request), request.deliveryDate, perTray).total)}`}
                     onUse={() => {
                       setOffer(offerFromRequest(request))
                       setOfferBase(request)
@@ -462,7 +601,7 @@ export default function CateringRequestPage() {
                 )}
               </div>
             </div>
-            {step === 1 && <div className="offer-steps-editor"><OfferStepList step={1} /></div>}
+            {step === 1 && <div className="offer-steps-editor"><OfferStepList step={1} order={nextCustomerFirst ? 'customer_first' : 'legacy'} /></div>}
             <div className="table-scroll" tabIndex={0}>
               <table className="data-table offer-table">
                 <thead>
@@ -536,9 +675,17 @@ export default function CateringRequestPage() {
               </div>
               {offer.equipmentReturn === 'not_cleaned' && (
                 <div className="form-field">
-                  <label htmlFor="offer-cleaning">Rengöringsavgift (kr)</label>
-                  <KronorInput id="offer-cleaning" value={offer.cleaningFee}
-                    onValue={(cleaningFee) => setOffer({ ...offer, cleaningFee })} />
+                  <span className="form-field-label-row">
+                    <label htmlFor="offer-bleck">Antal bleck</label>
+                    <InfoTooltip label="Antal bleck">
+                      Ett bleck räcker till cirka 14 portioner. Förifyllt, ändra vid behov.
+                    </InfoTooltip>
+                  </span>
+                  <input id="offer-bleck" inputMode="numeric" value={String(offer.cleaningTrays)} aria-describedby="offer-bleck-sum"
+                    onChange={(e) => setOffer({ ...offer, cleaningTrays: Math.min(MAX_TRAYS, Number(e.target.value.replace(/\D/g, '')) || 0) })} />
+                  <p id="offer-bleck-sum" className="field-hint offer-bleck-sum">
+                    {offer.cleaningTrays} bleck x {kronor(Math.round(perTray * 100))} = <Num>{kronor(totals.cleaningFee)}</Num>
+                  </p>
                 </div>
               )}
               <div className="form-field">
@@ -546,15 +693,54 @@ export default function CateringRequestPage() {
                 <Select id="offer-service" value={offer.serviceIncluded ? 'service' : 'food'}
                   onChange={(e) => setOffer({ ...offer, serviceIncluded: e.target.value === 'service' })}>
                   <option value="service">Med servering (12 %)</option>
-                  <option value="food">Bara mat, utan servering ({vatRateFor(false, request.deliveryDate)} %)</option>
+                  <option value="food">Bara mat, utan servering ({vatRateFor(false, offer.deliveryDate || request.deliveryDate)} %)</option>
                 </Select>
               </div>
-              <div className="form-field">
-                <label htmlFor="offer-valid">Giltig till och med</label>
-                <DateInput id="offer-valid" value={offer.validUntil ?? ''} max={request.deliveryDate}
+            </div>
+            <fieldset className="catering-dates" aria-describedby="catering-dates-help">
+              <legend className="catering-dates-title">Datum</legend>
+              <span id="catering-dates-help" className="sr-only">Tre olika datum: leverans, sista dag att signera och betalning.</span>
+              <div className="catering-dates-grid">
+              <div className="catering-date form-field">
+                <span className="catering-date-head">
+                  <Icon name="calendar" size={18} className="catering-date-icon" />
+                  <label htmlFor="offer-delivery-date">Leverans</label>
+                  <InfoTooltip label="Leverans">{DATE_INFO.leverans}</InfoTooltip>
+                </span>
+                <span className="catering-date-pair">
+                  <DateInput id="offer-delivery-date" value={offer.deliveryDate} min={today} max={addDaysIso(today, 365)}
+                    onChange={(e) => e.target.value && moveDelivery(e.target.value)} />
+                  <TimeInput id="offer-delivery-time" aria-label="Leverans, tid" value={offer.deliveryTime}
+                    onChange={(e) => setOffer({ ...offer, deliveryTime: e.target.value })} />
+                </span>
+              </div>
+              <div className="catering-date form-field">
+                <span className="catering-date-head">
+                  <Icon name="note" size={18} className="catering-date-icon" />
+                  <label htmlFor="offer-sign-by">Sista dag att signera</label>
+                  <InfoTooltip label="Sista dag att signera">{DATE_INFO.signBy}</InfoTooltip>
+                </span>
+                <DateInput id="offer-sign-by" value={offer.validUntil ?? ''} min={today} max={signByMax}
                   onChange={(e) => setOffer({ ...offer, validUntil: e.target.value || undefined })} />
               </div>
-            </div>
+              <div className="catering-date form-field">
+                <span className="catering-date-head">
+                  <Icon name="receipt" size={18} className="catering-date-icon" />
+                  {company ? <label htmlFor="offer-invoice-due">Fakturan ska vara betald senast</label> : <span className="catering-date-label">Betalning</span>}
+                  <InfoTooltip label={company ? 'Fakturan ska vara betald senast' : 'Betalning'}>
+                    {company ? DATE_INFO.invoiceDue : DATE_INFO.payment}
+                  </InfoTooltip>
+                </span>
+                {company ? (
+                  <DateInput id="offer-invoice-due" value={offer.invoiceDueDate ?? ''} min={invoiceDueMin}
+                    max={addDaysIso(offer.deliveryDate || request.deliveryDate, 120)}
+                    onChange={(e) => setOffer({ ...offer, invoiceDueDate: e.target.value || undefined })} />
+                ) : (
+                  <p className="catering-date-text">Kunden betalar online när båda har signerat.</p>
+                )}
+              </div>
+              </div>
+            </fieldset>
             <div className="form-field">
               <label htmlFor="offer-message">Meddelande till kunden</label>
               <textarea id="offer-message" rows={3} maxLength={1000} value={offer.message}
@@ -564,7 +750,9 @@ export default function CateringRequestPage() {
               <li><span>Delsumma</span><span><Num>{kronor(totals.subtotal)}</Num></span></li>
               {totals.discount > 0 && <li><span>Rabatt {totals.discountPercent} %</span><span><Num>{`-${kronor(totals.discount)}`}</Num></span></li>}
               {totals.deliveryFee > 0 && <li><span>Leverans</span><span><Num>{kronor(totals.deliveryFee)}</Num></span></li>}
-              {(totals.cleaningFee ?? 0) > 0 && <li><span>Rengöringsavgift</span><span><Num>{kronor(totals.cleaningFee)}</Num></span></li>}
+              {(totals.cleaningFee ?? 0) > 0 && (
+                <li><span>Rengöringsavgift ({offer.cleaningTrays} bleck x {kronor(Math.round(perTray * 100))})</span><span><Num>{kronor(totals.cleaningFee)}</Num></span></li>
+              )}
               <li className="catering-lines-total"><span>Totalt inkl. moms</span><span><Num>{kronor(totals.total)}</Num></span></li>
               <li className="cell-muted"><span>varav moms {totals.vatRate} %</span><span><Num>{kronor(totals.vat)}</Num></span></li>
             </ul>
@@ -589,12 +777,18 @@ export default function CateringRequestPage() {
                 </button>
               )}
               <button type="button" className="btn primary square" disabled={busy || !offerValid}
-                onClick={() => void run(() => createOfferVersion(locationId, requestId, offer),
-                  `v${nextVersion} är klar. Signera den med BankID.`, () => { setLandSigning(true); setSignNow(isOwner) })}>
-                {busy ? 'Sparar…' : 'Nästa: signera'}
+                onClick={() => void run(() => createOfferVersion(locationId, requestId, body),
+                  (r) => (r && customerFirst(r) ? `v${nextVersion} är skickad till kunden.` : `v${nextVersion} är klar. Signera den med BankID.`),
+                  (r) => {
+                    // Den gamla ordningen: vidare till er signering. Kunden först: offerten är redan hos kunden.
+                    if (r && customerFirst(r)) return
+                    setLandSigning(true)
+                    setSignNow(isOwner)
+                  })}>
+                {busy ? 'Sparar…' : nextCustomerFirst ? <><Icon name="send" size={16} />Skicka offerten</> : 'Nästa: signera'}
               </button>
               <button type="button" className="btn outline square" disabled={busy || !offerValid || !offerDirty}
-                onClick={() => void run(() => saveDraft(locationId, requestId, offer), 'Utkastet är sparat.')}>
+                onClick={() => void run(() => saveDraft(locationId, requestId, body), 'Utkastet är sparat.')}>
                 Spara utkast
               </button>
               {confirm !== 'decline' && !offerDirty ? (
@@ -633,8 +827,11 @@ export default function CateringRequestPage() {
               {[...request.offers].reverse().map((o) => (
                 <li key={o.version}>
                   <strong>v{o.version}</strong> · <span className="catering-nowrap">{kronor(o.totals.total)}</span>
-                  {o.equipmentReturn === 'not_cleaned' ? <> (varav rengöring <span className="catering-nowrap">{kronor(o.totals.cleaningFee)}</span>)</> : ''}
-                  {' '}· giltig t.o.m. <span className="catering-nowrap">{o.validUntil}</span>
+                  {o.equipmentReturn === 'not_cleaned' ? <> (varav rengöring <span className="catering-nowrap">{kronor(o.totals.cleaningFee)}</span>
+                    {o.cleaningTrays != null ? <>, <span className="catering-nowrap">{o.cleaningTrays} bleck</span></> : ''})</> : ''}
+                  {o.deliveryDate ? <> · leverans <span className="catering-nowrap">{formatDate(o.deliveryDate)}{o.deliveryTime ? ` kl ${o.deliveryTime}` : ''}</span></> : ''}
+                  {' '}· signera senast <span className="catering-nowrap">{formatDate(o.validUntil)}</span>
+                  {o.invoiceDueDate ? <> · faktura betald senast <span className="catering-nowrap">{formatDate(o.invoiceDueDate)}</span></> : ''}
                   {o.createdAt ? <> · skapad <span className="catering-nowrap">{o.createdAt.slice(0, 16).replace('T', ' ')}</span></> : ''}
                   {' · '}{versionState(request, o.version)}
                 </li>
@@ -649,13 +846,6 @@ export default function CateringRequestPage() {
               {request.signature.method === 'simple_acceptance' ? 'Godkänd av kunden (utan BankID)' : 'Signerad av båda parter'}
             </h2>
             <dl className="catering-facts">
-              {request.signing?.restaurant && (
-                <div>
-                  <dt>Restaurangen</dt>
-                  <dd>{request.signing.restaurant.name}{request.signing.restaurant.signedAt
-                    ? ` · ${request.signing.restaurant.signedAt.replace('T', ' ').slice(0, 16)}` : ''}</dd>
-                </div>
-              )}
               <div>
                 <dt>Kunden</dt>
                 <dd>
@@ -665,6 +855,13 @@ export default function CateringRequestPage() {
                 </dd>
               </div>
               <div><dt>Tid</dt><dd>{request.signature.signedAt.replace('T', ' ').slice(0, 16)}</dd></div>
+              {request.signing?.restaurant && (
+                <div>
+                  <dt>Restaurangen</dt>
+                  <dd>{request.signing.restaurant.name}{request.signing.restaurant.signedAt
+                    ? ` · ${request.signing.restaurant.signedAt.replace('T', ' ').slice(0, 16)}` : ''}</dd>
+                </div>
+              )}
               <div><dt>Dokument-ID</dt><dd className="mono">{request.signature.pdfSha256 ?? request.signature.documentHash}</dd></div>
               <div>
                 <dt>Betalning</dt>
@@ -673,9 +870,11 @@ export default function CateringRequestPage() {
                     ? request.stripeInvoiceId
                       ? <>Faktura {request.invoiceNumber} · {request.invoiceStatus === 'paid' || request.paid ? 'betald' : request.invoiceStatus ?? 'skickad'}
                           {request.paid && paidWith ? ` · ${paidWith}` : ''}
+                          {!request.paid && request.invoiceDueDate ? ` · betald senast ${formatDate(request.invoiceDueDate)}` : ''}
                           {request.invoiceUrl && <> · <a href={request.invoiceUrl} target="_blank" rel="noreferrer">Visa faktura</a></>}</>
                       : 'Fakturan skapas…'
-                    : request.paid ? `Betald online${paidWith ? ` · ${paidWith}` : ''}` : 'Väntar på kundens betalning'}
+                    : request.paid ? `Betald online${paidWith ? ` · ${paidWith}` : ''}`
+                      : `Väntar på kundens betalning${request.payBy ? `, senast ${formatDate(request.payBy)}` : ''}`}
                 </dd>
               </div>
               {(request.refundedAmount ?? 0) > 0 && (
@@ -782,7 +981,8 @@ export default function CateringRequestPage() {
             {request.history.map((h, i) => (
               <li key={i}>
                 <span className="cell-muted">{h.at.replace('T', ' ').slice(0, 16)}</span>{' '}
-                {ACTION_LABEL[h.action] ?? h.action}
+                {typeof h.version === 'number' && request.offers.find((o) => o.version === h.version)?.signOrder === 'customer_first'
+                  && CUSTOMER_FIRST_LABEL[h.action] ? CUSTOMER_FIRST_LABEL[h.action] : ACTION_LABEL[h.action] ?? h.action}
                 {typeof h.version === 'number' ? ` (v${h.version})` : ''}
                 {h.action === 'refunded' && typeof h.amount === 'number' ? ` ${kronor(h.amount)}` : ''}
                 {h.action === 'refunded' && h.manual ? ' (för hand)' : ''}

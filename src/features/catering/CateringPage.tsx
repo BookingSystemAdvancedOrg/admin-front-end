@@ -22,11 +22,11 @@ import { currentLocation, useTenant } from '../../shared/tenant'
 import { addDays, todayIn } from '../bokningar/bookingsApi'
 
 type Filter = 'aktiva' | 'alla'
-const ACTIVE: CateringStatus[] = ['requested', 'offer_sent', 'change_requested', 'signed', 'confirmed', 'delivered']
+const ACTIVE: CateringStatus[] = ['requested', 'offer_sent', 'customer_signed', 'change_requested', 'signed', 'confirmed', 'delivered']
 
 /**
  * Cateringförfrågningar för platsen. Förfrågningar som väntar på
- * restaurangen (nya och "ändring önskas") ligger först. Länken i ägarens
+ * restaurangen (nya, "ändring önskas" och "kunden har signerat") ligger först. Länken i ägarens
  * sms/mejl leder direkt till en förfrågan (/catering/<plats>/<id>).
  */
 export default function CateringPage() {
@@ -147,7 +147,7 @@ export default function CateringPage() {
                 <table className="data-table catering-list-table">
                   <thead>
                     <tr>
-                      <th>Datum</th>
+                      <th>Leverans</th>
                       <th>Kund</th>
                       <th>Gäster</th>
                       <th>Belopp</th>
@@ -162,7 +162,7 @@ export default function CateringPage() {
                       return (
                         <tr key={r.requestId} className="catering-row" onClick={(e) => openRow(e, href)}>
                           <td className="cell-strong catering-when">
-                            {formatDate(r.deliveryDate)} {r.deliveryTime}
+                            {formatDate(r.deliveryDate)} kl {r.deliveryTime}
                             <div className="cell-muted">
                               {r.fulfilment === 'delivery' ? 'Leverans' : 'Avhämtning'}
                               {r.equipmentReturn === 'not_cleaned' && <> · <span className="catering-return-flag">ej rengjord retur</span></>}

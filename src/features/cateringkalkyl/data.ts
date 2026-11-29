@@ -106,8 +106,11 @@ export function settingsProblem(s: {
   ownerReminderHours: number
   offerValidDays: number
   signReminderDaysBefore: number
+  /** Saknas i äldre anrop. */
+  cleaningFeePerTray?: number
 }): string | null {
   if (s.minGuests < 1) return 'Minsta antal gäster är för lågt. Skriv 1 eller mer.'
+  if ((s.cleaningFeePerTray ?? 0) > 10000) return 'Priset per bleck är för högt. Skriv högst 10 000 kr.'
   if (s.deliveryBands.length === 0) return 'Det finns inget leveransintervall. Lägg till minst ett, till exempel upp till 10 km.'
   for (const [i, b] of s.deliveryBands.entries()) {
     if (b.upToKm < 1 || b.upToKm > 1000) return 'Ett avstånd i leveransintervallen går inte. Skriv mellan 1 och 1000 km.'
@@ -127,7 +130,7 @@ export function settingsProblem(s: {
     return 'Påminnelsen till restaurangen kommer för sent. Välj färre timmar än tiden tills förfrågan går ut.'
   }
   if (s.signReminderDaysBefore > 0 && s.signReminderDaysBefore >= s.offerValidDays) {
-    return 'Påminnelsen om signering kommer för tidigt. Välj färre dagar än offerten gäller.'
+    return 'Påminnelsen om signering kommer för tidigt. Välj färre dagar än dagarna till sista dag att signera.'
   }
   return null
 }

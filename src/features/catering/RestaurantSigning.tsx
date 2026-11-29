@@ -29,8 +29,9 @@ const HINT: Record<string, string> = {
 const isMobile = () => /android|iphone|ipad|ipod/i.test(navigator.userAgent)
 
 /**
- * Steg 2: restaurangen signerar varje offertversion med BankID (C2), innan
- * den kan skickas till kunden (steg 3, OfferSteps). Signeringen sker här
+ * Restaurangen signerar offertversionen med BankID. Kunden först: när kunden
+ * har signerat (customer_signed), då blir avtalet bindande. Den gamla
+ * ordningen: steg 2, innan den kan skickas till kunden. Signeringen sker här
  * (QR-kod, eller appen på samma enhet) eller på signeringstjänstens egen
  * sida, beroende på vad servern svarar.
  */

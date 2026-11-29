@@ -111,17 +111,33 @@ describe('CateringkalkylPage', () => {
     expect(saveSettings.mock.calls[0][1]).not.toHaveProperty('originFound')
   })
 
-  it('changes the cleaning fee and saves it', async () => {
+  it('changes the price per bleck (99 kr by default) and saves it, keeping the old fixed fee untouched', async () => {
     const user = userEvent.setup()
     saveSettings.mockImplementation((_l: string, s: object) => Promise.resolve(s))
     render(<CateringkalkylPage />)
     await screen.findByText('Nivå 1')
-    const fee = screen.getByLabelText('Rengöringsavgift, ej rengjord utrustning (kr inkl. moms)')
-    expect(fee).toHaveValue('350')
+    expect(screen.queryByText(/Rengöringsavgift, ej rengjord/)).toBeNull()
+    const fee = screen.getByLabelText('Pris per bleck (kr)')
+    expect(fee).toHaveValue('99')
+    expect(screen.getByRole('button', { name: 'Förklaring: Pris per bleck (kr)' })).toBeInTheDocument()
     await user.clear(fee)
-    await user.type(fee, '450')
+    await user.type(fee, '120')
     await user.click(screen.getByRole('button', { name: 'Spara inställningar' }))
-    expect(saveSettings).toHaveBeenCalledWith('loc-1', expect.objectContaining({ cleaningFee: 450 }))
+    expect(saveSettings).toHaveBeenCalledWith('loc-1', expect.objectContaining({ cleaningFeePerTray: 120, cleaningFee: 350 }))
+  })
+
+  it('names the three date defaults plainly and refuses a price per bleck above 10 000 kr', async () => {
+    const user = userEvent.setup()
+    render(<CateringkalkylPage />)
+    await screen.findByText('Nivå 1')
+    expect(screen.getByLabelText('Sista dag att signera, dagar efter att offerten skickas')).toHaveValue('7')
+    expect(screen.getByLabelText('Fakturan ska vara betald, dagar efter leverans')).toHaveValue('30')
+    const fee = screen.getByLabelText('Pris per bleck (kr)')
+    await user.clear(fee)
+    await user.type(fee, '12000')
+    await user.click(screen.getByRole('button', { name: 'Spara inställningar' }))
+    expect(await screen.findByText('Priset per bleck är för högt. Skriv högst 10 000 kr.')).toBeInTheDocument()
+    expect(saveSettings).not.toHaveBeenCalled()
   })
 
   it('toggles a tier through the API', async () => {

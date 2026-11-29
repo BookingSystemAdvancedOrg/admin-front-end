@@ -275,7 +275,7 @@ export const GUIDE_STEPS: GuideStep[] = [
     feature: 'catering',
     title: 'Svara med en offert',
     text:
-      'Öppna en förfrågan, justera rätter och pris och skicka offerten. Gästen godkänner med BankID och betalar - eller får faktura om det är ett företag.',
+      'Öppna en förfrågan, justera rätter och pris och skicka offerten. Kunden signerar först, sedan signerar ni med BankID.',
   },
   {
     id: 'catering-settings',

@@ -312,7 +312,16 @@ export default function CateringRequestPage() {
     target.focus({ preventScroll: true })
     const off = window.setTimeout(() => setLandSigning(false), 2400)
     return () => window.clearTimeout(off)
-  }, [landSigning, request?.currentOfferVersion])
+  }, [landSigning, request?.currentOfferVersion, request?.status])
+  // Owner opens an offer the customer has signed (SMS/email link): land once on the sign step.
+  // Tracked per request id: an in-app link to another request lands again.
+  const landedFor = useRef<string | null>(null)
+  const loadedId = request?.requestId
+  useEffect(() => {
+    if (!loadedId || landedFor.current === loadedId || !isOwner || request?.status !== 'customer_signed') return
+    landedFor.current = loadedId
+    setLandSigning(true)
+  }, [isOwner, loadedId, request?.status])
 
   if (loadError) {
     return (
@@ -401,6 +410,14 @@ export default function CateringRequestPage() {
     setOffer({ ...offer, deliveryDate, validUntil: valid, ...(company ? { invoiceDueDate: due } : {}) })
   }
   const body = offerBody(offer, request)
+  // The owner has to sign now: the steps come first on every screen size.
+  const stepsOnTop = request.status === 'customer_signed' && isOwner
+  const stepsBlock = step > 1 && EDITABLE.includes(request.status) && (
+    <OfferSteps request={request} canAct={isOwner} returned={returnedFromSigning} onSigned={signed}
+      sending={busy} sendError={sendError} landed={landSigning}
+      signNow={signNow} onSignStarted={() => setSignNow(false)}
+      onSend={() => void sendToCustomer(request.currentOfferVersion ?? 0)} />
+  )
   const splitLines = request.split || request.request.split
 
   return (
@@ -413,6 +430,7 @@ export default function CateringRequestPage() {
       />
       <main className="admin-main catering-request">
         <div className="back-row"><BackButton to="/catering">Tillbaka till förfrågningarna</BackButton></div>
+        {stepsOnTop && stepsBlock}
         <div className="settings-row">
           <section className="admin-card table-card">
             <div className="card-head">
@@ -549,12 +567,7 @@ export default function CateringRequestPage() {
           <p className="catering-callout">Kunden avböjde offerten{request.rejectReason ? `: ”${request.rejectReason}”` : '.'}</p>
         )}
 
-        {step > 1 && EDITABLE.includes(request.status) && (
-          <OfferSteps request={request} canAct={isOwner} returned={returnedFromSigning} onSigned={signed}
-            sending={busy} sendError={sendError} landed={landSigning}
-            signNow={signNow} onSignStarted={() => setSignNow(false)}
-            onSend={() => void sendToCustomer(request.currentOfferVersion ?? 0)} />
-        )}
+        {!stepsOnTop && stepsBlock}
 
         {editable && (
           <section className="admin-card table-card">

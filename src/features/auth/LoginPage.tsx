@@ -14,7 +14,7 @@ export default function LoginPage() {
   const navigate = useNavigate()
   const location = useLocation()
   const state = location.state as {
-    from?: { pathname?: string }
+    from?: { pathname?: string; search?: string }
     email?: string
   } | null
   // Adressen följer med från "Glömt lösenordet?"-sidorna.
@@ -25,7 +25,7 @@ export default function LoginPage() {
   const passwordRef = useRef<HTMLInputElement>(null)
 
   // Sidan användaren försökte nå innan RequireAuth skickade hit dem.
-  const from = state?.from?.pathname ?? '/'
+  const from = state?.from?.pathname ? state.from.pathname + (state.from.search ?? '') : '/'
 
   // Redan inloggad? Gå direkt till admin-panelen.
   if (status === 'signed-in') {
@@ -40,7 +40,7 @@ export default function LoginPage() {
     try {
       const result = await login(email, password)
       if (result === 'new-password') {
-        navigate('/nytt-losenord')
+        navigate('/nytt-losenord', { state: { from: state?.from } })
       } else {
         navigate(from, { replace: true })
       }

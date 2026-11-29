@@ -23,14 +23,15 @@ function Where() {
   const location = useLocation()
   return (
     <p data-testid="where">
-      {location.pathname} {(location.state as { email?: string } | null)?.email ?? ''}
+      {location.pathname}{location.search} {(location.state as { email?: string } | null)?.email ?? ''}
+      {(location.state as { from?: { pathname?: string } } | null)?.from?.pathname ?? ''}
     </p>
   )
 }
 
-function renderLogin(state: unknown = null) {
+function renderLogin(state: unknown = null, value: AuthContextValue = auth) {
   return render(
-    <AuthContext.Provider value={auth}>
+    <AuthContext.Provider value={value}>
       <MemoryRouter initialEntries={[{ pathname: '/logga-in', state }]}>
         <Routes>
           <Route path="/logga-in" element={<LoginPage />} />
@@ -56,5 +57,27 @@ describe('LoginPage', () => {
     renderLogin({ email: 'anna@kallarestaurang.se' })
 
     expect(screen.getByLabelText('E-post')).toHaveValue('anna@kallarestaurang.se')
+  })
+
+  it('keeps the deep link (path and search) through login and the first-password step', async () => {
+    const user = userEvent.setup()
+    const from = { pathname: '/catering/l1/r1', search: '?x=1' }
+    const login = vi.fn().mockResolvedValue('ok')
+    renderLogin({ from }, { ...auth, login })
+    await user.type(screen.getByLabelText('E-post'), 'a@b.se')
+    await user.type(screen.getByLabelText('Lösenord'), 'hemligt123')
+    await user.click(screen.getByRole('button', { name: /Logga in/ }))
+    expect(await screen.findByTestId('where')).toHaveTextContent('/catering/l1/r1?x=1')
+  })
+
+  it('passes the deep link on to /nytt-losenord', async () => {
+    const user = userEvent.setup()
+    const from = { pathname: '/catering/l1/r1', search: '?x=1' }
+    const login = vi.fn().mockResolvedValue('new-password')
+    renderLogin({ from }, { ...auth, login })
+    await user.type(screen.getByLabelText('E-post'), 'a@b.se')
+    await user.type(screen.getByLabelText('Lösenord'), 'hemligt123')
+    await user.click(screen.getByRole('button', { name: /Logga in/ }))
+    expect(await screen.findByTestId('where')).toHaveTextContent('/nytt-losenord /catering/l1/r1')
   })
 })

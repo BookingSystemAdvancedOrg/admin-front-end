@@ -461,6 +461,13 @@ describe('Offer steps: 1 granska, 2 signera, 3 skicka', () => {
   })
   const stepOf = (name: string) => within(screen.getByRole('list', { name: 'Steg' })).getByText(name).closest('li') as HTMLElement
 
+  it('legacy order: staff see who signs at the sign step', async () => {
+    role = 'staff_user'
+    getRequest.mockResolvedValue(offered(2))
+    renderAt()
+    expect(await screen.findByText('Ägaren signerar med BankID')).toBeInTheDocument()
+  })
+
   it('keeps Skicka till kunden locked until the restaurant has signed with BankID', async () => {
     getRequest.mockResolvedValue(offered(2))
     renderAt()
@@ -718,6 +725,57 @@ describe('Customer signs first, then the restaurant', () => {
     expect(await screen.findByText('Klart. Avtalet är bindande.', {}, { timeout: 3000 })).toBeInTheDocument()
     const sig = screen.getByRole('heading', { name: 'Signerad av båda parter' }).closest('section') as HTMLElement
     expect(within(sig).getAllByRole('term').map((t) => t.textContent).slice(0, 3)).toEqual(['Kunden', 'Tid', 'Restaurangen'])
+  })
+
+  it('customer_signed: owner lands once on the sign step, focus on the button, no BankID start, steps above Kund', async () => {
+    const scrolled = vi.fn()
+    Element.prototype.scrollIntoView = scrolled
+    restaurantSign.mockReset()
+    getRequest.mockResolvedValue(cf({ status: 'customer_signed', countersignBy: '2027-02-19' }))
+    renderAt()
+    const button = await screen.findByRole('button', { name: 'Signera med BankID' })
+    const card = screen.getByRole('region', { name: 'Offertens steg' })
+    await waitFor(() => expect(button).toHaveFocus())
+    expect(card).toHaveClass('is-landed')
+    expect(scrolled.mock.contexts[0]).toBe(card)
+    expect(restaurantSign).not.toHaveBeenCalled()
+    const kund = screen.getByRole('heading', { name: 'Kund' })
+    expect(card.compareDocumentPosition(kund) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  it('customer_signed: following an in-app link to another signed request lands again', async () => {
+    Element.prototype.scrollIntoView = vi.fn()
+    restaurantSign.mockReset()
+    getRequest.mockImplementation(async (_l: string, id: string) =>
+      cf({ requestId: id, status: 'customer_signed', countersignBy: '2027-02-19' }))
+    function Jump() {
+      const nav = useNavigate()
+      return <button onClick={() => nav('/catering/loc-1/req-2')}>Gå till nästa</button>
+    }
+    const user = userEvent.setup()
+    render(
+      <MemoryRouter initialEntries={['/catering/loc-1/req-1']}>
+        <Jump />
+        <Routes>
+          <Route path="/catering/:locationId/:requestId" element={<CateringRequestPage />} />
+        </Routes>
+      </MemoryRouter>,
+    )
+    const card = await screen.findByRole('region', { name: 'Offertens steg' })
+    await waitFor(() => expect(card).toHaveClass('is-landed'))
+    await waitFor(() => expect(screen.getByRole('region', { name: 'Offertens steg' })).not.toHaveClass('is-landed'), { timeout: 4000 })
+    await user.click(screen.getByRole('button', { name: 'Gå till nästa' }))
+    await waitFor(() => expect(getRequest).toHaveBeenCalledWith('loc-1', 'req-2'))
+    await waitFor(() => expect(screen.getByRole('region', { name: 'Offertens steg' })).toHaveClass('is-landed'))
+  }, 10000)
+
+  it('customer_signed: staff see who signs, no button and no landing', async () => {
+    role = 'staff_user'
+    getRequest.mockResolvedValue(cf({ status: 'customer_signed', countersignBy: '2027-02-19' }))
+    renderAt()
+    expect(await screen.findByText('Ägaren signerar med BankID')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Signera med BankID' })).toBeNull()
+    expect(screen.getByRole('region', { name: 'Offertens steg' })).not.toHaveClass('is-landed')
   })
 
   it('explains awaiting_customer and countersign_expired from the server', async () => {

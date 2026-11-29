@@ -1,7 +1,7 @@
 import { errorText } from '../../shared/errors'
 import { useState } from 'react'
 import type { FormEvent } from 'react'
-import { Navigate, useNavigate } from 'react-router-dom'
+import { Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from './useAuth'
 import { AuthLayout } from './AuthLayout'
 import { meetsAllRules, passwordProblem } from './passwordRules'
@@ -12,6 +12,7 @@ import { ErrorNote } from '../../shared/ErrorNote'
 export default function NewPasswordPage() {
   const { hasPendingNewPassword, finishNewPassword } = useAuth()
   const navigate = useNavigate()
+  const target = (useLocation().state as { from?: { pathname?: string; search?: string } } | null)?.from
   const [password, setPassword] = useState('')
   const [confirm, setConfirm] = useState('')
   const [error, setError] = useState<string | null>(null)
@@ -36,7 +37,7 @@ export default function NewPasswordPage() {
     setBusy(true)
     try {
       await finishNewPassword(password)
-      navigate('/', { replace: true })
+      navigate(target?.pathname ? target.pathname + (target.search ?? '') : '/', { replace: true })
     } catch (err) {
       setError(
         errorText(err, 'Lösenordet byttes inte.'),

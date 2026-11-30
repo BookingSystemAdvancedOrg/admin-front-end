@@ -282,7 +282,7 @@
   color: var(--on-slip);
   font: 700 18px/1.2 var(--sans);
   letter-spacing: 0.01em;
-  box-shadow: 0 1px 2px rgb(26 18 14 / 0.18), inset 0 1px 0 transparent;
+  box-shadow: inset 0 1px 0 transparent;
 }
 
 .table-chip-link.order-place--table:hover {
@@ -453,7 +453,6 @@
   background: var(--slip);
   border-color: var(--slip);
   color: var(--on-slip);
-  box-shadow: var(--elev-1);
 }
 
 .kds {

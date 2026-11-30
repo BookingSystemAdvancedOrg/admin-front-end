@@ -43,7 +43,7 @@
   border: 0;
   border-radius: var(--r-pill);
   color: var(--ink);
-  box-shadow: var(--liquid-edge), var(--elev-1);
+  box-shadow: var(--liquid-edge);
   transition: scale var(--dur-fast) var(--ease-out);
 }
 

@@ -259,7 +259,7 @@
   border: 0;
   border-radius: var(--r-md);
   background: var(--glass-text-bg) var(--liquid-sheen);
-  box-shadow: var(--liquid-edge), var(--elev-1);
+  box-shadow: var(--liquid-edge);
   color: var(--ink);
   font: inherit;
   text-align: left;
@@ -419,7 +419,7 @@
   height: var(--shape-h);
   border-radius: 14px;
   background: var(--st-free);
-  box-shadow: var(--liquid-edge), var(--elev-1);
+  box-shadow: var(--liquid-edge);
   transform: translate(-50%, -50%) rotate(var(--rot));
   transition:
     transform var(--dur-fast) var(--ease-out),
@@ -449,7 +449,7 @@
 .to-map-table.is-selected .to-map-top {
   outline-color: var(--st-ring);
   outline-offset: 3px;
-  box-shadow: var(--liquid-edge), var(--elev-2);
+  box-shadow: var(--liquid-edge);
 }
 
 .to-map-table:focus-visible .to-map-top {
@@ -459,7 +459,7 @@
 
 .to-map-table.is-selected:focus-visible .to-map-top {
   outline-color: var(--st-ring);
-  box-shadow: 0 0 0 7px var(--focus), var(--elev-2);
+  box-shadow: 0 0 0 7px var(--focus);
 }
 
 .to-map-table.is-highlight .to-map-top {
@@ -481,8 +481,8 @@
 
 @media (hover: hover) {
   .to-map-table:not(.is-disabled):hover .to-map-top {
-    transform: translate(-50%, calc(-50% - 2px)) rotate(var(--rot));
-    box-shadow: var(--liquid-edge), var(--elev-2);
+    transform: translate(-50%, -50%) rotate(var(--rot));
+    box-shadow: var(--liquid-edge);
   }
 }
 
@@ -660,7 +660,7 @@
   border: 0;
   border-radius: var(--r-pill);
   background: var(--glass-text-bg) var(--liquid-sheen);
-  box-shadow: var(--liquid-edge), var(--elev-1);
+  box-shadow: var(--liquid-edge);
   color: var(--ink);
   font: inherit;
   font-weight: var(--fw-strong);
@@ -816,7 +816,7 @@
   padding: var(--space-2);
   border-radius: var(--r-lg);
   background: var(--glass-text-bg) var(--liquid-sheen);
-  box-shadow: var(--liquid-edge), var(--elev-1);
+  box-shadow: var(--liquid-edge);
 }
 
 .to-root--monitor .to-cats button {
@@ -830,7 +830,7 @@
   min-width: 0;
   border-radius: var(--r-md);
   background: var(--glass-text-bg) var(--liquid-sheen);
-  box-shadow: var(--liquid-edge), var(--elev-1);
+  box-shadow: var(--liquid-edge);
   outline: 1.5px solid transparent;
   outline-offset: -1.5px;
   transition:
@@ -841,7 +841,7 @@
 
 /* Chosen: the tile keeps its own glass, lifted a step; the stepper shows the count. */
 .to-tile.has-count {
-  box-shadow: var(--liquid-edge), var(--elev-2);
+  box-shadow: var(--liquid-edge);
 }
 
 .to-tile-main {
@@ -983,7 +983,7 @@
   padding: 2px;
   border-radius: var(--r-pill);
   background: var(--glass-pop);
-  box-shadow: var(--liquid-edge), var(--elev-1);
+  box-shadow: var(--liquid-edge);
   animation: to-tstep-in var(--dur-base, 220ms) var(--ease-out) both;
 }
 
@@ -1001,7 +1001,7 @@
 @keyframes to-tstep-nudge {
   35% {
     transform: scale(1.04);
-    box-shadow: var(--elev-2);
+    box-shadow: none;
   }
 }
 
@@ -1739,7 +1739,6 @@
     animation: none;
   }
 
-  .to-map-table:not(.is-disabled):hover .to-map-top,
   .to-map-table:not(.is-disabled):active .to-map-top {
     transform: translate(-50%, -50%) rotate(var(--rot));
   }

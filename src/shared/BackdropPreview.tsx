@@ -110,14 +110,20 @@ export function BackdropPreview({
               Ta bort
             </button>
           )}
-          <button
-            type="button"
-            className="btn primary square"
-            disabled={selected}
-            onClick={(e) => onUse(item.id, e.clientX || e.clientY ? { x: e.clientX, y: e.clientY } : undefined)}
-          >
-            {selected ? 'Används som bakgrund' : 'Använd som bakgrund'}
-          </button>
+          {selected ? (
+            <span className="bg-preview-status" role="status">
+              <Icon name="check" size={16} />
+              Används som bakgrund
+            </span>
+          ) : (
+            <button
+              type="button"
+              className="btn primary square bg-preview-use"
+              onClick={(e) => onUse(item.id, e.clientX || e.clientY ? { x: e.clientX, y: e.clientY } : undefined)}
+            >
+              Använd som bakgrund
+            </button>
+          )}
         </div>
       </div>
     </ModalOverlay>

@@ -604,7 +604,7 @@
 .board-chip.active {
   background: var(--slip);
   color: var(--on-slip);
-  box-shadow: var(--elev-1);
+  box-shadow: none;
 }
 
 .move-floor h3 {
@@ -643,7 +643,7 @@
 .move-table.active {
   background: var(--slip);
   color: var(--on-slip);
-  box-shadow: var(--elev-1);
+  box-shadow: none;
 }
 
 .move-table-label {

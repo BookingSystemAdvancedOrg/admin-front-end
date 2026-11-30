@@ -811,7 +811,7 @@
   height: 27px;
   border-radius: var(--r-pill);
   background: var(--bq-snow);
-  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
+  box-shadow: none;
   transition: transform 180ms var(--e-move, var(--ease)), scale var(--m-press, 100ms) var(--e-out, var(--ease));
 }
 

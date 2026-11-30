@@ -133,7 +133,7 @@ describe('no edges', () => {
   })
 
   it('removes the brand package rings that use non-edge colours', () => {
-    expect(layer).toMatch(/\.bq-btn--secondary:hover:not\(:disabled\)\s*\{\s*box-shadow:\s*var\(--bq-shadow-sm\)\s*!important/)
+    expect(layer).toMatch(/\.bq-btn--secondary:hover:not\(:disabled\)\s*\{\s*box-shadow:\s*none\s*!important/)
     expect(layer).toMatch(/\.bq-card--danger\s*\{\s*box-shadow:\s*var\(--bq-shadow-md\)\s*!important/)
   })
 

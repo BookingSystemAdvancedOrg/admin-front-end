@@ -83,7 +83,7 @@ hr {
    sekundärknappen vid hovring, det röda kortet och felfält. Djupet står kvar,
    felet visas med en röd ton i fältet i stället för en ram. */
 .bq-btn--secondary:hover:not(:disabled) {
-  box-shadow: var(--bq-shadow-sm) !important;
+  box-shadow: none !important;
 }
 .bq-card--danger {
   box-shadow: var(--bq-shadow-md) !important;

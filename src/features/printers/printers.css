@@ -215,7 +215,7 @@
 
 .pset-kind-btn.is-on {
   background: var(--surface, #fff);
-  box-shadow: var(--shadow);
+  box-shadow: none;
   color: var(--ink);
 }
 
@@ -319,7 +319,6 @@
   border-radius: 50%;
   background: var(--accent);
   color: var(--on-accent);
-  box-shadow: var(--shadow);
 }
 
 /* Flödet: välj sort, namn, klart. */
@@ -369,10 +368,6 @@
 .pset-pick-tile--annat {
   --k: var(--kind-annat);
   --k-bg: var(--kind-annat-bg);
-}
-
-.pset-pick-tile:hover {
-  transform: translateY(-2px);
 }
 
 .pset-pick-tile.is-on {

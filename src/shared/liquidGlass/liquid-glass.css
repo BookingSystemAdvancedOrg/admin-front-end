@@ -115,9 +115,9 @@ body::before {
 :root[data-theme='dark'] [data-glass='panel'] { --lg-veil-center: 0.66; }
 :root[data-theme='dark'] [data-glass='bar'] { --lg-veil-center: 0.76; }
 :root[data-theme='dark'] [data-glass='control'] { --lg-veil-center: 0.66; }
-/* Small surfaces get a shadow to scale (a big soft halo around a pill reads as blur). */
-[data-glass='control'] { --lg-shadow: 0 4px 10px -6px rgb(26 18 14 / 0.4), 0 1px 2px rgb(26 18 14 / 0.12); }
-:root[data-theme='dark'] [data-glass='control'] { --lg-shadow: 0 4px 10px -6px rgb(0 0 0 / 0.6), 0 1px 2px rgb(0 0 0 / 0.3); }
+/* Controls (buttons) cast no shadow: flat, no light underneath (owner 2026-11-30). */
+[data-glass='control'] { --lg-shadow: 0 0 0 0 transparent; }
+:root[data-theme='dark'] [data-glass='control'] { --lg-shadow: 0 0 0 0 transparent; }
 [data-glass='pop'] { --lg-shadow: 0 14px 30px -14px rgb(26 18 14 / 0.5), 0 2px 6px -3px rgb(26 18 14 / 0.22); }
 :root[data-theme='dark'] [data-glass='pop'] { --lg-shadow: 0 14px 30px -12px rgb(0 0 0 / 0.7), 0 2px 6px -3px rgb(0 0 0 / 0.4); }
 

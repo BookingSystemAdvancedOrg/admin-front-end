@@ -1,0 +1,110 @@
+/* Avaktivera till (PauseDialog.tsx, PauseOptions.tsx). */
+
+.pause-dialog {
+  width: 420px;
+  gap: 14px;
+}
+
+.pause-options {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.pause-label {
+  font: 600 13px/1.3 var(--sans);
+  color: var(--muted);
+}
+
+.pause-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.pause-option {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: var(--r-md);
+  background: var(--glass-well, var(--glass-fill, transparent));
+  color: var(--ink);
+  font: 500 15px/1.2 var(--sans);
+  text-align: left;
+}
+
+.pause-option:hover:not(:disabled) {
+  filter: brightness(0.97);
+}
+
+.pause-option:focus-visible {
+  outline: 2px solid var(--accent, var(--ink));
+  outline-offset: 2px;
+}
+
+.pause-option.is-on {
+  background: color-mix(in srgb, var(--accent, var(--ink)) 12%, transparent);
+}
+
+.pause-option:disabled {
+  opacity: 0.6;
+}
+
+.pause-dot {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  /* Kanter är avstängda i hela appen (edges.css): ringen ritas med en toning. */
+  background: radial-gradient(circle, transparent 0 6px, var(--muted) 6.5px 9px);
+}
+
+.pause-option.is-on .pause-dot {
+  background:
+    radial-gradient(circle, var(--accent, var(--ink)) 0 4px, transparent 4.5px),
+    radial-gradient(circle, transparent 0 6px, var(--accent, var(--ink)) 6.5px 9px);
+}
+
+.pause-custom {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.pause-custom .datetime-input {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  width: 100%;
+}
+
+.pause-custom .datetime-input > * {
+  flex: 1 1 140px;
+  min-width: 0;
+}
+
+.pause-error {
+  font: 400 13px/1.4 var(--sans);
+  color: var(--danger-ink, var(--danger));
+}
+
+@media (max-width: 480px) {
+  .pause-option {
+    min-height: 48px;
+  }
+}
+
+.pause-custom .date-input,
+.pause-custom .time-input {
+  min-height: 44px;
+}
+
+.pause-custom .date-input input,
+.pause-custom input.time-input {
+  min-height: 44px;
+  width: 100%;
+  box-sizing: border-box;
+}

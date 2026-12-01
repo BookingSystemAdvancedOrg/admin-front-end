@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import {
   dishStatus,
+  effectiveActive,
+  pauseError,
+  pausePresetOf,
+  pauseUntil,
   dishStatusLabel,
   matchesStatus,
   utcToZonedInput,
@@ -87,5 +91,90 @@ describe('matchesStatus', () => {
     expect(matchesStatus('active', 'expired')).toBe(false)
     expect(matchesStatus('inactive', 'expired')).toBe(false)
     expect(matchesStatus('alla', 'expired')).toBe(true)
+  })
+})
+
+describe('pauseUntil', () => {
+  it('rest of day ends 05:00 local the next morning, or today before 05:00', () => {
+    // 2026-12-01 20:00 UTC = 21:00 Stockholm
+    expect(pauseUntil('rest', new Date('2026-12-01T20:00:00Z'), TZ)).toBe('2026-12-02T04:00:00Z')
+    // 02:00 local on the 2nd: still tonight, ends 05:00 the same day
+    expect(pauseUntil('rest', new Date('2026-12-02T01:00:00Z'), TZ)).toBe('2026-12-02T04:00:00Z')
+    // exactly 05:00 local: next day
+    expect(pauseUntil('rest', new Date('2026-12-02T04:00:00Z'), TZ)).toBe('2026-12-03T04:00:00Z')
+  })
+
+  it('tomorrow is the same 05:00 one calendar day later', () => {
+    expect(pauseUntil('tomorrow', new Date('2026-12-01T20:00:00Z'), TZ)).toBe('2026-12-03T04:00:00Z')
+  })
+
+  it('uses calendar days across the spring DST change (2026-03-29)', () => {
+    // 28 Mar 21:00 local (CET): rest = 29 Mar 05:00 CEST = 03:00Z
+    expect(pauseUntil('rest', new Date('2026-03-28T20:00:00Z'), TZ)).toBe('2026-03-29T03:00:00Z')
+    // tomorrow = 30 Mar 05:00 CEST = 03:00Z (23 h after, not 24)
+    expect(pauseUntil('tomorrow', new Date('2026-03-28T20:00:00Z'), TZ)).toBe('2026-03-30T03:00:00Z')
+    // from 27 Mar evening, tomorrow crosses the change: 29 Mar 05:00 CEST
+    expect(pauseUntil('tomorrow', new Date('2026-03-27T20:00:00Z'), TZ)).toBe('2026-03-29T03:00:00Z')
+  })
+
+  it('uses calendar days across the autumn change (2026-10-25)', () => {
+    expect(pauseUntil('tomorrow', new Date('2026-10-24T20:00:00Z'), TZ)).toBe('2026-10-26T04:00:00Z')
+  })
+
+  it('forever is null, custom converts the local input, empty custom is invalid', () => {
+    const now = new Date('2026-12-01T10:00:00Z')
+    expect(pauseUntil('forever', now, TZ)).toBeNull()
+    expect(pauseUntil('custom', now, TZ, '2026-12-03T14:00')).toBe('2026-12-03T13:00:00Z')
+    expect(pauseUntil('custom', now, TZ, '')).toBeUndefined()
+    expect(pauseUntil('custom', now, TZ, '2027-03-28T02:30')).toBeUndefined()
+  })
+})
+
+describe('pauseError', () => {
+  const now = new Date('2026-12-01T10:00:00Z')
+  it('accepts null and a time within 366 days', () => {
+    expect(pauseError(null, now)).toBeNull()
+    expect(pauseError('2026-12-01T10:00:01Z', now)).toBeNull()
+    expect(pauseError('2027-12-02T10:00:00Z', now)).toBeNull()
+  })
+  it('rejects past, now, too far ahead and unparsable', () => {
+    expect(pauseError('2026-12-01T10:00:00Z', now)).toMatch(/passerat/)
+    expect(pauseError('2026-11-30T10:00:00Z', now)).toMatch(/passerat/)
+    expect(pauseError('2027-12-03T10:00:00Z', now)).toMatch(/366/)
+    expect(pauseError(undefined, now)).toMatch(/Välj/)
+  })
+})
+
+describe('pause status', () => {
+  const base = { active: false, availableFrom: null, availableUntil: null }
+  const now = new Date('2026-12-02T12:00:00Z')
+
+  it('shows "Av till ..." with the paused time, plain "Av" when indefinite', () => {
+    expect(dishStatusLabel({ ...base, inactiveUntil: '2026-12-03T13:00:00Z' }, now, TZ)).toBe('Av till 3 dec. 14:00')
+    expect(dishStatusLabel({ ...base, inactiveUntil: null }, now, TZ)).toBe('Av')
+    expect(dishStatus({ ...base }, now)).toBe('off')
+  })
+
+  it('a lapsed pause is active again, a future one is not', () => {
+    expect(effectiveActive({ ...base, inactiveUntil: '2026-12-02T11:59:59Z' }, now)).toBe(true)
+    expect(effectiveActive({ ...base, inactiveUntil: '2026-12-02T12:00:00Z' }, now)).toBe(true)
+    expect(effectiveActive({ ...base, inactiveUntil: '2026-12-02T12:00:01Z' }, now)).toBe(false)
+    expect(dishStatus({ ...base, inactiveUntil: '2026-12-02T11:00:00Z' }, now)).toBe('active')
+    expect(dishStatusLabel({ ...base, inactiveUntil: '2026-12-02T11:00:00Z' }, now, TZ)).toBe('Aktiv')
+  })
+
+  it('a lapsed pause still obeys the availability window', () => {
+    const d = { ...base, inactiveUntil: '2026-12-02T11:00:00Z', availableUntil: '2026-12-02T11:30:00Z' }
+    expect(dishStatus(d, now)).toBe('expired')
+  })
+})
+
+describe('pausePresetOf', () => {
+  const now = new Date('2026-12-01T20:00:00Z')
+  it('maps a stored pause back to its option', () => {
+    expect(pausePresetOf(null, now, TZ)).toBe('forever')
+    expect(pausePresetOf('2026-12-02T04:00:00Z', now, TZ)).toBe('rest')
+    expect(pausePresetOf('2026-12-03T04:00:00Z', now, TZ)).toBe('tomorrow')
+    expect(pausePresetOf('2026-12-05T10:00:00Z', now, TZ)).toBe('custom')
   })
 })

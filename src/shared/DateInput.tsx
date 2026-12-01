@@ -226,9 +226,10 @@ export function DateTimeInput({
   value,
   onChange,
   min,
+  max,
   timeLabel,
   ...rest
-}: Common & { min?: string; timeLabel: string }) {
+}: Common & { min?: string; max?: string; timeLabel: string }) {
   const [date, setDate] = useState(value.slice(0, 10))
   const [time, setTime] = useState(value.slice(11, 16))
 
@@ -251,6 +252,7 @@ export function DateTimeInput({
         {...rest}
         value={date}
         min={min}
+        max={max}
         onChange={(e) => {
           setDate(e.target.value)
           emit(e.target.value, time)

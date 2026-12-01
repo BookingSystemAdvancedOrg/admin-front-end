@@ -112,4 +112,35 @@ describe('shouldOpenRow', () => {
     expect(shouldOpenRow(outside, row)).toBe(false)
     expect(shouldOpenRow(null, row)).toBe(false)
   })
+
+  describe('pause', () => {
+    const paused: Dish = { ...dish, active: false, inactiveUntil: '2026-12-03T13:00:00Z' }
+    const now = new Date('2026-12-01T12:00:00Z')
+
+    it('shows "Av till ..." as a button that reopens the pause dialog', async () => {
+      const onPause = vi.fn()
+      const { user } = setup({ dish: paused, now, onPause })
+      expect(screen.getByRole('switch')).toHaveAttribute('aria-checked', 'false')
+      await user.click(screen.getByRole('button', { name: 'Av till 3 dec. 14:00' }))
+      expect(onPause).toHaveBeenCalledWith(paused)
+    })
+
+    it('plain "Av" when indefinite', () => {
+      setup({ dish: { ...paused, inactiveUntil: null }, now, onPause: vi.fn() })
+      expect(screen.getByRole('button', { name: 'Av' })).toBeInTheDocument()
+    })
+
+    it('a lapsed pause shows Aktiv with the switch on and no pause button', () => {
+      setup({ dish: paused, now: new Date('2026-12-03T13:00:01Z'), onPause: vi.fn() })
+      expect(screen.getByRole('switch')).toHaveAttribute('aria-checked', 'true')
+      expect(screen.getByText('Aktiv')).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: /^Av/ })).toBeNull()
+    })
+
+    it('viewers cannot change the pause', () => {
+      setup({ dish: paused, now, canEdit: false, onPause: vi.fn() })
+      expect(screen.queryByRole('button', { name: /Av till/ })).toBeNull()
+      expect(screen.getByText('Av till 3 dec. 14:00')).toBeInTheDocument()
+    })
+  })
 })

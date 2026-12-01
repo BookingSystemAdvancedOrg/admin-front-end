@@ -3,6 +3,7 @@ import { Bar, Button, Field, Input, Modal } from '@booqy/brand'
 import { BrandSelect as Select } from '../../shared/Select'
 import { errorText } from '../../shared/errors'
 import { listMenuItems, menuImageUrl, type MenuItem } from '../meny/menuApi'
+import { effectiveActive } from '../meny/schedule'
 import { ERRORS, GOALS, createCampaign, newCampaignId, suggestCopy, type Goal } from './api'
 import './annonser.css'
 import { ErrorActions } from '../../shared/ErrorNote'
@@ -36,7 +37,7 @@ export default function AdWizard({ locationId, onClose, onCreated }: {
 
   useEffect(() => {
     listMenuItems(locationId)
-      .then((items) => setDishes(items.filter((i) => i.active && i.imageKey && !i.alcohol)))
+      .then((items) => setDishes(items.filter((i) => effectiveActive(i, new Date()) && i.imageKey && !i.alcohol)))
       .catch(() => setDishes([]))
   }, [locationId])
 

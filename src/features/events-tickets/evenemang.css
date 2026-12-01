@@ -333,3 +333,102 @@
   justify-self: start;
   padding-inline: 0;
 }
+
+/* Köp: en platt lista. Telefon och smalt kort: varje köp är en rad med köparen
+   överst och tre rubricerade värden under. Från 600 px (kortets bredd): en tabell. */
+.evenemang-order-tiles {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.evenemang-orders {
+  container-type: inline-size;
+}
+.evenemang-orders-head {
+  display: none;
+  text-align: left;
+}
+.evenemang-orders-head > span {
+  text-align: left;
+}
+.evenemang-order {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--bq-space-2) var(--bq-space-3);
+  padding: var(--bq-space-3) 0;
+  text-align: left;
+  border-top: 1px solid var(--bq-line);
+}
+.evenemang-order-buyer {
+  grid-column: 1 / -1;
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.evenemang-order-cell {
+  min-width: 0;
+  text-align: left;
+  justify-self: start;
+}
+.evenemang-order-cell::before {
+  content: attr(data-label);
+  display: block;
+  margin-bottom: 2px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--bq-muted);
+}
+.evenemang-order-actions {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--bq-space-2);
+}
+.evenemang-order-actions:empty {
+  display: none;
+}
+@container (min-width: 600px) {
+  .evenemang-orders-head,
+  .evenemang-order {
+    grid-template-columns: minmax(0, 2fr) 5rem minmax(0, 1fr) minmax(0, 1.3fr) minmax(0, 1fr) 10rem;
+    align-items: center;
+    gap: var(--bq-space-3);
+  }
+  .evenemang-orders-head {
+    display: grid;
+    padding: 0 0 var(--bq-space-2);
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--bq-muted);
+  }
+  .evenemang-order-buyer,
+  .evenemang-order-actions {
+    grid-column: auto;
+  }
+  .evenemang-order-cell::before {
+    display: none;
+  }
+  .evenemang-order-actions {
+    justify-content: flex-end;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 0;
+  }
+  .evenemang-order-actions:empty {
+    display: block;
+  }
+}
+@media (pointer: coarse) {
+  .evenemang-order-actions .bq-btn {
+    min-height: 44px;
+  }
+}
+/* Radera: fakta i bekräftelseruten och radåtgärden. */
+.evenemang-delete-facts {
+  display: inline-flex;
+  gap: var(--bq-space-2);
+  align-items: baseline;
+}
+.evenemang-table td.evenemang-row-actions {
+  text-align: right;
+  white-space: nowrap;
+}

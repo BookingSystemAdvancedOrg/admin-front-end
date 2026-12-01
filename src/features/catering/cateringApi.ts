@@ -322,6 +322,8 @@ export interface CateringRequest extends RequestSummary {
   version: number
   customerEmail: string
   customerPhone: string
+  /** Hur kunden fick offerten: e-post alltid, SMS bara till ett mobilnummer (servern). */
+  guestChannels?: ('email' | 'sms')[]
   orgNumber?: string
   invoiceReference?: string
   deliveryAddress?: { street: string; postalCode: string; city: string }
@@ -649,10 +651,11 @@ function mockDetail(r: RequestSummary, locationId: string): CateringRequest {
       signatory: { name: 'Karin Holm', role: 'VD', authorityConfirmed: true },
       request: { lines, portions: 120, guests: 60, equipmentReturn: 'not_cleaned', cleaningTrays: 9, cleaningFeePerTray: 9900,
         ...totals },
-      offer, offers: [offer], validUntil: '2026-12-06', sentToCustomerAt: offer.createdAt,
+      offer, offers: [offer], validUntil: '2026-12-06', sentToCustomerAt: offer.createdAt, guestChannels: ['email', 'sms'],
       signing: { offerVersion: 1, customer: { name: 'Karin Holm', method: 'bankid', signedAt: r.customerSignedAt } },
       history: [...base.history,
         { action: 'offer_version', by: 'owner', at: offer.createdAt!, version: 1 },
+        { action: 'offer_sent_to_customer', by: 'owner', at: offer.createdAt!, version: 1, channels: ['email', 'sms'] },
         { action: 'signed_customer_pending', by: 'customer', at: r.customerSignedAt!, version: 1 }],
     }
   }

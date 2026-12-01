@@ -69,6 +69,8 @@ export const createEvent = (loc: string, body: NewEvent) =>
 export const getEvent = (loc: string, id: string) => apiFetch<EventDetail>(ev(loc, id))
 export const updateEvent = (loc: string, id: string, body: { title: string; description: string; settings: Settings; series?: Series; version: number; imageKey?: string; imageAlt?: string }) =>
   apiFetch<EventDetail>(ev(loc, id), { method: 'PUT', body: JSON.stringify(body) })
+/** Mjuk radering (servern behåller raden för bokföringen). 409 has_active_tickets med activeTickets (antal) om det finns aktiva biljetter. */
+export const deleteEvent = (loc: string, id: string) => apiFetch<void>(ev(loc, id), { method: 'DELETE' })
 export const publishEvent = (loc: string, id: string, version: number) =>
   apiFetch<EventDetail>(`${ev(loc, id)}/publish`, { method: 'POST', body: JSON.stringify({ version }) })
 export const updateTicketType = (loc: string, id: string, typeId: string, body: TicketTypeEdit) =>
@@ -129,6 +131,29 @@ export function ticketLabel(t: Pick<Ticket, 'status' | 'resale'>): string {
   return t.resale ? `${base} (${RESALE_LABEL[t.resale].toLowerCase()})` : base
 }
 
+/** Köpets status för ägaren: Betald, Delvis återbetald, Återbetald eller Obetald. */
+export function orderStatus(o: Pick<Order, 'status' | 'amountOre' | 'refundedOre'>): string {
+  if (o.amountOre > 0 && o.refundedOre >= o.amountOre) return 'Återbetald'
+  if (o.refundedOre > 0) return 'Delvis återbetald'
+  if (o.status === 'paid') return 'Betald'
+  return 'Obetald'
+}
+
+/**
+ * Summan överst: sålda biljetter (giltiga, insläppta och bortgivna) och intäkt efter återbetalningar.
+ * Obetalda köp och andrahandsköp räknas inte: de ger inga nya platser och samma pengar byter bara ägare.
+ */
+export function orderTotals(orders: Order[]): { tickets: number; revenueOre: number } {
+  let tickets = 0
+  let revenueOre = 0
+  for (const o of orders) {
+    if (o.resale || (o.status !== 'paid' && o.status !== 'partly_refunded' && o.status !== 'refunded')) continue
+    tickets += o.tickets.filter((t) => t.status === 'valid' || t.status === 'checked_in' || t.status === 'transferred' || t.resale === 'sold').length
+    revenueOre += o.amountOre - o.refundedOre
+  }
+  return { tickets, revenueOre }
+}
+
 /** Ett tillfälle som har passerat, är inställt eller klart går inte att ändra. */
 export function occurrenceOpen(o: Occurrence, now = Date.now()): boolean {
   return o.status === 'scheduled' && new Date(o.endAt).getTime() > now
@@ -147,6 +172,7 @@ export const ERRORS: Record<string, string> = {
   invalid_window: 'Tiderna går inte ihop. Slutet ska vara efter starten, och försäljningen ska stänga före slutet.',
   invalid_series: 'Upprepningen är för lång. Välj ett slutdatum högst ett år fram.',
   invalid_state: 'Det går inte längre, för evenemanget är inställt eller redan över.',
+  has_active_tickets: 'Evenemanget har sålda biljetter. Avboka och återbetala först.',
   has_sales: 'Biljettypen har redan sålts, så den kan inte tas bort.',
   changed_retry: 'Någon annan ändrade samtidigt. Nu visas det senaste. Gör din ändring igen.',
   stripe_unavailable: `Pengarna kunde inte betalas tillbaka just nu, för Stripe svarar inte. ${NOT_YOUR_FAULT}`,

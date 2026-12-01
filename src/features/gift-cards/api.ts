@@ -19,13 +19,17 @@ const card = (id: string) => `/tenant/gift-cards/${encodeURIComponent(id)}`
 
 export const getSettings = () => apiFetch<Settings>('/tenant/gift-cards/settings')
 export const saveSettings = (s: Settings) => apiFetch<Settings>('/tenant/gift-cards/settings', { method: 'PUT', body: JSON.stringify(s) })
-export const listCards = (status?: CardStatus, cursor?: string | null) => {
+export const listCards = (status?: CardStatus, cursor?: string | null, search?: string) => {
   const q = new URLSearchParams()
   if (status) q.set('status', status)
   if (cursor) q.set('cursor', cursor)
+  if (search) q.set('q', search)
   const qs = q.toString()
   return apiFetch<Listing>(`/tenant/gift-cards${qs ? `?${qs}` : ''}`)
 }
+/** Sökrutans text som servern ska matcha: versaler, utan mellanslag och bindestreck. */
+export const searchText = (raw: string) => raw.replace(/[\s*-]+/g, '').toUpperCase()
+
 export const getCard = (id: string) => apiFetch<CardDetail>(card(id))
 export const extendCard = (id: string, expiresAt: string, reason: string) =>
   apiFetch<Card>(`${card(id)}/adjust`, { method: 'POST', body: JSON.stringify({ txId: newTxId(), expiresAt, reason }) })

@@ -612,6 +612,20 @@ html.is-saving .btn:disabled {
     overflow: hidden;
   }
 }
+/* Menyn ryms inte i fönstret: den följer med sidans rullning i stället för att
+   rulla för sig (AdminLayout sätter klassen). Då finns bara EN rullning. */
+@media (min-width: 901px) {
+  .admin-sidebar.admin-sidebar--flow,
+  .admin-sidebar.admin-sidebar--flow.liquid--full {
+    position: relative;
+    height: auto;
+    overflow: visible;
+  }
+  .admin-sidebar--flow .admin-sidebar-scroll {
+    flex: 0 0 auto;
+    overflow: visible;
+  }
+}
 .admin-sidebar--pouring {
   background: var(--glass);
   --liquid: 255, 255, 255;

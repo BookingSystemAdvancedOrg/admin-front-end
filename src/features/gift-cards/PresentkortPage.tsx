@@ -1,5 +1,5 @@
 import { useLiveRefresh } from '../../shared/live'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Bar, Button, Card, Field, Input, Modal, StatTile, toast } from '@booqy/brand'
 import { AdminTopbar } from '../../shared/AdminTopbar'
 import { errorText } from '../../shared/errors'
@@ -18,8 +18,10 @@ import {
   refundCard,
   resendCode,
   saveSettings,
+  searchText,
   stockholmDate,
   type CardDetail,
+  type Card as GiftCard,
   type Listing,
   type Settings,
 } from './api'
@@ -74,10 +76,34 @@ function GiftCards({ owner }: { owner: boolean }) {
   }, [])
 
   useEffect(() => { void load() }, [load])
+  // Sökningen görs av servern (alla kort, inte bara första sidan); senaste sökningen vinner.
+  const term = searchText(search)
+  const [found, setFound] = useState<{ term: string; cards: GiftCard[] } | null>(null)
+  const [searchError, setSearchError] = useState<string | null>(null)
+  const latest = useRef('')
+  const runSearch = useCallback(async (t: string) => {
+    latest.current = t
+    try {
+      const res = await listCards(undefined, null, t)
+      if (latest.current === t) { setFound({ term: t, cards: res.cards }); setSearchError(null) }
+    } catch (err) {
+      if (latest.current === t) setSearchError(errorText(err, 'Sökningen misslyckades.', ERRORS))
+    }
+  }, [])
+  useEffect(() => {
+    if (!term) { latest.current = ''; setFound(null); setSearchError(null); return }
+    const id = window.setTimeout(() => { void runSearch(term) }, 250)
+    return () => window.clearTimeout(id)
+  }, [term, runSearch])
   // Levande: kort som säljs eller löses in på en annan plats syns av sig själva.
-  useLiveRefresh(async () => setListing(await listCards()))
+  useLiveRefresh(async () => {
+    setListing(await listCards())
+    if (latest.current) await runSearch(latest.current)
+  })
 
-  const cards = (listing?.cards ?? []).filter((c) => !search.trim() || c.last4.endsWith(search.trim().toUpperCase()))
+  const searching = term !== ''
+  const searchDone = searching && found?.term === term
+  const cards = searching ? (searchDone ? found.cards : []) : (listing?.cards ?? [])
   return (
     <>
       <div className="presentkort-tiles">
@@ -89,10 +115,13 @@ function GiftCards({ owner }: { owner: boolean }) {
       {owner && <SettingsCard />}
       <Card title="Sålda presentkort">
         <Field label="Sök på de fyra sista tecknen">
-          <Input value={search} maxLength={4} onChange={(e) => setSearch(e.target.value)} />
+          <Input value={search} maxLength={24} inputMode="text" autoComplete="off" onChange={(e) => setSearch(e.target.value)} />
         </Field>
         {!listing ? (loadError ? <ErrorNote text={loadError} onRetry={() => { setLoadError(null); void load() }} /> : <Loading variant="inline" label="Hämtar presentkorten" />) : null}
-        {listing && cards.length === 0 ? <p className="admin-empty">Inga presentkort än.</p> : null}
+        {searching && searchError ? <ErrorNote text={searchError} onRetry={() => void runSearch(term)} /> : null}
+        {searching && !searchDone && !searchError ? <Loading variant="inline" label="Söker" /> : null}
+        {searchDone && cards.length === 0 ? <p className="admin-empty">Inga presentkort matchar</p> : null}
+        {!searching && listing && cards.length === 0 ? <p className="admin-empty">Inga presentkort än.</p> : null}
         {cards.length ? (
           <div className="table-scroll" tabIndex={0}>
             <table className="data-table presentkort-table">

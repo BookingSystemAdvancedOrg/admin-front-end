@@ -3,6 +3,7 @@ import { RowActions } from '../../shared/RowActions'
 import { useCallback, useEffect, useState } from 'react'
 import { isApiConfigured } from '../../shared/api'
 import { getPublicMenu, listMenuItems } from '../meny/menuApi'
+import { effectiveActive } from '../meny/schedule'
 import {
   deleteCateringDish,
   deleteCateringPackage,
@@ -466,7 +467,7 @@ function ImportModal({ locationId, dishes, onImport, onCancel }: {
       if (!isApiConfigured()) return MOCK_MENU
       try {
         // Alkohol hör inte till catering.
-        return (await listMenuItems(locationId)).filter((m) => m.active && !m.alcohol)
+        return (await listMenuItems(locationId)).filter((m) => effectiveActive(m, new Date()) && !m.alcohol)
           .map((m) => ({ id: m.menuItemId, name: m.name, description: m.description, price: Number(m.price),
             imageKey: m.imageKey || null, imageFocus: m.imageFocus ?? null }))
       } catch {

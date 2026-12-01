@@ -146,6 +146,13 @@ export const WHATS_NEW: WhatsNewEntry[] = [
   { n: 136, text: 'Catering fördelning' },
   { n: 137, text: 'Catering signera direkt' },
   { n: 138, text: 'Knappar utan sken' },
+  { n: 139, text: 'Evenemang köp' },
+  { n: 140, text: 'Presentkort sök' },
+  { n: 141, text: 'Rätt pausas till tid' },
+  { n: 142, text: 'Catering neka bekräftelse' },
+  { n: 143, text: 'Evenemang radera' },
+  { n: 144, text: 'Catering offert SMS' },
+  { n: 145, text: 'Layout en rullning' },
 ]
 
 declare const __WHATS_NEW_N__: number | undefined

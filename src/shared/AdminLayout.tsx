@@ -162,6 +162,48 @@ export function AdminLayout() {
     },
   })
 
+  // Sidan har EN rullning. Datorns meny är skärmhög och rullar för sig bara om
+  // den inte ryms; då fick man två rullningar bredvid varandra (menyn och
+  // sidan) och menyns var död när pekaren låg på sidan. Ryms den inte
+  // släpps den därför in i sidans flöde (rullar med sidan) i stället.
+  const [sidebarFlow, setSidebarFlow] = useState(false)
+  useEffect(() => {
+    const aside = sidebarRef.current
+    const scroller = aside?.querySelector<HTMLElement>('.admin-sidebar-scroll')
+    if (!aside || !scroller) return
+    const measure = () => {
+      if (!window.matchMedia('(min-width: 901px)').matches) {
+        setSidebarFlow(false)
+        return
+      }
+      // Menyns egen höjd, oavsett om den rullar eller flyter: panelens höjd
+      // minus rullytans synliga del plus allt innehåll i den.
+      const natural = aside.offsetHeight - scroller.clientHeight + scroller.scrollHeight
+      setSidebarFlow(natural > window.innerHeight - 24)
+    }
+    measure()
+    window.addEventListener('resize', measure)
+    let ro: ResizeObserver | undefined
+    let mo: MutationObserver | undefined
+    if (typeof ResizeObserver !== 'undefined') {
+      ro = new ResizeObserver(measure)
+      const watch = () => {
+        ro?.disconnect()
+        for (const child of Array.from(scroller.children)) ro?.observe(child)
+      }
+      watch()
+      if (typeof MutationObserver !== 'undefined') {
+        mo = new MutationObserver(watch)
+        mo.observe(scroller, { childList: true })
+      }
+    }
+    return () => {
+      window.removeEventListener('resize', measure)
+      ro?.disconnect()
+      mo?.disconnect()
+    }
+  }, [status])
+
   const link = (item: NavItem) => (
     <NavLink
       key={item.to}
@@ -217,7 +259,7 @@ export function AdminLayout() {
       <aside
         id="admin-sidebar"
         ref={sidebarRef}
-        className={`admin-sidebar${poured ? ' admin-sidebar--full' : ' admin-sidebar--pouring'}`}
+        className={`admin-sidebar${poured ? ' admin-sidebar--full' : ' admin-sidebar--pouring'}${sidebarFlow ? ' admin-sidebar--flow' : ''}`}
         onPointerMove={(e) => {
           if (poured || Math.random() > 0.2) return
           const rect = e.currentTarget.getBoundingClientRect()

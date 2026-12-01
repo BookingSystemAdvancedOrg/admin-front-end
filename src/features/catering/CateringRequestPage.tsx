@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { formatPhoneNational } from '../../shared/phone'
 import { sameData, useLiveRefresh } from '../../shared/live'
 import { ChangedNote } from '../../shared/ChangedNote'
 import { useLocation, useParams } from 'react-router-dom'
@@ -43,6 +44,7 @@ import type { CateringDish, CateringPackage, CateringRequest, EquipmentReturn, O
 import { MAX_ITEM_PRICE_KR } from '../meny/menuApi'
 import './catering.css'
 import { OFFER_STEPS_ID, OfferStepList, OfferSteps } from './OfferSteps'
+import { ReasonDialog } from './ReasonDialog'
 import { InfoTooltip } from '../../shared/InfoTooltip'
 import { Icon } from '../../shared/Icon'
 import { DateInput, TimeInput } from '../../shared/DateInput'
@@ -111,9 +113,24 @@ const ACTION_LABEL: Record<string, string> = {
   refund_failed: 'Återbetalningen kom inte fram',
 }
 
+const CHANNEL_NAME = { email: 'e-post', sms: 'SMS' } as const
+
+/** Händelser: "Offert skickad (e-post, SMS)"; äldre rader utan kanaler: "Skickad till kunden". */
+function sentLabel(h: Record<string, unknown>): string {
+  const names = Array.isArray(h.channels)
+    ? h.channels.map((c) => CHANNEL_NAME[c as keyof typeof CHANNEL_NAME]).filter(Boolean) : []
+  return names.length ? `Offert skickad (${names.join(', ')})` : ACTION_LABEL.offer_sent_to_customer
+}
+
+/** Beskedet efter Skicka offerten: vart den gick, så personalen vet vad som hänt. */
+function sentMessage(r: Pick<CateringRequest, 'customerEmail' | 'customerPhone' | 'guestChannels'>): string {
+  const sms = r.guestChannels?.includes('sms') && r.customerPhone
+  return `Offerten skickas till ${r.customerEmail}${sms ? ` och med SMS till ${formatPhoneNational(r.customerPhone)}` : ', bara e-post'}.`
+}
+
 /** Kunden först: samma händelser betyder något annat för den versionen. */
 const CUSTOMER_FIRST_LABEL: Record<string, string> = {
-  offer_version: 'Offert skickad till kunden',
+  offer_version: 'Offertversion låst',
   signed_restaurant: 'Signerad av er, avtalet är bindande',
 }
 
@@ -166,7 +183,6 @@ export default function CateringRequestPage() {
   const [busy, setBusy] = useState(false)
   const [confirm, setConfirm] = useState<'decline' | 'cancel' | null>(null)
   const [refunding, setRefunding] = useState(false)
-  const [reason, setReason] = useState('')
   // Offerten mot den sparade: Spara utkast följer ändringarna och adminen frågar innan man lämnar sidan.
   const offerDirty = useDirtyForm(offer, offerBase ? offerFromRequest(offerBase) : null)
   useUnsavedGuard(offerDirty)
@@ -286,7 +302,6 @@ export default function CateringRequestPage() {
       ok = true
       setNotice(typeof done === 'function' ? done(result) : done)
       setConfirm(null)
-      setReason('')
     } catch (err) {
       setError(errorText(err))
       // Ett fel i ett fält: behåll det som skrivits, markera fältet och ge det fokus.
@@ -296,6 +311,18 @@ export default function CateringRequestPage() {
       setBusy(false)
       if (ok) onOk?.(result as T)
     }
+  }
+
+  /** Bekräftat i rutan: stäng, ladda om och visa det nya läget (Händelser) överst. */
+  async function confirmed<T>(action: () => Promise<T>, done: string) {
+    await action()
+    setConfirm(null)
+    setError(null)
+    setNotice(done)
+    await load()
+    window.setTimeout(() => {
+      document.getElementById('catering-history')?.scrollIntoView?.({ behavior: 'auto', block: 'start' })
+    }, 0)
   }
 
   // Nästa: signera: the signing step sits above the editor, so jump straight
@@ -791,7 +818,7 @@ export default function CateringRequestPage() {
               )}
               <button type="button" className="btn primary square" disabled={busy || !offerValid}
                 onClick={() => void run(() => createOfferVersion(locationId, requestId, body),
-                  (r) => (r && customerFirst(r) ? `v${nextVersion} är skickad till kunden.` : `v${nextVersion} är klar. Signera den med BankID.`),
+                  (r) => (r && customerFirst(r) ? sentMessage(r) : `v${nextVersion} är klar. Signera den med BankID.`),
                   (r) => {
                     // Den gamla ordningen: vidare till er signering. Kunden först: offerten är redan hos kunden.
                     if (r && customerFirst(r)) return
@@ -804,25 +831,12 @@ export default function CateringRequestPage() {
                 onClick={() => void run(() => saveDraft(locationId, requestId, body), 'Utkastet är sparat.')}>
                 Spara utkast
               </button>
-              {confirm !== 'decline' && !offerDirty ? (
+              {!offerDirty ? (
                 <button type="button" className="btn danger-outline square" disabled={busy} onClick={() => setConfirm('decline')}>
                   Neka förfrågan
                 </button>
               ) : null}
             </div>
-            {confirm === 'decline' && (
-              <div className="catering-confirm" role="group" aria-label="Neka förfrågan">
-                <label htmlFor="decline-reason">Meddelande till kunden (valfritt)</label>
-                <textarea id="decline-reason" rows={2} value={reason} onChange={(e) => setReason(e.target.value)} />
-                <span className="row-actions">
-                  <button type="button" className="btn danger-outline square" disabled={busy}
-                    onClick={() => void run(() => declineRequest(locationId, requestId, reason), 'Förfrågan är nekad.')}>
-                    Bekräfta: neka
-                  </button>
-                  <button type="button" className="btn outline square" onClick={() => setConfirm(null)}>Avbryt</button>
-                </span>
-              </div>
-            )}
           </section>
         )}
 
@@ -922,34 +936,17 @@ export default function CateringRequestPage() {
                   Markera levererad
                 </button>
               )}
-              {isOwner && (request.refundable ?? 0) > 0 && confirm !== 'cancel' && (
+              {isOwner && (request.refundable ?? 0) > 0 && (
                 <button type="button" className="btn outline square" disabled={busy} onClick={() => setRefunding(true)}>
                   Återbetala
                 </button>
               )}
-              {isOwner && ['signed', 'confirmed', 'delivered'].includes(request.status) && confirm !== 'cancel' && (
+              {isOwner && ['signed', 'confirmed', 'delivered'].includes(request.status) && (
                 <button type="button" className="btn danger-outline square" disabled={busy} onClick={() => setConfirm('cancel')}>
                   Avboka
                 </button>
               )}
             </span>
-            {confirm === 'cancel' && (
-              <div className="catering-confirm" role="group" aria-label="Avboka">
-                <p>
-                  Avbokning (sjukdom, force majeure): betald onlinebetalning återbetalas, en obetald faktura
-                  makuleras. Kunden får besked via mejl och sms.
-                </p>
-                <label htmlFor="cancel-reason">Anledning (visas för kunden)</label>
-                <textarea id="cancel-reason" rows={2} value={reason} onChange={(e) => setReason(e.target.value)} />
-                <span className="row-actions">
-                  <button type="button" className="btn danger-outline square" disabled={busy || !reason.trim()}
-                    onClick={() => void run(() => cancelRequest(locationId, requestId, reason), 'Beställningen är avbokad.')}>
-                    Bekräfta avbokning
-                  </button>
-                  <button type="button" className="btn outline square" onClick={() => setConfirm(null)}>Behåll</button>
-                </span>
-              </div>
-            )}
             {refunding && (
               <RefundDialog
                 title="Återbetala cateringen"
@@ -988,14 +985,15 @@ export default function CateringRequestPage() {
           </section>
         )}
 
-        <section className="admin-card table-card">
+        <section id="catering-history" className="admin-card table-card">
           <h2 className="card-title">Händelser</h2>
           <ul className="catering-history">
             {request.history.map((h, i) => (
               <li key={i}>
                 <span className="cell-muted">{h.at.replace('T', ' ').slice(0, 16)}</span>{' '}
                 {typeof h.version === 'number' && request.offers.find((o) => o.version === h.version)?.signOrder === 'customer_first'
-                  && CUSTOMER_FIRST_LABEL[h.action] ? CUSTOMER_FIRST_LABEL[h.action] : ACTION_LABEL[h.action] ?? h.action}
+                  && CUSTOMER_FIRST_LABEL[h.action] ? CUSTOMER_FIRST_LABEL[h.action]
+                  : h.action === 'offer_sent_to_customer' ? sentLabel(h) : ACTION_LABEL[h.action] ?? h.action}
                 {typeof h.version === 'number' ? ` (v${h.version})` : ''}
                 {h.action === 'refunded' && typeof h.amount === 'number' ? ` ${kronor(h.amount)}` : ''}
                 {h.action === 'refunded' && h.manual ? ' (för hand)' : ''}
@@ -1003,6 +1001,33 @@ export default function CateringRequestPage() {
             ))}
           </ul>
         </section>
+        {confirm === 'decline' && (
+          <ReasonDialog
+            title="Neka förfrågan?"
+            labels={[request.companyName || request.customerName, request.deliveryDate]}
+            reasonLabel="Meddelande till kunden (valfritt)"
+            confirmLabel="Ja, neka förfrågan"
+            busyLabel="Nekar…"
+            failText="Förfrågan nekades inte."
+            onConfirm={(reason) => confirmed(() => declineRequest(locationId, requestId, reason), 'Förfrågan är nekad.')}
+            onClose={() => setConfirm(null)}
+          />
+        )}
+        {confirm === 'cancel' && (
+          <ReasonDialog
+            title="Avboka beställningen?"
+            labels={[request.companyName || request.customerName, request.deliveryDate]}
+            intro="Betald onlinebetalning återbetalas, en obetald faktura makuleras. Kunden får besked via mejl och sms."
+            reasonLabel="Anledning (visas för kunden)"
+            reasonRequired
+            confirmLabel="Ja, avboka"
+            busyLabel="Avbokar…"
+            cancelLabel="Behåll"
+            failText="Beställningen avbokades inte."
+            onConfirm={(reason) => confirmed(() => cancelRequest(locationId, requestId, reason), 'Beställningen är avbokad.')}
+            onClose={() => setConfirm(null)}
+          />
+        )}
       </main>
     </>
   )

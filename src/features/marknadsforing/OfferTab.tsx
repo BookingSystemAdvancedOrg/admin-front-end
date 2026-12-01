@@ -3,6 +3,7 @@ import { StatTile } from '../../shared/motion/StatTile'
 import type { FormEvent } from 'react'
 import { useTenant } from '../../shared/tenant'
 import { listMenuItems, menuImageUrl } from '../meny/menuApi'
+import { effectiveActive } from '../meny/schedule'
 import type { MenuItem } from '../meny/menuApi'
 import { errorText, getOfferSettings, kronorFromOre, offerErrors, saveOfferSettings, withPercent } from './marketingApi'
 import type { OfferSettings, OfferView } from './marketingApi'
@@ -106,7 +107,7 @@ export function OfferTab() {
     if (!locationId) return
     let cancelled = false
     listMenuItems(locationId)
-      .then((items) => !cancelled && setDishes(items.filter((d) => d.active && d.imageKey).sort((a, b) => a.name.localeCompare(b.name, 'sv'))))
+      .then((items) => !cancelled && setDishes(items.filter((d) => effectiveActive(d, new Date()) && d.imageKey).sort((a, b) => a.name.localeCompare(b.name, 'sv'))))
       .catch(() => !cancelled && setDishes([]))
     return () => {
       cancelled = true

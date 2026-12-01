@@ -226,11 +226,34 @@ describe('EvenemangPage', () => {
     at('/evenemang/EVENT1AAAAAAAA')
     expect(await screen.findByText('2 biljetter till salu i andra hand')).toBeInTheDocument()
     expect(await screen.findByText('Andrahandsköp')).toBeInTheDocument()
-    expect(screen.getByText(/Middag, Sara: Såld vidare/)).toBeInTheDocument()
-    expect(screen.getByText(/Middag, Sara: Giltig \(till salu i andra hand\)/)).toBeInTheDocument()
-    expect(screen.getByText(/Middag, Kim: Giltig \(köpt i andra hand\)/)).toBeInTheDocument()
+    expect(screen.getByText('Såld vidare')).toBeInTheDocument()
+    expect(screen.getByText('Till salu i andra hand', { selector: '.evenemang-order-buyer span' })).toBeInTheDocument()
+    expect(screen.getByText('Köpt i andra hand')).toBeInTheDocument()
     // the voided (resold) ticket cannot be refunded; the bought and the listed ones can
-    expect(screen.getAllByRole('button', { name: 'Återbetala' })).toHaveLength(2)
+    expect(screen.getAllByRole('button', { name: /^Återbetala / })).toHaveLength(2)
+  })
+
+  it('shows one simple list of purchases with labelled totals and status', async () => {
+    tenant = OWNER
+    vi.mocked(api.getEvent).mockResolvedValue(detail)
+    vi.mocked(api.listOrders).mockResolvedValue({ cursor: null, orders: [
+      { orderId: 'O1', occurrenceId: OCC, qty: 2, amountOre: 179000, refundedOre: 0, status: 'paid', buyerName: 'Sara',
+        buyerEmail: 'sara@example.se', createdAt: '2026-11-05T12:00:00Z', tickets: [
+          { ticketId: 'T1', typeId: 'T1AAAAAAAA', typeName: 'Middag', holderName: 'Sara', status: 'valid' },
+          { ticketId: 'T2', typeId: 'T1AAAAAAAA', typeName: 'Middag', holderName: 'Per', status: 'valid' },
+        ] },
+      { orderId: 'O2', occurrenceId: OCC, qty: 1, amountOre: 89500, refundedOre: 89500, status: 'refunded', buyerName: 'Kim',
+        buyerEmail: 'kim@example.se', createdAt: '2026-11-06T12:00:00Z', tickets: [
+          { ticketId: 'T3', typeId: 'T1AAAAAAAA', typeName: 'Middag', holderName: 'Kim', status: 'refunded' },
+        ] },
+    ] })
+    at('/evenemang/EVENT1AAAAAAAA')
+    expect(await screen.findByText('Sålda biljetter')).toBeInTheDocument()
+    expect(screen.getByText('Intäkt')).toBeInTheDocument()
+    expect(screen.getByText('Betald')).toBeInTheDocument()
+    expect(screen.getByText('Återbetald')).toBeInTheDocument()
+    // two refundable tickets in one purchase: one compact button per holder
+    expect(screen.getByRole('button', { name: 'Återbetala Middag, Per' })).toBeInTheDocument()
   })
 
   it('refunds a ticket with one txId derived from the ticket, so a retry is the same refund', () => {

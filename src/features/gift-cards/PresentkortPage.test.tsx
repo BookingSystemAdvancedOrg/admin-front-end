@@ -41,6 +41,25 @@ describe('PresentkortPage', () => {
     expect(api.listCards).not.toHaveBeenCalled()
   })
 
+  it('searches on the server by the last characters, with or without dash, and shows an empty state', async () => {
+    tenant = { role: 'owner_user', entitlements: { maxLocations: null, features: { giftCards: true } } }
+    const other: api.Card = { ...card, cardId: 'gc2', last4: 'AB12' }
+    vi.mocked(api.listCards).mockImplementation(async (_s, _c, q) => ({
+      cards: q ? (q === 'AB12' ? [other] : []) : [card, other], liabilitySek: 760, liabilityOre: 76000, cursor: null,
+    }))
+    render(<PresentkortPage />)
+    await screen.findByRole('button', { name: '****QRST' })
+    const box = screen.getByLabelText(/Sök på de fyra sista/)
+    fireEvent.change(box, { target: { value: 'ab-12' } })
+    await waitFor(() => expect(api.listCards).toHaveBeenCalledWith(undefined, null, 'AB12'))
+    expect(await screen.findByRole('button', { name: '****AB12' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '****QRST' })).toBeNull()
+    fireEvent.change(box, { target: { value: 'zz99' } })
+    expect(await screen.findByText('Inga presentkort matchar')).toBeInTheDocument()
+    fireEvent.change(box, { target: { value: '' } })
+    expect(await screen.findByRole('button', { name: '****QRST' })).toBeInTheDocument()
+  })
+
   it('lists the cards and opens one with its history', async () => {
     tenant = { role: 'owner_user', entitlements: { maxLocations: null, features: { giftCards: true } } }
     vi.mocked(api.getCard).mockResolvedValue({ ...card, transactions: [

@@ -12,7 +12,9 @@ import { serverChanges } from '../../shared/merge'
 import { OptionsEditor } from './OptionsEditor'
 import { draftToGroups, toDraft } from './menuForm'
 import type { DraftGroup } from './menuForm'
-import { utcToZonedInput, zonedInputToUtc } from './schedule'
+import { effectiveActive, pausePresetOf, resolvePause, utcToZonedInput, zonedInputToUtc } from './schedule'
+import type { PauseChoice } from './schedule'
+import { PauseOptions } from './PauseOptions'
 import { DateTimeInput } from '../../shared/DateInput'
 import { Slot } from '../../shared/slots'
 import ModalOverlay from '../../shared/ModalOverlay'
@@ -46,6 +48,8 @@ export interface DishFormValues {
   /** Schemat i UTC ("...Z"), null = ingen gräns. */
   availableFrom: string | null
   availableUntil: string | null
+  /** Paus (UTC) som går ut av sig själv; null = tills vidare. Bara när active är false. */
+  inactiveUntil: string | null
   /** Bongens station, "none" = ingen bong, null = kategorins. */
   station: string | null
   /** Meny/combo: delarna (tomma namn är borttagna). */
@@ -116,7 +120,17 @@ export function DishModal({
   const [allergens, setAllergens] = useState<Allergen[]>(initial?.allergens ?? [])
   const [optionDrafts, setOptionDrafts] = useState<DraftGroup[]>(() => toDraft(initial?.options))
   const [price, setPrice] = useState(initial ? String(initial.price) : '')
-  const [active, setActive] = useState(initial?.active ?? true)
+  const [openedAt] = useState(() => Date.now())
+  const [active, setActive] = useState(() => (initial ? effectiveActive(initial, new Date(openedAt)) : true))
+  // En lapsad paus räknas som på (raden visar Aktiv), så rutan visar samma.
+  const [storedPause] = useState<string | null>(() =>
+    initial && !effectiveActive(initial, new Date(openedAt)) ? initial.inactiveUntil ?? null : null,
+  )
+  const [initialPause] = useState<PauseChoice>(() => {
+    const preset = pausePresetOf(storedPause, new Date(openedAt), timeZone)
+    return { preset, custom: preset === 'custom' ? utcToZonedInput(storedPause, timeZone) : '' }
+  })
+  const [pauseChoice, setPauseChoice] = useState<PauseChoice>(initialPause)
   const [alcohol, setAlcohol] = useState(initial?.alcohol ?? false)
   // Bildfältet (DishImageField): ny fil, ta bort, fokuspunkt.
   const [image, setImage] = useState<DishImageValue>(() => ({
@@ -126,7 +140,6 @@ export function DishModal({
   const [zoomed, setZoomed] = useState(false)
   const [initialFrom] = useState(() => utcToZonedInput(initial?.availableFrom ?? null, timeZone))
   const [initialUntil] = useState(() => utcToZonedInput(initial?.availableUntil ?? null, timeZone))
-  const [openedAt] = useState(() => Date.now())
   const [fromInput, setFromInput] = useState(initialFrom)
   const [untilInput, setUntilInput] = useState(initialUntil)
   // Schemat är ett tillval: stängt tills någon vill begränsa när rätten syns.
@@ -150,7 +163,7 @@ export function DishModal({
 
   // Ändrat något i formuläret? Då frågar ett klick utanför eller Escape först.
   const snapshot = JSON.stringify([
-    name, description, category, allergens, optionDrafts, removeImage, price, active, alcohol,
+    name, description, category, allergens, optionDrafts, removeImage, price, active, pauseChoice, alcohol,
     imageFile ? [imageFile.name, imageFile.size] : null, imageFocus, fromInput, untilInput, scheduleOn, station, parts,
   ])
   const [initialSnapshot] = useState(snapshot)
@@ -195,8 +208,14 @@ export function DishModal({
     !orderError && availableUntil && Date.parse(availableUntil) <= openedAt
       ? 'Sluttiden har redan passerat - rätten visas inte för gäster.'
       : null
+  // Pausen: oförändrat val behåller det sparade värdet (inga omräknade 05:00).
+  const pauseResult = resolvePause(pauseChoice, new Date(), timeZone)
+  const pauseUnchanged = JSON.stringify(pauseChoice) === JSON.stringify(initialPause)
+  const keepPause = pauseUnchanged && storedPause !== null
+  const inactiveUntil = active ? null : keepPause ? storedPause : pauseResult.until
+  const pauseOk = active || keepPause || (pauseResult.until !== undefined && !pauseResult.error)
   const scheduleValid = availableFrom !== undefined && availableUntil !== undefined && !orderError
-  const valid = !nameError && !priceError && !optionsResult.error && scheduleValid
+  const valid = !nameError && !priceError && !optionsResult.error && scheduleValid && pauseOk
   // Ändrat på annat håll sedan dialogen öppnades (bara fält som skiljer sig från formuläret).
   const drift = initial ? serverChanges(initial, latest, ['name', 'description', 'price', 'category', 'active']) : {}
   const driftName = drift.name !== undefined && drift.name !== name.trim() ? drift.name : undefined
@@ -206,7 +225,7 @@ export function DishModal({
   const driftActive = drift.active !== undefined && drift.active !== active ? drift.active : undefined
 
   async function save() {
-    if (busy || !dirty || !valid || availableFrom === undefined || availableUntil === undefined || !optionsResult.groups) return
+    if (busy || !dirty || !valid || availableFrom === undefined || availableUntil === undefined || !optionsResult.groups || inactiveUntil === undefined) return
     setError(null)
     setBusy(true)
     try {
@@ -222,6 +241,7 @@ export function DishModal({
         imageFocus,
         availableFrom,
         availableUntil,
+        inactiveUntil,
         station: station || null,
         components: parts
           .map((p) => ({ name: p.name.trim(), ...(p.station ? { station: p.station } : {}) }))
@@ -365,6 +385,9 @@ export function DishModal({
         </div>
         {driftActive !== undefined && (
           <ChangedNote value={driftActive ? 'aktiv' : 'pausad'} onUse={() => setActive(driftActive)} />
+        )}
+        {!active && (
+          <PauseOptions value={pauseChoice} onChange={setPauseChoice} now={new Date()} timeZone={timeZone} disabled={busy} />
         )}
 
         <div className="toggle-row">

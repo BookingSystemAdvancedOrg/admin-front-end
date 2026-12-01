@@ -363,12 +363,14 @@ function LayoutEditor({ modeSwitch, active = true }: { modeSwitch?: ReactNode; a
       setSceneSize({ w: scene.clientWidth, h: scene.clientHeight })
     })
     ro.observe(scene)
-    // Som i Figma: scroll (eller två fingrar på styrplattan) panorerar,
-    // Cmd/Ctrl+scroll och nyp zoomar mot muspekaren. Nyp på en Mac kommer
-    // som wheel med ctrlKey.
+    // Sidan har EN rullning: vanlig scroll över ritytan rullar sidan (den
+    // fångas inte här, annars var sidans rullning död över hela planen).
+    // Cmd/Ctrl+scroll och nyp zoomar mot muspekaren (nyp på en Mac kommer som
+    // wheel med ctrlKey), Shift+scroll panorerar. Annars panorerar man med
+    // handverktyget, mellanslag eller mittenknappen.
     const onWheel = (e: WheelEvent) => {
-      e.preventDefault()
       if (e.ctrlKey || e.metaKey) {
+        e.preventDefault()
         const rect = scene.getBoundingClientRect()
         zoomBy(Math.pow(1.0015, -e.deltaY), {
           x: e.clientX - rect.left - rect.width / 2,
@@ -376,7 +378,10 @@ function LayoutEditor({ modeSwitch, active = true }: { modeSwitch?: ReactNode; a
         })
         return
       }
-      setPan((p) => ({ x: p.x - e.deltaX, y: p.y - e.deltaY }))
+      if (e.shiftKey) {
+        e.preventDefault()
+        setPan((p) => ({ x: p.x - e.deltaX, y: p.y - e.deltaY }))
+      }
     }
     scene.addEventListener('wheel', onWheel, { passive: false })
     return () => {
@@ -2922,7 +2927,7 @@ const SHORTCUTS: { group: string; rows: [string, string][] }[] = [
   {
     group: 'Vy',
     rows: [
-      ['Scroll · dra med mittenknappen', 'Panorera'],
+      ['Dra med mittenknappen · Shift + scroll', 'Panorera'],
       ['Cmd/Ctrl + scroll · nyp', 'Zooma mot pekaren'],
       ['Alt + dra', 'Rotera vyn'],
       ['Shift + 1', 'Zooma till allt'],

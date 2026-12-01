@@ -2,7 +2,7 @@ import { RowActions } from '../../shared/RowActions'
 import { Num } from '../../shared/motion/Num'
 import { Slot } from '../../shared/slots'
 import type { Dish } from './data'
-import { dishStatus, dishStatusLabel } from './schedule'
+import { dishStatus, dishStatusLabel, effectiveActive } from './schedule'
 import type { DishStatus } from './schedule'
 import { DishThumb } from './DishThumb'
 import { isRowOpenKey, shouldOpenRow } from './rowClick'
@@ -30,6 +30,7 @@ export function DishRow({
   locationId,
   onOpen,
   onToggle,
+  onPause,
   onDelete,
   onPreview,
   categoryLabel,
@@ -48,6 +49,8 @@ export function DishRow({
   locationId: string | null
   onOpen: (dish: Dish) => void
   onToggle: (dish: Dish) => void
+  /** Ändra en pågående paus (statustexten "Av till ..."). */
+  onPause?: (dish: Dish) => void
   onDelete: (dish: Dish) => void
   onPreview: (dish: Dish) => void
 }) {
@@ -88,13 +91,21 @@ export function DishRow({
             role="switch"
             data-tour={index === 0 ? 'menu-row-toggle' : undefined}
             data-help="meny:status"
-            aria-checked={dish.active}
+            aria-checked={effectiveActive(dish, now)}
             aria-label={`${dish.name} aktiv`}
             className="switch"
             disabled={!canEdit || busy}
             onClick={() => onToggle(dish)}
           />
-          <span className={`status-badge ${STATUS_BADGE[status]}`}>{dishStatusLabel(dish, now, timeZone)}</span>
+          <span className={`status-badge ${STATUS_BADGE[status]}`}>
+            {status === 'off' && canEdit && onPause ? (
+              <button type="button" className="link-action dish-pause-link" disabled={busy} onClick={() => onPause(dish)}>
+                {dishStatusLabel(dish, now, timeZone)}
+              </button>
+            ) : (
+              dishStatusLabel(dish, now, timeZone)
+            )}
+          </span>
         </span>
       </td>
       <td className="right">

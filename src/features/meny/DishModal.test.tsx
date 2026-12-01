@@ -150,3 +150,50 @@ describe('DishModal Spara follows the changes', () => {
     expect(add).toBeEnabled()
   })
 })
+
+describe('DishModal pause', () => {
+  function open(initial: Dish, onSave = vi.fn().mockResolvedValue(undefined)) {
+    render(
+      <DishModal title="Redigera rätt" initial={initial} latest={initial} timeZone="Europe/Stockholm" categories={CATS}
+        onSave={onSave} onCancel={vi.fn()} />,
+    )
+    return onSave
+  }
+
+  it('shows the pause options only while the switch is off, and saves the choice', async () => {
+    const user = userEvent.setup()
+    const onSave = open(DISH)
+    expect(screen.queryByRole('radiogroup')).toBeNull()
+    await user.click(screen.getByRole('switch', { name: 'Aktiv' }))
+    expect(screen.getByRole('radio', { name: 'Tills vidare' })).toHaveAttribute('aria-checked', 'true')
+    await user.click(screen.getByRole('radio', { name: 'I morgon' }))
+    await user.click(screen.getByRole('button', { name: 'Spara ändringar' }))
+    expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ active: false, inactiveUntil: expect.stringMatching(/T0[34]:00:00Z$/) }))
+  })
+
+  it('switching on drops the pause from the saved values', async () => {
+    const user = userEvent.setup()
+    const until = new Date(Date.now() + 3 * 86_400_000).toISOString().replace(/\.\d+Z$/, 'Z')
+    const onSave = open({ ...DISH, active: false, inactiveUntil: until })
+    expect(screen.getByRole('radio', { name: 'Välj datum och tid' })).toHaveAttribute('aria-checked', 'true')
+    await user.click(screen.getByRole('switch', { name: 'Aktiv' }))
+    expect(screen.queryByRole('radiogroup')).toBeNull()
+    await user.click(screen.getByRole('button', { name: 'Spara ändringar' }))
+    expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ active: true, inactiveUntil: null }))
+  })
+
+  it('an untouched pause keeps its stored time and a lapsed one opens as active', async () => {
+    const user = userEvent.setup()
+    const until = new Date(Date.now() + 3 * 86_400_000 + 7 * 1000).toISOString().replace(/\.\d+Z$/, 'Z')
+    const onSave = open({ ...DISH, active: false, inactiveUntil: until })
+    await user.type(screen.getByLabelText('Namn'), 'x')
+    await user.click(screen.getByRole('button', { name: 'Spara ändringar' }))
+    expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ active: false, inactiveUntil: until }))
+  })
+
+  it('a lapsed pause opens with the switch on', () => {
+    open({ ...DISH, active: false, inactiveUntil: '2026-11-01T10:00:00Z' })
+    expect(screen.getByRole('switch', { name: 'Aktiv' })).toHaveAttribute('aria-checked', 'true')
+    expect(screen.queryByRole('radiogroup')).toBeNull()
+  })
+})

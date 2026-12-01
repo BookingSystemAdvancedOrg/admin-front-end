@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { KeyboardEvent as ReactKeyboardEvent, ReactNode } from 'react'
 import ModalOverlay from './ModalOverlay'
+import './confirmDialog.css'
 
 export type ConfirmOptions = {
   title: string

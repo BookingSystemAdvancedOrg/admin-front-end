@@ -857,3 +857,29 @@
   max-width: 100%;
   white-space: normal;
 }
+
+/* Neka och avboka: bekräftelserutan (ReasonDialog.tsx). */
+.reason-dialog {
+  width: 440px;
+}
+
+.reason-dialog .form-field textarea {
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: var(--r-md);
+  font: inherit;
+  resize: none;
+}
+
+.reason-dialog-labels {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  font: 500 14px/1.4 var(--font);
+  color: var(--ink);
+}
+
+.reason-dialog .btn[data-danger='true']:not(:disabled) {
+  background: var(--danger);
+  color: var(--on-accent);
+}

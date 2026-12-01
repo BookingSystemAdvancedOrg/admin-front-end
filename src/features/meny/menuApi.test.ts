@@ -154,6 +154,20 @@ describe('dishChanges', () => {
     }
   }
 
+  it('sends inactiveUntil with the switch off, and clears it when switched on', () => {
+    const until = '2026-12-03T13:00:00Z'
+    expect(dishChanges(original, desired({ active: false, inactiveUntil: until }))).toEqual({ active: false, inactiveUntil: until })
+    expect(dishChanges(original, desired({ active: false, inactiveUntil: null }))).toEqual({ active: false })
+    const paused: Dish = { ...original, active: false, inactiveUntil: until }
+    expect(dishChanges(paused, desired({ active: false, inactiveUntil: until }))).toEqual({})
+    expect(dishChanges(paused, desired({ active: false, inactiveUntil: null }))).toEqual({ inactiveUntil: null })
+    expect(dishChanges(paused, desired({ active: true }))).toEqual({ active: true, inactiveUntil: null })
+    // a value left over with the switch on is never sent
+    expect(dishChanges(original, desired({ active: true, inactiveUntil: until }))).toEqual({})
+    expect(toDish(menuItem({ active: false, inactiveUntil: until })).inactiveUntil).toBe(until)
+    expect(toDish(menuItem()).inactiveUntil).toBeNull()
+  })
+
   it('sends the ticket station and combo parts only when they change, and clears them', () => {
     const combo: Dish = { ...original, station: 'kok', components: [{ name: 'Burgare' }, { name: 'Läsk', station: 'bar' }] }
     const same = desired({ station: 'kok', components: [{ name: 'Burgare' }, { name: 'Läsk', station: 'bar' }] })

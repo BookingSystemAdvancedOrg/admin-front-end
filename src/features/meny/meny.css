@@ -511,3 +511,11 @@
   overflow-wrap: break-word;
   hyphens: auto;
 }
+
+/* Statustexten "Av till ..." är en knapp: understruken så att den syns som klickbar. */
+.dish-pause-link {
+  padding: 0;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-thickness: 1px;
+}

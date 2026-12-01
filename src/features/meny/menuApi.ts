@@ -45,6 +45,8 @@ export interface MenuItem {
   /** Schema i UTC; null eller saknas = ingen gräns. Slutet är exklusivt. */
   availableFrom?: string | null
   availableUntil?: string | null
+  /** Paus (UTC) som slutar av sig själv; null/saknas = tills vidare. Bara när active är false. */
+  inactiveUntil?: string | null
   /** Bongens station; "none" = ingen bong; null = kategorins. */
   station?: string | null
   components?: DishComponent[]
@@ -84,6 +86,8 @@ export interface MenuItemCreate {
   /** null rensar gränsen. */
   availableFrom?: string | null
   availableUntil?: string | null
+  /** Paus (UTC) som slutar av sig själv; null = tills vidare. Skickas bara när active är false. */
+  inactiveUntil?: string | null
   station?: string | null
   /** null eller tom rensar. */
   components?: DishComponent[] | null
@@ -139,6 +143,7 @@ export function toDish(item: MenuItem): Dish {
     imageFocus: item.imageFocus && !isCentre(item.imageFocus) ? clampFocus(item.imageFocus) : null,
     availableFrom: item.availableFrom ?? null,
     availableUntil: item.availableUntil ?? null,
+    inactiveUntil: item.inactiveUntil ?? null,
     station: item.station ?? null,
     components: item.components ?? [],
     allergens: (item.allergens ?? []).filter((a): a is Allergen => (ALLERGENS as readonly string[]).includes(a)),
@@ -162,6 +167,7 @@ export function dishAsCreate(d: Dish): MenuItemCreate {
   return {
     name: d.name, description: d.description, price: d.price, category: d.category, imageKey: d.imageKey ?? null,
     active: d.active, alcohol: d.alcohol, availableFrom: d.availableFrom ?? null, availableUntil: d.availableUntil ?? null,
+    inactiveUntil: d.inactiveUntil ?? null,
     station: d.station ?? null, components: d.components ?? [], allergens: d.allergens ?? [], options: d.options ?? [],
     ...(d.imageFocus ? { imageFocus: d.imageFocus } : {}),
   }
@@ -186,6 +192,12 @@ export function dishChanges(original: Dish, next: MenuItemCreate): MenuItemUpdat
   }
   if (next.availableUntil !== undefined && next.availableUntil !== original.availableUntil) {
     updates.availableUntil = next.availableUntil
+  }
+  // Pausen hör till av-växeln: skickas bara när rätten är av, och rensas när den slås på.
+  if (next.active) {
+    if (original.inactiveUntil) updates.inactiveUntil = null
+  } else if (next.inactiveUntil !== undefined && next.inactiveUntil !== (original.inactiveUntil ?? null)) {
+    updates.inactiveUntil = next.inactiveUntil
   }
   if (next.station !== undefined && next.station !== (original.station ?? null)) updates.station = next.station
   if (next.components !== undefined && JSON.stringify(next.components ?? []) !== JSON.stringify(original.components ?? [])) {
@@ -319,7 +331,7 @@ function toFriendlyMenuError(err: unknown): Error {
 
 const MENU_FIELDS: Record<string, string> = {
   name: 'namnet', description: 'beskrivningen', price: 'priset', category: 'kategorin',
-  allergens: 'allergenerna', imageUrl: 'bilden', imageFocus: 'bildens fokus', availableFrom: 'schemats start', availableUntil: 'schemats slut',
+  allergens: 'allergenerna', imageUrl: 'bilden', imageFocus: 'bildens fokus', availableFrom: 'schemats start', availableUntil: 'schemats slut', inactiveUntil: 'pausen',
   schedule: 'schemat', vatRate: 'momsen', options: 'tillvalen', sortOrder: 'ordningen',
 }
 

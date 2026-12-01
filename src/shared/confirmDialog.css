@@ -1,0 +1,6 @@
+/* Farlig bekräftelse (useConfirm danger): röd, platt knapp i alla teman. */
+.btn[data-danger='true']:not(:disabled) {
+  background: var(--danger);
+  color: var(--on-accent);
+  box-shadow: none;
+}

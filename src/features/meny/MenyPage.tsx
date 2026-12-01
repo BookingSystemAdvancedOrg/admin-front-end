@@ -36,7 +36,8 @@ import {
   uploadMenuImage,
 } from './menuApi'
 import type { MenuItemCreate } from './menuApi'
-import { dishStatus, matchesStatus } from './schedule'
+import { dishStatus, effectiveActive, matchesStatus } from './schedule'
+import { PauseDialog } from './PauseDialog'
 import type { StatusFilter } from './schedule'
 import './meny.css'
 import { ImageLightbox } from '../../shared/ImageLightbox'
@@ -89,6 +90,19 @@ export default function MenyPage() {
     return () => window.clearInterval(id)
   }, [])
   const [dishes, setDishes] = useState<Dish[]>([])
+  // En paus som går ut: raden blir Aktiv när tiden är ute, utan omladdning.
+  const nextPauseEnd = dishes.reduce<number | null>((min, d) => {
+    const t = !d.active && d.inactiveUntil ? Date.parse(d.inactiveUntil) : NaN
+    return Number.isFinite(t) && t > now.getTime() && (min === null || t < min) ? t : min
+  }, null)
+  useEffect(() => {
+    if (nextPauseEnd === null) return
+    const wait = Math.min(nextPauseEnd - Date.now() + 500, 2_000_000_000)
+    const id = window.setTimeout(() => setNow(new Date()), Math.max(wait, 0))
+    return () => window.clearTimeout(id)
+  }, [nextPauseEnd, now])
+  /** Rätten vars "Avaktivera till"-ruta är öppen; edit = ändra en pågående paus. */
+  const [pause, setPause] = useState<{ id: string; edit: boolean } | null>(null)
   /** Platsens kategorier i visningsordning; standard tills de hämtats. */
   const [categories, setCategories] = useState<MenuCategoryEntry[]>(DEFAULT_CATEGORIES)
   const [categoriesVersion, setCategoriesVersion] = useState(0)
@@ -208,6 +222,7 @@ export default function MenyPage() {
     modal?.mode === 'edit' ? dishes.find((d) => d.id === modal.id) ?? null : null
   const editBase = modal?.mode === 'edit' ? modal.base : null
   const canEdit = Boolean(locationId) && !readOnly
+  const pauseDishRow = pause ? dishes.find((d) => d.id === pause.id) ?? null : null
   // Äldre kategorier som låter som dryck ("Öl", "Vin") utan eget val går till
   // Dryck, aldrig till köket (en gång per kategori; sparas som vanliga chips).
   const healed = useRef(new Set<string>())
@@ -292,21 +307,39 @@ export default function MenyPage() {
   }
 
   /**
-   * Reglaget byter direkt (optimistiskt); svarar API:t med fel går raden
-   * tillbaka till hur den var och felet visas ovanför listan.
+   * Reglaget: på byter direkt (optimistiskt) och rensar en paus; av öppnar
+   * "Avaktivera till". Svarar API:t med fel går raden tillbaka till hur den
+   * var och felet visas ovanför listan.
    */
   async function toggleActive(dish: Dish) {
     if (!locationId || busyIds.has(dish.id)) return
-    const next = !dish.active
+    if (effectiveActive(dish, now)) {
+      setRowError(null)
+      setPause({ id: dish.id, edit: false })
+      return
+    }
     setRowError(null)
     markBusy(dish.id, true)
-    replaceDish({ ...dish, active: next })
+    replaceDish({ ...dish, active: true, inactiveUntil: null })
     try {
-      const saved = await updateMenuItem(locationId, dish.id, { active: next })
+      const saved = await updateMenuItem(locationId, dish.id, { active: true, inactiveUntil: null })
       replaceDish(toDish(saved))
     } catch (err) {
-      setDishes((prev) => prev.map((d) => (d.id === dish.id && d.active === next ? { ...d, active: dish.active } : d)))
-      setRowError(errorText(err, `${dish.name} ${next ? 'aktiverades' : 'pausades'} inte.`))
+      setDishes((prev) => prev.map((d) => (d.id === dish.id && d.active ? dish : d)))
+      setRowError(errorText(err, `${dish.name} aktiverades inte.`))
+    } finally {
+      markBusy(dish.id, false)
+    }
+  }
+
+  /** Sparar en paus (tid, eller null = tills vidare); kastar vid fel så rutan stannar kvar med Försök igen. */
+  async function pauseDish(dish: Dish, until: string | null) {
+    if (!locationId) return
+    markBusy(dish.id, true)
+    try {
+      const saved = await updateMenuItem(locationId, dish.id, { active: false, inactiveUntil: until })
+      replaceDish(toDish(saved))
+      setPause(null)
     } finally {
       markBusy(dish.id, false)
     }
@@ -352,6 +385,7 @@ export default function MenyPage() {
       alcohol: values.alcohol,
       availableFrom: values.availableFrom,
       availableUntil: values.availableUntil,
+      inactiveUntil: values.active ? null : values.inactiveUntil,
       station: values.station,
       components: values.components,
       allergens: values.allergens,
@@ -539,6 +573,7 @@ export default function MenyPage() {
                     locationId={locationId}
                     onOpen={(dish) => setModal({ mode: 'edit', id: dish.id, base: dish, updatedAt: dish.updatedAt })}
                     onToggle={toggleActive}
+                    onPause={(dish) => setPause({ id: dish.id, edit: true })}
                     onDelete={removeDish}
                     onPreview={setPreview}
                     categoryLabel={categoryName(categories, d.category)}
@@ -554,6 +589,17 @@ export default function MenyPage() {
       </div>
 
       {confirmEl}
+      {pauseDishRow && (
+        <PauseDialog
+          key={pauseDishRow.id}
+          dishName={pauseDishRow.name}
+          edit={pause?.edit}
+          inactiveUntil={pause?.edit ? pauseDishRow.inactiveUntil : null}
+          timeZone={timeZone}
+          onSave={(until) => pauseDish(pauseDishRow, until)}
+          onCancel={() => setPause(null)}
+        />
+      )}
       {modal && (
         <DishModal
           key={modal.mode === 'edit' ? modal.id : 'new'}

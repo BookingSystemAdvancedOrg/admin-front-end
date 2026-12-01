@@ -1,7 +1,7 @@
 import { sameData, useLiveRefresh } from '../../shared/live'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { Bar, Button, Card, Field, Input, Modal, Printing, toast } from '@booqy/brand'
+import { Bar, Button, Card, Field, Input, Modal, Printing, StatTile, toast } from '@booqy/brand'
 import { AdminTopbar } from '../../shared/AdminTopbar'
 import { ApiError } from '../../shared/api'
 import { errorCode, errorText } from '../../shared/errors'
@@ -11,9 +11,9 @@ import { PlanLocked } from '../../shared/PlanLocked'
 import { isRowOpenKey, shouldOpenRow } from '../meny/rowClick'
 import { useTenant } from '../../shared/tenant'
 import {
-  ERRORS, STATUS_LABEL, cancelOccurrence, eventEditable, getEvent, getJob, kr, listEvents, listOrders,
-  newId, occurrenceOpen, publishEvent, refundTicket, ticketLabel, when,
-  type EventDetail, type EventSummary, type Occurrence, type Order, type Ticket, type TicketType,
+  ERRORS, RESALE_LABEL, STATUS_LABEL, cancelOccurrence, eventEditable, getEvent, getJob, kr, listEvents, listOrders,
+  newId, occurrenceOpen, orderStatus, orderTotals, publishEvent, refundTicket, when,
+  type EventDetail, type EventSummary, type Occurrence, type Order, type ResaleState, type Ticket, type TicketType,
 } from './api'
 import { CapacityModal, TypeEditModal } from './EditModals'
 import EventEditor from './EventEditor'
@@ -21,6 +21,8 @@ import InslappPage from './InslappPage'
 import { eventUrl, printPoster } from './posterPrint'
 import './evenemang.css'
 import { BackButton } from '../../shared/BackButton'
+import { RowActions } from '../../shared/RowActions'
+import { useDeleteEvent } from './DeleteEvent'
 
 /**
  * Evenemang (planfunktionen "events", ägare och personal). /evenemang listar,
@@ -60,6 +62,10 @@ function EventList({ locationId, isOwner }: { locationId: string; isOwner: boole
   const [loadError, setLoadError] = useState<string | null>(null)
   const [attempt, setAttempt] = useState(0)
   const navigate = useNavigate()
+  const [deleteEl, askDelete] = useDeleteEvent(locationId, {
+    onDeleted: () => setAttempt((n) => n + 1),
+    onOpenEvent: (id) => navigate(`/evenemang/${encodeURIComponent(id)}`),
+  })
 
   useEffect(() => {
     let live = true
@@ -86,7 +92,7 @@ function EventList({ locationId, isOwner }: { locationId: string; isOwner: boole
       {events?.length ? (
         <div className="table-scroll" tabIndex={0}>
           <table className="data-table evenemang-table">
-            <thead><tr><th scope="col">Evenemang</th><th scope="col">Nästa tillfälle</th><th scope="col">Sålda</th><th scope="col">Status</th></tr></thead>
+            <thead><tr><th scope="col">Evenemang</th><th scope="col">Nästa tillfälle</th><th scope="col">Sålda</th><th scope="col">Status</th>{isOwner ? <th scope="col"><span className="sr-only">Åtgärder</span></th> : null}</tr></thead>
             <tbody>
               {events.map((e) => (
                 <tr
@@ -101,12 +107,20 @@ function EventList({ locationId, isOwner }: { locationId: string; isOwner: boole
                   <td data-label="Nästa tillfälle">{e.nextOccurrence ? when(e.nextOccurrence) : '-'}</td>
                   <td data-label="Sålda">{e.sold} av {e.capacity}</td>
                   <td data-label="Status"><span className="status-badge">{STATUS_LABEL[e.status]}</span></td>
+                  {isOwner ? (
+                    <td className="evenemang-row-actions">
+                      <RowActions label={`Åtgärder för ${e.title}`}>
+                        <button type="button" className="row-action danger" onClick={() => { void askDelete(e.eventId, e.title, e.sold) }}>Radera</button>
+                      </RowActions>
+                    </td>
+                  ) : null}
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
       ) : null}
+      {deleteEl}
     </Card>
   )
 }
@@ -121,6 +135,12 @@ function EventView({ locationId, eventId, isOwner, primaryDomain }: { locationId
   const [cancelling, setCancelling] = useState<Occurrence | null>(null)
   const [editingType, setEditingType] = useState<TicketType | null>(null)
   const [editingOcc, setEditingOcc] = useState<Occurrence | null>(null)
+  const navigate = useNavigate()
+  const [deleteEl, askDelete, deleting] = useDeleteEvent(locationId, {
+    onDeleted: () => navigate('/evenemang'),
+    onOpenEvent: () => document.getElementById('evenemang-tillfallen')?.scrollIntoView({ block: 'start' }),
+    blockedLabel: 'Visa tillfällen',
+  })
   // Knappen som öppnade en ändringsdialog: fokus går tillbaka dit när den stängs (tangentbord, skärmläsare).
   const opener = useRef<HTMLElement | null>(null)
   const refocus = () => { window.setTimeout(() => opener.current?.focus(), 0) }
@@ -192,6 +212,8 @@ function EventView({ locationId, eventId, isOwner, primaryDomain }: { locationId
       {event.status === 'draft' ? <Button variant="primary" busy={busy} onClick={() => { void publish() }}>Publicera</Button> : null}
       {event.status !== 'cancelled' ? <Button variant="secondary" onClick={() => setEditing(event)}>Ändra</Button> : null}
       {event.status === 'published' ? <Button variant="ghost" onClick={() => { void poster() }}>Skriv ut affisch</Button> : null}
+      <Button variant="danger" busy={deleting}
+        onClick={() => { void askDelete(event.eventId, event.title, event.occurrences.reduce((n, o) => n + o.sold, 0)) }}>Radera</Button>
     </div>
   ) : undefined
 
@@ -228,7 +250,7 @@ function EventView({ locationId, eventId, isOwner, primaryDomain }: { locationId
           ))}
         </ul>
       </Card>
-      <Card title="Tillfällen">
+      <div id="evenemang-tillfallen"><Card title="Tillfällen">
         <div className="evenemang-occs">
         <ul className="evenemang-list">
           {event.occurrences.map((o) => (
@@ -259,7 +281,8 @@ function EventView({ locationId, eventId, isOwner, primaryDomain }: { locationId
           ))}
         </ul>
         </div>
-      </Card>
+      </Card></div>
+      {deleteEl}
       {isOwner && event.status !== 'draft' ? <Orders locationId={locationId} eventId={event.eventId} onChanged={() => void load()} /> : null}
       {editingType ? (
         <TypeEditModal locationId={locationId} eventId={event.eventId} type={editingType}
@@ -387,6 +410,8 @@ function Orders({ locationId, eventId, onChanged }: { locationId: string; eventI
   useEffect(() => { void load() }, [load])
   useLiveRefresh(async () => setOrders((await listOrders(locationId, eventId)).orders), { enabled: orders !== null && !busy })
 
+  const totals = orderTotals(orders ?? [])
+
   async function refund() {
     if (!refunding) return
     setBusy(true)
@@ -411,34 +436,49 @@ function Orders({ locationId, eventId, onChanged }: { locationId: string; eventI
         : <Printing label="Hämtar köpen" />) : null}
       {orders && orders.length === 0 ? <p className="admin-empty">Inga köp än.</p> : null}
       {orders?.length ? (
-        <div className="table-scroll" tabIndex={0}>
-          <table className="data-table evenemang-table">
-            <thead><tr><th scope="col">Köpare</th><th scope="col">Belopp</th><th scope="col">Biljetter</th></tr></thead>
-            <tbody>
-              {orders.map((o) => (
-                <tr key={o.orderId}>
-                  <td>
-                    {o.buyerName ?? 'Raderad'}<br /><span className="cell-muted">{o.buyerEmail ? <>{o.buyerEmail.split('@')[0]}<wbr />{o.buyerEmail.slice(o.buyerEmail.split('@')[0].length)}</> : ''}</span>
-                    {o.resale ? <><br /><span className="status-badge">Andrahandsköp</span></> : null}
-                  </td>
-                  <td data-label="Belopp"><span className="evenemang-amount">{kr(o.amountOre)}</span>{o.refundedOre ? <><br /><span className="cell-muted"><span className="evenemang-amount">{kr(o.refundedOre)}</span> återbetalt</span></> : null}</td>
-                  <td data-label="Biljetter">
-                    <ul className="evenemang-list">
-                      {o.tickets.map((t) => (
-                        <li key={t.ticketId}>
-                          <span>{t.typeName}, {t.holderName || 'namn saknas'}: {ticketLabel(t)}</span>
-                          {t.status === 'valid' || t.status === 'checked_in' ? (
-                            <Button size="sm" variant="ghost" onClick={() => setRefunding(t)}>Återbetala</Button>
-                          ) : null}
-                        </li>
-                      ))}
-                    </ul>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <>
+          <div className="evenemang-tiles evenemang-order-tiles">
+            <StatTile label="Sålda biljetter" value={String(totals.tickets)} index={0} />
+            <StatTile label="Intäkt" value={kr(totals.revenueOre)} index={1} />
+          </div>
+          <div className="evenemang-orders" role="table" aria-label="Köp">
+            <div className="evenemang-orders-head" role="row">
+              <span role="columnheader">Köpare</span>
+              <span role="columnheader">Biljetter</span>
+              <span role="columnheader">Belopp</span>
+              <span role="columnheader">Tid</span>
+              <span role="columnheader">Status</span>
+              <span role="columnheader" className="evenemang-orders-actionhead" />
+            </div>
+            {orders.map((o) => {
+              const refundable = o.tickets.filter((t) => t.status === 'valid' || t.status === 'checked_in')
+              const notes = o.tickets.filter((t) => t.resale).map((t) => RESALE_LABEL[t.resale as ResaleState])
+              return (
+                <div className="evenemang-order" role="row" key={o.orderId}>
+                  <div className="evenemang-order-buyer" role="cell">
+                    <strong>{o.buyerName ?? 'Raderad'}</strong>
+                    {o.buyerEmail ? <span className="cell-muted">{o.buyerEmail.split('@')[0]}<wbr />{o.buyerEmail.slice(o.buyerEmail.split('@')[0].length)}</span> : null}
+                    {o.resale ? <span className="cell-muted">Andrahandsköp</span> : null}
+                    {[...new Set(notes)].map((n) => <span key={n} className="cell-muted">{n}</span>)}
+                  </div>
+                  <div className="evenemang-order-cell" role="cell" data-label="Biljetter">{o.qty}</div>
+                  <div className="evenemang-order-cell" role="cell" data-label="Belopp">{kr(o.amountOre)}</div>
+                  <div className="evenemang-order-cell" role="cell" data-label="Tid">{when(o.paidAt ?? o.createdAt)}</div>
+                  <div className="evenemang-order-cell evenemang-order-status" role="cell" data-label="Status">{orderStatus(o)}</div>
+                  <div className="evenemang-order-actions" role="cell">
+                    {refundable.map((t, i) => (
+                      <Button key={t.ticketId} size="sm" variant="ghost"
+                        aria-label={`Återbetala ${t.typeName}, ${t.holderName || `biljett ${i + 1}`}`}
+                        onClick={() => setRefunding(t)}>
+                        {refundable.length > 1 ? `Återbetala ${t.holderName || `biljett ${i + 1}`}` : 'Återbetala'}
+                      </Button>
+                    ))}
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+        </>
       ) : null}
       {refunding ? (
         <Modal open title="Återbetala biljetten" onClose={() => setRefunding(null)} closeLabel="Stäng"

@@ -1,9 +1,7 @@
 import { render, screen, within } from '@testing-library/react'
-import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import BestallningarPage from './BestallningarPage'
 import { printBannerText } from './printApi'
-import { ApiError } from '../../shared/api'
 import type { Order } from './ordersApi'
 import type { PrintStatus } from './printApi'
 

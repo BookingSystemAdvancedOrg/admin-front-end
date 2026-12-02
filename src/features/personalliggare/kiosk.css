@@ -1,0 +1,105 @@
+/* Kioskläget för personalliggaren (KioskPage): helskärm för en delad surfplatta.
+   Liggande: klockan till vänster, sifferknapparna till höger. Stående och telefon: i en kolumn. */
+.pl-kiosk {
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+  color: var(--ink);
+}
+.pl-kiosk__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--bq-space-3);
+  padding: var(--bq-space-3) var(--bq-space-4);
+}
+.pl-kiosk__brand {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--bq-space-3);
+  min-width: 0;
+}
+.pl-kiosk__place {
+  margin: 0;
+  font-size: var(--bq-text-lg);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.pl-kiosk__body {
+  flex: 1;
+  display: grid;
+  grid-template-columns: 1fr;
+  align-content: center;
+  gap: var(--bq-space-5);
+  padding: var(--bq-space-3) var(--bq-space-4) var(--bq-space-5);
+}
+.pl-kiosk__plain {
+  flex: 1;
+  padding: var(--bq-space-4);
+}
+.pl-kiosk__time {
+  text-align: center;
+}
+.pl-kiosk__clock {
+  margin: 0;
+  font-size: clamp(3rem, 14vw, 5.5rem);
+  font-weight: 600;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+.pl-kiosk__date {
+  margin: var(--bq-space-2) 0 0;
+  color: var(--muted);
+  font-size: var(--bq-text-lg);
+  text-transform: capitalize;
+}
+.pl-kiosk__pad {
+  width: 100%;
+}
+.pl-kiosk .pl-code {
+  max-width: 26rem;
+}
+.pl-kiosk .bq-btn {
+  min-height: 56px;
+}
+.pl-kiosk .pl-who .bq-btn {
+  font-size: 1.25rem;
+  min-height: 64px;
+}
+/* Surfplatta, stående och liggande: stora tryckytor. */
+@media (min-width: 641px) {
+  .pl-kiosk .pl-key {
+    min-height: 76px;
+    font-size: 2rem;
+  }
+  .pl-kiosk .pl-dot {
+    width: 20px;
+    height: 20px;
+  }
+  .pl-kiosk .pl-dots {
+    gap: 18px;
+  }
+}
+@media (min-width: 900px) and (orientation: landscape) {
+  .pl-kiosk__body {
+    grid-template-columns: 1fr 1fr;
+    align-items: center;
+    gap: var(--bq-space-6, 48px);
+    padding-inline: var(--bq-space-6, 48px);
+  }
+  .pl-kiosk__clock {
+    font-size: clamp(4rem, 9vw, 7rem);
+  }
+}
+/* Låg skärm (liggande telefon, liten platta): tätare knappar så att allt ryms utan rullning. */
+@media (max-height: 640px) {
+  .pl-kiosk .pl-key {
+    min-height: 52px;
+    font-size: 1.5rem;
+  }
+  .pl-kiosk__clock {
+    font-size: 3rem;
+  }
+}

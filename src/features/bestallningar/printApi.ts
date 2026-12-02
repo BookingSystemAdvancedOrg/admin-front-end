@@ -592,7 +592,7 @@ export function printBannerText(status: PrintStatus | null): string | null {
   if (offline.length) parts.push(`Svarar inte: ${offline.join(', ')}`)
   else if (!status.online) parts.push('Skrivaren svarar inte')
   if (status.unprinted) parts.push(`${status.unprinted} outskrivna`)
-  if (status.failed) parts.push(`${status.failed} kunde inte skrivas ut (tryck Skriv ut igen)`)
+  if (status.failed) parts.push(`${status.failed} kunde inte skrivas ut`)
   return parts.length ? parts.join(' · ') : null
 }
 

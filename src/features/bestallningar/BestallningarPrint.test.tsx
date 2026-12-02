@@ -1,9 +1,7 @@
 import { render, screen, within } from '@testing-library/react'
-import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import BestallningarPage from './BestallningarPage'
 import { printBannerText } from './printApi'
-import { ApiError } from '../../shared/api'
 import type { Order } from './ordersApi'
 import type { PrintStatus } from './printApi'
 
@@ -47,50 +45,13 @@ describe('BestallningarPage printing', () => {
     expect(printBannerText({ ...STATUS, printerConfigured: false })).toBeNull()
     expect(printBannerText({ ...STATUS, online: true, unprinted: 0 })).toBeNull()
     expect(printBannerText({ ...STATUS, failed: 2 })).toBe(
-      'Skrivaren svarar inte · 1 outskrivna · 2 kunde inte skrivas ut (tryck Skriv ut igen)')
+      'Skrivaren svarar inte · 1 outskrivna · 2 kunde inte skrivas ut')
   })
 
-  it('shows the printer banner and the order state, and prints again', async () => {
-    const user = userEvent.setup()
-    reprintOrder.mockResolvedValue(undefined)
-    render(<BestallningarPage />)
-    expect(await screen.findByText('Skrivaren svarar inte · 1 outskrivna')).toBeInTheDocument()
-    const nya = screen.getByRole('region', { name: 'Nya' })
-    expect(within(nya).getByText('Ej utskriven')).toBeInTheDocument()
-    await user.click(within(nya).getByRole('button', { name: 'Skriv ut igen' }))
-    expect(reprintOrder).toHaveBeenCalledWith('loc-1', ORDER.orderId)
-    expect(await screen.findByText('#7 skickad till skrivaren igen.')).toBeInTheDocument()
-  })
-
-  it('explains a reprint without a printer', async () => {
-    const user = userEvent.setup()
-    reprintOrder.mockRejectedValue(new ApiError(409, 'no_printer'))
-    render(<BestallningarPage />)
-    await user.click(await screen.findByRole('button', { name: 'Skriv ut igen' }))
-    expect(await screen.findByText(/Det finns ingen skrivare/)).toBeInTheDocument()
-  })
-
-  it('hides printing when no printer is set up', async () => {
-    getPrintStatus.mockResolvedValue({ ...STATUS, printerConfigured: false, orders: {} })
+  it('has no reprint button on an order', async () => {
     render(<BestallningarPage />)
     await screen.findByText('#7')
     expect(screen.queryByRole('button', { name: 'Skriv ut igen' })).toBeNull()
-  })
-
-  it('never offers a reprint for a cancelled order', async () => {
-    listOrders.mockResolvedValue({ date: '2026-10-12', ordering: { open: true },
-      orders: [{ ...ORDER, status: 'cancelled', cancelledAt: '2026-10-12T16:10:00Z' }] })
-    render(<BestallningarPage />)
-    expect(await screen.findByText('Avslutade idag (1)')).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Skriv ut igen' })).toBeNull()
-  })
-
-  it('explains a refused reprint of a cancelled order', async () => {
-    const user = userEvent.setup()
-    reprintOrder.mockRejectedValue(new ApiError(409, 'order_cancelled'))
-    render(<BestallningarPage />)
-    await user.click(await screen.findByRole('button', { name: 'Skriv ut igen' }))
-    expect(await screen.findByText('Beställningen är avbruten, så den skrivs inte ut igen.')).toBeInTheDocument()
   })
 
   it('shows each station\'s ticket state and the line\'s allergy on the order', async () => {

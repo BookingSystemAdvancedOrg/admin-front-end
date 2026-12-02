@@ -25,7 +25,7 @@ import {
 import type { Order, OrderingState, StaffMove } from './ordersApi'
 import { orderTable, tableTitle, useTables } from '../../shared/tables'
 import { OrderTableLink } from '../../shared/TableLinks'
-import { getPrintStatus, printBannerText, printErrorText, reprintOrder, TICKET_TEXT } from './printApi'
+import { getPrintStatus, printBannerText, TICKET_TEXT } from './printApi'
 import type { JobState, PrintStatus } from './printApi'
 import { KitchenDisplay } from './KitchenDisplay'
 import './bestallningar.css'
@@ -101,7 +101,6 @@ export default function BestallningarPage() {
   /** Listans datum (platsens dag) och samma veckodag förra veckan, för omsättningens jämförelse. */
   const [listDate, setListDate] = useState<string | null>(null)
   const [lastWeek, setLastWeek] = useState<{ key: string; orders: Order[] } | null>(null)
-  const [printNotice, setPrintNotice] = useState<string | null>(null)
   /** Vilket bord (eller avhämtning) tavlan visar; "all" = alla. */
   const [place, setPlace] = useState(ALL)
   /** Efter "Klar att servera": vilket bord maten ska till, stort överst. */
@@ -264,22 +263,6 @@ export default function BestallningarPage() {
   const canRefund = (order: Order) => isOwner && (order.refundable ?? 0) > 0
   const refunding = refundingId ? (orders ?? []).find((o) => o.orderId === refundingId) ?? null : null
 
-  async function reprint(order: Order) {
-    if (!locationId) return
-    setBusy(order.orderId)
-    setActionError(null)
-    setPrintNotice(null)
-    try {
-      await reprintOrder(locationId, order.orderId)
-      setPrintNotice(`#${order.number ?? ''} skickad till skrivaren igen.`)
-      void getPrintStatus(locationId).then(setPrint).catch(() => undefined)
-    } catch (err) {
-      setActionError(printErrorText(err))
-    } finally {
-      setBusy(null)
-    }
-  }
-
   async function pause(minutes: number) {
     if (!locationId) return
     setActionError(null)
@@ -438,12 +421,6 @@ export default function BestallningarPage() {
               {order.mode === 'pickup' ? 'Hämtad' : `Serverad vid ${where(order, labels)}`}
             </button>
           )}
-          {(print?.printerConfigured || stations.length > 0) && !confirming && order.status !== 'cancelled' && (
-            <button type="button" className="btn outline square" disabled={isBusy}
-              onClick={() => void reprint(order)}>
-              Skriv ut igen
-            </button>
-          )}
           {confirming ? (
             <>
               <button type="button" className="btn danger-outline square order-cancel-confirm" disabled={isBusy}
@@ -511,11 +488,6 @@ export default function BestallningarPage() {
             {!bord && printBannerText(print) && (
               <p className={print?.online ? 'orders-banner' : 'orders-banner paused'} role="status">
                 {printBannerText(print)}
-              </p>
-            )}
-            {printNotice && (
-              <p className="save-notice" role="status">
-                {printNotice}
               </p>
             )}
             {actionError && (

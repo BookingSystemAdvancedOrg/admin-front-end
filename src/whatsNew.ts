@@ -155,6 +155,7 @@ export const WHATS_NEW: WhatsNewEntry[] = [
   { n: 145, text: 'Layout en rullning' },
   { n: 146, text: 'Liggare med personlig kod' },
   { n: 147, text: 'Liggare enklare CSV' },
+  { n: 148, text: 'Beställningar utan omutskrift' },
 ]
 
 declare const __WHATS_NEW_N__: number | undefined

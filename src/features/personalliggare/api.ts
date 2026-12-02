@@ -1,8 +1,10 @@
-import { apiFetch } from '../../shared/api'
+import { apiFetch, isApiConfigured } from '../../shared/api'
+import * as mock from './mockLedger'
 
 /** Personalliggare (CONTRACTS.md 6.H, H1-H8). Under juridisk granskning. */
 
 export type Kind = 'check_in' | 'check_out'
+export type Method = 'login' | 'code'
 export interface Row {
   seq: number
   kind: Kind | 'correction' | 'system_note'
@@ -13,6 +15,10 @@ export interface Row {
   localTime?: string
   recordedAt: string
   recordedBy: { role?: string }
+  /** 'code' = personlig kod på en delad enhet, annars egen inloggning. */
+  method?: Method
+  /** Inloggningen på enheten som koden slogs in på (bara i identitetsvyerna). */
+  deviceUserId?: string
   reason?: string
   late?: boolean
   correctedBySeq?: number
@@ -23,7 +29,7 @@ export interface Day {
   day: string
   present: Present[]
   records: Row[]
-  me: { personId: string; name: string; present: boolean; worksHere: boolean } | null
+  me: { personId: string; name: string; present: boolean; worksHere: boolean; hasCode?: boolean } | null
 }
 export interface Inspection {
   day: string
@@ -41,6 +47,10 @@ export interface Person {
   locationIds: string[]
   active: boolean
   version: number
+  /** Personen har en personlig kod. Koden själv lämnar aldrig servern efter att den visats. */
+  hasCode?: boolean
+  codeSetAt?: string
+  codeRotatedAt?: string
 }
 export interface PersonInput {
   name: string
@@ -57,6 +67,7 @@ export interface ExportFile {
   chainOk: boolean
   firstBadSeq?: number
   content?: string
+  records?: unknown[]
 }
 
 const loc = (id: string) => `/locations/${encodeURIComponent(id)}/personalliggare`
@@ -65,19 +76,62 @@ export function newId(): string {
   return crypto.randomUUID().replace(/-/g, '')
 }
 
-export const getDay = (locationId: string, day: string) => apiFetch<Day>(`${loc(locationId)}?day=${day}`)
+export const getDay = (locationId: string, day: string) =>
+  isApiConfigured() ? apiFetch<Day>(`${loc(locationId)}?day=${day}`) : mock.getDay(day)
 export const checkIn = (locationId: string, personId?: string) =>
-  apiFetch<Row>(`${loc(locationId)}/check-in`, { method: 'POST', body: JSON.stringify({ recordId: newId(), ...(personId ? { personId } : {}) }) })
+  !isApiConfigured() ? mock.register('check_in', personId) : apiFetch<Row>(`${loc(locationId)}/check-in`, { method: 'POST', body: JSON.stringify({ recordId: newId(), ...(personId ? { personId } : {}) }) })
 export const checkOut = (locationId: string, personId?: string) =>
-  apiFetch<Row>(`${loc(locationId)}/check-out`, { method: 'POST', body: JSON.stringify({ recordId: newId(), ...(personId ? { personId } : {}) }) })
+  !isApiConfigured() ? mock.register('check_out', personId) : apiFetch<Row>(`${loc(locationId)}/check-out`, { method: 'POST', body: JSON.stringify({ recordId: newId(), ...(personId ? { personId } : {}) }) })
 export const correct = (locationId: string, body: { personId: string; kind: Kind; eventTime: string; reason: string; correctsSeq?: number }) =>
-  apiFetch<Row>(`${loc(locationId)}/corrections`, { method: 'POST', body: JSON.stringify({ recordId: newId(), ...body }) })
-export const getInspection = (locationId: string, day: string) => apiFetch<Inspection>(`${loc(locationId)}/inspection?day=${day}`)
-export const exportLedger = (locationId: string, from: string, to: string) =>
-  apiFetch<ExportFile>(`${loc(locationId)}/export?from=${from}&to=${to}&format=csv`)
-export const listPersons = () => apiFetch<{ persons: Person[] }>('/tenant/personalliggare/persons').then((r) => r.persons)
+  !isApiConfigured() ? mock.correct(body) : apiFetch<Row>(`${loc(locationId)}/corrections`, { method: 'POST', body: JSON.stringify({ recordId: newId(), ...body }) })
+export const getInspection = (locationId: string, day: string) =>
+  isApiConfigured() ? apiFetch<Inspection>(`${loc(locationId)}/inspection?day=${day}`) : mock.getInspection(day)
+export const exportLedger = (locationId: string, from: string, to: string, format: 'csv' | 'json' = 'csv') =>
+  !isApiConfigured() ? mock.exportLedger(from, to, format) : apiFetch<ExportFile>(`${loc(locationId)}/export?from=${from}&to=${to}&format=${format}`)
+export const listPersons = () =>
+  isApiConfigured() ? apiFetch<{ persons: Person[] }>('/tenant/personalliggare/persons').then((r) => r.persons) : mock.listPersons()
 export const savePerson = (personId: string, input: PersonInput) =>
-  apiFetch<Person>(`/tenant/personalliggare/persons/${encodeURIComponent(personId)}`, { method: 'PUT', body: JSON.stringify(input) })
+  !isApiConfigured() ? mock.savePerson(personId, input) : apiFetch<Person>(`/tenant/personalliggare/persons/${encodeURIComponent(personId)}`, { method: 'PUT', body: JSON.stringify(input) })
+
+// --- Personlig kod (SPEC: personlig kod för in- och utcheckning) -----------------------------------
+
+/** Svaret på uppslaget: vem koden tillhör och om hen är på plats. Biljetten gäller 60 sekunder. */
+export interface CodeLookup { ticket: string; name: string; present: boolean; since?: string }
+export interface CodeRegistered { name: string; kind: Kind; eventTime: string; localTime?: string }
+/** Koden visas en enda gång, direkt efter att den skapats. */
+export interface NewCode { code: string; setAt: string }
+
+/** Koden är sex siffror. */
+export const CODE_LENGTH = 6
+
+/** C1: slå upp en kod. Kräver bara enhetens inloggning, aldrig personens. */
+export const lookupCode = (locationId: string, code: string) =>
+  !isApiConfigured() ? mock.lookupCode(code) : apiFetch<CodeLookup>(`${loc(locationId)}/code/lookup`, { method: 'POST', body: JSON.stringify({ code }) })
+/** C2: registrera med biljetten från uppslaget. recordId är ny per uppslag, så ett dubbelklick blir ett. */
+export const registerWithCode = (locationId: string, body: { ticket: string; kind: Kind; recordId: string }) =>
+  !isApiConfigured() ? mock.registerWithCode(body) : apiFetch<CodeRegistered>(`${loc(locationId)}/code/register`, { method: 'POST', body: JSON.stringify(body) })
+/** C3 (ägaren): skapa eller byt en annan persons kod. */
+export const setPersonCode = (personId: string) =>
+  !isApiConfigured() ? mock.setPersonCode(personId) : apiFetch<NewCode>(`/tenant/personalliggare/persons/${encodeURIComponent(personId)}/code`, { method: 'PUT' })
+/** C4 (ägaren): ta bort en persons kod. */
+export const removePersonCode = (personId: string) =>
+  !isApiConfigured() ? mock.removePersonCode(personId) : apiFetch<void>(`/tenant/personalliggare/persons/${encodeURIComponent(personId)}/code`, { method: 'DELETE' })
+/** C5: skapa eller byt min egen kod (kräver nyligen inloggad). */
+export const setMyCode = (locationId: string) =>
+  !isApiConfigured() ? mock.setMyCode() : apiFetch<NewCode>(`${loc(locationId)}/me/code`, { method: 'PUT' })
+/** C6: ta bort min egen kod. */
+export const removeMyCode = (locationId: string) =>
+  !isApiConfigured() ? mock.removeMyCode() : apiFetch<void>(`${loc(locationId)}/me/code`, { method: 'DELETE' })
+
+export const METHOD_LABEL: Record<Method, string> = { login: 'Egen inloggning', code: 'Kod' }
+/** Metoden som text i liggaren: en rad utan metod är från egen inloggning. */
+export const methodLabel = (m: Method | undefined): string => METHOD_LABEL[m ?? 'login']
+
+/** Sekunderna ett 429 säger att koden är låst (Retry-After eller retryAfterSeconds), annars fem minuter. */
+export function lockSeconds(err: { retryAfter?: number; details?: Record<string, unknown> }): number {
+  const raw = err.retryAfter ?? Number(err.details?.retryAfterSeconds)
+  return Number.isFinite(raw) && (raw as number) > 0 ? Math.ceil(raw as number) : 300
+}
 
 export const ERRORS: Record<string, string> = {
   already_checked_in: 'Personen är redan incheckad. Ingen ny incheckning behövs.',
@@ -91,6 +145,13 @@ export const ERRORS: Record<string, string> = {
   user_already_linked: 'Den inloggningen hör redan till en annan person. Välj en annan inloggning.',
   invalid_range: 'Datumen går inte ihop. Välj högst ett år och sätt från-datumet först.',
   owner_only: 'Bara ägaren kan göra det här. Be ägaren om hjälp.',
+  invalid_code: 'Fel kod.',
+  code_locked: 'Försök igen om en stund.',
+  ticket_expired: 'Det tog för lång tid. Skriv koden igen.',
+  invalid_ticket: 'Det tog för lång tid. Skriv koden igen.',
+  record_id_reused: 'Registreringen gick inte att göra. Skriv koden igen.',
+  recent_login_required: 'Logga in igen för att byta din kod, och försök sedan på nytt.',
+  inactive_person: 'Personen arbetar inte här längre. Sätt personen som aktiv först.',
   export_too_large: 'Exporten blir för stor. Välj en kortare period, till exempel en månad.',
 }
 

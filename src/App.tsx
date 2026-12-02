@@ -1,7 +1,9 @@
-import { lazy } from 'react'
+import { lazy, Suspense } from 'react'
+import { Loading } from './shared/Loading'
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { AdminLayout } from './shared/AdminLayout'
 import { pages } from './pages'
+import { RoleGate } from './shared/RoleGate'
 import { DownloadRedirect } from './features/installningar/DownloadRedirect'
 
 const OversiktPage = lazy(pages.oversikt)
@@ -20,6 +22,7 @@ const StatistikPage = lazy(pages.statistik)
 const AvtalPage = lazy(pages.avtal)
 const PersonalPage = lazy(pages.personal)
 const PersonalliggarePage = lazy(pages.personalliggare)
+const PersonalliggareKioskPage = lazy(pages.personalliggareKiosk)
 const GasterPage = lazy(pages.gaster)
 const PresentkortPage = lazy(pages.presentkort)
 const TelefonPage = lazy(pages.telefon)
@@ -46,6 +49,17 @@ function StripeReturn() {
 function App() {
   return (
     <Routes>
+      {/* Kioskläget för personalliggaren: helskärm utan sidomeny, bara för plan och behörighet som sidan själv. */}
+      <Route
+        path="personalliggare/kiosk"
+        element={(
+          <RoleGate>
+            <Suspense fallback={<Loading variant="screen" label="Hämtar" />}>
+              <PersonalliggareKioskPage />
+            </Suspense>
+          </RoleGate>
+        )}
+      />
       <Route element={<AdminLayout />}>
         <Route index element={<OversiktPage />} />
         <Route path="statistik" element={<StatistikPage />} />

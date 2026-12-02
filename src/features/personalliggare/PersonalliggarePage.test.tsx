@@ -19,6 +19,7 @@ vi.mock('./api', async (orig) => ({
   ...(await orig<typeof import('./api')>()),
   getDay: vi.fn(), checkIn: vi.fn(), checkOut: vi.fn(), correct: vi.fn(), getInspection: vi.fn(),
   exportLedger: vi.fn(), listPersons: vi.fn(), savePerson: vi.fn(),
+  setPersonCode: vi.fn(), removePersonCode: vi.fn(), setMyCode: vi.fn(), removeMyCode: vi.fn(), lookupCode: vi.fn(), registerWithCode: vi.fn(),
 }))
 
 const OWNER = { role: 'owner_user', entitlements: { maxLocations: null, features: { personalliggare: true } }, locations: [] }
@@ -58,7 +59,7 @@ describe('PersonalliggarePage', () => {
   it('a failed day load shows the error with Försök igen, which loads again', async () => {
     tenant = STAFF
     vi.mocked(api.getDay).mockRejectedValueOnce(new ApiError(500, 'internal_error', { code: 'internal_error', fromServer: true }))
-    render(<PersonalliggarePage />)
+    render(<MemoryRouter><PersonalliggarePage /></MemoryRouter>)
     fireEvent.click(await screen.findByRole('button', { name: 'Försök igen' }))
     expect(await screen.findByRole('button', { name: 'Checka in' })).toBeInTheDocument()
     expect(screen.queryByText(/Kunde inte hämta liggaren/)).not.toBeInTheDocument()
@@ -67,7 +68,7 @@ describe('PersonalliggarePage', () => {
   it('lets staff check in themselves and shows the paper fallback', async () => {
     tenant = STAFF
     vi.mocked(api.checkIn).mockResolvedValue(ROW)
-    render(<PersonalliggarePage />)
+    render(<MemoryRouter><PersonalliggarePage /></MemoryRouter>)
     expect(screen.getByText(/För liggaren på papper/)).toBeInTheDocument()
     fireEvent.click(await screen.findByRole('button', { name: 'Checka in' }))
     await waitFor(() => expect(api.checkIn).toHaveBeenCalledWith('loc-1', undefined))
@@ -82,7 +83,7 @@ describe('PersonalliggarePage', () => {
       present: [{ personId: 'p1', name: 'Sara', since: '2026-11-05T07:00:00Z', checkInSeq: 1 }],
       records: [{ ...ROW, eventTime: '2026-11-05T06:30:00Z', reason: 'Glömde', correctedBySeq: 2, original: ROW }],
     }))
-    render(<PersonalliggarePage />)
+    render(<MemoryRouter><PersonalliggarePage /></MemoryRouter>)
     expect(await screen.findByRole('button', { name: 'Checka ut' })).toBeInTheDocument()
     expect(screen.getByText(/Rättad \(var In 08:00\): Glömde/)).toBeInTheDocument()
   })
@@ -90,7 +91,7 @@ describe('PersonalliggarePage', () => {
   it('tells a login without a person what to do', async () => {
     tenant = STAFF
     vi.mocked(api.getDay).mockResolvedValue(day({ me: null }))
-    render(<PersonalliggarePage />)
+    render(<MemoryRouter><PersonalliggarePage /></MemoryRouter>)
     expect(await screen.findByText(/Be ägaren lägga till dig/)).toBeInTheDocument()
   })
 
@@ -101,7 +102,7 @@ describe('PersonalliggarePage', () => {
       present: [{ personId: 'p1', name: 'Sara', since: '2026-11-05T07:00:00Z', checkInSeq: 1, personalIdentity: '19900101-0017' }],
       records: [{ ...ROW, personalIdentity: '19900101-0017' }], generatedAt: '2026-11-05T08:00:00Z',
     })
-    render(<PersonalliggarePage />)
+    render(<MemoryRouter><PersonalliggarePage /></MemoryRouter>)
     fireEvent.click(await screen.findByRole('button', { name: 'Visa för Skatteverket' }))
     const dialog = await screen.findByRole('dialog')
     expect(await within(dialog).findAllByText('19900101-0017')).toHaveLength(2)
@@ -111,7 +112,7 @@ describe('PersonalliggarePage', () => {
   it('lets the owner record for someone else', async () => {
     tenant = OWNER
     vi.mocked(api.checkIn).mockResolvedValue({ ...ROW, personId: 'p2', name: 'Hugo' })
-    render(<PersonalliggarePage />)
+    render(<MemoryRouter><PersonalliggarePage /></MemoryRouter>)
     chooseOption(await screen.findByLabelText('Registrera för någon annan'), 'p2')
     fireEvent.click(screen.getByRole('button', { name: 'Checka in Hugo' }))
     await waitFor(() => expect(api.checkIn).toHaveBeenCalledWith('loc-1', 'p2'))
@@ -121,7 +122,7 @@ describe('PersonalliggarePage', () => {
     tenant = OWNER
     vi.mocked(api.getDay).mockResolvedValue(day({ records: [ROW] }))
     vi.mocked(api.correct).mockResolvedValue({ ...ROW, seq: 2, kind: 'correction' })
-    render(<PersonalliggarePage />)
+    render(<MemoryRouter><PersonalliggarePage /></MemoryRouter>)
     fireEvent.click(await screen.findByRole('tab', { name: 'Rättelser' }))
     fireEvent.click(await screen.findByRole('button', { name: 'Rätta' }))
     fireEvent.change(screen.getByLabelText(/Rätt tid/), { target: { value: '07:45' } })
@@ -136,7 +137,7 @@ describe('PersonalliggarePage', () => {
   it('shows the API reason when a person is refused', async () => {
     tenant = OWNER
     vi.mocked(api.savePerson).mockRejectedValue(new ApiError(400, 'invalid_personal_identity', { fromServer: true }))
-    render(<PersonalliggarePage />)
+    render(<MemoryRouter><PersonalliggarePage /></MemoryRouter>)
     fireEvent.click(await screen.findByRole('tab', { name: 'Personer' }))
     fireEvent.click(screen.getByRole('button', { name: 'Lägg till person' }))
     const dialog = await screen.findByRole('dialog')
@@ -151,11 +152,33 @@ describe('PersonalliggarePage', () => {
     URL.createObjectURL = vi.fn(() => 'blob:x')
     URL.revokeObjectURL = vi.fn()
     vi.mocked(api.exportLedger).mockResolvedValue({ filename: 'p.csv', format: 'csv', count: 4, chainOk: false, firstBadSeq: 3, content: 'x' })
-    render(<PersonalliggarePage />)
+    render(<MemoryRouter><PersonalliggarePage /></MemoryRouter>)
     fireEvent.click(await screen.findByRole('tab', { name: 'Exportera' }))
     fireEvent.click(screen.getByRole('button', { name: 'Ladda ner CSV' }))
     expect(await screen.findByText(/Liggaren ser ändrad ut från rad 3\. Lämna inte ut filen\./)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Rapportera till Booqy' })).toBeInTheDocument()
+  })
+
+  it('downloads the simple CSV and the full control file (JSON) under the server file names', async () => {
+    tenant = OWNER
+    URL.createObjectURL = vi.fn(() => 'blob:x')
+    URL.revokeObjectURL = vi.fn()
+    const names: string[] = []
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) { names.push(this.download) })
+    vi.mocked(api.exportLedger).mockImplementation(async (_l, from, to, format = 'csv') => (
+      format === 'json'
+        ? { filename: `Personalliggare_Anar_${from}_${to}.json`, format: 'json', count: 1, chainOk: true, records: [{ seq: 1, hash: 'h' }] }
+        : { filename: `Personalliggare_Anar_${from}_${to}.csv`, format: 'csv', count: 1, chainOk: true, content: '\ufeffDatum;Tid\r\n' }))
+    render(<MemoryRouter><PersonalliggarePage /></MemoryRouter>)
+    fireEvent.click(await screen.findByRole('tab', { name: 'Exportera' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Ladda ner CSV' }))
+    await waitFor(() => expect(names).toHaveLength(1))
+    fireEvent.click(screen.getByRole('button', { name: 'Fullständig kontrollfil (JSON)' }))
+    await waitFor(() => expect(names).toHaveLength(2))
+    expect(names[0]).toMatch(/^Personalliggare_Anar_\d{4}-\d{2}-\d{2}_\d{4}-\d{2}-\d{2}\.csv$/)
+    expect(names[1]).toMatch(/\.json$/)
+    expect(vi.mocked(api.exportLedger).mock.calls.map((c) => c[3] ?? 'csv')).toEqual(['csv', 'json'])
+    click.mockRestore()
   })
 })
 
@@ -167,7 +190,7 @@ describe('stockholmIso', () => {
 
   it('asks before a tap outside throws away a changed person; untouched closes at once', async () => {
     tenant = OWNER
-    render(<PersonalliggarePage />)
+    render(<MemoryRouter><PersonalliggarePage /></MemoryRouter>)
     fireEvent.click(await screen.findByRole('tab', { name: 'Personer' }))
     fireEvent.click(screen.getByRole('button', { name: 'Lägg till person' }))
     let dialog = await screen.findByRole('dialog')
@@ -186,5 +209,120 @@ describe('stockholmIso', () => {
     fireEvent.keyDown(dialog, { key: 'Escape' })
     fireEvent.click(await screen.findByRole('button', { name: 'Släng' }))
     await waitFor(() => expect(screen.queryByLabelText(/Personnummer/)).not.toBeInTheDocument())
+  })
+})
+
+describe('personal code', () => {
+  it('shows the Checka in med kod card with the keypad and a Kioskläge button, also for staff', async () => {
+    tenant = STAFF
+    render(<MemoryRouter><PersonalliggarePage /></MemoryRouter>)
+    expect(await screen.findByRole('heading', { name: 'Checka in med kod' })).toBeInTheDocument()
+    expect(screen.getByRole('img', { name: 'Kod: 0 av 6 siffror' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Kioskläge' })).toBeInTheDocument()
+  })
+
+  it('lets a device user check in someone else by code (the logged in person is only the device)', async () => {
+    tenant = STAFF
+    vi.mocked(api.lookupCode).mockResolvedValue({ ticket: 't', name: 'Hugo Berg', present: false })
+    vi.mocked(api.registerWithCode).mockResolvedValue({ name: 'Hugo Berg', kind: 'check_in', eventTime: '2026-11-05T07:02:00Z' })
+    render(<MemoryRouter><PersonalliggarePage /></MemoryRouter>)
+    await screen.findByRole('heading', { name: 'Checka in med kod' })
+    const card = screen.getByRole('group', { name: 'Checka in med kod' })
+    for (const d of '482913') fireEvent.click(within(card).getByRole('button', { name: d }))
+    expect(await within(card).findByRole('heading', { name: 'Hugo Berg' })).toBeInTheDocument()
+    fireEvent.click(within(card).getByRole('button', { name: 'Checka in' }))
+    expect(await within(card).findByText('Hugo Berg incheckad 08:02')).toBeInTheDocument()
+    expect(api.registerWithCode).toHaveBeenCalledWith('loc-1', expect.objectContaining({ ticket: 't', kind: 'check_in' }))
+    expect(api.checkIn).not.toHaveBeenCalled()
+  })
+
+  it('the owner creates a code in the person form: shown once with Kopiera, then gone', async () => {
+    tenant = OWNER
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
+    vi.mocked(api.setPersonCode).mockResolvedValue({ code: '482913', setAt: '2026-11-05T07:00:00Z' })
+    render(<MemoryRouter><PersonalliggarePage /></MemoryRouter>)
+    fireEvent.click(await screen.findByRole('tab', { name: 'Personer' }))
+    expect(screen.getAllByText('Saknas')).toHaveLength(2)
+    fireEvent.click(screen.getByRole('button', { name: 'Hugo' }))
+    const form = await screen.findByRole('dialog')
+    expect(within(form).getByText('Saknas')).toBeInTheDocument()
+    fireEvent.click(within(form).getByRole('button', { name: 'Skapa kod' }))
+    await waitFor(() => expect(api.setPersonCode).toHaveBeenCalledWith('p2'))
+    const dialogs = await screen.findAllByRole('dialog')
+    const codeDialog = dialogs[dialogs.length - 1]
+    expect(codeDialog).toHaveTextContent('482 913')
+    fireEvent.click(within(codeDialog).getByRole('button', { name: 'Kopiera' }))
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith('482913'))
+    fireEvent.click(within(codeDialog).getByRole('button', { name: 'Klar' }))
+    await waitFor(() => expect(document.body.textContent).not.toContain('482 913'))
+    // the form now says there is a code, and offers to change or remove it
+    expect(within(form).getByText('Finns')).toBeInTheDocument()
+    expect(within(form).getByRole('button', { name: 'Byt kod' })).toBeInTheDocument()
+    expect(within(form).getByRole('button', { name: 'Ta bort kod' })).toBeInTheDocument()
+    // listing again never carries the code itself
+    expect(document.body.textContent).not.toContain('482913')
+  })
+
+  it('removes a code after asking', async () => {
+    tenant = OWNER
+    vi.mocked(api.listPersons).mockResolvedValue([
+      { personId: 'p2', name: 'Hugo', personalIdentity: '19850709-1236', userSub: null, locationIds: [], active: true, version: 1, hasCode: true },
+    ])
+    vi.mocked(api.removePersonCode).mockResolvedValue(undefined)
+    render(<MemoryRouter><PersonalliggarePage /></MemoryRouter>)
+    fireEvent.click(await screen.findByRole('tab', { name: 'Personer' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Hugo' }))
+    const form = await screen.findByRole('dialog')
+    fireEvent.click(within(form).getByRole('button', { name: 'Ta bort kod' }))
+    expect(api.removePersonCode).not.toHaveBeenCalled()
+    fireEvent.click(await screen.findByRole('button', { name: 'Ta bort' }))
+    await waitFor(() => expect(api.removePersonCode).toHaveBeenCalledWith('p2'))
+  })
+
+  it('cannot make a code for a person who has left', async () => {
+    tenant = OWNER
+    vi.mocked(api.listPersons).mockResolvedValue([
+      { personId: 'p3', name: 'Lisa', personalIdentity: '19850709-1236', userSub: null, locationIds: [], active: false, version: 1 },
+    ])
+    render(<MemoryRouter><PersonalliggarePage /></MemoryRouter>)
+    fireEvent.click(await screen.findByRole('tab', { name: 'Personer' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Lisa' }))
+    expect(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Skapa kod' })).toBeDisabled()
+  })
+
+  it('a new person has no code row until it is saved', async () => {
+    tenant = OWNER
+    render(<MemoryRouter><PersonalliggarePage /></MemoryRouter>)
+    fireEvent.click(await screen.findByRole('tab', { name: 'Personer' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Lägg till person' }))
+    expect(within(await screen.findByRole('dialog')).queryByRole('group', { name: 'Personlig kod' })).not.toBeInTheDocument()
+  })
+
+  it('lets me make my own code from the check in card, and says to sign in again when the server asks', async () => {
+    tenant = STAFF
+    vi.mocked(api.setMyCode).mockRejectedValueOnce(new ApiError(403, 'recent_login_required', { fromServer: true }))
+    vi.mocked(api.setMyCode).mockResolvedValueOnce({ code: '593017', setAt: '2026-11-05T07:00:00Z' })
+    render(<MemoryRouter><PersonalliggarePage /></MemoryRouter>)
+    const mine = await screen.findByRole('group', { name: 'Min kod' })
+    fireEvent.click(within(mine).getByRole('button', { name: 'Skapa kod' }))
+    expect(await within(mine).findByText(api.ERRORS.recent_login_required)).toBeInTheDocument()
+    fireEvent.click(within(mine).getByRole('button', { name: 'Skapa kod' }))
+    expect(await screen.findByRole('dialog')).toHaveTextContent('593 017')
+  })
+
+  it('shows the method of every row in the Skatteverket view', async () => {
+    tenant = STAFF
+    vi.mocked(api.getInspection).mockResolvedValue({
+      day: '2026-11-05', employer: { legalName: 'Bistro AB', orgNumber: '556677-8899' }, premises: { name: 'Bistro', address: 'Storgatan 1' },
+      present: [], generatedAt: '2026-11-05T08:00:00Z',
+      records: [{ ...ROW, personalIdentity: '19900101-0017', method: 'code' }, { ...ROW, seq: 2, kind: 'check_out', personalIdentity: '19900101-0017' }],
+    })
+    render(<MemoryRouter><PersonalliggarePage /></MemoryRouter>)
+    fireEvent.click(await screen.findByRole('button', { name: 'Visa för Skatteverket' }))
+    const dialog = await screen.findByRole('dialog')
+    expect(await within(dialog).findByRole('columnheader', { name: 'Metod' })).toBeInTheDocument()
+    expect(within(dialog).getByText('Kod')).toBeInTheDocument()
+    expect(within(dialog).getByText('Egen inloggning')).toBeInTheDocument()
   })
 })

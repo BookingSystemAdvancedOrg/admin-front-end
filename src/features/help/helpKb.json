@@ -1942,6 +1942,37 @@
       ]
     },
     {
+      "id": "personalliggare-kod",
+      "route": "/personalliggare/kiosk",
+      "title": "Checka in och ut med personlig kod",
+      "audience": "all",
+      "feature": "personalliggare",
+      "keywords": [
+        "personlig kod",
+        "kod",
+        "sexsiffrig kod",
+        "kiosk",
+        "kioskläge",
+        "delad surfplatta",
+        "checka in med kod",
+        "pinkod"
+      ],
+      "answer": "Med en personlig kod med sex siffror checkar du in och ut på en delad surfplatta, även när någon annan är inloggad.",
+      "steps": [
+        "Ägaren skapar koden under Personalliggare, Personer: öppna personen och tryck Skapa kod. Koden visas bara en gång.",
+        "Slå in din kod på sifferknapparna i rutan Checka in med kod, eller i Kioskläge.",
+        "Kolla att ditt namn står rätt och tryck Checka in eller Checka ut.",
+        "Glömt koden? Ägaren trycker Byt kod. Du kan också byta din egen under Min kod."
+      ],
+      "actions": [
+        {
+          "id": "personalliggare-kiosk-open",
+          "label": "Öppna Kioskläge",
+          "to": "/personalliggare/kiosk"
+        }
+      ]
+    },
+    {
       "id": "telefon-av-pa",
       "route": "/telefon",
       "title": "Stänga av eller slå på telefonassistenten",

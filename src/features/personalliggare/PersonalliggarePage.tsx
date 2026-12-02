@@ -1,5 +1,6 @@
 import { useLiveRefresh } from '../../shared/live'
 import { useCallback, useEffect, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { Bar, Button, Card, Field, Input, Modal, toast } from '@booqy/brand'
 import { BrandSelect as Select } from '../../shared/Select'
 import { AdminTopbar } from '../../shared/AdminTopbar'
@@ -11,6 +12,7 @@ import { Loading } from '../../shared/Loading'
 import { useConfirm } from '../../shared/ConfirmDialog'
 import { useUnsavedGuard } from '../../shared/unsaved'
 import { SkelLines, SkelRows } from '../../shared/Skeleton'
+import { InfoTooltip } from '../../shared/InfoTooltip'
 import { listUsers, type User } from '../installningar/usersApi'
 import {
   ERRORS,
@@ -23,8 +25,13 @@ import {
   getDay,
   getInspection,
   listPersons,
+  methodLabel,
   newId,
+  removeMyCode,
+  removePersonCode,
   savePerson,
+  setMyCode,
+  setPersonCode,
   stockholmIso,
   today,
   type Day,
@@ -34,6 +41,8 @@ import {
   type Row,
 } from './api'
 import './personalliggare.css'
+import { CodeCheckIn } from './CodeCheckIn'
+import { CodeDialog } from './CodeDialog'
 import { ErrorActions, ErrorNote } from '../../shared/ErrorNote'
 import { DateInput, TimeInput } from '../../shared/DateInput'
 
@@ -117,6 +126,7 @@ function Today({ locationId, owner, persons }: { locationId: string; owner: bool
   const [forPerson, setForPerson] = useState('')
   const [inspecting, setInspecting] = useState(false)
   const [loadError, setLoadError] = useState<string | null>(null)
+  const navigate = useNavigate()
 
   const load = useCallback(async () => {
     try {
@@ -169,6 +179,7 @@ function Today({ locationId, owner, persons }: { locationId: string; owner: bool
                 onClick={() => void register('check_in')}>Checka in</Button>
             )}
             {!me.worksHere ? <p className="cell-muted">Du är inte kopplad till den här platsen.</p> : null}
+            <MyCode locationId={locationId} name={me.name} hasCode={Boolean(me.hasCode)} onChanged={load} />
           </div>
         ) : data ? (
           <p className="cell-muted">
@@ -195,6 +206,20 @@ function Today({ locationId, owner, persons }: { locationId: string; owner: bool
             ) : null}
           </div>
         ) : null}
+      </Card>
+
+      <Card
+        title="Checka in med kod"
+        actions={
+          <span className="pl-card-actions">
+            <InfoTooltip label="Checka in med kod">
+              Alla med en personlig kod kan checka in och ut här, även när någon annan är inloggad på enheten. Ägaren skapar koden under Personer.
+            </InfoTooltip>
+            <Button size="sm" variant="secondary" onClick={() => navigate('/personalliggare/kiosk')}>Kioskläge</Button>
+          </span>
+        }
+      >
+        <CodeCheckIn locationId={locationId} onRegistered={() => void load()} />
       </Card>
 
       <Card title="På plats nu" actions={<Button variant="secondary" onClick={() => setInspecting(true)}>Visa för Skatteverket</Button>}>
@@ -225,7 +250,7 @@ function Rows({ rows, identity = false }: { rows: Row[]; identity?: boolean }) {
         <thead>
           <tr>
             <th scope="col">Tid</th><th scope="col">Namn</th>{identity ? <th scope="col">Personnummer</th> : null}
-            <th scope="col">In/ut</th><th scope="col">Anmärkning</th>
+            <th scope="col">In/ut</th>{identity ? <th scope="col">Metod</th> : null}<th scope="col">Anmärkning</th>
           </tr>
         </thead>
         <tbody>
@@ -235,6 +260,7 @@ function Rows({ rows, identity = false }: { rows: Row[]; identity?: boolean }) {
               <td className="pl-name">{r.name}</td>
               {identity ? <td className="pl-mono" data-label="Personnummer">{r.personalIdentity}</td> : null}
               <td data-label="In/ut">{KIND_LABEL[r.kind as Kind] ?? r.kind}</td>
+              {identity ? <td className="pl-method" data-label="Metod">{methodLabel(r.method)}</td> : null}
               <td className="pl-note" data-label="Anmärkning">
                 {r.original ? `Rättad (var ${KIND_LABEL[r.original.kind as Kind] ?? r.original.kind} ${clock(r.original.eventTime)}): ${r.reason}` : null}
                 {r.late ? `Efterregistrerad: ${r.reason}` : null}
@@ -294,13 +320,14 @@ function Persons({ persons, onSaved }: { persons: Person[]; onSaved: () => Promi
       {persons.length === 0 ? <p className="admin-empty">Inga personer än.</p> : (
         <div className="table-scroll pl-scroll" tabIndex={0}>
           <table className="data-table pl-table">
-            <thead><tr><th scope="col">Namn</th><th scope="col">Personnummer</th><th scope="col">Inloggning</th><th scope="col">Status</th></tr></thead>
+            <thead><tr><th scope="col">Namn</th><th scope="col">Personnummer</th><th scope="col">Inloggning</th><th scope="col">Kod</th><th scope="col">Status</th></tr></thead>
             <tbody>
               {persons.map((p) => (
                 <tr key={p.personId}>
                   <td className="pl-name"><button type="button" className="card-link pl-open" onClick={() => setEditing(p)}>{p.name}</button></td>
                   <td className="pl-mono" data-label="Personnummer">{p.personalIdentity}</td>
                   <td data-label="Inloggning">{p.userSub ? 'Kopplad' : 'Ingen'}</td>
+                  <td data-label="Kod">{p.hasCode ? 'Finns' : 'Saknas'}</td>
                   <td data-label="Status"><span className="status-badge">{p.active ? 'Aktiv' : 'Slutat'}</span></td>
                 </tr>
               ))}
@@ -308,12 +335,12 @@ function Persons({ persons, onSaved }: { persons: Person[]; onSaved: () => Promi
           </table>
         </div>
       )}
-      {editing ? <PersonForm person={editing} onClose={() => setEditing(null)} onSaved={async () => { setEditing(null); await onSaved() }} /> : null}
+      {editing ? <PersonForm person={editing} onClose={() => setEditing(null)} onCodeChanged={onSaved} onSaved={async () => { setEditing(null); await onSaved() }} /> : null}
     </Card>
   )
 }
 
-function PersonForm({ person, onClose, onSaved }: { person: Person; onClose: () => void; onSaved: () => Promise<void> }) {
+function PersonForm({ person, onClose, onSaved, onCodeChanged }: { person: Person; onClose: () => void; onSaved: () => Promise<void>; onCodeChanged: () => Promise<void> }) {
   const { tenant } = useTenant()
   const locations = tenant?.locations ?? []
   const [draft, setDraft] = useState(person)
@@ -396,6 +423,7 @@ function PersonForm({ person, onClose, onSaved }: { person: Person; onClose: () 
           <input type="checkbox" checked={draft.active} onChange={(e) => setDraft({ ...draft, active: e.target.checked })} />
           Arbetar här nu
         </label>
+        {person.personId ? <PersonCode person={person} onChanged={onCodeChanged} /> : null}
         <Bar variant="action" label="Spara person" sticky={dirty}>
           <Button variant="secondary" type="button" onClick={onClose}>Avbryt</Button>
           <Button type="submit" busy={saving} busyLabel="Sparar…" disabled={!dirty || !draft.name.trim() || !(draft.personalIdentity ?? '').trim()}>{error ? 'Spara igen' : 'Spara'}</Button>
@@ -404,6 +432,116 @@ function PersonForm({ person, onClose, onSaved }: { person: Person; onClose: () 
     </Modal>
     {confirmEl}
     </>
+  )
+}
+
+/** Personens kod i personformuläret: skapa, byt eller ta bort. Koden visas en enda gång. */
+function PersonCode({ person, onChanged }: { person: Person; onChanged: () => Promise<void> }) {
+  const [has, setHas] = useState(Boolean(person.hasCode))
+  const [shown, setShown] = useState<string | null>(null)
+  const [busy, setBusy] = useState<'set' | 'remove' | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [confirmEl, ask] = useConfirm()
+
+  async function set() {
+    setBusy('set')
+    setError(null)
+    try {
+      const res = await setPersonCode(person.personId)
+      setHas(true)
+      setShown(res.code)
+      await onChanged()
+    } catch (err) {
+      setError(errorText(err, 'Koden sparades inte.', ERRORS))
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  async function remove() {
+    if (!(await ask({ title: `Ta bort koden för ${person.name}?`, confirmLabel: 'Ta bort', danger: true }))) return
+    setBusy('remove')
+    setError(null)
+    try {
+      await removePersonCode(person.personId)
+      setHas(false)
+      toast('Koden är borttagen.', { tone: 'success' })
+      await onChanged()
+    } catch (err) {
+      setError(errorText(err, 'Koden togs inte bort.', ERRORS))
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  return (
+    <div className="pl-codebox" role="group" aria-label="Personlig kod">
+      <span className="pl-codebox__label">
+        Personlig kod{' '}
+        <InfoTooltip label="Personlig kod">
+          Sex siffror som personen slår in för att checka in och ut på en delad enhet. Koden visas bara när den skapas.
+        </InfoTooltip>
+      </span>
+      <span>{has ? 'Finns' : 'Saknas'}</span>
+      <Button type="button" size="sm" variant="secondary" busy={busy === 'set'} busyLabel="Skapar…" disabled={!person.active || busy !== null}
+        onClick={() => void set()}>{has ? 'Byt kod' : 'Skapa kod'}</Button>
+      {has ? (
+        <Button type="button" size="sm" variant="ghost" busy={busy === 'remove'} busyLabel="Tar bort…" disabled={busy !== null}
+          onClick={() => void remove()}>Ta bort kod</Button>
+      ) : null}
+      <ErrorNote text={error} />
+      {shown ? <CodeDialog code={shown} name={person.name} onClose={() => setShown(null)} /> : null}
+      {confirmEl}
+    </div>
+  )
+}
+
+/** Min egen kod, i rutan där man checkar in. Ny kod kräver nyligen inloggning (servern säger till). */
+function MyCode({ locationId, name, hasCode, onChanged }: { locationId: string; name: string; hasCode: boolean; onChanged: () => Promise<void> }) {
+  const [shown, setShown] = useState<string | null>(null)
+  const [busy, setBusy] = useState<'set' | 'remove' | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [confirmEl, ask] = useConfirm()
+
+  async function set() {
+    setBusy('set')
+    setError(null)
+    try {
+      setShown((await setMyCode(locationId)).code)
+      await onChanged()
+    } catch (err) {
+      setError(errorText(err, 'Koden sparades inte.', ERRORS))
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  async function remove() {
+    if (!(await ask({ title: 'Ta bort din kod?', confirmLabel: 'Ta bort', danger: true }))) return
+    setBusy('remove')
+    setError(null)
+    try {
+      await removeMyCode(locationId)
+      toast('Koden är borttagen.', { tone: 'success' })
+      await onChanged()
+    } catch (err) {
+      setError(errorText(err, 'Koden togs inte bort.', ERRORS))
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  return (
+    <div className="pl-codebox" role="group" aria-label="Min kod">
+      <span className="pl-codebox__label">Min kod</span>
+      <Button size="sm" variant="secondary" busy={busy === 'set'} busyLabel="Skapar…" disabled={busy !== null} onClick={() => void set()}>
+        {hasCode ? 'Byt kod' : 'Skapa kod'}
+      </Button>
+      {hasCode ? <Button size="sm" variant="ghost" busy={busy === 'remove'} busyLabel="Tar bort…" disabled={busy !== null} onClick={() => void remove()}>Ta bort</Button> : null}
+      <ErrorNote text={error} />
+      {shown ? <CodeDialog code={shown} name={name} onClose={() => setShown(null)} /> : null}
+      {confirmEl}
+    </div>
   )
 }
 
@@ -522,12 +660,16 @@ function Export({ locationId }: { locationId: string }) {
   // Kedjan bröts: Booqys fel, med Försök igen och Rapportera till Booqy.
   const [broken, setBroken] = useState<string | null>(null)
 
-  async function run(e?: React.FormEvent) {
+  const [format, setFormat] = useState<'csv' | 'json'>('csv')
+
+  async function run(e?: React.FormEvent, as: 'csv' | 'json' = 'csv') {
     e?.preventDefault()
+    setFormat(as)
     setBusy(true)
     try {
-      const file = await exportLedger(locationId, from, to)
-      const url = URL.createObjectURL(new Blob([file.content ?? ''], { type: 'text/csv;charset=utf-8' }))
+      const file = await exportLedger(locationId, from, to, as)
+      const body = as === 'json' ? JSON.stringify(file, null, 2) : (file.content ?? '')
+      const url = URL.createObjectURL(new Blob([body], { type: as === 'json' ? 'application/json;charset=utf-8' : 'text/csv;charset=utf-8' }))
       const a = document.createElement('a')
       a.href = url
       a.download = file.filename
@@ -545,17 +687,19 @@ function Export({ locationId }: { locationId: string }) {
   return (
     <Card title="Exportera">
       <p className="cell-muted">Innehåller personnummer: spara filen säkert.</p>
-      <form className="form-grid" onSubmit={run} aria-label="Exportera liggaren">
+      <form className="form-grid" onSubmit={(e) => void run(e, 'csv')} aria-label="Exportera liggaren">
         <Field label="Från" required><DateInput inputClassName="bq-input" value={from} max={to} onChange={(e) => setFrom(e.target.value)} /></Field>
         <Field label="Till" required><DateInput inputClassName="bq-input" value={to} max={today()} onChange={(e) => setTo(e.target.value)} /></Field>
         <Bar variant="action" label="Exportera">
-          <Button type="submit" busy={busy} busyLabel="Exporterar…" disabled={!from || !to}>Ladda ner CSV</Button>
+          <Button type="submit" busy={busy && format === 'csv'} busyLabel="Exporterar…" disabled={!from || !to || busy}>Ladda ner CSV</Button>
+          <Button type="button" variant="ghost" busy={busy && format === 'json'} busyLabel="Exporterar…" disabled={!from || !to || busy} onClick={() => void run(undefined, 'json')}>Fullständig kontrollfil (JSON)</Button>
+          <InfoTooltip label="Fullständig kontrollfil">Med kontrollkedjan som visar att inget ändrats. För revision.</InfoTooltip>
         </Bar>
       </form>
       {result ? (
         result.chainOk
           ? <Bar variant="banner" tone="success">{result.count} rader. Kontrollen visar att inget i liggaren har ändrats.</Bar>
-          : <Bar variant="banner" tone="danger" action={<ErrorActions text={broken} onRetry={() => void run()} />}>{result.count} rader. {broken}</Bar>
+          : <Bar variant="banner" tone="danger" action={<ErrorActions text={broken} onRetry={() => void run(undefined, format)} />}>{result.count} rader. {broken}</Bar>
       ) : null}
     </Card>
   )

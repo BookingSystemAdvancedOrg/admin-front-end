@@ -20,6 +20,7 @@ export const pages = {
   avtal: () => import('./features/dpa/AvtalPage'),
   personal: () => import('./features/personal/PersonalPage'),
   personalliggare: () => import('./features/personalliggare/PersonalliggarePage'),
+  personalliggareKiosk: () => import('./features/personalliggare/KioskPage'),
   gaster: () => import('./features/guest-crm/GasterPage'),
   presentkort: () => import('./features/gift-cards/PresentkortPage'),
   telefon: () => import('./features/phone-agent/TelefonPage'),

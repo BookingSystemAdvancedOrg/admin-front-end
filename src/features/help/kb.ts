@@ -123,6 +123,7 @@ export const ROUTE_PATTERNS = [
   '/catering/:locationId/:requestId',
   '/personal',
   '/personalliggare',
+  '/personalliggare/kiosk',
   '/telefon',
   '/telefon/samtal/:callId',
   '/layout',

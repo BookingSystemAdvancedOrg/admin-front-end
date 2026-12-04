@@ -37,7 +37,8 @@ import { NoLocation } from '../../shared/NoLocation'
 import { RefundDialog } from '../../shared/RefundDialog'
 import { orderPaidParts, refundFailedText } from '../../shared/paidWith'
 import { hasFeature, useTenant } from '../../shared/tenant'
-import { useInRouterContext, useNavigate } from 'react-router-dom'
+import { useInRouterContext, useLocation, useNavigate } from 'react-router-dom'
+import { canOpen } from '../../shared/access'
 import { CtaButton } from '../../shared/CtaButton'
 import { TablesBoard } from './tables-board/TablesBoard'
 import { NEW_ORDER_PATH } from './tables-board/tabState'
@@ -112,7 +113,10 @@ export default function BestallningarPage() {
   const [flashId, setFlashId] = useState<string | null>(null)
   /** Fanns beställningen inte i listan hämtas den om en gång innan markeringen ges upp. */
   const focusRetried = useRef(false)
-  /** ?vy=kok: köksskärmen (en stations bongar) i stället för tavlan; ?station= vilken. */
+  /**
+   * ?vy=: utan värde Bord (kartan över borden) när bordsbeställningar finns,
+   * annars onlinelistan; ordrar = onlinelistan; kok = köksskärmen (?station=).
+   */
   const [params, setParams] = useState(() => new URLSearchParams(window.location.search))
   /** Bordens nummer i den gällande ritningen, samma som i Layout. */
   const { labels } = useTables(locationId)
@@ -121,7 +125,10 @@ export default function BestallningarPage() {
     labelsRef.current = labels
   }, [labels])
   const kds = params.get('vy') === 'kok'
-  const bord = params.get('vy') === 'bord' && tableOrders
+  const vy = params.get('vy')
+  const bord = tableOrders && (!vy || vy === 'bord')
+  const list = !kds && !bord
+  const ordersVy = tableOrders ? 'ordrar' : null
   function view(next: { vy?: string | null; station?: string | null; kalla?: string | null }) {
     const p = new URLSearchParams(params)
     for (const [k, v] of Object.entries(next)) {
@@ -176,7 +183,7 @@ export default function BestallningarPage() {
   useEffect(() => {
     if (!focusId) return
     if (kds || bord) {
-      view({ vy: null })
+      view({ vy: ordersVy })
       return
     }
     if (place !== ALL) {
@@ -462,6 +469,7 @@ export default function BestallningarPage() {
         ) : undefined}
       />
       <div className="admin-main">
+        {inRouter && <FollowAddress onSearch={setParams} />}
         {!locationId ? (
           resolving ? (
             <SkelPage label="Hämtar platsen">
@@ -514,23 +522,26 @@ export default function BestallningarPage() {
             )}
             <p className="sr-only" aria-live="polite">{announce}</p>
             <div className="orders-views" role="tablist" aria-label="Vy">
-              <button type="button" role="tab" aria-selected={!kds && !bord} className={!kds && !bord ? 'active' : ''}
-                onClick={() => view({ vy: null })}>
-                Beställningar
-              </button>
               {tableOrders && (
                 <button type="button" role="tab" aria-selected={bord} className={bord ? 'active' : ''}
                   onClick={() => view({ vy: 'bord' })}>
                   Bord
                 </button>
               )}
+              <button type="button" role="tab" aria-selected={list} className={list ? 'active' : ''}
+                onClick={() => view({ vy: ordersVy })}>
+                Beställningar
+                {tableOrders && newCount > 0 && <span className="orders-tab-count" aria-label={`${newCount} nya`}>{newCount}</span>}
+              </button>
               <button type="button" role="tab" aria-selected={kds} className={kds ? 'active' : ''}
                 onClick={() => view({ vy: 'kok' })}>
                 Köksskärm
               </button>
             </div>
             {bord ? (
-              <TablesBoard key={locationId} locationId={locationId} isOwner={isOwner} />
+              <TablesBoard key={locationId} locationId={locationId} isOwner={isOwner}
+                arrivals={!tenant?.entitlements || hasFeature(tenant, 'reservations')}
+                canDropIn={inRouter && Boolean(tenant) && (!tenant?.entitlements || hasFeature(tenant, 'reservations')) && canOpen(tenant, 'bokningar')} />
             ) : kds ? (
               <KitchenDisplay locationId={locationId} station={params.get('station')}
                 onStation={(station) => view({ station })} labels={labels} tableIds={ticketTables}
@@ -646,6 +657,18 @@ function RefundFailedNote({ order, className = '' }: { order: Order; className?:
   const text = refundFailedText(order.refundFailed, kronor)
   if (!text) return null
   return <p className={`form-error order-refund-failed ${className}`.trim()}>{text}</p>
+}
+
+/** En länk till sidan medan den redan visas (menyn, en notis) byter vy. */
+function FollowAddress({ onSearch }: { onSearch: (params: URLSearchParams) => void }) {
+  const { key, search } = useLocation()
+  const seenKey = useRef(key)
+  useEffect(() => {
+    if (key === seenKey.current) return
+    seenKey.current = key
+    onSearch(new URLSearchParams(search))
+  }, [key, search, onSearch])
+  return null
 }
 
 /** Toppfältets huvudknapp: personalen tar en beställning vid bordet. */

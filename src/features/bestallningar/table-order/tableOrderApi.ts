@@ -51,7 +51,12 @@ export function waitsOnTickets(tabs: Tab[] | undefined): boolean {
   )
 }
 
-/** The version to poll with: none (a full load) when ticket states may have moved. */
+/**
+ * The version to poll with: none (a full load) when ticket states may have
+ * moved, and at least every GUEST_POLL_MS anyway: a guest marked Anlänt (or
+ * a drop-in) in Bokningar does not move the list's version either, and only
+ * a seated guest's table can take an order.
+ */
 export function pollVersion(
   version: number | undefined,
   tabs: Tab[] | undefined,
@@ -59,8 +64,12 @@ export function pollVersion(
   now = Date.now(),
 ): number | undefined {
   if (version === undefined) return undefined
-  return waitsOnTickets(tabs) && now - lastFullAt >= TICKET_POLL_MS ? undefined : version
+  const age = now - lastFullAt
+  return age >= GUEST_POLL_MS || (waitsOnTickets(tabs) && age >= TICKET_POLL_MS) ? undefined : version
 }
+
+/** How old the table guests may get before the poll loads the whole list. */
+export const GUEST_POLL_MS = 15000
 
 function base(locationId: string): string {
   return `/locations/${encodeURIComponent(locationId)}/table-orders`
@@ -238,6 +247,9 @@ const KNOWN: Record<string, string> = {
   changed_retry: 'Någon annan ändrade beställningen. Se de senaste ändringarna och försök igen.',
   held_items: 'Det finns rätter som inte har skickats.',
   tab_closed: 'Beställningen är redan stängd.',
+  table_not_seated: 'Ingen gäst har kommit till bordet. Markera Anlänt i Bokningar eller lägg in en drop-in.',
+  guest_moved: 'Gästen sitter vid ett annat bord nu. Välj bord igen.',
+  booking_not_found: 'Bokningen finns inte längre. Välj bord igen.',
   reopen_expired: 'Det går bara att ångra inom 15 minuter.',
   tab_full: 'Beställningen är full. Stäng den och öppna en ny för bordet.',
   option_required: 'Välj tillval för rätten och skicka igen.',

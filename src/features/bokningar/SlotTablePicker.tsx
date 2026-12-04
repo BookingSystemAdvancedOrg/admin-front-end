@@ -26,9 +26,9 @@ export function msToNextMinute(now: number = Date.now()): number {
 
 /**
  * Anropar `onTick` var minut. Med `aligned` (drop-in) precis efter varje
- * minutskifte: den närmaste halvtimmen minst 30 minuter fram går vidare på
- * hel- och halvtimmen, och sidan ska inte visa den gamla tiden i upp till en
- * minut. Annars en fri timer på SLOT_REFRESH_MS.
+ * minutskifte: drop-in-tiden är klockan i jämna fem minuter, och sidan ska
+ * inte visa den gamla tiden i upp till en minut. Annars en fri timer på
+ * SLOT_REFRESH_MS.
  */
 export function useRefreshTick(aligned: boolean, onTick: () => void) {
   const ref = useRef(onTick)
@@ -60,11 +60,11 @@ export interface SlotValue {
 
 /**
  * Datum, tid och bord för en ny eller flyttad bokning, från platsens lediga
- * tider (GET /availability) - samma tider som servern godkänner: hel- och
- * halvtimmar, minst 30 minuter fram. `walkIn` (true = ny drop-in) har bara en
- * tid, den närmaste (servern ger den och de bord som är lediga från nu): den
- * väljs själv och visas utan lista, och datumet är idag (följer klockan över
- * midnatt när `timezone` ges). `walkIn="running"` (kön och en sittande
+ * tider (GET /availability) - samma tider som servern godkänner. `walkIn`
+ * (true = ny drop-in) har bara en tid, nu (servern ger den och de bord som
+ * är lediga från nu, oavsett öppettider): den väljs själv, går vidare tyst
+ * med klockan, och datumet är idag (följer klockan över midnatt när
+ * `timezone` ges). `walkIn="running"` (kön och en sittande
  * drop-in som flyttas) har kvar den äldre listan med pågående tider, datumet
  * låst. Redigeras en drop-in-bokning (`keep`) står dess egen tid kvar som val.
  *
@@ -98,6 +98,7 @@ export function SlotTablePicker({
   timezone,
   keep,
   walkIn = false,
+  seated = false,
   refreshKey = 0,
   onChange,
   onSeats,
@@ -114,6 +115,8 @@ export function SlotTablePicker({
   /** Bokningens egen tid och egna bord (och deras platser totalt). */
   keep?: { date: string; startTime: string; tableIds: string[]; seats?: number }
   walkIn?: boolean | 'running'
+  /** En sittande drop-in flyttas: vid dess egen tid (t.ex. 14:35) går de bord att välja som är lediga nu. */
+  seated?: boolean
   refreshKey?: number
   onChange: (next: SlotValue) => void
   /** Valda bords platser (null = okänt än), så formuläret kan stänga av Spara när de inte rymmer sällskapet. */
@@ -185,7 +188,14 @@ export function SlotTablePicker({
 
   useEffect(() => {
     let cancelled = false
-    getAvailability(locationId, date, { walkIn })
+    const own0 = seated ? latest.current.keep : undefined
+    const load = getAvailability(locationId, date, { walkIn }).then(async (result) => {
+      if (!own0 || own0.date !== date || result.slots.some((s) => s.startTime === own0.startTime)) return result
+      // Den egna tiden står inte i listan: bordens läge nu gäller för den (servern kontrollerar vid Spara).
+      const now = await getAvailability(locationId, date, { walkIn: true }).then((a) => a.slots[0], () => undefined)
+      return now ? { ...result, slots: [...result.slots, { ...now, startTime: own0.startTime }] } : result
+    })
+    load
       .then((result) => {
         if (cancelled) return
         const fresh = result.slots
@@ -200,11 +210,12 @@ export function SlotTablePicker({
           : null
         const slot = fresh.find((s) => s.startTime === cur.startTime)
         if (dropIn && !slot && !own) {
-          // Närmaste drop-in-tid har gått vidare: den nya tiden gäller, och bord som är lediga då behålls.
+          // Klockan gick vidare: den nya tiden gäller tyst, och bord som är lediga då behålls.
           const next = fresh[0]
           const nextFree = new Set((next?.tables ?? []).map((t) => t.tableId))
-          setSlotNotice('Drop-in-tiden har ändrats - kontrollera bordet.')
-          cur.onChange({ date, startTime: next?.startTime ?? '', tableIds: cur.tableIds.filter((id) => nextFree.has(id)) })
+          const kept = cur.tableIds.filter((id) => nextFree.has(id))
+          if (kept.length !== cur.tableIds.length) setSlotNotice('Ett valt bord har hunnit bokas - välj bord igen.')
+          cur.onChange({ date, startTime: next?.startTime ?? '', tableIds: kept })
           return
         }
         if (!slot && !own) {
@@ -229,7 +240,7 @@ export function SlotTablePicker({
     return () => {
       cancelled = true
     }
-  }, [locationId, date, walkIn, dropIn, requestKey, refreshKey, tick])
+  }, [locationId, date, walkIn, seated, dropIn, requestKey, refreshKey, tick])
 
   const loading = loadedFor !== requestKey
   const ownSlot = keep && keep.date === date ? keep : null
@@ -398,7 +409,7 @@ export function SlotTablePicker({
         <div className="form-field">
           <label htmlFor="slot-time">Tid</label>
           {dropIn && !loading && times.length <= 1 ? (
-            <input id="slot-time" className="slot-time-fixed" value={times[0] ?? ''} placeholder="Inga drop-in-tider" readOnly disabled />
+            <input id="slot-time" className="slot-time-fixed" value={times[0] ?? ''} placeholder="Ingen tid just nu" readOnly disabled />
           ) : (
             <Select
               id="slot-time"

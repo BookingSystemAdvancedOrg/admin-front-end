@@ -230,22 +230,32 @@
   list-style: none;
 }
 
-/* Table states, shared by the map shapes, the list badges and the legend.
-   The app has no edges (src/shared/edges.css), so a state is a fill: free is
-   the raised surface, booked a warm amber wash, later today a fine amber
-   hatch, an open order the baby-blue CTA. */
+/* Table states, shared by the map shapes, the list rows and the legend. Four
+   states that differ by more than colour (the app has no borders, so they are
+   fills and outlines): ready to order = solid green with a ring and a plus,
+   has ordered = solid blue with a receipt, booked but not here = amber stripes
+   with a dashed outline, free = nearly nothing. Only the first two can be
+   tapped. */
 .to-map,
 .to-table-list {
   --st-free: color-mix(in srgb, var(--ink) 4%, var(--surface));
-  --st-booked: color-mix(in srgb, var(--warning) 26%, var(--surface));
-  --st-upcoming: repeating-linear-gradient(
+  --st-booked: repeating-linear-gradient(
       135deg,
-      color-mix(in srgb, var(--warning) 20%, transparent) 0 1.5px,
-      transparent 1.5px 8px
+      color-mix(in srgb, var(--warning) 38%, transparent) 0 4px,
+      transparent 4px 10px
     ),
-    var(--st-free);
-  --st-open: color-mix(in srgb, var(--cta) 38%, var(--surface));
+    color-mix(in srgb, var(--warning) 8%, var(--surface));
+  --st-booked-line: var(--warning);
+  --st-ready: #96e2ac;
+  --st-ready-line: #177a41;
+  --st-open: color-mix(in srgb, var(--cta) 62%, var(--surface));
   --st-ring: var(--accent);
+}
+
+:root[data-theme='dark'] .to-map,
+:root[data-theme='dark'] .to-table-list {
+  --st-ready: #1f7a45;
+  --st-ready-line: #6fe39a;
 }
 
 .to-table-row {
@@ -267,7 +277,18 @@
   transition: transform var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out);
 }
 
-.to-table-row:active {
+.to-table-row.is-ready {
+  min-height: 72px;
+  background: color-mix(in srgb, var(--st-ready) 45%, var(--surface));
+}
+
+.to-table-row:disabled {
+  background: transparent;
+  box-shadow: none;
+  color: var(--muted);
+}
+
+.to-table-row:active:not(:disabled) {
   transform: scale(0.985);
 }
 
@@ -283,18 +304,20 @@
   height: 44px;
   border-radius: 12px;
   background: var(--st-free);
-  box-shadow: var(--liquid-edge);
   font: 700 var(--fs-md) / 1 var(--display);
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.01em;
 }
 
-.to-table-row.is-booked .to-table-row-badge {
-  background: var(--st-booked);
+.to-table-row.is-ready .to-table-row-badge {
+  background: var(--st-ready);
+  outline: 2px solid var(--st-ready-line);
 }
 
-.to-table-row.is-upcoming .to-table-row-badge {
-  background: var(--st-upcoming);
+.to-table-row.is-booked .to-table-row-badge {
+  background: var(--st-booked);
+  outline: 2px dashed var(--st-booked-line);
+  outline-offset: -2px;
 }
 
 .to-table-row.is-open .to-table-row-badge {
@@ -303,20 +326,41 @@
 
 /* The row's state chip wears the same fills as the map and its legend. */
 .to-table-row .to-chip {
+  min-height: 28px;
   background: var(--st-free);
   color: var(--ink);
+}
+
+.to-table-row .to-chip--ready {
+  background: var(--st-ready);
 }
 
 .to-table-row .to-chip--booked {
   background: var(--st-booked);
 }
 
-.to-table-row .to-chip--upcoming {
-  background: var(--st-upcoming);
-}
-
 .to-table-row .to-chip--open {
   background: var(--st-open);
+}
+
+.to-table-row .to-chip--free {
+  color: var(--muted);
+}
+
+/* Narrow phones: the state goes under the name instead of squeezing it. */
+@media (max-width: 480px) {
+  .to-table-row {
+    grid-template-columns: auto minmax(0, 1fr);
+    row-gap: var(--space-2);
+  }
+
+  .to-table-row-badge {
+    grid-row: 1 / span 2;
+  }
+
+  .to-table-row .to-chip {
+    justify-self: start;
+  }
 }
 
 /* "34 min", "4 pers": a number never wraps away from its unit. */
@@ -347,11 +391,65 @@
 
 /* --- Floor map ------------------------------------------------------------- */
 
+/* The legend stands above the plan: one row when it fits, else two by two. */
 .to-map {
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
   min-width: 0;
+  container: to-map / inline-size;
+}
+
+.to-map-main {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+/* The guests waiting to order, by name: one tap each. */
+.to-waiting {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+  padding: 3px;
+}
+
+.to-waiting-guest {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 2px;
+  min-width: 132px;
+  max-width: 100%;
+  min-height: 60px;
+  padding: var(--space-2) var(--space-4);
+  border: 0;
+  border-radius: var(--r-md);
+  background: var(--st-ready);
+  outline: 2px solid var(--st-ready-line);
+  outline-offset: 1px;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+}
+
+.to-waiting-guest:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 3px;
+}
+
+.to-waiting-name {
+  max-width: 100%;
+  overflow: hidden;
+  font: var(--fw-display) var(--fs-md) / 1.2 var(--display);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.to-waiting-table {
+  font: var(--fw-strong) var(--fs-sm) / 1.2 var(--font);
 }
 
 /* The plan's frame. Scrolls sideways only when the plan would otherwise
@@ -434,16 +532,57 @@
   border-radius: 50%;
 }
 
-.to-map-table.is-booked .to-map-top {
-  background: var(--st-booked);
+.to-map-table.is-ready .to-map-top {
+  background: var(--st-ready);
+  outline: 3px solid var(--st-ready-line);
+  outline-offset: 3px;
+  animation: to-map-ready 1.8s var(--ease-out) infinite;
 }
 
-.to-map-table.is-upcoming .to-map-top {
-  background: var(--st-upcoming);
+@keyframes to-map-ready {
+  50% {
+    outline-offset: 6px;
+  }
+}
+
+.to-map-table.is-booked .to-map-top {
+  background: var(--st-booked);
+  box-shadow: none;
+  outline: 2px dashed var(--st-booked-line);
+  outline-offset: -2px;
+}
+
+.to-map-table.is-free .to-map-top {
+  box-shadow: none;
 }
 
 .to-map-table.is-open .to-map-top {
   background: var(--st-open);
+}
+
+.to-map-table.is-free .to-map-text {
+  opacity: 0.55;
+}
+
+.to-map-table.is-ready .to-map-sub,
+.to-map-table.is-open .to-map-sub,
+.to-map-table.is-booked .to-map-sub {
+  color: var(--ink);
+}
+
+.to-map-badge {
+  position: absolute;
+  top: -2px;
+  right: -2px;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--ink);
+  color: var(--surface);
+  pointer-events: none;
 }
 
 .to-map-table.is-selected .to-map-top {
@@ -475,8 +614,10 @@
   }
 }
 
-.to-map-table.is-disabled {
-  opacity: 0.4;
+/* Cannot be picked here though it could elsewhere (Flytta to a taken table). */
+.to-map-table.is-open.is-disabled,
+.to-map-table.is-ready.is-disabled {
+  opacity: 0.35;
 }
 
 @media (hover: hover) {
@@ -534,41 +675,68 @@
 }
 
 .to-legend {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2) var(--space-5);
+  display: grid;
+  grid-template-columns: repeat(2, max-content);
+  justify-content: start;
+  gap: var(--space-3) var(--space-5);
   margin: 0;
-  padding: 0 var(--space-1);
+  padding: 3px var(--space-1);
   list-style: none;
-  color: var(--muted);
-  font-size: var(--fs-xs);
+  color: var(--ink);
+  font-size: var(--fs-sm);
   font-weight: var(--fw-strong);
+}
+
+/* Four in a row only where all four fit; never three and a stray one. */
+@container to-map (min-width: 620px) {
+  .to-legend {
+    grid-template-columns: repeat(4, max-content);
+  }
+}
+
+/* No bookings: a free table takes an order, so it looks like something to tap. */
+.to-map--walkup .to-map-table.is-free .to-map-top {
+  background: var(--glass-text-bg) var(--liquid-sheen);
+  box-shadow: var(--liquid-edge);
+}
+
+.to-map--walkup .to-map-table.is-free .to-map-text {
+  opacity: 1;
+}
+
+.to-table-list--walkup .to-table-row .to-chip--free {
+  color: var(--ink);
 }
 
 .to-legend li {
   display: inline-flex;
   align-items: center;
-  gap: var(--space-2);
+  gap: var(--space-3);
+  white-space: nowrap;
 }
 
 .to-legend-swatch {
-  width: 16px;
-  height: 16px;
-  border-radius: 5px;
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border-radius: 7px;
   background: var(--st-free);
-  box-shadow: var(--elev-1);
 }
 
-.to-legend .is-booked .to-legend-swatch {
-  background: var(--st-booked);
-}
-
-.to-legend .is-upcoming .to-legend-swatch {
-  background: var(--st-upcoming);
+.to-legend .is-ready .to-legend-swatch {
+  background: var(--st-ready);
+  outline: 2px solid var(--st-ready-line);
+  outline-offset: 2px;
 }
 
 .to-legend .is-open .to-legend-swatch {
   background: var(--st-open);
+}
+
+.to-legend .is-booked .to-legend-swatch {
+  background: var(--st-booked);
+  outline: 2px dashed var(--st-booked-line);
+  outline-offset: -2px;
 }
 
 /* --- Keypad ---------------------------------------------------------------- */
@@ -732,7 +900,7 @@
 
 .to-menu-bar {
   position: sticky;
-  top: 0;
+  top: var(--to-banner-h, 0px);
   z-index: 3;
   display: flex;
   flex-direction: column;
@@ -810,7 +978,7 @@
 
 .to-root--monitor .to-cats {
   position: sticky;
-  top: var(--space-2);
+  top: calc(var(--to-banner-h, 0px) + var(--space-2));
   flex-direction: column;
   overflow: visible;
   padding: var(--space-2);
@@ -1109,7 +1277,7 @@
 
 .to-panel {
   position: sticky;
-  top: var(--space-2);
+  top: calc(var(--to-banner-h, 0px) + var(--space-2));
   display: flex;
   flex-direction: column;
   /* set by TakeOrderPage: from the panel's top to the bottom of the screen,
@@ -1403,6 +1571,24 @@
   font-size: var(--fs-md);
 }
 
+.to-send-text {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  line-height: 1.15;
+}
+
+.to-send-who {
+  max-width: 100%;
+  overflow: hidden;
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-strong);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .to-send.is-retry {
   background: var(--warning-ink);
 }
@@ -1639,7 +1825,8 @@
 .to-sendbar .to-send {
   width: auto;
   min-width: 140px;
-  padding: 0 var(--space-6);
+  max-width: 190px;
+  padding: 0 var(--space-4);
 }
 
 .to-scrim {
@@ -1735,6 +1922,7 @@
 
   .to-tstep,
   .to-tile.is-nudge .to-tstep,
+  .to-map-table.is-ready .to-map-top,
   .to-map-table.is-highlight .to-map-top {
     animation: none;
   }
@@ -1751,6 +1939,184 @@
   .to-tile-main:active {
     transform: none;
   }
+}
+
+/* --- Whose order this is --------------------------------------------------- */
+
+/* Always on screen while taking an order: it stays at the top as the page
+   scrolls, and whatever else sticks (search, categories, the order panel)
+   sticks below it. */
+.to-root:has(.to-banner) {
+  --to-banner-h: calc(env(safe-area-inset-top, 0px) + 80px);
+}
+
+.to-banner {
+  position: sticky;
+  top: env(safe-area-inset-top, 0px);
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin-bottom: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--r-lg);
+  background: var(--cta);
+  box-shadow: var(--elev-3);
+  color: var(--on-cta);
+}
+
+.to-banner-who {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px var(--space-4);
+  min-width: 0;
+  min-height: 48px;
+  align-content: center;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+
+.to-banner-name {
+  max-width: 100%;
+  overflow: hidden;
+  font: var(--fw-display) var(--fs-xl) / 1.2 var(--display);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.to-banner-meta {
+  display: inline-flex;
+  gap: var(--space-3);
+  font: var(--fw-strong) var(--fs-md) / 1.2 var(--font);
+  white-space: nowrap;
+}
+
+.to-banner .to-banner-change {
+  flex: none;
+  min-height: 48px;
+  background: var(--surface);
+  color: var(--ink);
+}
+
+.to-stop {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  margin-bottom: var(--space-3);
+  padding: var(--space-4);
+}
+
+.to-stop-text {
+  margin: 0;
+  font: var(--fw-strong) var(--fs-md) / 1.35 var(--font);
+  color: var(--ink);
+}
+
+.to-stop-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+.to-stop-actions .btn {
+  display: inline-flex;
+  flex: 1 1 200px;
+  align-items: center;
+  justify-content: center;
+  max-width: 320px;
+  min-height: 52px;
+  text-decoration: none;
+}
+
+.modal.to-seat {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  box-sizing: border-box;
+  width: min(440px, 100%);
+  padding: var(--space-6);
+  text-align: center;
+}
+
+.to-seat h2,
+.to-seat p {
+  margin: 0;
+}
+
+.to-seat-name {
+  font: var(--fw-display) var(--fs-2xl) / 1.15 var(--display);
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.to-seat-note {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-strong);
+}
+
+.to-seat-table {
+  font: var(--fw-display) var(--fs-xl) / 1.2 var(--display);
+  color: var(--ink);
+}
+
+.to-seat-meta {
+  display: flex;
+  justify-content: center;
+  gap: var(--space-5);
+  color: var(--muted);
+  font-weight: var(--fw-strong);
+}
+
+.to-seat-meta span {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.to-seat .to-seat-go,
+.to-seat .to-seat-back {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  width: 100%;
+  min-height: 56px;
+}
+
+.to-seat .to-seat-go {
+  min-height: 68px;
+  margin-top: var(--space-3);
+  font-size: var(--fs-md);
+}
+
+.to-switch {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--space-2) var(--space-4);
+  margin: 0;
+  text-align: left;
+}
+
+.to-switch dt {
+  color: var(--muted);
+  font-weight: var(--fw-strong);
+}
+
+.to-switch dd {
+  margin: 0;
+  font: var(--fw-display) var(--fs-md) / 1.3 var(--display);
+}
+
+.to-done-who {
+  font: var(--fw-display) var(--fs-md) / 1.2 var(--display);
 }
 
 /* Fråga Booqy floats bottom right, where Skicka is: on this page help is the

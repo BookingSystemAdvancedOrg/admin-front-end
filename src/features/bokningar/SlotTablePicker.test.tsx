@@ -152,7 +152,7 @@ describe('SlotTablePicker', () => {
   it('a drop-in with no time left shows no time and no map', async () => {
     getAvailability.mockResolvedValue({ slots: [], day: null })
     render(<Host walkIn start={{ startTime: '', tableIds: [] }} />)
-    await waitFor(() => expect(screen.getByLabelText('Tid')).toHaveAttribute('placeholder', 'Inga drop-in-tider'))
+    await waitFor(() => expect(screen.getByLabelText('Tid')).toHaveAttribute('placeholder', 'Ingen tid just nu'))
     expect(screen.getByLabelText('Tid')).toHaveValue('')
     expect(screen.queryByRole('group', { name: 'Bordskarta' })).toBeNull()
   })
@@ -172,8 +172,29 @@ describe('SlotTablePicker', () => {
         await vi.advanceTimersByTimeAsync(msToNextMinute())
       })
       expect(onChange).toHaveBeenLastCalledWith({ date: TODAY, startTime: '19:00', tableIds: ['b-uuid'] })
-      expect(screen.getByRole('status')).toHaveTextContent('Drop-in-tiden har ändrats - kontrollera bordet.')
+      expect(screen.getByRole('status')).toHaveTextContent('Ett valt bord har hunnit bokas - välj bord igen.')
       expect(screen.getByLabelText('Tid')).toHaveValue('19:00')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('moves the drop-in time on silently when the chosen table is still free', async () => {
+    vi.useFakeTimers()
+    try {
+      const onChange = vi.fn()
+      getAvailability
+        .mockResolvedValueOnce({ slots: [slot('18:30', [['b-uuid', 4]])], day: null })
+        .mockResolvedValue({ slots: [slot('18:35', [['b-uuid', 4]])], day: null })
+      render(<Host walkIn start={{ startTime: '18:30', tableIds: ['b-uuid'] }} onChange={onChange} />)
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(0)
+      })
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(msToNextMinute())
+      })
+      expect(onChange).toHaveBeenLastCalledWith({ date: TODAY, startTime: '18:35', tableIds: ['b-uuid'] })
+      expect(screen.queryByRole('status')).toBeNull()
     } finally {
       vi.useRealTimers()
     }

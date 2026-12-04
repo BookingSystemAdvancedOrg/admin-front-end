@@ -8,16 +8,19 @@ import { ApiError, isApiConfigured } from '../../../shared/api'
 import { BackButton } from '../../../shared/BackButton'
 import { usePhoneNav } from '../../../shared/dock'
 import { ErrorNote } from '../../../shared/ErrorNote'
-import { booqyFaultText } from '../../../shared/errors'
+import { booqyFaultText, errorText } from '../../../shared/errors'
 import { Icon } from '../../../shared/Icon'
 import { useLiveRefresh } from '../../../shared/live'
 import { Loading } from '../../../shared/Loading'
 import { useLocationId } from '../../../shared/location'
 import { NoLocation } from '../../../shared/NoLocation'
-import { tableTitle } from '../../../shared/tables'
-import { useTenant } from '../../../shared/tenant'
+import { tableNames, tableTitle } from '../../../shared/tables'
+import { canOpen } from '../../../shared/access'
+import { hasFeature, useTenant } from '../../../shared/tenant'
 import { useAuth } from '../../auth/useAuth'
 import type { Floor } from '../../layout-editor/data'
+import { getReservation } from '../../bokningar/bookingsApi'
+import type { Reservation } from '../../bokningar/bookingsApi'
 import { flyToPrinter } from '../../printers/fly'
 import {
   addLine,
@@ -36,12 +39,16 @@ import type { CartLine, LineExtra } from './cart'
 import { COURSE_LABEL, defaultHold } from './courses'
 import { clearDraft, loadDraft, loadPickerView, saveDraft, savePickerView } from './draft'
 import type { Draft, PickerView } from './draft'
+import { elapsed } from './FloorMap'
 import { ItemEditor } from './ItemEditor'
-import { addToTabPath, boardPath, newOrderPath } from './links'
+import { addToTabPath, boardPath, DROP_IN_PATH, newOrderPath } from './links'
 import { MenuGrid } from './MenuGrid'
 import { OptionSheet } from './OptionSheet'
 import { joinNames, OrderSummary, SendPreview } from './OrderSummary'
+import { SwitchGuest, SeatConfirm } from './SeatConfirm'
 import { SendBar } from './SendBar'
+import { blockedText, firstName, partyOf, partyText, sameParty, seatedGuest, stillSeated, walkUpParty } from './tableState'
+import type { Party } from './tableState'
 import { PeakSuccess } from '../../../shared/motion/PeakSuccess'
 import { TablePicker } from './TablePicker'
 import {
@@ -57,7 +64,7 @@ import {
   TAB_POLL_MS,
   tabErrorText,
 } from './tableOrderApi'
-import type { Course, NewItem, SendResult, Tab, TableState, TabMenu, TabMenuItem, TabsResponse } from './types'
+import type { Course, NewItem, SendResult, Tab, TableGuest, TableState, TabMenu, TabMenuItem, TabsResponse } from './types'
 import './takeOrder.css'
 
 /** Mock mode has no locations (local demo tenant); the mock store ignores the id. */
@@ -101,8 +108,10 @@ function ambiguous(err: unknown): boolean {
 }
 
 /**
- * Ny bordsbeställning: a waiter at the table picks the table, taps what the
- * guests order from the whole active menu and sends it. Food goes to the
+ * Ny bordsbeställning: a waiter at the table picks the table (only one where
+ * a guest has arrived, or one with an open order), taps what the guests order
+ * from the whole active menu and sends it. The banner names the customer the
+ * whole time, and unsent dishes stay theirs until the waiter says otherwise. Food goes to the
  * kitchen and drinks to the bar as tickets; courses can wait and be fired
  * later from Beställningar > Bord. Nobody pays here: the guests pay in the
  * restaurant's own POS afterwards and staff close the order there.
@@ -111,7 +120,12 @@ export default function TakeOrderPage() {
   const { sub } = useAuth()
   const { locationId: realLocation, resolving } = useLocationId(sub)
   const locationId = realLocation ?? (isApiConfigured() ? null : MOCK_LOCATION)
-  const isOwner = useTenant().tenant?.role === 'owner_user'
+  const { tenant } = useTenant()
+  const isOwner = tenant?.role === 'owner_user'
+  // Without bookings nobody can be marked arrived: every table takes an order.
+  const arrivals = !tenant?.entitlements || hasFeature(tenant, 'reservations')
+  // Utan Bokningar kan man varken markera Anlänt eller lägga in en drop-in.
+  const canSeat = !tenant || canOpen(tenant, 'bokningar')
   const { tabId: routeTabId } = useParams()
   const [search] = useSearchParams()
   const navigate = useNavigate()
@@ -135,6 +149,15 @@ export default function TakeOrderPage() {
 
   const [pickerView, setPickerView] = useState<PickerView>('karta')
   const [changingTable, setChangingTable] = useState(false)
+  /** Whose the unsent dishes are. */
+  const [bound, setBound] = useState<Party | null>(null)
+  /** The confirm card for a party picked in the table picker. */
+  const [seat, setSeat] = useState<Party | null>(null)
+  /** Changing customer while ordering: asks first, naming both. */
+  const [switching, setSwitching] = useState<{ from: Party; to: Party } | null>(null)
+  /** The booking in ?bokning= when the table list shows no such arrived guest. */
+  const [named, setNamed] = useState<Named | null>(null)
+  const [namedTry, setNamedTry] = useState(0)
   const [tableSheet, setTableSheet] = useState(false)
   const [optionFor, setOptionFor] = useState<TabMenuItem | null>(null)
   const [editing, setEditing] = useState<{ item: TabMenuItem; line: CartLine | null } | null>(null)
@@ -187,8 +210,17 @@ export default function TakeOrderPage() {
     }
   }, [locationId])
 
+  const lastLocation = useRef(locationId)
   useEffect(() => {
     if (!locationId) return
+    if (lastLocation.current && lastLocation.current !== locationId) {
+      // Another location: its tables are other tables, nothing unsent follows.
+      dirty.current = false
+      inflight.current = null
+      setLines([])
+      setBound(null)
+    }
+    lastLocation.current = locationId
     version.current = undefined
     // Phones and tablets in portrait: the list (a whole floor plan is small there) unless the waiter chose the map.
     setPickerView(loadPickerView(locationId, window.innerWidth < 900 ? 'lista' : 'karta'))
@@ -261,7 +293,8 @@ export default function TakeOrderPage() {
     const fit = () => {
       cancelAnimationFrame(raf)
       raf = requestAnimationFrame(() => {
-        const top = Math.max(el.getBoundingClientRect().top, 12)
+        // 12 px of air, below the customer banner when the panel sticks under it.
+        const top = Math.max(el.getBoundingClientRect().top, parseFloat(getComputedStyle(el).top) || 12)
         el.style.setProperty('--to-panel-h', `${Math.max(360, Math.round(window.innerHeight - top - 12))}px`)
       })
     }
@@ -285,29 +318,130 @@ export default function TakeOrderPage() {
   // A table with an open order always adds to it (even when reached by ?bord=).
   const tab: Tab | null = routeTab ?? (table?.tabId ? tabs.find((t) => t.tabId === table.tabId) ?? null : null)
   const routeTabGone = Boolean(routeTabId && data && !routeTab)
-  const step: 'table' | 'menu' = !table || changingTable ? 'table' : 'menu'
-
-  // A new table: covers and name from today's booking there (staff can change them).
-  const prefilled = useRef<string | null>(null)
+  const bokning = routeTabId || !arrivals ? null : search.get('bokning')
+  // The booking's table carries another party's open order (or one without a
+  // guest, from before arrivals counted): never add to it by name.
+  const wrongTab = Boolean(tab && bokning && tab.reservationId !== bokning)
+  const seated = table && arrivals ? seatedGuest(table) : null
+  const namedKey = table && bokning && (!tab || wrongTab) && seated?.reservationId !== bokning ? `${table.tableId}|${bokning}` : null
   useEffect(() => {
-    if (!table || tab || prefilled.current === table.tableId) return
-    prefilled.current = table.tableId
-    const g = table.guest && !table.guest.upcoming ? table.guest : null
-    // A restored draft marks its table as prefilled, so its own covers and name stay.
-    setCovers(g?.partySize ?? null)
-    setGuestName(g?.name ?? '')
-  }, [table, tab])
+    if (!namedKey || !locationId || !bokning) return
+    let off = false
+    getReservation(locationId, bokning).then(
+      (r) => !off && setNamed({ key: namedKey, booking: r }),
+      (err) => {
+        if (off) return
+        if (err instanceof ApiError && err.status === 404) {
+          setNamed({ key: namedKey, booking: null })
+          return
+        }
+        // Not an answer about the guest: keep what is known, else say it did not load.
+        const text = errorText(err, 'Gästen kunde inte hämtas.')
+        setNamed((n) => (n?.key === namedKey && !n.error ? n : { key: namedKey, booking: null, error: text }))
+      },
+    )
+    return () => {
+      off = true
+    }
+  }, [namedKey, locationId, bokning, data?.version, namedTry])
+  const checking = Boolean(namedKey && named?.key !== namedKey)
+  const answer = namedKey && named?.key === namedKey ? named : null
+  const booking = answer?.booking && stillSeated(answer.booking) ? answer.booking : null
+  const here = booking && tableId && booking.tableIds.includes(tableId) ? booking : null
+  /** The booking sits at another table now: where its order goes. */
+  const moved: Party | null = booking && !here ? movedParty(booking, tables, tabs) : null
+  const guest: TableGuest | null = !table || tab ? null
+    : !bokning || seated?.reservationId === bokning ? seated
+      : here ? guestOf(here) : null
+  /** Who this order is for; null = no order can be taken here. */
+  const current = !table || wrongTab ? null
+    : partyOf(table, tab, guest) ?? (arrivals ? null : walkUpParty(table))
+  const blocked = Boolean(table && !current && !checking)
+  /** Unsent dishes that belong to nobody yet (an old draft): a table is picked first. */
+  const unbound = lines.length > 0 && !bound
+  const mismatch = lines.length > 0 && bound && current && !sameParty(bound, current) ? { from: bound, to: current } : null
+  /** ?bord= without &bokning= (a bookmark, an old address): the guest is confirmed first. */
+  const unconfirmed = !routeTabId && !bokning && !mismatch && current && (tab || guest) ? current : null
+  const step: 'table' | 'menu' = !table || changingTable || blocked || unconfirmed || unbound ? 'table' : 'menu'
 
-  function pickTable(t: TableState) {
+  // The same customer's order opened or moved: the unsent dishes follow it.
+  useEffect(() => {
+    if (!bound || !current || lines.length === 0 || !sameParty(bound, current)) return
+    if (current.tableId === bound.tableId && (!current.tabId || current.tabId === bound.tabId)) return
+    setBound({ ...current, reservationId: current.reservationId ?? bound.reservationId })
+  }, [bound, current, lines.length])
+
+  // A new table: covers and name from the guest there (staff can change them).
+  const prefilled = useRef<string | null>(null)
+  const prefillKey = table && !tab && guest ? `${table.tableId}|${guest.reservationId}` : null
+  useEffect(() => {
+    if (!prefillKey || !guest || mismatch || prefilled.current === prefillKey) return
+    prefilled.current = prefillKey
+    // A restored draft marks its guest as prefilled, so its own covers and name stay.
+    setCovers(guest.partySize || null)
+    setGuestName(guest.name)
+  }, [prefillKey, guest, mismatch])
+
+  const pathOf = (p: Party) =>
+    p.tabId && tabs.some((t) => t.tabId === p.tabId) ? addToTabPath(p.tabId) : newOrderPath(p.tableId, p.reservationId)
+
+  function drop() {
+    if (locationId) clearDraft(locationId)
+    dirty.current = false
+    setDraft(null)
+    setLines([])
+    setHoldOverride({})
+    setBound(null)
+  }
+
+  /** Goes to a customer; unsent dishes either come along (confirmed) or are dropped. */
+  function go(to: Party, unsent: 'keep' | 'drop' = 'keep') {
     setChangingTable(false)
+    setSeat(null)
+    setSwitching(null)
     inflight.current = null
     setRetry(false)
     setError(null)
     setNotice(null)
     setDone(null)
     prefilled.current = null
-    if (t.tabId) navigate(addToTabPath(t.tabId), { replace: Boolean(routeTabId || tableId) })
-    else navigate(newOrderPath(t.tableId), { replace: Boolean(routeTabId || tableId) })
+    if (unsent === 'drop') drop()
+    else if (lines.length > 0) {
+      dirty.current = true
+      setBound(to)
+    }
+    navigate(pathOf(to), { replace: Boolean(routeTabId || tableId) })
+  }
+
+  /** After a confirm card: dishes that are someone else's are asked about, never moved. */
+  function proceed(to: Party) {
+    if (lines.length > 0 && bound && !sameParty(bound, to)) {
+      setSeat(null)
+      setChangingTable(false)
+      navigate(pathOf(to), { replace: true })
+    } else go(to)
+  }
+
+  function pickTable(t: TableState) {
+    const open = tabs.find((x) => x.tabId === t.tabId) ?? null
+    const guestThere = arrivals || open ? partyOf(t, open) : null
+    const to = guestThere ?? (arrivals ? null : walkUpParty(t))
+    if (!to) return
+    const from = lines.length > 0 ? bound : changingTable ? current : null
+    if (from && !sameParty(from, to)) {
+      setSwitching({ from, to })
+      return
+    }
+    if (changingTable && t.tableId === tableId) {
+      setChangingTable(false)
+      return
+    }
+    // Picked from scratch (a seated guest or an open order): confirm the name first.
+    if (!from && guestThere) {
+      setSeat(to)
+      return
+    }
+    go(to)
   }
 
   function changeView(v: PickerView) {
@@ -325,14 +459,15 @@ export default function TakeOrderPage() {
   useEffect(() => {
     if (!locationId || !dirty.current) return
     saveDraft(locationId, {
-      tableId: tableId ?? null,
-      tabId: tab?.tabId ?? null,
+      tableId: bound?.tableId ?? null,
+      tabId: bound?.tabId ?? null,
+      ...(bound ? { reservationId: bound.reservationId, who: bound.name, tableLabel: bound.tableLabel } : {}),
       covers,
       guestName,
       lines,
       holds: holdOverride,
     })
-  }, [locationId, lines, holdOverride, covers, guestName, tableId, tab])
+  }, [locationId, lines, holdOverride, covers, guestName, bound])
 
   // The cart follows Meny: new prices and stations, sold out or deleted dishes
   // leave with a notice. Not while a failed send waits for Försök igen: that
@@ -350,6 +485,7 @@ export default function TakeOrderPage() {
 
   function edit(next: (prev: CartLine[]) => CartLine[]) {
     dirty.current = true
+    if (lines.length === 0 && current) setBound(current)
     setDone(null)
     setLines((prev) => {
       const out = next(prev)
@@ -385,26 +521,46 @@ export default function TakeOrderPage() {
 
   function restoreDraft() {
     if (!draft) return
+    const own = draft.tabId ? tabs.find((t) => t.tabId === draft.tabId) ?? null : null
+    const at = tables.find((t) => t.tableId === (own?.tableId ?? draft.tableId)) ?? null
+    const from: Party = {
+      tableId: draft.tableId ?? '', tableLabel: draft.tableLabel ?? at?.label ?? '', tabId: draft.tabId,
+      reservationId: draft.reservationId ?? null, name: draft.who ?? draft.guestName ?? '', covers: draft.covers,
+    }
+    const there = at ? partyOf(at, own ?? tabs.find((t) => t.tabId === at.tabId) ?? null) : null
+    let to: Party | null = there && sameParty(from, there) ? there : null
+    // Not the guest the table list shows: the booking itself decides (?bokning=).
+    if (!to && at && !at.tabId && from.reservationId) to = { ...from, tableId: at.tableId, tabId: null }
+    if (!to && !arrivals && at && !at.tabId && !from.tabId && !from.reservationId) to = walkUpParty(at)
+    // An old draft that says neither booking, order nor name: the waiter picks the table.
+    const nameless = !from.reservationId && !from.tabId && !from.name
+    if (!to && draft.tableId && !nameless) {
+      setNotice(`${partyText(from)} sitter inte kvar. Släng det osända.`)
+      return
+    }
     dirty.current = true
     setLines(draft.lines)
     setHoldOverride(draft.holds ?? {})
     setCovers(draft.covers)
     setGuestName(draft.guestName ?? '')
     setDraft(null)
-    const target = draft.tabId && tabs.some((t) => t.tabId === draft.tabId)
-      ? addToTabPath(draft.tabId)
-      : draft.tableId ? newOrderPath(draft.tableId) : null
-    prefilled.current = draft.tableId
-    if (target) navigate(target, { replace: true })
+    setBound(to)
+    if (!to) {
+      setChangingTable(false)
+      setNotice('Välj bord för rätterna.')
+      navigate(newOrderPath(), { replace: true })
+      return
+    }
+    prefilled.current = `${to.tableId}|${to.reservationId}`
+    navigate(pathOf(to), { replace: true })
   }
 
   /* --- Send ---------------------------------------------------------------- */
 
   async function send() {
-    if (sendingRef.current || !locationId || !table || lines.length === 0) return
+    if (sendingRef.current || !locationId || !table || !current || mismatch || unconfirmed || unbound || changingTable || lines.length === 0) return
     let job = inflight.current
-    if (!job || job.tableId !== table.tableId) {
-      const g = table.guest && !table.guest.upcoming ? table.guest : null
+    if (!job || job.tableId !== table.tableId || job.reservationId !== (current.reservationId ?? undefined)) {
       job = {
         requestId: newRequestId(),
         kind: tab ? 'add' : 'open',
@@ -413,7 +569,7 @@ export default function TakeOrderPage() {
         items: toNewItems(lines, hold),
         ...(!tab && covers ? { covers } : {}),
         ...(!tab && guestName.trim() ? { guestName: guestName.trim().slice(0, GUEST_MAX) } : {}),
-        ...(!tab && g ? { reservationId: g.reservationId } : {}),
+        reservationId: current.reservationId ?? undefined,
         sent: new Map(lines.map((l) => [l.key, l.quantity])),
       }
       inflight.current = job
@@ -441,6 +597,7 @@ export default function TakeOrderPage() {
       if (from) for (const st of result.round?.stations ?? []) flyToPrinter(from, st.stationId)
       const rest = covered(lines, sent)
       setLines(rest)
+      setBound((b) => (b && rest.length > 0 ? { ...b, tabId: result.tab.tabId } : null))
       setHoldOverride({})
       if (rest.length === 0) {
         clearDraft(locationId)
@@ -472,7 +629,8 @@ export default function TakeOrderPage() {
         inflight.current = null
         setRetry(false)
         if (info.tab) mergeTab(info.tab)
-        navigate(newOrderPath(job.tableId), { replace: true })
+        setBound((b) => (b ? { ...b, tabId: null } : b))
+        navigate(newOrderPath(job.tableId, job.reservationId), { replace: true })
         setNotice('Beställningen på bordet är stängd. Tryck Skicka så öppnas en ny.')
       } else if (ambiguous(err)) {
         // It may have arrived: Försök igen sends the very same request (same requestId).
@@ -487,6 +645,8 @@ export default function TakeOrderPage() {
           const name = lines.find((l) => l.menuItemId === id)?.name
           if (name) setError(`${name} går inte att beställa just nu. Ta bort den och skicka igen.`)
         }
+        // The guest is not where staff confirmed them: ask the booking again (moved card).
+        if (code === 'guest_moved' || code === 'table_not_seated' || code === 'booking_not_found') setNamedTry((n) => n + 1)
         void refresh()
       }
     } finally {
@@ -587,17 +747,21 @@ export default function TakeOrderPage() {
   )
 
   const sendLabel = retry ? 'Försök igen' : 'Skicka'
+  const who = table ? partyText({ name: shownGuest ?? '', tableLabel: tab?.tableLabel ?? table.label }) : ''
   const sendBtn = (
     <button
       ref={sendButton}
       type="button"
       className={`btn primary to-send${retry ? ' is-retry' : ''}`}
-      disabled={!table || lines.length === 0 || sending}
+      disabled={!current || Boolean(mismatch) || unbound || lines.length === 0 || sending}
       aria-busy={sending || undefined}
       onClick={() => void send()}
     >
       <Icon name={retry ? 'rotate' : 'send'} size={20} />
-      {sending ? 'Skickar…' : sendLabel}
+      <span className="to-send-text">
+        <span>{sending ? 'Skickar…' : sendLabel}</span>
+        {who && <span className="to-send-who">{who}</span>}
+      </span>
     </button>
   )
 
@@ -613,6 +777,9 @@ export default function TakeOrderPage() {
             {done.stationNames.length ? `Skickat till ${joinNames(done.stationNames)}` : 'Sparat'}
           </>
         )}
+      </p>
+      <p className="to-done-who">
+        {partyText({ name: done.result.tab.guestName ?? '', tableLabel: done.result.tab.tableLabel })}
       </p>
       {done.held.length > 0 && (
         <p className="cell-muted">Väntar: {done.held.map((h) => `${COURSE_LABEL[h.course]} ${h.quantity}`).join(' · ')}</p>
@@ -656,7 +823,6 @@ export default function TakeOrderPage() {
 
   const summary = (
     <OrderSummary
-      head={sheetMode ? undefined : chip}
       lines={lines}
       hold={hold}
       onHold={(course, h) => {
@@ -699,32 +865,108 @@ export default function TakeOrderPage() {
         {isOwner && <Link className="btn outline square" to="/layout">Öppna Planritning</Link>}
       </div>
     )
+  } else if (checking) {
+    body = <Loading label="Hämtar gästen" />
+  } else if (answer?.error) {
+    body = (
+      <>
+        <ErrorNote text={answer.error} alwaysRetry onRetry={() => {
+          setNamed(null)
+          setNamedTry((n) => n + 1)
+        }} />
+        <BackButton to={newOrderPath()}>Välj bord</BackButton>
+      </>
+    )
   } else if (step === 'table') {
     body = (
       <>
         {routeTabGone && <p className="to-notice" role="status">Beställningen är stängd. Välj bord för en ny.</p>}
-        {draft && lines.length === 0 && <DraftChip draft={draft} tables={tables} onRestore={restoreDraft} onDrop={() => {
-          clearDraft(locationId)
-          setDraft(null)
-        }} />}
+        {tableId && !table && <p className="to-notice" role="alert">{blockedText(null)}</p>}
+        {blocked && !changingTable && table && booking && !here && (
+          <div className="admin-card to-stop" role="alert">
+            <p className="to-stop-text">
+              {booking.customerName || 'Gästen'} har flyttat till {tableNames(booking.tableIds, labelsOf(tables))}.
+            </p>
+            <div className="to-stop-actions">
+              {moved && <button type="button" className="btn primary square" onClick={() => setSeat(moved)}>Visa gästens bord</button>}
+              <Link className="btn outline square" to={newOrderPath()}>Välj bord</Link>
+            </div>
+          </div>
+        )}
+        {blocked && !changingTable && table && !(booking && !here) && (
+          <div className="admin-card to-stop" role="alert">
+            <p className="to-stop-text">
+              {wrongTab
+                ? `${tableTitle(table.label)} har en öppen beställning för ${tab?.guestName || 'en annan gäst'}.`
+                : bokning && table.guest?.reservationId !== bokning
+                  ? answer && !answer.booking
+                    ? 'Bokningen finns inte längre. Välj bord igen.'
+                    : `${tableTitle(table.label)}: gästen har inte markerats Anlänt.${canSeat ? '' : ' Be någon med Bokningar.'}`
+                  : blockedText(table, canSeat)}
+            </p>
+            <div className="to-stop-actions">
+              {wrongTab && tab ? (
+                <Link className="btn primary square" to={boardPath(tab.tabId)}>Visa beställningen</Link>
+              ) : canSeat ? (
+                <>
+                  <Link className="btn primary square" to="/bokningar">Bokningar</Link>
+                  <Link className="btn outline square" to={DROP_IN_PATH}>Drop-in</Link>
+                </>
+              ) : (
+                <Link className="btn primary square" to={newOrderPath()}>Välj bord</Link>
+              )}
+            </div>
+          </div>
+        )}
+        {notice && <p className="to-notice" role="status">{notice}</p>}
+        {draft && lines.length === 0 && <DraftChip draft={draft} tables={tables} onRestore={restoreDraft} onDrop={drop} />}
+        {lines.length > 0 && bound && <p className="to-notice" role="status">Osända rätter för {partyText(bound)}</p>}
         {changingTable && table && (
           <BackButton onClick={() => setChangingTable(false)}>{tableTitle(table.label)}</BackButton>
         )}
         <TablePicker tables={tables} tabs={tabs} floors={floors} now={now} view={pickerView} onView={changeView}
-          onPick={pickTable} selectedId={tableId} />
+          onPick={pickTable} selectedId={tableId} arrivals={arrivals} />
       </>
+    )
+  } else if (mismatch) {
+    const from = firstName(mismatch.from.name) || tableTitle(mismatch.from.tableLabel)
+    const to = firstName(mismatch.to.name) || tableTitle(mismatch.to.tableLabel)
+    body = (
+      <div className="admin-card to-stop" role="alert">
+        <p className="to-stop-text">
+          {countText(cartCount(lines))} hör till {partyText(mismatch.from)}. Det här är {partyText(mismatch.to)}.
+        </p>
+        <div className="to-stop-actions">
+          <button type="button" className="btn primary square" onClick={() => navigate(pathOf(mismatch.from), { replace: true })}>
+            Stanna hos {from}
+          </button>
+          <button type="button" className="btn outline square" onClick={() => go(mismatch.to)}>Flytta rätterna till {to}</button>
+          <button type="button" className="btn outline square" onClick={drop}>Släng rätterna</button>
+        </div>
+      </div>
     )
   } else {
     body = (
+      <>
+        {table && current && (
+          <div className="to-banner" role="region" aria-label="Du beställer för">
+            <button type="button" className="to-banner-who" onClick={() => setTableSheet(true)}
+              aria-label={`${who}, ändra gäster eller namn`}>
+              {shownGuest && <span className="to-banner-name">{shownGuest}</span>}
+              <span className="to-banner-meta">
+                <span className="to-banner-table">{tableTitle(tab?.tableLabel ?? table.label)}</span>
+                {shownCovers ? <span>{shownCovers} pers</span> : null}
+              </span>
+            </button>
+            <button type="button" className="btn outline square to-banner-change" onClick={() => setChangingTable(true)}>Byt bord</button>
+          </div>
+        )}
       <div className={`to-work${sheetMode ? '' : ' to-work--split'}`}>
         <div className="to-work-main">
-          {(sheetMode || draft) && (
+          {draft && lines.length === 0 && (
             <div className="to-work-head">
-              {sheetMode && chip}
-              {draft && lines.length === 0 && <DraftChip draft={draft} tables={tables} onRestore={restoreDraft} onDrop={() => {
-                clearDraft(locationId)
-                setDraft(null)
-              }} />}
+              <DraftChip draft={draft} tables={tables} onRestore={restoreDraft} onDrop={drop} />
+              {notice && !sheetMode && <p className="to-notice" role="status">{notice}</p>}
             </div>
           )}
           {menu ? (
@@ -754,15 +996,28 @@ export default function TakeOrderPage() {
             )}
             {!sheetOpen && !(done && lines.length === 0) && (
               <SendBar count={cartCount(lines)} total={cartTotal(lines)} open={sheetOpen} onToggle={() => setSheetOpen((o) => !o)}
-                send={layout === 'sheet' ? sendBtn : null} label={tableTitle(table!.label)} style={frameStyle} />
+                send={layout === 'sheet' ? sendBtn : null} label={who} style={frameStyle} />
             )}
           </>
         ) : (
           <aside className="to-panel admin-card" aria-label="Beställning" ref={setPanel}>{summary}</aside>
         )}
       </div>
+      </>
     )
   }
+
+  // Re-read live: the card closes if the table now belongs to someone else.
+  const seatTable = seat ? tables.find((t) => t.tableId === seat.tableId) ?? null : null
+  const seatTab = seatTable?.tabId ? tabs.find((t) => t.tabId === seatTable.tabId) ?? null : null
+  const seatNow = seatTable ? partyOf(seatTable, seatTab) : null
+  const movedSeat = moved && seat && seat.reservationId === moved.reservationId && seat.tableId === moved.tableId ? moved : null
+  // The table picker's card, else the one for a moved guest or an address without a booking.
+  const picked = seat && seatNow && sameParty(seat, seatNow) ? seatNow : null
+  const asked = changingTable || switching ? null : unconfirmed
+  const confirming = movedSeat ?? picked ?? asked
+  const confirmTable = confirming ? tables.find((t) => t.tableId === confirming.tableId) ?? null : null
+  const confirmTab = confirming?.tabId ? tabs.find((t) => t.tabId === confirming.tabId) ?? null : null
 
   return (
     <>
@@ -792,6 +1047,27 @@ export default function TakeOrderPage() {
           else add(item, extra)
         }} />
       )}
+      {confirming && (
+        <SeatConfirm key={`${confirming.tableId}|${confirming.reservationId}`} tableLabel={confirming.tableLabel}
+          note={movedSeat ? 'Gästen har flyttat' : undefined}
+          guest={{
+            name: confirming.name,
+            partySize: confirming.covers,
+            startTime: confirmTab ? undefined : movedSeat ? booking?.startTime : confirmTable ? seatedGuest(confirmTable)?.startTime : undefined,
+          }}
+          openFor={confirmTab ? elapsed(confirmTab.openedAt, now) : undefined}
+          onCancel={() => {
+            setSeat(null)
+            if (!movedSeat && !picked) navigate(newOrderPath(), { replace: true })
+          }}
+          onTake={() => proceed(confirming)} />
+      )}
+      {switching && (
+        <SwitchGuest from={switching.from} to={switching.to} unsent={cartCount(lines)}
+          onStay={() => setSwitching(null)}
+          onMove={() => go(switching.to)}
+          onDrop={() => go(switching.to, 'drop')} />
+      )}
       {tableSheet && table && (
         <TableSheet
           label={tableTitle(table.label)}
@@ -810,6 +1086,32 @@ export default function TakeOrderPage() {
   )
 }
 
+/** The booking in ?bokning= as the server answered; `error`: it did not load. */
+interface Named {
+  key: string
+  booking: Reservation | null
+  error?: string
+}
+
+function guestOf(r: Reservation): TableGuest {
+  return { reservationId: r.reservationId, name: r.customerName ?? '', partySize: r.partySize, startTime: r.startTime, endTime: r.endTime, status: 'arrived' }
+}
+
+/** Where a moved booking's order goes: its own open order, else a table of it without one. */
+function movedParty(r: Reservation, tables: TableState[], tabs: Tab[]): Party | null {
+  const own = tabs.find((t) => t.reservationId === r.reservationId)
+  if (own) {
+    const at = tables.find((t) => t.tableId === own.tableId)
+    return at ? partyOf(at, own) : null
+  }
+  const free = tables.find((t) => r.tableIds.includes(t.tableId) && !t.tabId)
+  return free ? partyOf(free, null, guestOf(r)) : null
+}
+
+const labelsOf = (tables: TableState[]) => new Map(tables.map((t) => [t.tableId, t.label]))
+
+const countText = (n: number) => (n === 1 ? '1 rätt' : `${n} rätter`)
+
 function coursesFor(tab: Tab): { course: Course; quantity: number }[] {
   const out = new Map<Course, number>()
   for (const i of tab.items) if (i.state === 'held') out.set(i.course, (out.get(i.course) ?? 0) + i.quantity)
@@ -818,13 +1120,14 @@ function coursesFor(tab: Tab): { course: Course; quantity: number }[] {
 
 function DraftChip({ draft, tables, onRestore, onDrop }: { draft: Draft; tables: TableState[]; onRestore: () => void; onDrop: () => void }) {
   const t = draft.tableId ? tables.find((x) => x.tableId === draft.tableId) : null
+  const label = draft.tableLabel ?? t?.label
   const n = cartCount(draft.lines)
   return (
     <div className="to-draft">
       <button type="button" className="to-draft-go" onClick={onRestore}>
         <Icon name="undo" size={18} />
         Fortsätt där du var
-        <span className="cell-muted">{t ? `${tableTitle(t.label)} · ` : ''}{n === 1 ? '1 rätt' : `${n} rätter`}</span>
+        <span className="cell-muted">{[draft.who, label ? tableTitle(label) : null, countText(n)].filter(Boolean).join(' · ')}</span>
       </button>
       <button type="button" className="to-draft-drop" onClick={onDrop} aria-label="Släng det osända">
         <Icon name="close" size={18} />

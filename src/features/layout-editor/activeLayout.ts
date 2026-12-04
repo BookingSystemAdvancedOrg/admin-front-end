@@ -1,4 +1,5 @@
-import { ApiError, apiFetch } from '../../shared/api'
+import { ApiError, apiFetch, isApiConfigured } from '../../shared/api'
+import { mockFloors } from './mockFloor'
 import { tablesFromLayout } from '../../shared/tables'
 import { loadLayoutVersions, toFloors } from './layoutApi'
 import type { LayoutElement } from './layoutApi'
@@ -44,6 +45,11 @@ export function planFromLayout(layout: PublicLayout): ActivePlan | null {
 
 /** Den gällande planen (samma som gästerna bokar mot); null = ingen publicerad. */
 export async function loadActiveLayout(locationId: string): Promise<ActivePlan | null> {
+  // Utan API (lokal utveckling): exempelplanen, samma bord som bokningarna och Beställningar.
+  if (!isApiConfigured()) {
+    const floors = mockFloors()
+    return { floors, labels: new Map(floors.flatMap((f) => f.tables.map((t) => [t.id, t.label] as const))) }
+  }
   let layout: PublicLayout
   try {
     layout = await apiFetch<PublicLayout>(`/locations/${encodeURIComponent(locationId)}/layout/active`)

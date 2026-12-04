@@ -34,6 +34,22 @@
   gap: 10px;
 }
 
+.tables-dropin {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 48px;
+  min-width: 132px;
+  margin-left: auto;
+  text-decoration: none;
+}
+
+.tab-detail-head .tab-detail-table {
+  font: 700 22px/1.2 var(--serif);
+  color: var(--ink);
+}
+
 .tables-view button {
   display: inline-flex;
   align-items: center;
@@ -291,6 +307,7 @@
 .tab-detail-head h2 {
   margin: 0;
   font: 700 28px/1.1 var(--serif);
+  overflow-wrap: anywhere;
 }
 
 .tab-detail-head p {

@@ -46,7 +46,7 @@ describe('table order API (mock store)', () => {
     const t3 = res.tables.find((t) => t.label === '3')!
     expect(t3.tabId).toBe(res.tabs.find((t) => t.tableLabel === '3')!.tabId)
     expect(t3.guest).toMatchObject({ name: 'Åsa Öberg', partySize: 4, status: 'arrived' })
-    expect(res.tables.find((t) => t.label === '7')!.guest?.upcoming).toBe(true)
+    expect(res.tables.find((t) => t.label === '13')!.guest?.upcoming).toBe(true)
   })
 
   it('answers unchanged when nothing changed since a version', async () => {
@@ -57,7 +57,7 @@ describe('table order API (mock store)', () => {
   it('routes drinks to the bar (printing on the kitchen printer) and food to the kitchen', async () => {
     const res = await openTab(LOC, {
       requestId: newRequestId(),
-      tableId: 'mock-t5',
+      tableId: 'mock-t4',
       covers: 2,
       items: [
         { menuItemId: 'm-pilsner', quantity: 2 },
@@ -74,12 +74,32 @@ describe('table order API (mock store)', () => {
   })
 
   it('a retry with the same requestId never makes a second round', async () => {
-    const body = { requestId: newRequestId(), tableId: 'mock-t5', items: [{ menuItemId: 'm-cola', quantity: 1 }] }
+    const body = { requestId: newRequestId(), tableId: 'mock-t4', items: [{ menuItemId: 'm-cola', quantity: 1 }] }
     const first = await openTab(LOC, body)
     const again = await openTab(LOC, body)
     expect(again.replayed).toBe(true)
     expect(again.tab.tabId).toBe(first.tab.tabId)
     expect(again.tab.rounds).toHaveLength(1)
+  })
+
+  it('opens a new order only where a guest has arrived (table_not_seated)', async () => {
+    const items = [{ menuItemId: 'm-cola', quantity: 1 }]
+    for (const tableId of ['mock-t1', 'mock-t7', 'mock-t8']) {
+      const err = await caught(openTab(LOC, { requestId: newRequestId(), tableId, items }))
+      expect(err).toMatchObject({ status: 409, code: 'table_not_seated' })
+      expect(tabErrorText(err).text).toBe('Ingen gäst har kommit till bordet. Markera Anlänt i Bokningar eller lägg in en drop-in.')
+    }
+    // a booking that has not arrived does not count, and an arrived one at
+    // another table is never swapped for whoever sits there
+    for (const [tableId, reservationId, code] of [
+      ['mock-t7', 'mockres2', 'table_not_seated'], ['mock-t1', 'mockres8', 'guest_moved'], ['mock-t6', 'mockres8', 'guest_moved'],
+    ]) {
+      const err = await caught(openTab(LOC, { requestId: newRequestId(), tableId: tableId!, reservationId, items }))
+      expect(err.code).toBe(code)
+    }
+    expect(tabErrorText(await caught(openTab(LOC, { requestId: newRequestId(), tableId: 'mock-t6', reservationId: 'mockres8', items }))).text)
+      .toBe('Gästen sitter vid ett annat bord nu. Välj bord igen.')
+    expect((await openTab(LOC, { requestId: newRequestId(), tableId: 'mock-t4', reservationId: 'mockres8', items })).tab.reservationId).toBe('mockres8')
   })
 
   it('one open order per table: a second open answers 409 with the open tab', async () => {
@@ -95,7 +115,7 @@ describe('table order API (mock store)', () => {
   it('held courses stay off the tickets until they are fired', async () => {
     const res = await openTab(LOC, {
       requestId: newRequestId(),
-      tableId: 'mock-t8',
+      tableId: 'mock-t6',
       items: [
         { menuItemId: 'm-burrata', quantity: 2, hold: false },
         { menuItemId: 'm-torsk', quantity: 2, hold: true },
@@ -110,9 +130,9 @@ describe('table order API (mock store)', () => {
   })
 
   it('requires the dish options and refuses unknown dishes', async () => {
-    const opt = await caught(openTab(LOC, { requestId: newRequestId(), tableId: 'mock-t8', items: [{ menuItemId: 'm-oxfile', quantity: 1 }] }))
+    const opt = await caught(openTab(LOC, { requestId: newRequestId(), tableId: 'mock-t6', items: [{ menuItemId: 'm-oxfile', quantity: 1 }] }))
     expect(opt.code).toBe('option_required')
-    const gone = await caught(openTab(LOC, { requestId: newRequestId(), tableId: 'mock-t8', items: [{ menuItemId: 'nope', quantity: 1 }] }))
+    const gone = await caught(openTab(LOC, { requestId: newRequestId(), tableId: 'mock-t6', items: [{ menuItemId: 'nope', quantity: 1 }] }))
     expect(gone.code).toBe('menu_item_unavailable')
     expect(tabErrorText(gone).who).toBe('restaurant')
   })

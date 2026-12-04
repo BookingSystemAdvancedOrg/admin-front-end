@@ -32,10 +32,9 @@ function clampDate(date: string, today: string): string {
 }
 
 /**
- * Telefonbokning eller drop-in, bokad av personalen. Båda följer samma
- * tider som gästerna (hel- och halvtimmar); en telefonbokning måste börja
- * minst 30 minuter fram, en drop-in bokas idag och får ta en pågående tid
- * eller en som börjar inom 30 minuter - gästen står ju redan där.
+ * Telefonbokning eller drop-in, bokad av personalen. En telefonbokning
+ * följer gästernas tider; en drop-in bokas nu, när som helst det finns ett
+ * ledigt bord, och räknas som anländ direkt - gästen står ju redan där.
  *
  * En telefonbokning kräver gästens nummer och skickas med guarantee 'sms':
  * kräver bordet kortgaranti väntar bokningen på kort och Booqy skickar
@@ -49,7 +48,10 @@ export function NewReservationModal({
   onCreated,
   onCancel,
   inline = false,
+  initialSource = 'phone',
 }: {
+  /** Förvalt sätt (knappen Drop-in går rakt till drop-in). */
+  initialSource?: StaffChannel
   /** Som kort på sidan Ny bokning (platsen saknar bordskarta), inte som ruta. */
   inline?: boolean
   locationId: string
@@ -61,10 +63,10 @@ export function NewReservationModal({
   onCreated: (r: Reservation) => void
   onCancel: () => void
 }) {
-  const [source, setSource] = useState<StaffChannel>('phone')
+  const [source, setSource] = useState<StaffChannel>(initialSource)
   const [partySize, setPartySize] = useState('2')
   const [slot, setSlot] = useState<SlotValue>({
-    date: clampDate(initialDate, today),
+    date: initialSource === 'walk_in' ? today : clampDate(initialDate, today),
     startTime: '',
     tableIds: [],
   })
@@ -79,7 +81,7 @@ export function NewReservationModal({
   const [lastWaive, setLastWaive] = useState(false)
   const [email, setEmail] = useState('')
   const [notes, setNotes] = useState('')
-  const [notify, setNotify] = useState(true)
+  const [notify, setNotify] = useState(initialSource === 'phone')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -106,7 +108,7 @@ export function NewReservationModal({
     setSource(value)
     setNotify(value === 'phone')
     clearAttempt()
-    // Tiderna skiljer sig (drop-in: idag, även pågående tider) - välj om.
+    // Tiderna skiljer sig (drop-in: bara nu) - välj om.
     setSlot((s) => ({ date: value === 'walk_in' ? today : s.date, startTime: '', tableIds: [] }))
   }
 

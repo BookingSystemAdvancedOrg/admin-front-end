@@ -2,7 +2,8 @@ import { useMemo, useState } from 'react'
 import type { Floor } from '../../layout-editor/data'
 import { Icon } from '../../../shared/Icon'
 import { tableTitle } from '../../../shared/tables'
-import { elapsed, FloorMap, hhmm, MAP_STATE_SHORT, tableMapState } from './FloorMap'
+import { elapsed, FloorMap } from './FloorMap'
+import { canOrder, hhmm, MAP_STATE_ORDER, MAP_STATE_TEXT, tableMapState } from './tableState'
 import { TableKeypad } from './TableKeypad'
 import type { PickerView } from './draft'
 import type { Tab, TableState } from './types'
@@ -11,7 +12,8 @@ import type { Tab, TableState } from './types'
  * Step one of Ny bordsbeställning: which table the guests sit at, so the
  * order (and later the payment in the restaurant's own POS) belongs to the
  * right guests. Map or list, a search on number or guest, and a keypad.
- * A table that already has an open order opens it in add mode.
+ * Only a table where a guest has arrived or that already has an open order
+ * can be picked.
  */
 export function TablePicker({
   tables,
@@ -22,6 +24,7 @@ export function TablePicker({
   onView,
   onPick,
   selectedId,
+  arrivals = true,
 }: {
   tables: TableState[]
   tabs: Tab[]
@@ -32,6 +35,8 @@ export function TablePicker({
   onView: (view: PickerView) => void
   onPick: (table: TableState) => void
   selectedId?: string | null
+  /** False: a restaurant without bookings, where every table takes an order. */
+  arrivals?: boolean
 }) {
   const [query, setQuery] = useState('')
   const [keypad, setKeypad] = useState(false)
@@ -76,7 +81,7 @@ export function TablePicker({
       </header>
 
       {shown === 'karta' && floors ? (
-        <FloorMap floors={floors} tables={tables} tabs={tabs} now={now} onPick={onPick} selectedId={selectedId} label="Välj bord" />
+        <FloorMap floors={floors} tables={tables} tabs={tabs} now={now} onPick={onPick} selectedId={selectedId} label="Välj bord" arrivals={arrivals} />
       ) : (
         <>
           <label className="field-shell to-search">
@@ -85,34 +90,37 @@ export function TablePicker({
             <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Bord eller gäst…"
               autoComplete="off" enterKeyHint="search" />
           </label>
-          <div className="to-table-list">
+          <div className={`to-table-list${arrivals ? '' : ' to-table-list--walkup'}`}>
             {groups.map((g) => {
+              // The ones that can order first.
               const rows = g.tables.filter(matches)
+                .sort((a, b) => MAP_STATE_ORDER.indexOf(tableMapState(a, arrivals)) - MAP_STATE_ORDER.indexOf(tableMapState(b, arrivals)))
               if (rows.length === 0) return null
               return (
                 <section key={g.name} aria-label={g.name}>
                   {multiFloor && <h3 className="to-group-title">{g.name}</h3>}
                   <ul>
                     {rows.map((t) => {
-                      const kind = tableMapState(t)
+                      const kind = tableMapState(t, arrivals)
                       const tab = t.tabId ? tabById.get(t.tabId) : undefined
-                      const who = tab?.guestName ?? t.guest?.name
-                      const pers = tab?.covers ?? t.guest?.partySize
+                      const guest = arrivals ? t.guest : null
+                      const who = tab?.guestName ?? guest?.name
+                      const pers = tab?.covers ?? guest?.partySize
                       return (
                         <li key={t.tableId}>
                           <button type="button" className={`to-table-row is-${kind}${t.tableId === selectedId ? ' is-selected' : ''}`}
-                            onClick={() => onPick(t)}>
+                            disabled={!canOrder(t, arrivals)} onClick={() => onPick(t)}>
                             <span className="to-table-row-badge" aria-hidden="true">{t.label}</span>
                             <span className="to-table-row-body">
                               <span className="to-table-row-name">{tableTitle(t.label)}</span>
                               <span className="to-table-row-who">
                                 {who ?? `${t.seats} platser`}
                                 {who && pers ? <> · <span className="to-keep">{pers} pers</span></> : ''}
-                                {kind === 'upcoming' && t.guest ? ` · ${hhmm(t.guest.startTime)}` : ''}
+                                {kind === 'booked' && t.guest ? ` · ${hhmm(t.guest.startTime)}` : ''}
                                 {tab ? <> · <span className="to-keep">{elapsed(tab.openedAt, now)}</span></> : ''}
                               </span>
                             </span>
-                            <span className={`to-chip to-chip--${kind}`}>{MAP_STATE_SHORT[kind]}</span>
+                            <span className={`to-chip to-chip--${kind}`}>{MAP_STATE_TEXT[kind]}</span>
                           </button>
                         </li>
                       )
@@ -128,7 +136,7 @@ export function TablePicker({
         </>
       )}
       {keypad && (
-        <TableKeypad tables={tables} onClose={() => setKeypad(false)} onPick={(t) => {
+        <TableKeypad tables={tables} arrivals={arrivals} onClose={() => setKeypad(false)} onPick={(t) => {
           setKeypad(false)
           onPick(t)
         }} />

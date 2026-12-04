@@ -17,6 +17,9 @@ import {
   voidItems,
 } from '../table-order/tableOrderApi'
 import { FloorMap } from '../table-order/FloorMap'
+import { DROP_IN_PATH, newOrderPath } from '../table-order/links'
+import { SeatConfirm } from '../table-order/SeatConfirm'
+import { canOrder, seatedGuest } from '../table-order/tableState'
 import { useLiveRefresh } from '../../../shared/live'
 import { StatTile } from '../../../shared/motion/StatTile'
 import { Num } from '../../../shared/motion/Num'
@@ -69,13 +72,20 @@ function sentText(result: SendResult): string | null {
 }
 
 /**
- * Beställningar > Bord: every table with an open order (staff took it at
- * the table), as cards or on the floor map. Waiters add dishes, send the
+ * Beställningar > Bord, where the page opens: the floor map (or cards) of
+ * every table. A guest who has arrived is confirmed by name before the first
+ * order; a table with an open order shows it. Waiters add dishes, send the
  * next course when the kitchen is ready, void, move the guests, and close
  * the order once the guest has paid in the restaurant's own POS. Booqy
  * takes no payment here. Polls a cheap version every 5 seconds.
  */
-export function TablesBoard({ locationId, isOwner }: { locationId: string; isOwner: boolean }) {
+export function TablesBoard({ locationId, isOwner, canDropIn = false, arrivals = true }: {
+  locationId: string
+  isOwner: boolean
+  canDropIn?: boolean
+  /** False: a restaurant without bookings, where every free table takes an order. */
+  arrivals?: boolean
+}) {
   const navigate = useNavigate()
   const [data, setData] = useState<TabsResponse | null>(null)
   const version = useRef<number | undefined>(undefined)
@@ -83,7 +93,9 @@ export function TablesBoard({ locationId, isOwner }: { locationId: string; isOwn
   const seen = useRef<Set<string> | null>(null)
   const readyBefore = useRef<Set<string>>(new Set())
   const [loadError, setLoadError] = useState(false)
-  const [view, setView] = useState<'kort' | 'karta'>('kort')
+  const [chosen, setView] = useState<'kort' | 'karta'>('karta')
+  /** The confirm card for a seated guest picked on the map. */
+  const [seat, setSeat] = useState<{ tableId: string; reservationId: string } | null>(null)
   const [selected, setSelected] = useState<string | null>(null)
   const [dialog, setDialog] = useState<Dialog | null>(null)
   const [problem, setProblem] = useState<Problem | null>(null)
@@ -102,6 +114,8 @@ export function TablesBoard({ locationId, isOwner }: { locationId: string; isOwn
   /** The published plan's geometry for Karta (loaded the first time the map is shown). */
   const [floors, setFloors] = useState<{ key: string; floors: Floor[] } | null>(null)
   const [mapError, setMapError] = useState(false)
+  // Nothing drawn in the plan: the cards.
+  const view = floors && !floors.floors.some((f) => f.tables.length > 0) ? 'kort' : chosen
   // A newly published plan changes the tables: the map geometry is fetched again.
   const tablesKey = (data?.tables ?? []).map((t) => t.tableId).sort().join(',')
   useEffect(() => {
@@ -290,8 +304,13 @@ export function TablesBoard({ locationId, isOwner }: { locationId: string; isOwn
 
   function pickTable(table: TableState) {
     if (table.tabId) setSelected(table.tabId)
-    else navigate(`${NEW_ORDER_PATH}?bord=${encodeURIComponent(table.tableId)}`)
+    else if (!arrivals) navigate(newOrderPath(table.tableId))
+    else if (canOrder(table)) setSeat({ tableId: table.tableId, reservationId: seatedGuest(table)!.reservationId })
   }
+
+  // The card follows the live table list: gone or a new guest there, no card.
+  const seatTable = seat ? data?.tables.find((t) => t.tableId === seat.tableId && !t.tabId) ?? null : null
+  const seatGuest = seatTable ? seatedGuest(seatTable) : null
 
   const tabs = [...(data?.tabs ?? [])].sort((a, b) => a.openedAt.localeCompare(b.openedAt))
   const totals = boardTotals(tabs)
@@ -340,15 +359,20 @@ export function TablesBoard({ locationId, isOwner }: { locationId: string; isOwn
           <div className="tables-main">
             <div className="tables-toolbar">
               <div className="orders-views tables-view" role="tablist" aria-label="Visa som">
-                <button type="button" role="tab" aria-selected={view === 'kort'} className={view === 'kort' ? 'active' : ''}
-                  onClick={() => setView('kort')}>
-                  <Icon name="grid" size={16} /> Kort
-                </button>
                 <button type="button" role="tab" aria-selected={view === 'karta'} className={view === 'karta' ? 'active' : ''}
                   onClick={() => setView('karta')}>
                   <Icon name="tool-floor" size={16} /> Karta
                 </button>
+                <button type="button" role="tab" aria-selected={view === 'kort'} className={view === 'kort' ? 'active' : ''}
+                  onClick={() => setView('kort')}>
+                  <Icon name="grid" size={16} /> Kort
+                </button>
               </div>
+              {canDropIn && (
+                <Link to={DROP_IN_PATH} className="btn primary square tables-dropin">
+                  <Icon name="plus" size={18} /> Drop-in
+                </Link>
+              )}
             </div>
             {view === 'karta' ? (
               <div className="tables-map">
@@ -357,7 +381,7 @@ export function TablesBoard({ locationId, isOwner }: { locationId: string; isOwn
                 ) : floors === null ? (
                   <Loading label="Hämtar bordskartan" />
                 ) : (
-                  <FloorMap floors={floors.floors} tables={data.tables} tabs={tabs} now={now} onPick={pickTable}
+                  <FloorMap floors={floors.floors} tables={data.tables} tabs={tabs} now={now} onPick={pickTable} arrivals={arrivals}
                     selectedId={current?.tableId ?? null} label="Bord"
                     highlightIds={new Set(tabs.filter((t) => fresh.has(t.tabId) || fireReady(t)).map((t) => t.tableId))} />
                 )}
@@ -438,6 +462,10 @@ export function TablesBoard({ locationId, isOwner }: { locationId: string; isOwn
         </div>
       )}
 
+      {seat && seatTable && seatGuest?.reservationId === seat.reservationId && (
+        <SeatConfirm tableLabel={seatTable.label} guest={seatGuest} onCancel={() => setSeat(null)}
+          onTake={() => navigate(newOrderPath(seatTable.tableId, seatGuest.reservationId))} />
+      )}
       {dialog?.kind === 'close' && dialogTab && (
         <CloseTabDialog tab={dialogTab} error={dialogProblem?.text} errorInfo={dialogProblem?.info}
           onCancel={dismissDialog}

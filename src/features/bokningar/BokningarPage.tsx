@@ -7,7 +7,14 @@ import { CtaButton } from '../../shared/CtaButton'
 import { Num } from '../../shared/motion/Num'
 import { AdminTopbar } from '../../shared/AdminTopbar'
 import { isApiConfigured } from '../../shared/api'
-import { currentLocation, useTenant } from '../../shared/tenant'
+import { currentLocation, hasFeature, useTenant } from '../../shared/tenant'
+import { canOpen } from '../../shared/access'
+import { DROP_IN_PATH } from '../bestallningar/table-order/links'
+import { listTabs, TAB_POLL_MS } from '../bestallningar/table-order/tableOrderApi'
+import type { TabsResponse } from '../bestallningar/table-order/types'
+import { orderActionFor, seatedNow } from './orderAction'
+import type { OrderAction } from './orderAction'
+import { matchesBooking } from './search'
 import { Slot } from '../../shared/slots'
 import { ReservationModal } from './ReservationModal'
 import {
@@ -18,6 +25,7 @@ import {
   addDays,
   cardDeadline,
   cardLinkMarker,
+  changeStatus,
   clockLabel,
   dayLabel,
   guestChange,
@@ -30,7 +38,6 @@ import {
   todayIn,
 } from './bookingsApi'
 import type { Reservation } from './bookingsApi'
-import { tableNames } from '../../shared/tables'
 import { useBookingLabels } from '../../shared/bookingTables'
 import { TableLinks } from '../../shared/TableLinks'
 import './bokningar.css'
@@ -50,6 +57,9 @@ function landedText(r: Reservation): string {
 
 /**
  * Bokningar för vald plats och dag (GET /locations/{id}/reservations).
+ * Idag har raderna egna stora knappar: Anlänt, sedan Ta beställning (eller
+ * Lägg till) rakt till just den gästens bord. Sök filtrerar utan att ändra
+ * tidsordningen.
  * Klick på en rad öppnar bokningen: anlänt/ångra, ändra/flytta, uteblev
  * (med eller utan no-show-avgift), avboka, debitera igen och återbetala.
  * Listan är levande (shared/live.ts): nya onlinebokningar och ändringar från
@@ -80,16 +90,21 @@ export default function BokningarPage() {
   }, [justMade, navigate])
   // Raden går bort vid nästa tryck eller tangent, inte på en timer: då flyttar
   // sig listan bara när personalen själv gör något (ingen layoutförskjutning).
+  // Vid click, inte pointerdown: raden under fingret får inte flytta sig mitt i trycket.
   useEffect(() => {
     if (!landed) return
-    const clear = () => setLanded(null)
+    const clear = (e: Event) => {
+      // Knappen i raden (Ta beställning efter drop-in) står kvar tills den tryckts.
+      if (e.target instanceof Element && e.target.closest('.bk-landed')) return
+      setLanded(null)
+    }
     const id = window.setTimeout(() => {
-      document.addEventListener('pointerdown', clear, { once: true })
-      document.addEventListener('keydown', clear, { once: true })
+      document.addEventListener('click', clear)
+      document.addEventListener('keydown', clear)
     }, 600)
     return () => {
       window.clearTimeout(id)
-      document.removeEventListener('pointerdown', clear)
+      document.removeEventListener('click', clear)
       document.removeEventListener('keydown', clear)
     }
   }, [landed])
@@ -100,6 +115,16 @@ export default function BokningarPage() {
   )
   const [showCancelled, setShowCancelled] = useState(false)
   const [openId, setOpenId] = useState<string | null>(null)
+  const [query, setQuery] = useState('')
+  const [arriving, setArriving] = useState<string | null>(null)
+  /** Just marked arrived: its next button waits a moment, so a double tap never goes on. */
+  const [justArrived, setJustArrived] = useState<string | null>(null)
+  const [rowError, setRowError] = useState<string | null>(null)
+  useEffect(() => {
+    if (!justArrived) return
+    const id = window.setTimeout(() => setJustArrived(null), 700)
+    return () => window.clearTimeout(id)
+  }, [justArrived])
   // Kommandopaletten och hjälpen: Ny bokning är en egen sida (bordskartan).
   useEffect(() => {
     const go = () => navigate('/bokningar/ny')
@@ -114,7 +139,7 @@ export default function BokningarPage() {
   const key = locationId ? `${locationId}|${date}` : null
   const loading = key !== null && loaded?.key !== key
   const items = !loading && loaded ? loaded.items : []
-  const { labelsFor } = useBookingLabels(mock ? null : locationId, items)
+  const { labelsFor } = useBookingLabels(locationId, items)
   const error = !loading && loaded ? loaded.error : null
 
   // Hämtar dagens lista. `quiet`: en levande omhämtning, som inte visar ett
@@ -154,6 +179,44 @@ export default function BokningarPage() {
   // Levande: bokningar från gäster, kollegor och andra platser syns av sig själva.
   useLiveRefresh(() => fetchList(true), { enabled: Boolean(key) && isApiConfigured() })
 
+  // Bordens öppna notor: avgör om knappen är Ta beställning eller Lägg till.
+  const takesOrders = Boolean(tenant) && (!tenant?.entitlements || hasFeature(tenant, 'ordering')) && canOpen(tenant, 'bestallningar')
+  // Igår också: strax efter midnatt sitter kvällens gäster kvar.
+  const wantTabs = Boolean(locationId) && takesOrders && (date === today || date === addDays(today, -1))
+  const [tabs, setTabs] = useState<{ loc: string; data: TabsResponse } | null>(null)
+  const fetchTabs = useCallback(async () => {
+    if (!locationId) return
+    try {
+      const res = await listTabs(locationId)
+      if (!('unchanged' in res)) setTabs({ loc: locationId, data: res })
+    } catch {
+      return false
+    }
+  }, [locationId])
+  useEffect(() => {
+    if (wantTabs) void fetchTabs()
+  }, [wantTabs, fetchTabs])
+  useLiveRefresh(fetchTabs, { enabled: wantTabs, everyMs: TAB_POLL_MS })
+  const tabData = tabs && tabs.loc === locationId ? tabs.data : null
+  const orderFor = (r: Reservation): OrderAction | null =>
+    takesOrders && r.status === 'arrived' && (r.date === today || seatedNow(r, tabData)) ? orderActionFor(r, tabData) : null
+
+  async function arrive(r: Reservation) {
+    if (!locationId || arriving) return
+    setArriving(r.reservationId)
+    setRowError(null)
+    try {
+      replace(await changeStatus(locationId, r.reservationId, 'arrived'))
+      setJustArrived(r.reservationId)
+      if (wantTabs) void fetchTabs()
+    } catch (err) {
+      setRowError(`${r.customerName || 'Gäst'}: ${errorMessage(err, 'Anlänt sparades inte.')}`)
+      void fetchList(true)
+    } finally {
+      setArriving(null)
+    }
+  }
+
   function replace(updated: Reservation) {
     const moved = updated.date !== date || updated.locationId !== locationId
     if (moved) setOpenId(null)
@@ -172,12 +235,49 @@ export default function BokningarPage() {
     })
   }
 
-  const visible = items.filter((r) => showCancelled || !isCancelled(r.status))
+  // Alltid i tidsordning, även efter ändringar; sökningen bara döljer rader.
+  const visible = items
+    .filter((r) => showCancelled || !isCancelled(r.status))
+    .filter((r) => matchesBooking(r, query, r.tableIds.map((id) => labelsFor(r)?.get(id) ?? id)))
+    .sort((a, b) => a.startTime.localeCompare(b.startTime))
+  const rowButtons = date === today || visible.some((r) => orderFor(r))
   const active = items.filter((r) => ACTIVE_STATUSES.includes(r.status))
   const guests = active.reduce((sum, r) => sum + r.partySize, 0)
   const cancelledCount = items.length - items.filter((r) => !isCancelled(r.status)).length
   const arrived = items.filter((r) => r.status === 'arrived').length
   const open = items.find((r) => r.reservationId === openId) ?? null
+  const openOrder = open ? orderFor(open) : null
+  const landedOrder = landed?.source === 'walk_in' ? orderFor(items.find((r) => r.reservationId === landed.reservationId) ?? landed) : null
+
+  function rowButton(r: Reservation) {
+    const name = r.customerName || 'Gäst'
+    if (r.status === 'reserved' && r.date === today) {
+      return (
+        <button type="button" className="btn square bk-row-btn bk-arrive" disabled={arriving !== null}
+          aria-label={`Anlänt: ${name} ${r.startTime}`}
+          onClick={(e) => {
+            e.stopPropagation()
+            void arrive(r)
+          }}>
+          <Icon name="check" size={18} /> {arriving === r.reservationId ? 'Sparar…' : 'Anlänt'}
+        </button>
+      )
+    }
+    const order = orderFor(r)
+    if (!order) return null
+    return (
+      <button type="button"
+        className={`btn square bk-row-btn ${order.label === 'Ta beställning' ? 'bk-take' : order.label === 'Lägg till' ? 'bk-more' : 'outline'}`}
+        disabled={justArrived === r.reservationId}
+        aria-label={`${order.label}: ${name} ${r.startTime}`}
+        onClick={(e) => {
+          e.stopPropagation()
+          navigate(order.to)
+        }}>
+        <Icon name={order.label === 'Lägg till' ? 'plus' : 'receipt'} size={18} /> {order.label}
+      </button>
+    )
+  }
   const tiles = [
     { label: 'Bokningar', value: String(active.length) },
     { label: 'Gäster', value: String(guests) },
@@ -190,13 +290,18 @@ export default function BokningarPage() {
       <AdminTopbar
         title="Bokningar"
         actions={
-          <CtaButton
-            label="Ny bokning"
-            win="Kör!"
-            data-tour="booking-new"
-            disabled={!locationId || !isApiConfigured()}
-            onClick={() => navigate(`/bokningar/ny?datum=${date}`)}
-          />
+          <>
+            <button type="button" className="btn outline square bk-dropin" disabled={!locationId} onClick={() => navigate(DROP_IN_PATH)}>
+              <Icon name="users" size={18} /> Drop-in
+            </button>
+            <CtaButton
+              label="Ny bokning"
+              win="Kör!"
+              data-tour="booking-new"
+              disabled={!locationId}
+              onClick={() => navigate(`/bokningar/ny?datum=${date}`)}
+            />
+          </>
         }
       />
       <div className="admin-main">
@@ -253,11 +358,19 @@ export default function BokningarPage() {
                 </div>
               </div>
 
+              <label className="field-shell bk-search">
+                <Icon name="search" size={18} />
+                <span className="sr-only">Sök namn, telefon eller bord</span>
+                <input type="search" value={query} onChange={(e) => setQuery(e.target.value)}
+                  placeholder="Sök namn, telefon eller bord" autoComplete="off" enterKeyHint="search" />
+              </label>
+
               {error && (
                 <ErrorNote text={error} />
               )}
+              <ErrorNote text={rowError} />
               {landed && (
-                <p className="bk-landed">
+                <div className="bk-landed">
                   <PeakSuccess
                     key={landed.reservationId}
                     text={landedText(landed)}
@@ -267,11 +380,16 @@ export default function BokningarPage() {
                         : ''
                     }`}
                   />
-                </p>
+                  {landedOrder && (
+                    <button type="button" className="btn square bk-row-btn bk-take" onClick={() => navigate(landedOrder.to)}>
+                      <Icon name="receipt" size={18} /> {landedOrder.label}: {landed.customerName || 'Gäst'}
+                    </button>
+                  )}
+                </div>
               )}
 
               <div className="table-scroll" tabIndex={0} data-tour="booking-list">
-                <table className="data-table bookings-table">
+                <table className={`data-table bookings-table${rowButtons ? ' has-actions' : ''}`}>
                   <thead>
                     <tr>
                       <th>Tid</th>
@@ -279,14 +397,15 @@ export default function BokningarPage() {
                       <th>Pers</th>
                       <th>Bord</th>
                       <th>Status</th>
+                      {rowButtons && <th />}
                     </tr>
                   </thead>
                   <tbody>
-                    {loading && <SkelTableRows n={5} cols={5} />}
+                    {loading && <SkelTableRows n={5} cols={rowButtons ? 6 : 5} />}
                     {!loading && visible.length === 0 && (
                       <tr>
-                        <td colSpan={5} className="cell-muted">
-                          Inga bokningar.
+                        <td colSpan={rowButtons ? 6 : 5} className="cell-muted">
+                          {query.trim() ? 'Ingen bokning matchar.' : 'Inga bokningar.'}
                         </td>
                       </tr>
                     )}
@@ -297,6 +416,7 @@ export default function BokningarPage() {
                         tabIndex={0}
                         onClick={() => setOpenId(r.reservationId)}
                         onKeyDown={(e) => {
+                          if (e.target !== e.currentTarget) return
                           if (e.key === 'Enter' || e.key === ' ') {
                             e.preventDefault()
                             setOpenId(r.reservationId)
@@ -324,7 +444,7 @@ export default function BokningarPage() {
                           )}
                         </td>
                         <td className="bk-pers" data-label="Pers"><Num>{r.partySize}</Num></td>
-                        <td className="bk-tables">{mock ? tableNames(r.tableIds, labelsFor(r)) : <TableLinks ids={r.tableIds} labels={labelsFor(r)} date={r.date} />}</td>
+                        <td className="bk-tables"><TableLinks ids={r.tableIds} labels={labelsFor(r)} date={r.date} /></td>
                         <td className="bk-status">
                           <span className={`status-badge ${STATUS_CLASS[r.status]}`}>
                             {STATUS_LABEL[r.status]}
@@ -343,6 +463,7 @@ export default function BokningarPage() {
                           )}
                           {feeSummary(r) && <div className="cell-muted">{feeSummary(r)}</div>}
                         </td>
+                        {rowButtons && <td className="bk-action">{rowButton(r)}</td>}
                       </tr>
                     ))}
                   </tbody>
@@ -366,6 +487,7 @@ export default function BokningarPage() {
           reservation={open}
           isOwner={isOwner}
           today={today}
+          order={openOrder ? { label: openOrder.label, go: () => navigate(openOrder.to) } : undefined}
           onChanged={replace}
           onClose={() => setOpenId(null)}
         />

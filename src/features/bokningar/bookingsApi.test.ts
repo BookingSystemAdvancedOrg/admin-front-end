@@ -28,6 +28,7 @@ import {
   mockPartyChange,
   getAvailability,
   mockAvailability,
+  resetMockReservations,
   isSmsLimitText,
   isStaleSlotError,
   lastBookableDate,
@@ -175,12 +176,13 @@ describe('bookingsApi', () => {
 
   it('answers availability without an API like the server: one drop-in slot, today only', async () => {
     const now = new Date('2026-11-29T23:38:00Z') // 00:38 in Stockholm on the 30th
-    expect(mockAvailability('2026-11-30', true, now).slots.map((s) => s.startTime)).toEqual(['01:30'])
+    expect(mockAvailability('2026-11-30', true, now).slots.map((s) => s.startTime)).toEqual(['00:35'])
     expect(() => mockAvailability('2026-11-29', true, now)).toThrow(/a walk-in is booked for today/)
-    // 12:30 exactly: the first start at least 30 minutes away is 13:00
-    expect(mockAvailability('2026-11-29', true, new Date('2026-11-29T11:30:00Z')).slots.map((s) => s.startTime)).toEqual(['13:00'])
-    // no start left today after 23:30: no slot, no jump to tomorrow
-    expect(mockAvailability('2026-11-29', true, new Date('2026-11-29T22:40:00Z')).slots).toEqual([])
+    // 12:34: now, rounded down to five minutes
+    expect(mockAvailability('2026-11-29', true, new Date('2026-11-29T11:34:00Z')).slots.map((s) => s.startTime)).toEqual(['12:30'])
+    // any time of day, also minutes before midnight; the end stops at 23:59
+    expect(mockAvailability('2026-11-29', true, new Date('2026-11-29T22:58:00Z')).slots)
+      .toEqual([expect.objectContaining({ startTime: '23:55', endTime: '23:59' })])
     vi.mocked(api.isApiConfigured).mockReturnValueOnce(false)
     await expect(getAvailability('mock', '2026-10-12')).resolves.toMatchObject({ day: null })
   })
@@ -191,6 +193,19 @@ describe('bookingsApi', () => {
     expect(list.length).toBeGreaterThan(0)
     expect(list.every((r) => r.date === '2026-10-12')).toBe(true)
     expect(apiFetch).not.toHaveBeenCalled()
+  })
+
+  it('without an API a drop-in is seated at once, already arrived (C2)', async () => {
+    vi.mocked(api.isApiConfigured).mockReturnValue(false)
+    resetMockReservations()
+    const date = todayIn('Europe/Stockholm')
+    const slot = (await getAvailability('mock', date, { walkIn: true })).slots[0]!
+    const made = await createManualReservation('mock', {
+      date, startTime: slot.startTime, tableIds: [slot.tables[0]!.tableId], partySize: 2, name: 'Ola', source: 'walk_in', notifyGuest: false,
+    })
+    expect(made).toMatchObject({ status: 'arrived', source: 'walk_in', arrivedAt: expect.any(String) })
+    resetMockReservations()
+    vi.mocked(api.isApiConfigured).mockReturnValue(true)
   })
 
   it('calls the staff routes', async () => {

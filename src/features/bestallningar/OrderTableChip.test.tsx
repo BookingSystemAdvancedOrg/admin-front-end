@@ -76,6 +76,7 @@ let features: Record<string, boolean> = { reservations: true, ordering: true }
 beforeEach(async () => {
   const { clearTablesCache } = await import('../../shared/tables')
   clearTablesCache()
+  window.history.replaceState(null, '', '/bestallningar?vy=ordrar')
   small = true
   features = { reservations: true, ordering: true }
   window.matchMedia = ((query: string) => ({

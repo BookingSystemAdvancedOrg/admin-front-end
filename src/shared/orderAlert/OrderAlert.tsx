@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { clock, kronor } from '../../features/bestallningar/ordersApi'
+import { ORDERS_PATH } from '../../features/bestallningar/table-order/links'
 import type { Order } from '../../features/bestallningar/ordersApi'
 import { formatDate } from '../../features/catering/cateringApi'
 import type { RequestSummary } from '../../features/catering/cateringApi'
@@ -66,7 +67,7 @@ export function OrderAlert({ guardMs = OK_GUARD_MS }: { guardMs?: number } = {})
         acknowledgeKind('orders')
         const go = () => {
           requestOrderFocus(orderId)
-          if (window.location.pathname !== '/bestallningar') navigate('/bestallningar')
+          if (window.location.pathname !== '/bestallningar') navigate(ORDERS_PATH)
         }
         if (pathname === '/bestallningar') go()
         else requestLeave(go)

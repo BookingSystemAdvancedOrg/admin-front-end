@@ -34,6 +34,7 @@ import type { Order } from '../bestallningar/ordersApi'
 import { listRequests } from '../catering/cateringApi'
 import type { RequestSummary } from '../catering/cateringApi'
 import { getPrintStatus } from '../bestallningar/printApi'
+import { ORDERS_PATH } from '../bestallningar/table-order/links'
 import type { PrintStatus } from '../bestallningar/printApi'
 import { tableNames } from '../../shared/tables'
 import { useBookingLabels } from '../../shared/bookingTables'
@@ -295,7 +296,7 @@ export default function OversiktPage() {
           label: 'Att hantera',
           value: todo ? String(todo.total) : '-',
           // Till det mest brådskande först.
-          to: todo?.items[0]?.to ?? (seeBookings ? '/bokningar' : hasOrdering ? '/bestallningar' : '/catering'),
+          to: todo?.items[0]?.to ?? (seeBookings ? '/bokningar' : hasOrdering ? ORDERS_PATH : '/catering'),
           tone: todo && todo.total > 0 ? ('attention' as const) : undefined,
         }]
       : []),
@@ -311,12 +312,12 @@ export default function OversiktPage() {
         {
           label: 'Aktiva beställningar',
           value: inProgress ? String(inProgress.count) : '-',
-          to: '/bestallningar',
+          to: ORDERS_PATH,
         },
         {
           label: 'Dagens omsättning',
           value: revenue ? kronor(revenue.amount) : '-',
-          to: '/bestallningar',
+          to: ORDERS_PATH,
           trend: revenue ? trendOf(revenue.amount, revenueBefore, 'revenue', 'samma tid förra veckan') : undefined,
         },
         ]

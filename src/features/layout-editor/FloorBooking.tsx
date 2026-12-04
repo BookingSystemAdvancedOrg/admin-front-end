@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import { AdminTopbar } from '../../shared/AdminTopbar'
-import { isApiConfigured } from '../../shared/api'
 import { Loading } from '../../shared/Loading'
 import { currentLocation, useTenant } from '../../shared/tenant'
 import { tablesText, tableTitle } from '../../shared/tables'
@@ -44,9 +43,9 @@ import { ErrorNote } from '../../shared/ErrorNote'
 /**
  * Ny bokning (Bokningar): personalen trycker på ett ledigt bord, ser
  * dess platser och lediga tider, väljer hur gästen bokade (telefon eller
- * drop-in) och fyller i gästen. Drop-in har ingen tidslista: gästen sitter
- * ner nu, så det finns bara en tid, den närmaste (servern ger en enda tid
- * och de bord som är lediga från nu). Kartan är Layouts scen (2D eller 3D). Planen är den publicerade, gällande (samma
+ * drop-in) och fyller i gästen. Drop-in har ingen tidslista: gästen står
+ * där nu, så tiden är klockan just nu (jämna fem minuter, när som helst på
+ * dygnet) och borden de som är lediga från nu. Kartan är Layouts scen (2D eller 3D). Planen är den publicerade, gällande (samma
  * bord-id och "Bord 3" som gästerna ser). Bokningen går genom samma
  * POST /reservations som Bokningar, så servern prövar tiden och bordet
  * igen och nekar en dubbelbokning (409), varpå tiderna hämtas om.
@@ -57,9 +56,12 @@ export function FloorBooking({
   notice,
   focus,
   initialDate,
+  initialChannel = 'phone',
   fallback,
   onCreated,
 }: {
+  /** Förvalt sätt (knappen Drop-in går rakt till drop-in). */
+  initialChannel?: StaffChannel
   /** Efter en sparad bokning (Ny bokning går tillbaka till Bokningar). Utan: kvar på kartan. */
   onCreated?: (r: Reservation) => void
   title?: string
@@ -82,7 +84,7 @@ export function FloorBooking({
   const [planError, setPlanError] = useState<string | null>(null)
   const [floorId, setFloorId] = useState<string | null>(null)
 
-  const [channel, setChannel] = useState<StaffChannel>('phone')
+  const [channel, setChannel] = useState<StaffChannel>(initialChannel)
   const [date, setDate] = useState(() =>
     initialDate && /^\d{4}-\d{2}-\d{2}$/.test(initialDate) && initialDate >= today && initialDate <= lastBookableDate(today)
       ? initialDate
@@ -96,7 +98,6 @@ export function FloorBooking({
 
   // Ett bord, eller flera när inget enskilt bord rymmer sällskapet (då slås de ihop).
   const [tableIds, setTableIds] = useState<string[]>([])
-  const [timeNotice, setTimeNotice] = useState<string | null>(null)
   const [startTime, setStartTime] = useState('')
   const [name, setName] = useState('')
   const [phone, setPhone] = useState('')
@@ -107,7 +108,7 @@ export function FloorBooking({
   const [lastWaive, setLastWaive] = useState(false)
   const [email, setEmail] = useState('')
   const [notes, setNotes] = useState('')
-  const [notify, setNotify] = useState(true)
+  const [notify, setNotify] = useState(initialChannel === 'phone')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [done, setDone] = useState<string | null>(null)
@@ -119,7 +120,7 @@ export function FloorBooking({
   const [linkedIds, setLinkedIds] = useState<string[]>([])
   const [focusDone, setFocusDone] = useState<string | null>(null)
 
-  const canLoad = Boolean(locationId) && isApiConfigured()
+  const canLoad = Boolean(locationId)
   useEffect(() => {
     if (!locationId || !canLoad) return
     let live = true
@@ -155,7 +156,7 @@ export function FloorBooking({
   const walkIn = channel === 'walk_in'
   // Drop-in bokas alltid idag och följer klockan (också över midnatt); annars valt datum.
   const bookDate = walkIn ? today : date
-  // Drop-in: hämta om precis efter varje minutskifte, då den närmaste tiden går vidare.
+  // Drop-in: hämta om precis efter varje minutskifte; tiden går vidare av sig själv.
   useRefreshTick(walkIn, () => setTick((n) => n + 1))
   const slotsKey = `${locationId}|${bookDate}|${walkIn}`
   const [slotsFor, setSlotsFor] = useState<string | null>(null)
@@ -183,23 +184,12 @@ export function FloorBooking({
     }
   }, [locationId, bookDate, walkIn, planState, tick, slotsKey])
   const slotsLoading = slotsFor !== slotsKey
-  /** Drop-in: den enda tiden (närmaste halvtimme minst 30 minuter fram), eller null när det inte finns någon just nu. */
+  /** Drop-in: den enda tiden (nu), eller null (timmen som försvinner när klockan ställs om). */
   const dropIn = useMemo(
     () => (walkIn && !slotsLoading ? ([...(slots ?? [])].sort((a, b) => a.startTime.localeCompare(b.startTime))[0] ?? null) : null),
     [walkIn, slots, slotsLoading],
   )
   const dropInTime = dropIn?.startTime ?? ''
-  // Den närmaste tiden gick vidare medan ett bord var valt: säg det.
-  const lastDropIn = useRef('')
-  useEffect(() => {
-    if (!walkIn || slotsLoading) {
-      lastDropIn.current = ''
-      return
-    }
-    if (lastDropIn.current && lastDropIn.current !== dropInTime) setTimeNotice('Drop-in-tiden har ändrats - kontrollera bordet.')
-    lastDropIn.current = dropInTime
-  }, [walkIn, slotsLoading, dropInTime])
-
   /** Lediga tider per bord den valda dagen (drop-in: bara den enda tiden). */
   const freeTimes = useMemo(() => {
     const map = new Map<string, string[]>()
@@ -257,7 +247,7 @@ export function FloorBooking({
   // En vald tid som inte längre är ledig (någon hann före) gäller inte.
   const freeAt = (time: string) => chosen.every((t) => (freeTimes.get(t.id) ?? []).includes(time))
   const timeGone = !walkIn && Boolean(table && startTime && !slotsLoading && !freeAt(startTime))
-  // Drop-in: tiden är alltid den närmaste, och bordet måste vara ledigt från nu.
+  // Drop-in: tiden är alltid nu, och bordet måste vara ledigt från nu.
   const dropInGone = walkIn && Boolean(table && !slotsLoading && !freeAt(dropInTime))
   const chosenTime = walkIn ? (dropInGone ? '' : dropInTime) : timeGone ? '' : startTime
   // Bordet (eller borden) ska rymma sällskapet: servern nekar annars.
@@ -274,7 +264,6 @@ export function FloorBooking({
     setChannel(next)
     setNotify(next === 'phone')
     setStartTime('')
-    setTimeNotice(null)
     clearAttempt()
     if (next === 'walk_in') setDate(today)
   }
@@ -297,7 +286,6 @@ export function FloorBooking({
   function pickTable(id: string) {
     // Inget enskilt bord rymmer sällskapet: bord slås ihop (tryck igen för att ta bort).
     setTableIds((cur) => (combine && cur.length > 0 ? (cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]) : [id]))
-    setTimeNotice(null)
     setLinkedIds([])
     setStartTime('')
     clearAttempt()
@@ -470,12 +458,12 @@ export function FloorBooking({
                 )}
               </div>
               {walkIn && <p className="field-hint">Drop-in bokas alltid idag.</p>}
-              {walkIn && !slotsLoading && !slotsError && !dropIn && (
+              {walkIn && !slotsLoading && !slotsError && !dropIn?.tables.length && (
                 <p className="field-hint" role="note">
-                  Inga drop-in-tider just nu.
+                  Inga lediga bord just nu.
                 </p>
               )}
-              {!slotsLoading && dayNotice(day) && (
+              {!walkIn && !slotsLoading && dayNotice(day) && (
                 <p className="field-hint" role="note">
                   {dayNotice(day)}
                 </p>
@@ -530,11 +518,6 @@ export function FloorBooking({
                         {combine
                           ? `Borden har ${chosenSeats} platser, sällskapet är ${size}. Tryck på fler lediga bord.`
                           : `Bordet har ${chosenSeats} platser, sällskapet är ${size}.`}
-                      </p>
-                    )}
-                    {timeNotice && (
-                      <p className="form-error" role="status">
-                        {timeNotice}
                       </p>
                     )}
                     {walkIn ? (
@@ -619,7 +602,6 @@ export function FloorBooking({
                         className="btn outline square"
                         onClick={() => {
                           setTableIds([])
-                          setTimeNotice(null)
                           clearAttempt()
                         }}
                       >

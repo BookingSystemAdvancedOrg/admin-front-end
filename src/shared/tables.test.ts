@@ -5,6 +5,7 @@ import { bookingLabels, clearTablesCache, loadTables, orderTable, stampedLabels,
 
 vi.mock('./api', async (orig) => ({
   ...(await orig<typeof import('./api')>()),
+  isApiConfigured: () => true,
   apiFetch: vi.fn(),
 }))
 const apiFetch = vi.mocked(api.apiFetch)

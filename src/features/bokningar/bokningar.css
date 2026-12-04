@@ -545,3 +545,201 @@
 .floor-booking-panel .modal-actions.has-no-card .btn:not(.no-card-btn) {
   flex: 1 1 0;
 }
+
+/* --- Sök och radernas knappar --------------------------------------------- */
+
+.bk-search {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  margin: 0 0 12px;
+}
+
+.bk-search input {
+  flex: 1;
+  min-width: 0;
+}
+
+.bookings-table .bk-action {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.btn.bk-row-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 152px;
+  min-height: 52px;
+}
+
+.btn.bk-arrive {
+  background: var(--ink);
+  color: var(--surface);
+}
+
+/* Samma färger som bordskartan: grönt = redo att beställa, blått = har beställt. */
+.btn.bk-take {
+  background: #96e2ac;
+  outline: 2px solid #177a41;
+  outline-offset: -2px;
+  color: #08210f;
+}
+
+.btn.bk-more {
+  background: color-mix(in srgb, var(--cta) 62%, var(--surface));
+  color: var(--ink);
+}
+
+:root[data-theme='dark'] .btn.bk-take {
+  background: #1f7a45;
+  outline-color: #6fe39a;
+  color: #fff;
+}
+
+.bk-landed .bk-row-btn {
+  margin-top: 10px;
+}
+
+.booking-actions .bk-modal-order {
+  display: inline-flex;
+  flex: 1 0 100%;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 56px;
+}
+
+/* Smala datorskärmar och plattor: samma kort som i telefonen, knappen till höger. */
+@media (min-width: 601px) and (max-width: 1100px) {
+  .bookings-table.has-actions thead {
+    display: none;
+  }
+
+  .data-table.bookings-table.has-actions tr.booking-row {
+    display: grid;
+    grid-template-columns: 62px auto auto minmax(0, 1fr) auto;
+    grid-template-areas:
+      'time guest guest guest action'
+      'time pers tables status action';
+    column-gap: 14px;
+    align-items: center;
+  }
+
+  .data-table.bookings-table.has-actions tr.booking-row > td {
+    width: auto;
+    min-width: 0;
+    padding-inline: 0;
+    border: 0;
+  }
+
+  .data-table.bookings-table.has-actions tr.booking-row > td.bk-guest,
+  .data-table.bookings-table.has-actions tr.booking-row > td.bk-pers,
+  .data-table.bookings-table.has-actions tr.booking-row > td.bk-tables,
+  .data-table.bookings-table.has-actions tr.booking-row > td.bk-status {
+    padding-block: 2px;
+  }
+
+  .data-table.bookings-table.has-actions tr.booking-row > td.bk-guest {
+    align-self: end;
+  }
+
+  .data-table.bookings-table.has-actions tr.booking-row > td.bk-pers,
+  .data-table.bookings-table.has-actions tr.booking-row > td.bk-tables,
+  .data-table.bookings-table.has-actions tr.booking-row > td.bk-status {
+    align-self: start;
+  }
+
+  .data-table.bookings-table.has-actions tr.booking-row > td.bk-pers {
+    white-space: nowrap;
+  }
+
+  .data-table.bookings-table.has-actions tr.booking-row > td.bk-pers::after {
+    content: ' pers';
+  }
+
+  .data-table.bookings-table.has-actions tr.booking-row > td.bk-time {
+    grid-area: time;
+    padding-left: 12px;
+  }
+
+  .data-table.bookings-table.has-actions tr.booking-row > td.bk-guest {
+    grid-area: guest;
+  }
+
+  .data-table.bookings-table.has-actions tr.booking-row > td.bk-pers {
+    grid-area: pers;
+  }
+
+  .data-table.bookings-table.has-actions tr.booking-row > td.bk-tables {
+    grid-area: tables;
+  }
+
+  .data-table.bookings-table.has-actions tr.booking-row > td.bk-status {
+    grid-area: status;
+    justify-self: start;
+    text-align: left;
+  }
+
+  .data-table.bookings-table.has-actions tr.booking-row > td.bk-action {
+    grid-area: action;
+    padding-right: 8px;
+  }
+}
+
+/* iPad stående: kortet bredvid menyn är smalt, så knappen får en egen rad
+   under bokningen och täcker aldrig bord eller status. */
+@media (min-width: 601px) and (max-width: 1000px) {
+  .data-table.bookings-table.has-actions tr.booking-row {
+    grid-template-columns: 62px auto auto minmax(0, 1fr);
+    grid-template-areas:
+      'time guest guest guest'
+      'time pers tables status'
+      'time action action action';
+    margin-bottom: 14px;
+    padding-block: 10px;
+    border-radius: 16px;
+    background: color-mix(in srgb, var(--ink) 4%, transparent);
+  }
+
+  /* Tiden överst i sitt kort, i höjd med namnet. */
+  .data-table.bookings-table.has-actions tr.booking-row > td.bk-time {
+    align-self: start;
+  }
+
+  .data-table.bookings-table.has-actions tr.booking-row > td.bk-action {
+    padding: 6px 8px 4px 0;
+  }
+
+  .data-table.bookings-table.has-actions tr.booking-row > td.bk-action:empty {
+    display: none;
+  }
+
+  .data-table.bookings-table.has-actions tr.booking-row > td.bk-action .bk-row-btn {
+    width: 100%;
+  }
+}
+
+@media (max-width: 600px) {
+  .data-table.bookings-table:not(.keep-table) tr.booking-row > td.bk-action {
+    grid-column: 1 / -1;
+  }
+
+  .data-table.bookings-table:not(.keep-table) tr.booking-row > td.bk-action:empty {
+    display: none;
+  }
+
+  .data-table.bookings-table:not(.keep-table) tr.booking-row > td.bk-action .bk-row-btn {
+    width: 100%;
+  }
+}
+
+.btn.bk-dropin {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  white-space: nowrap;
+}

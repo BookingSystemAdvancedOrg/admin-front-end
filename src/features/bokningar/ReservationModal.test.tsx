@@ -86,6 +86,56 @@ beforeEach(() => {
 })
 
 describe('ReservationModal', () => {
+  it('removes a drop-in made by mistake in one action, after a confirm', async () => {
+    const user = userEvent.setup()
+    const walkIn = booking({ status: 'arrived', source: 'walk_in', customerName: 'Karim' })
+    changeStatus.mockImplementation((_l: string, _i: string, s: string) =>
+      Promise.resolve({ ...walkIn, status: s === 'reserved' ? 'reserved' : 'cancelled_by_restaurant' }))
+    render(<MemoryRouter><ReservationModal today={TODAY} reservation={walkIn} isOwner={false} onChanged={() => {}} onClose={() => {}} /></MemoryRouter>)
+    await user.click(screen.getByRole('button', { name: 'Ta bort drop-in' }))
+    expect(changeStatus).not.toHaveBeenCalled()
+    expect(screen.getByText('Ta bort drop-in för Karim?')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Ta bort drop-in' }))
+    await waitFor(() => expect(changeStatus).toHaveBeenCalledTimes(2))
+    expect(changeStatus.mock.calls.map((c) => c[2])).toEqual(['reserved', 'cancelled'])
+    expect(changeStatus.mock.calls[1][3]).toEqual({ notifyGuest: false })
+  })
+
+  it('a drop-in whose cancel failed is retried without undoing the arrival twice', async () => {
+    const user = userEvent.setup()
+    changeStatus
+      .mockResolvedValueOnce(booking({ status: 'reserved', source: 'walk_in' }))
+      .mockRejectedValueOnce(new ApiError(500, 'x'))
+      .mockResolvedValueOnce(booking({ status: 'cancelled_by_restaurant', source: 'walk_in' }))
+    function Live() {
+      const [r, setR] = useState(booking({ status: 'arrived', source: 'walk_in' }))
+      return <ReservationModal today={TODAY} reservation={r} isOwner={false} onChanged={setR} onClose={() => {}} />
+    }
+    render(<MemoryRouter><Live /></MemoryRouter>)
+    await user.click(screen.getByRole('button', { name: 'Ta bort drop-in' }))
+    await user.click(screen.getByRole('button', { name: 'Ta bort drop-in' }))
+    expect(await screen.findByText(/Drop-in togs inte bort/)).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Ta bort drop-in' }))
+    await waitFor(() => expect(changeStatus.mock.calls.map((c) => c[2])).toEqual(['reserved', 'cancelled', 'cancelled']))
+  })
+
+  it('an arrived drop-in at 14:35 changes table and keeps its own time', async () => {
+    const user = userEvent.setup()
+    const walkIn = booking({ status: 'arrived', source: 'walk_in', startTime: '14:35', endTime: '16:35' })
+    getAvailability.mockImplementation((_l: string, _d: string, o: { walkIn: unknown }) => Promise.resolve(o.walkIn === true
+      ? avail([{ startTime: '15:00', endTime: '17:00', layoutVersion: 1, tables: [{ tableId: '4', seats: 4 }] }])
+      : avail([{ startTime: '15:30', endTime: '17:30', layoutVersion: 1, tables: [{ tableId: '4', seats: 4 }] }])))
+    updateReservation.mockResolvedValue({ ...walkIn, tableIds: ['4'] })
+    render(<MemoryRouter><ReservationModal today={TODAY} reservation={walkIn} isOwner={false} onChanged={() => {}} onClose={() => {}} /></MemoryRouter>)
+    await user.click(screen.getByRole('button', { name: 'Ändra' }))
+    await user.click(await screen.findByRole('button', { name: /^Bord 4, 4 pl, ledigt/ }))
+    await user.click(screen.getByRole('button', { name: /^Bord 3, .*valt/ }))
+    expect(document.getElementById('slot-time')).toHaveTextContent('14:35')
+    await user.click(screen.getByRole('button', { name: 'Spara' }))
+    await waitFor(() => expect(updateReservation).toHaveBeenCalled())
+    expect(updateReservation.mock.calls[0][2]).toEqual({ tableIds: ['4'] })
+  })
+
   it("names the booking's table in its layout version, not today's number", () => {
     activeLabels = new Map([['t-uuid', '5']])
     render(<MemoryRouter><ReservationModal today={TODAY} reservation={booking({ tableIds: ['t-uuid'], tableLabels: ['6'], layoutVersion: 2 })}

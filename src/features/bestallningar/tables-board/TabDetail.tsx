@@ -82,9 +82,10 @@ export function TabDetail({
     <aside ref={ref} tabIndex={-1} className="tab-detail" aria-label={`${title}, detaljer`}>
       <header className="tab-detail-head">
         <div>
-          <h2>{title}</h2>
+          <h2>{tab.guestName || title}</h2>
+          {tab.guestName && <p className="tab-detail-table">{title}</p>}
           <p className="cell-muted">
-            {[tab.guestName, tab.covers ? `${tab.covers} gäster` : null, tab.floorName].filter(Boolean).join(' · ')}
+            {[tab.covers ? `${tab.covers} gäster` : null, tab.floorName].filter(Boolean).join(' · ')}
           </p>
         </div>
         <button type="button" className="btn outline square board-dialog-x" aria-label="Stäng detaljerna" onClick={onDismiss}>

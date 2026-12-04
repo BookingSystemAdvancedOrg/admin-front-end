@@ -11,7 +11,8 @@ import '../layout-editor/floor-booking.css'
 /**
  * Bokningar, Ny bokning: personalen bokar på bordskartan (telefon eller
  * drop-in). Det är det enda stället där personalen bokar ett bord; Layout
- * redigerar bara planen. ?datum=YYYY-MM-DD börjar på Bokningars dag och
+ * redigerar bara planen. ?typ=dropin börjar på drop-in. ?datum=YYYY-MM-DD
+ * börjar på Bokningars dag och
  * ?bord=<id>[,<id>] (länken "Bord 3" från Bokningar, Översikt eller Kön)
  * markerar bokningens bord. Saknar platsen publicerad bordskarta bokas
  * tid och bord ur listan i stället. En sparad bokning går tillbaka till
@@ -25,6 +26,7 @@ export default function NewBookingPage() {
   const today = todayIn(currentLocation(tenantState)?.timezone)
   const tableParam = params.get('bord')
   const date = params.get('datum')
+  const channel = params.get('typ') === 'dropin' ? ('walk_in' as const) : ('phone' as const)
   const focus = useMemo(
     () => (tableParam ? { tableIds: tableParam.split(',').filter(Boolean), date } : null),
     [tableParam, date],
@@ -37,11 +39,13 @@ export default function NewBookingPage() {
       actions={<BackButton to="/bokningar" />}
       focus={focus}
       initialDate={date}
+      initialChannel={channel}
       onCreated={done}
       fallback={
         locationId ? (
           <NewReservationModal
             inline
+            initialSource={channel}
             locationId={locationId}
             initialDate={date ?? today}
             today={today}

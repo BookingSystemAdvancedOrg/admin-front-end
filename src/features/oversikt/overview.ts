@@ -4,6 +4,7 @@ import type { Reservation } from '../bokningar/bookingsApi'
 import type { Order } from '../bestallningar/ordersApi'
 import type { RequestSummary } from '../catering/cateringApi'
 import type { PrintStatus } from '../bestallningar/printApi'
+import { ORDERS_PATH } from '../bestallningar/table-order/links'
 import { STEPS, type Step } from '../phone-agent/setup'
 import { SETUP } from '../phone-agent/api'
 import type { SetupChecklist, SetupState } from './setupApi'
@@ -220,7 +221,7 @@ export function todoQueue(
   const waitingCatering = (catering ?? []).filter((c) => CATERING_WAITING.has(c.status)).length
   const unconfirmed = (today ?? []).filter((r) => r.status === 'pending').length
   const items: TodoItem[] = [
-    { id: 'prints' as const, count: notPrinted, label: notPrinted === 1 ? 'ej utskriven nota' : 'ej utskrivna notor', to: '/bestallningar' },
+    { id: 'prints' as const, count: notPrinted, label: notPrinted === 1 ? 'ej utskriven nota' : 'ej utskrivna notor', to: ORDERS_PATH },
     { id: 'payments' as const, count: failed, label: failed === 1 ? 'misslyckad betalning' : 'misslyckade betalningar', to: '/bokningar' },
     { id: 'catering' as const, count: waitingCatering, label: waitingCatering === 1 ? 'cateringförfrågan' : 'cateringförfrågningar', to: '/catering' },
     { id: 'unconfirmed' as const, count: unconfirmed, label: unconfirmed === 1 ? 'obekräftad bokning' : 'obekräftade bokningar', to: '/bokningar' },

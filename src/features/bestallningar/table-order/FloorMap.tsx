@@ -1,45 +1,19 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties } from 'react'
 import type { Floor, TableElement } from '../../layout-editor/data'
+import { Icon } from '../../../shared/Icon'
 import { tableTitle } from '../../../shared/tables'
+import { canOrder, firstName, hhmm, legendStates, MAP_STATE_TEXT, seatedGuest, tableMapState } from './tableState'
 import type { Tab, TableState } from './types'
 import './takeOrder.css'
 
 /**
- * The published floor plan with every table tinted by what is happening
- * there right now: free (glass), booked now (amber, guest initials), open
- * order (baby blue, minutes since it opened) and a booking later today (dashed).
- * Used by the table picker in Ny bordsbeställning and by the Bord view in
- * Beställningar (admin-board imports it).
+ * The published floor plan with every table showing whether an order can go
+ * there: a guest who has arrived and not ordered (green, ringed: the call to
+ * action), an open order (baby blue), booked but not here (striped, off) and
+ * free (faint, off). Only the first two can be tapped; each shows the
+ * guest's first name. Used by the table picker and the Bord view.
  */
-
-export type MapTableState = 'free' | 'booked' | 'open' | 'upcoming'
-
-export function tableMapState(table: TableState): MapTableState {
-  if (table.tabId) return 'open'
-  if (table.guest && !table.guest.upcoming) return 'booked'
-  if (table.guest?.upcoming) return 'upcoming'
-  return 'free'
-}
-
-export const MAP_STATE_TEXT: Record<MapTableState, string> = {
-  free: 'Ledigt',
-  booked: 'Bokat',
-  open: 'Öppen',
-  upcoming: 'Bokat senare',
-}
-
-/** Short state words: the legend and the list chips say the same thing. */
-export const MAP_STATE_SHORT: Record<MapTableState, string> = { ...MAP_STATE_TEXT, upcoming: 'Senare' }
-
-export function initials(name: string): string {
-  return name
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((p) => p[0]!.toUpperCase())
-    .join('')
-}
 
 /** Whole minutes since an ISO time ("32 min", "1 h 5 min"). */
 export function elapsed(iso: string, now: number): string {
@@ -48,13 +22,6 @@ export function elapsed(iso: string, now: number): string {
   const h = Math.floor(min / 60)
   return min % 60 ? `${h} h ${min % 60} min` : `${h} h`
 }
-
-/** "18:00" from "18:00" or an ISO time. */
-export function hhmm(time: string): string {
-  const iso = /T(\d{2}:\d{2})/.exec(time)
-  return iso ? iso[1]! : time.slice(0, 5)
-}
-
 
 /** Minutes since an ISO time, short enough for a table top ("32 min", "1:05 h"). */
 export function elapsedShort(iso: string, now: number): string {
@@ -95,9 +62,9 @@ function bounds(floor: Floor): { x: number; y: number; w: number; h: number } {
  * would touch (minScale); it scrolls sideways instead.
  */
 const INSET = 10
-const MIN_ROUND = 68
-const MIN_RECT_W = 64
-const MIN_RECT_H = 56
+const MIN_ROUND = 84
+const MIN_RECT_W = 80
+const MIN_RECT_H = 60
 /** Air between two tables on screen, at the smallest scale the plan may take. */
 const GAP = 8
 /** Height of the number + seats pair (number line, gap, seats line). */
@@ -181,13 +148,17 @@ export interface FloorMapProps {
   /** Tables to draw attention to (a new order, a course ready to fire). */
   highlightIds?: ReadonlySet<string>
   label?: string
+  /** False: a restaurant without bookings, where every table takes an order. */
+  arrivals?: boolean
 }
 
-export function FloorMap({ floors, tables, tabs, now, onPick, selectedId, disabledIds, highlightIds, label = 'Bordskarta' }: FloorMapProps) {
+export function FloorMap({ floors, tables, tabs, now, onPick, selectedId, disabledIds, highlightIds, label = 'Bordskarta', arrivals = true }: FloorMapProps) {
   const byId = useMemo(() => new Map(tables.map((t) => [t.tableId, t])), [tables])
   const tabById = useMemo(() => new Map(tabs.map((t) => [t.tabId, t])), [tabs])
   const drawn = floors.filter((f) => f.tables.length > 0)
-  const initial = drawn.find((f) => f.tables.some((t) => t.id === selectedId))?.id ?? drawn[0]?.id ?? null
+  const has = (f: Floor, kind: 'ready' | 'open') => f.tables.some((t) => byId.has(t.id) && tableMapState(byId.get(t.id)!, arrivals) === kind)
+  const initial = (drawn.find((f) => f.tables.some((t) => t.id === selectedId))
+    ?? drawn.find((f) => has(f, 'ready')) ?? drawn.find((f) => has(f, 'open')) ?? drawn[0])?.id ?? null
   const [floorId, setFloorId] = useState<string | null>(initial)
   const floor = drawn.find((f) => f.id === floorId) ?? drawn[0]
   const view = floor ? bounds(floor) : null
@@ -216,21 +187,25 @@ export function FloorMap({ floors, tables, tabs, now, onPick, selectedId, disabl
   const stageW = Math.max(fit, view.w * floorMin)
   const scale = stageW / view.w
 
-  const counts = (f: Floor) => f.tables.filter((t) => byId.get(t.id)?.tabId).length
+  const counts = (f: Floor) => f.tables.filter((t) => byId.has(t.id) && canOrder(byId.get(t.id)!, arrivals)).length
+  // The guests waiting to order, by name, over every floor: no hunting on the map.
+  const waiting = tables.filter((t) => tableMapState(t, arrivals) === 'ready' && !disabledIds?.has(t.tableId))
 
   function cell(t: TableElement) {
     const state = byId.get(t.id)
     if (!state) return null
-    const kind = tableMapState(state)
-    const disabled = disabledIds?.has(t.id) ?? false
+    const kind = tableMapState(state, arrivals)
+    const disabled = !canOrder(state, arrivals) || (disabledIds?.has(t.id) ?? false)
     const tab = state.tabId ? tabById.get(state.tabId) : undefined
     const d = drawnSize(t, scale)
+    // On an open order the tab says who; the booking only when it is the same one.
+    const guest = !tab ? state.guest : state.guest && state.guest.reservationId === tab.reservationId ? state.guest : null
+    const who = tab ? tab.guestName ?? guest?.name : arrivals ? state.guest?.name : undefined
+    const pers = tab ? tab.covers : arrivals ? state.guest?.partySize : undefined
     const sub =
-      kind === 'open' ? (
-        tab ? <span className="to-map-n">{elapsedShort(tab.openedAt, now)}</span> : MAP_STATE_TEXT.open
+      kind === 'ready' || kind === 'open' ? (
+        firstName(who) || (pers ? `${pers} pers` : tab ? elapsedShort(tab.openedAt, now) : hhmm(state.guest!.startTime))
       ) : kind === 'booked' ? (
-        initials(state.guest!.name)
-      ) : kind === 'upcoming' ? (
         <span className="to-map-n">{hhmm(state.guest!.startTime)}</span>
       ) : (
         <>
@@ -242,7 +217,9 @@ export function FloorMap({ floors, tables, tabs, now, onPick, selectedId, disabl
     const aria = [
       name,
       MAP_STATE_TEXT[kind],
-      state.guest ? `${state.guest.name}, ${state.guest.partySize} pers${kind === 'upcoming' ? `, ${hhmm(state.guest.startTime)}` : ''}` : `${state.seats} platser`,
+      who,
+      pers ? `${pers} pers` : `${state.seats} platser`,
+      kind === 'booked' ? hhmm(state.guest!.startTime) : '',
       tab ? `öppen ${elapsed(tab.openedAt, now)}` : '',
     ].filter(Boolean).join(', ')
     const style = {
@@ -269,6 +246,11 @@ export function FloorMap({ floors, tables, tabs, now, onPick, selectedId, disabl
         onClick={() => !disabled && onPick(state)}
       >
         <span className="to-map-top" aria-hidden="true" />
+        {(kind === 'ready' || kind === 'open') && (
+          <span className="to-map-badge" aria-hidden="true">
+            <Icon name={kind === 'ready' ? 'plus' : 'receipt'} size={14} />
+          </span>
+        )}
         <span className="to-map-text" aria-hidden="true">
           <span className="to-map-label">{state.label}</span>
           <span className="to-map-sub">{sub}</span>
@@ -278,7 +260,26 @@ export function FloorMap({ floors, tables, tabs, now, onPick, selectedId, disabl
   }
 
   return (
-    <div className="to-map">
+    <div className={`to-map${arrivals ? '' : ' to-map--walkup'}`}>
+      <ul className="to-legend" aria-label="Förklaring">
+        {legendStates(arrivals).map((k) => (
+          <li key={k} className={`is-${k}`}>
+            <span className="to-legend-swatch" aria-hidden="true" />
+            {MAP_STATE_TEXT[k]}
+          </li>
+        ))}
+      </ul>
+      <div className="to-map-main">
+      {waiting.length > 0 && (
+        <div className="to-waiting" role="group" aria-label="Redo att beställa">
+          {waiting.map((t) => (
+            <button key={t.tableId} type="button" className="to-waiting-guest" onClick={() => onPick(t)}>
+              <span className="to-waiting-name">{seatedGuest(t)!.name || 'Gäst'}</span>
+              <span className="to-waiting-table">{tableTitle(t.label)}</span>
+            </button>
+          ))}
+        </div>
+      )}
       {drawn.length > 1 && (
         <div className="to-seg to-map-floors" role="tablist" aria-label="Våning">
           {drawn.map((f) => (
@@ -327,14 +328,7 @@ export function FloorMap({ floors, tables, tabs, now, onPick, selectedId, disabl
           {floor.tables.map(cell)}
         </div>
       </div>
-      <ul className="to-legend" aria-label="Förklaring">
-        {(['free', 'booked', 'upcoming', 'open'] as const).map((k) => (
-          <li key={k} className={`is-${k}`}>
-            <span className="to-legend-swatch" aria-hidden="true" />
-            {MAP_STATE_SHORT[k]}
-          </li>
-        ))}
-      </ul>
+      </div>
     </div>
   )
 }

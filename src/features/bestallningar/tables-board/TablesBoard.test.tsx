@@ -7,6 +7,7 @@ import type { Tab, TabItem, TableState, TabsResponse } from '../table-order/type
 import { TablesBoard } from './TablesBoard'
 
 const api = {
+  getFloorPlan: vi.fn(),
   listTabs: vi.fn(),
   sendHeld: vi.fn(),
   closeTab: vi.fn(),
@@ -19,7 +20,7 @@ vi.mock('../table-order/tableOrderApi', () => ({
   TAB_POLL_MS: 5000,
   newRequestId: () => 'r'.repeat(32),
   pollVersion: (v: number | undefined) => v,
-  getFloorPlan: () => Promise.resolve([]),
+  getFloorPlan: (...a: unknown[]) => api.getFloorPlan(...a),
   listTabs: (...a: unknown[]) => api.listTabs(...a),
   sendHeld: (...a: unknown[]) => api.sendHeld(...a),
   closeTab: (...a: unknown[]) => api.closeTab(...a),
@@ -89,9 +90,25 @@ function renderBoard(isOwner = true) {
 beforeEach(() => {
   for (const f of Object.values(api)) f.mockReset()
   api.listTabs.mockResolvedValue(response([tab()]))
+  // Nothing drawn: the board shows the cards.
+  api.getFloorPlan.mockResolvedValue([])
 })
 
 describe('TablesBoard', () => {
+  it('without bookings a free table on the map starts an order at once', async () => {
+    api.getFloorPlan.mockResolvedValue([{ id: 'f', name: 'Matsal', grounds: [], walls: [], tables: [{ id: 't7' }] }])
+    render(
+      <MemoryRouter initialEntries={['/bestallningar']}>
+        <Routes>
+          <Route path="*" element={<><TablesBoard locationId="loc-1" isOwner arrivals={false} /><Where /></>} />
+        </Routes>
+      </MemoryRouter>,
+    )
+    await userEvent.click(await screen.findByRole('button', { name: 'Karta 7' }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(screen.getByTestId('where')).toHaveTextContent('/bestallningar/bord/ny?bord=t7')
+  })
+
   it('shows open tables with the counts and lights Skicka varmrätt when the starters are ready', async () => {
     renderBoard()
     const card = await screen.findByRole('article', { name: 'Bord 3, Åsa Öberg' })
@@ -201,15 +218,28 @@ describe('TablesBoard', () => {
     expect(within(detail).getByText(/Flyttad från Bord 3 till Bord 7/)).toBeInTheDocument()
   })
 
-  it('starts a new order from a free table on the map, and opens an occupied one', async () => {
+  it('opens on the map; an arrived guest is confirmed by name, an order opens its detail', async () => {
     const user = userEvent.setup()
+    api.getFloorPlan.mockResolvedValue([{ id: 'f', name: 'Matsal', tables: [{}], grounds: [], walls: [] }])
+    const guest = { reservationId: 'r7', name: 'Anna Berg', partySize: 2, startTime: '18:00', endTime: '20:00', status: 'arrived' as const }
+    api.listTabs.mockResolvedValue(response([tab()], {
+      tables: [TABLES[0]!, { ...TABLES[1]!, guest }, { ...TABLES[1]!, tableId: 't8', label: '8' }],
+    }))
     renderBoard()
-    await screen.findByRole('article', { name: 'Bord 3, Åsa Öberg' })
-    await user.click(screen.getByRole('tab', { name: /Karta/ }))
-    await user.click(screen.getByRole('button', { name: 'Karta 3' }))
-    expect(screen.getByRole('complementary', { name: 'Bord 3, detaljer' })).toBeInTheDocument()
+    expect(await screen.findByRole('tab', { name: /Karta/ })).toHaveAttribute('aria-selected', 'true')
+    await user.click(await screen.findByRole('button', { name: 'Karta 3' }))
+    const detail = screen.getByRole('complementary', { name: 'Bord 3, detaljer' })
+    expect(within(detail).getByRole('heading', { name: 'Åsa Öberg' })).toBeInTheDocument()
+    // a free table does nothing
+    await user.click(screen.getByRole('button', { name: 'Karta 8' }))
+    expect(screen.queryByRole('dialog')).toBeNull()
     await user.click(screen.getByRole('button', { name: 'Karta 7' }))
-    expect(screen.getByTestId('where')).toHaveTextContent('/bestallningar/bord/ny?bord=t7')
+    await user.click(within(screen.getByRole('dialog', { name: 'Anna Berg' })).getByRole('button', { name: 'Fel bord' }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(screen.getByTestId('where')).toHaveTextContent('/bestallningar?vy=bord')
+    await user.click(screen.getByRole('button', { name: 'Karta 7' }))
+    await user.click(screen.getByRole('button', { name: 'Ta beställning' }))
+    expect(screen.getByTestId('where')).toHaveTextContent('/bestallningar/bord/ny?bord=t7&bokning=r7')
   })
 
   it('goes to add mode from the card', async () => {

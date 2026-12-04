@@ -19,6 +19,10 @@ export interface Draft {
   tabId: string | null
   covers: number | null
   guestName: string
+  /** Who the unsent dishes are for; a draft never moves to another guest. */
+  reservationId?: string | null
+  who?: string
+  tableLabel?: string
   lines: CartLine[]
   holds: Partial<Record<Course, boolean>>
 }

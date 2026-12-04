@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
-import { ApiError, apiFetch } from './api'
+import { ApiError, apiFetch, isApiConfigured } from './api'
+import { mockTableList } from '../features/layout-editor/mockFloor'
 
 /**
  * Bordens namn och platser i den GÄLLANDE publicerade planritningen
@@ -52,6 +53,9 @@ const cache = new Map<string, { at: number; promise: Promise<TableInfo[]> }>()
 
 /** Platsens bord; ingen publicerad planritning = inga bord. Cachas en minut. */
 export function loadTables(locationId: string, now: number = Date.now()): Promise<TableInfo[]> {
+  if (!isApiConfigured()) {
+    return Promise.resolve(mockTableList().map(({ table }) => ({ tableId: table.id, label: table.label, seats: table.seats })))
+  }
   const hit = cache.get(locationId)
   if (hit && now - hit.at < TTL_MS) return hit.promise
   const promise = apiFetch<PublicLayout>(

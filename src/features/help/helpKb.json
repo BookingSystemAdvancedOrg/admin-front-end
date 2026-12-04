@@ -763,8 +763,8 @@
       "answer": "En bokning som kommer per telefon eller en gäst som kliver in lägger du in under Bokningar. Bordet blir då upptaget online också.",
       "steps": [
         "Öppna Bokningar.",
-        "Tryck Ny bokning och välj Telefon eller Drop-in.",
-        "Fyll i Datum och Antal personer. Tryck sedan på ett ledigt bord på bordskartan. Telefon: välj en tid. Drop-in: det finns bara en tid, den närmaste halvtimmen minst 30 minuter fram (klockan 12:38 blir det 13:30), så du väljer ingen tid.",
+        "Tryck Ny bokning och välj Telefon eller Drop-in, eller tryck Drop-in direkt.",
+        "Fyll i Datum och Antal personer. Tryck sedan på ett ledigt bord på bordskartan. Telefon: välj en tid. Drop-in: tiden är nu, även utanför öppettiderna, så länge det finns ett ledigt bord, och gästen räknas direkt som anländ. Blev det fel: tryck på bokningen och Ta bort drop-in.",
         "Bord som är för små för sällskapet eller fullbokade går inte att trycka på. Kartan går att byta mellan 2D och 3D uppe till höger.",
         "Fyll i Namn och telefon. E-post och anteckning är valfria.",
         "Tryck Boka bordet.",
@@ -859,8 +859,8 @@
       "answer": "När gästen kommer markerar du bokningen som anlänt.",
       "steps": [
         "Öppna Bokningar.",
-        "Tryck på bokningen.",
-        "Tryck Anlänt. Blev det fel trycker du Ångra anlänt."
+        "Skriv gästens namn i sökrutan om listan är lång.",
+        "Tryck Anlänt på raden. Sedan går Ta beställning rakt till gästens bord. Blev det fel: tryck på bokningen och Ångra anlänt."
       ],
       "actions": [
         {
@@ -1001,7 +1001,7 @@
       ],
       "answer": "Matbeställningarna ligger på en tavla i tre kolumner: Nya, Tillagas och Klara. Gästen får sms när du flyttar beställningen vidare.",
       "steps": [
-        "Öppna Beställningar.",
+        "Öppna Beställningar och fliken Beställningar.",
         "Tryck Påbörja på en ny beställning när köket börjar.",
         "Tryck Klar när maten är färdig.",
         "Tryck Hämtad när gästen har hämtat maten."
@@ -1010,7 +1010,10 @@
         {
           "id": "bestallningar-open",
           "label": "Öppna Beställningar",
-          "to": "/bestallningar"
+          "to": "/bestallningar",
+          "query": {
+            "vy": "ordrar"
+          }
         }
       ]
     },
@@ -1108,7 +1111,7 @@
       ],
       "answer": "Hinner köket inte med kan du pausa nya beställningar en stund. Beställningar som redan har kommit in påverkas inte.",
       "steps": [
-        "Öppna Beställningar.",
+        "Öppna Beställningar och fliken Beställningar.",
         "Tryck Pausa beställningar och välj hur länge (15, 30, 60 eller 120 minuter).",
         "Tryck Ta emot beställningar igen när ni är redo."
       ],
@@ -1116,7 +1119,10 @@
         {
           "id": "bestallningar-open",
           "label": "Öppna Beställningar",
-          "to": "/bestallningar"
+          "to": "/bestallningar",
+          "query": {
+            "vy": "ordrar"
+          }
         }
       ]
     },
@@ -1134,7 +1140,7 @@
       ],
       "answer": "En beställning som inte kan lagas avbryter du på tavlan. Gästen får pengarna tillbaka.",
       "steps": [
-        "Öppna Beställningar och hitta beställningen.",
+        "Öppna Beställningar, fliken Beställningar, och hitta beställningen.",
         "Tryck Avbryt.",
         "Bekräfta med Bekräfta: avbryt och återbetala, eller tryck Behåll.",
         "Behöver du en ny kvittolapp i köket trycker du Skriv ut igen."
@@ -1143,7 +1149,10 @@
         {
           "id": "bestallningar-open",
           "label": "Öppna Beställningar",
-          "to": "/bestallningar"
+          "to": "/bestallningar",
+          "query": {
+            "vy": "ordrar"
+          }
         }
       ]
     },
@@ -1164,12 +1173,14 @@
         "surfplatta",
         "välj bord",
         "bongar till köket",
-        "kökslapp"
+        "kökslapp",
+        "grönt bord",
+        "kan inte trycka på bordet"
       ],
-      "answer": "När gästerna har bestämt sig tar du beställningen i Booqy: välj bordet, tryck på rätterna i menyn och tryck Skicka. Maten går till köket och drycken till baren. Gästen betalar sedan i er egen kassa, inte i Booqy.",
+      "answer": "Markera gästen Anlänt (eller lägg in en drop-in). Då lyser bordet grönt under Beställningar: tryck på det, tryck Ta beställning, tryck på rätterna och tryck Skicka. Maten går till köket och drycken till baren. Gästen betalar sedan i er egen kassa, inte i Booqy.",
       "steps": [
-        "Öppna Beställningar och tryck Ny bordsbeställning.",
-        "Välj bordet på kartan eller i listan (eller skriv numret).",
+        "Öppna Beställningar. Kartan visar borden.",
+        "Tryck på det gröna bordet och kontrollera namnet. Tryck Ta beställning. En ny beställning går bara att öppna där gästen har kommit: markera Anlänt i Bokningar eller lägg in en drop-in.",
         "Tryck på rätterna gästerna vill ha. Ett tryck till lägger till en till.",
         "Tryck Skicka. Köket och baren får var sin bong."
       ],

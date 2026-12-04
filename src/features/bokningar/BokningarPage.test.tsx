@@ -39,7 +39,8 @@ vi.mock('../layout-editor/activeLayout', async (orig) => ({
 }))
 const location = { locationId: 'loc-1', name: 'Roma', timezone: 'Europe/Stockholm' }
 let tenantLocationId: string | null = 'loc-1'
-vi.mock('../../shared/tenant', () => ({
+vi.mock('../../shared/tenant', async (orig) => ({
+  ...(await orig<typeof import('../../shared/tenant')>()),
   useTenant: () => ({ tenant: { role: 'owner_user', locations: [location] }, locationId: tenantLocationId, status: 'ready' }),
   currentLocation: () => location,
 }))
@@ -293,4 +294,66 @@ describe('BokningarPage', () => {
     renderCreated(booking({ reservationId: 'r8', guaranteeSkipped: 'too_soon' }))
     expect(await screen.findByText('Bokad utan kort (för nära starttiden)')).toBeInTheDocument()
   })
+
+  it('searches by name, phone or table, tolerant of case and accents, in time order', async () => {
+    const user = userEvent.setup()
+    activeLabels = new Map([['t-7', '7'], ['t-2', '2']])
+    listReservations.mockResolvedValue([
+      booking({ reservationId: 'r2', customerName: 'Bo Ek', startTime: '20:00', tableIds: ['t-2'], customerPhone: '+46701234567' }),
+      booking({ reservationId: 'r1', customerName: 'Åsa Öberg', startTime: '18:00', tableIds: ['t-7'] }),
+    ])
+    render(<MemoryRouter><BokningarPage /></MemoryRouter>)
+    await screen.findByText('Bo Ek')
+    const names = () => screen.getAllByRole('row').slice(1).map((r) => r.querySelector('.bk-guest .cell-strong')?.textContent ?? r.textContent)
+    expect(names()).toEqual(['Åsa Öberg', 'Bo Ek'])
+    const search = screen.getByRole('searchbox', { name: 'Sök namn, telefon eller bord' })
+    await user.type(search, 'asa ob')
+    expect(names()).toEqual(['Åsa Öberg'])
+    await user.clear(search)
+    await user.type(search, '070-123')
+    expect(names()).toEqual(['Bo Ek'])
+    await user.clear(search)
+    await user.type(search, 'bord 7')
+    expect(names()).toEqual(['Åsa Öberg'])
+    await user.clear(search)
+    await user.type(search, 'zzz')
+    expect(screen.getByText('Ingen bokning matchar.')).toBeInTheDocument()
+  })
+
+  it('marks arrived from the row and then goes straight to that guest order, without opening the booking', async () => {
+    const user = userEvent.setup()
+    listReservations.mockResolvedValue([booking({ tableIds: ['t-7'] })])
+    changeStatus.mockResolvedValue(booking({ tableIds: ['t-7'], status: 'arrived' }))
+    render(
+      <MemoryRouter initialEntries={['/bokningar']}>
+        <BokningarPage />
+        <Where />
+      </MemoryRouter>,
+    )
+    await user.click(await screen.findByRole('button', { name: 'Anlänt: Lamo 19:00' }))
+    expect(changeStatus).toHaveBeenCalledWith('loc-1', 'r1', 'arrived')
+    expect(screen.queryByRole('dialog')).toBeNull()
+    const take = await screen.findByRole('button', { name: 'Ta beställning: Lamo 19:00' })
+    await new Promise((r) => setTimeout(r, 750))
+    await user.click(take)
+    expect(screen.getByTestId('at')).toHaveTextContent('/bestallningar/bord/ny?bord=t-7&bokning=r1')
+  })
+
+  it('Drop-in opens a new booking with drop-in chosen', async () => {
+    const user = userEvent.setup()
+    listReservations.mockResolvedValue([])
+    render(
+      <MemoryRouter initialEntries={['/bokningar']}>
+        <BokningarPage />
+        <Where />
+      </MemoryRouter>,
+    )
+    await user.click(screen.getByRole('button', { name: 'Drop-in' }))
+    expect(screen.getByTestId('at')).toHaveTextContent('/bokningar/ny?typ=dropin')
+  })
 })
+
+function Where() {
+  const l = useLocation()
+  return <output data-testid="at">{l.pathname}{l.search}</output>
+}

@@ -1,6 +1,7 @@
 import { ApiError } from '../../../shared/api'
-import { defaultTableSize } from '../../layout-editor/data'
-import type { Floor, TableElement, TableShape } from '../../layout-editor/data'
+import type { Floor } from '../../layout-editor/data'
+import { mockFloors, mockTableList as tablesWithFloors } from '../../layout-editor/mockFloor'
+import { mockDayReservations, mockMinuteOfDay, resetMockReservations, todayIn } from '../../bokningar/bookingsApi'
 import type {
   Course,
   HeldEdit,
@@ -60,61 +61,9 @@ interface Store {
 
 let store: Store | null = null
 
+export { mockFloors }
+
 /* --- Static data ---------------------------------------------------------- */
-
-const FLOOR_MAIN = 'mock-floor-1'
-const FLOOR_OUT = 'mock-floor-2'
-
-function table(id: number, x: number, y: number, seats: number, shape: TableShape = 'square'): TableElement {
-  const size = defaultTableSize(shape, seats)
-  // a little larger than the editor's default, so the demo map reads well on a phone
-  const w = Math.round(size.w * 1.3)
-  const h = Math.round(size.h * 1.3)
-  return { id: `mock-t${id}`, label: String(id), shape, seats, zone: '', x, y, rotation: 0, w, h }
-}
-
-/** The floor plan geometry (what the published layout would hold). */
-export function mockFloors(): Floor[] {
-  return [
-    {
-      id: FLOOR_MAIN,
-      name: 'Matsal',
-      grounds: [{ id: 'g1', x: -420, y: -240, w: 840, h: 480 }],
-      walls: [
-        { id: 'w1', dir: 'h', x: -420, y: -240, length: 840 },
-        { id: 'w2', dir: 'h', x: -420, y: 240, length: 840 },
-        { id: 'w3', dir: 'v', x: -420, y: -240, length: 480 },
-        { id: 'w4', dir: 'v', x: 420, y: -240, length: 480 },
-      ],
-      openings: [],
-      tables: [
-        table(1, -320, -150, 2),
-        table(2, -180, -150, 2),
-        table(3, -20, -150, 4),
-        table(4, 150, -150, 4),
-        table(5, 310, -150, 4, 'round'),
-        table(6, -320, 20, 4, 'round'),
-        table(7, -160, 20, 2),
-        table(8, 10, 20, 4),
-        table(9, 180, 20, 2, 'round'),
-        table(10, 40, 160, 6),
-      ],
-    },
-    {
-      id: FLOOR_OUT,
-      name: 'Uteservering',
-      grounds: [{ id: 'g2', x: -300, y: -140, w: 600, h: 280 }],
-      walls: [{ id: 'w5', dir: 'h', x: -300, y: -140, length: 600 }],
-      openings: [],
-      tables: [
-        table(11, -200, -40, 2, 'round'),
-        table(12, -60, -40, 2, 'round'),
-        table(13, 80, -40, 4, 'round'),
-        table(14, 210, 50, 4, 'round'),
-      ],
-    },
-  ]
-}
 
 const KOK = { stationId: 'kok', name: 'Kök', kind: 'kok' as const, printers: 1 }
 const BAR = { stationId: 'bar', name: 'Bar', kind: 'dryck' as const, printers: 0 }
@@ -190,32 +139,46 @@ export function mockMenu(): TabMenu {
   }
 }
 
-function hhmm(at: number): string {
-  const d = new Date(at)
-  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
-}
+const ZONE = 'Europe/Stockholm'
 
-/** Today's bookings per table, relative to now so the demo always looks alive. */
+const minutes = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5))
+
+/**
+ * Today's guest per table from the example bookings, as the server decides it
+ * (shared/table_orders.py guests_by_table): an arrived booking first (until two
+ * hours after its end), else a reserved or pending one from 30 minutes before
+ * its start, else the next one within 90 minutes (upcoming).
+ */
 function mockGuests(now: number): Map<string, TableGuest> {
-  const g = (id: string, name: string, partySize: number, start: number, status: TableGuest['status'], upcoming?: boolean): TableGuest => ({
-    reservationId: id,
-    name,
-    partySize,
-    startTime: hhmm(start),
-    endTime: hhmm(start + 120 * MIN),
-    status,
-    ...(upcoming ? { upcoming: true } : {}),
-  })
-  return new Map([
-    ['mock-t3', g('mock-r1', 'Åsa Öberg', 4, now - 40 * MIN, 'arrived')],
-    ['mock-t7', g('mock-r2', 'Erik Lind', 2, now + 45 * MIN, 'reserved', true)],
-    ['mock-t10', g('mock-r3', 'Maja Holm', 6, now - 55 * MIN, 'arrived')],
-    ['mock-t12', g('mock-r4', 'Omar Haddad', 2, now + 80 * MIN, 'reserved', true)],
-  ])
-}
-
-function tablesWithFloors(): { table: TableElement; floor: Floor }[] {
-  return mockFloors().flatMap((floor) => floor.tables.map((t) => ({ table: t, floor })))
+  const at = mockMinuteOfDay(new Date(now))
+  const rank = { arrived: 0, current: 1, upcoming: 2 }
+  const best = new Map<string, { rank: number; start: number; guest: TableGuest }>()
+  for (const r of mockDayReservations(todayIn(ZONE, new Date(now)))) {
+    const start = minutes(r.startTime)
+    const end = minutes(r.endTime)
+    let kind: keyof typeof rank
+    if (r.status === 'arrived' && at < end + 120) kind = 'arrived'
+    else if (r.status !== 'reserved' && r.status !== 'pending') continue
+    else if (start - 30 <= at && at < end) kind = 'current'
+    else if (at < start && start <= at + 90) kind = 'upcoming'
+    else continue
+    const guest: TableGuest = {
+      reservationId: r.reservationId,
+      name: r.customerName ?? '',
+      partySize: r.partySize,
+      startTime: r.startTime,
+      endTime: r.endTime,
+      status: r.status as TableGuest['status'],
+      ...(kind === 'upcoming' ? { upcoming: true } : {}),
+    }
+    for (const id of r.tableIds) {
+      const prev = best.get(id)
+      const better = !prev || rank[kind] < prev.rank
+        || (rank[kind] === prev.rank && (kind === 'arrived' ? start > prev.start : start < prev.start))
+      if (better) best.set(id, { rank: rank[kind], start, guest })
+    }
+  }
+  return new Map([...best].map(([id, v]) => [id, v.guest]))
 }
 
 /* --- Store ---------------------------------------------------------------- */
@@ -284,7 +247,7 @@ function seed(now: number): Store {
       seedItem(s, 'm-oxfile', 2, 'held', at, undefined, [{ group: 'Stekgrad', choice: 'Medium rare' }]),
       seedItem(s, 'm-torsk', 2, 'held', at),
     ]
-    const tab: StoredTab = baseTab(tabId, 'mock-t3', 4, 'Åsa Öberg', 'mock-r1', at)
+    const tab: StoredTab = baseTab(tabId, 'mock-t3', 4, 'Åsa Öberg', 'mockres1', at)
     tab.items = [...sent, ...held]
     tab.rounds = [seedRound(1, 'order', at, sent, { kok: 'preparing', bar: 'ready' })]
     tab.nextRound = 2
@@ -307,7 +270,7 @@ function seed(now: number): Store {
       seedItem(s, 'm-oxfile', 3, 'sent', at, 2, [{ group: 'Stekgrad', choice: 'Medium' }]),
       seedItem(s, 'm-risotto', 3, 'sent', at, 2),
     ]
-    const tab: StoredTab = baseTab(tabId, 'mock-t10', 6, 'Maja Holm', 'mock-r3', at)
+    const tab: StoredTab = baseTab(tabId, 'mock-t10', 6, 'Maja Holm', 'mockres7', at)
     tab.items = [...first, ...mains]
     tab.rounds = [
       seedRound(1, 'order', at, first, { kok: 'ready', bar: 'ready' }),
@@ -352,6 +315,7 @@ function db(): Store {
 /** Tests: start over with the seeded tabs. */
 export function resetMockStore(): void {
   store = null
+  resetMockReservations()
 }
 
 /* --- Helpers -------------------------------------------------------------- */
@@ -609,14 +573,32 @@ export function mockOpen(body: {
         const open = s.tabs.get(lock)!
         fail(409, 'table_has_open_order', `${tableTitle(open.tableLabel)} har redan en öppen beställning.`, open)
       }
-      const guest = mockGuests(now).get(body.tableId)
+      // C3: a new table order only where a guest has arrived.
+      const booking = body.reservationId
+        ? mockDayReservations(todayIn(ZONE, new Date(now))).find((r) => r.reservationId === body.reservationId)
+        : undefined
+      if (body.reservationId && !booking) fail(409, 'booking_not_found', 'Bokningen finns inte längre. Välj bord igen.')
+      const named = booking && booking.status === 'arrived' && booking.tableIds.includes(body.tableId) ? booking : undefined
+      // As the server: a named guest is never swapped for whoever sits there.
+      if (booking && !named) {
+        if (booking.status === 'arrived') fail(409, 'guest_moved', 'Gästen sitter vid ett annat bord nu. Välj bord igen.')
+        fail(409, 'table_not_seated', 'Ingen gäst har kommit till bordet. Markera Anlänt i Bokningar eller lägg in en drop-in.')
+      }
+      const here = mockGuests(now).get(body.tableId)
+      const seated = here && !here.upcoming && here.status === 'arrived' ? here : undefined
+      if (!named && !seated) {
+        fail(409, 'table_not_seated', 'Ingen gäst har kommit till bordet. Markera Anlänt i Bokningar eller lägg in en drop-in.')
+      }
+      const guest = named
+        ? { reservationId: named.reservationId, name: named.customerName ?? '', partySize: named.partySize }
+        : seated
       const tabId = `${hex(Math.floor(Math.random() * 0xffffffff), 8)}${'0'.repeat(18)}${nextId(s, 6)}`
       const tab = baseTab(
         tabId,
         body.tableId,
         body.covers ?? guest?.partySize ?? null,
         body.guestName?.trim() || guest?.name || null,
-        body.reservationId ?? guest?.reservationId ?? null,
+        guest?.reservationId ?? null,
         now,
       )
       if (body.note) tab.note = body.note.slice(0, 200)

@@ -52,8 +52,9 @@ import { Select } from '../../shared/Select'
 import { RefundDialog } from '../../shared/RefundDialog'
 import { BackButton } from '../../shared/BackButton'
 import { useUnsavedGuard } from '../../shared/unsaved'
+import { Icon } from '../../shared/Icon'
 
-type Panel = null | 'no_show' | 'cancel' | 'edit' | 'extend' | 'party'
+type Panel = null | 'no_show' | 'cancel' | 'remove' | 'edit' | 'extend' | 'party'
 
 /** Felrutans början när kortlänken inte gick att skicka igen (bokningen är orörd). */
 const RESEND_FAILED = 'Länken skickades inte igen.'
@@ -130,6 +131,7 @@ export function ReservationModal({
   reservation,
   isOwner,
   today,
+  order,
   onChanged,
   onClose,
 }: {
@@ -137,6 +139,8 @@ export function ReservationModal({
   isOwner: boolean
   /** Dagens datum i platsens tidszon. */
   today: string
+  /** Gästen har kommit: vägen till just den här bokningens bordsbeställning. */
+  order?: { label: string; go: () => void }
   onChanged: (r: Reservation) => void
   onClose: () => void
 }) {
@@ -229,13 +233,22 @@ export function ReservationModal({
   const status = (s: 'arrived' | 'reserved' | 'no_show' | 'cancelled', opts = {}) =>
     run(() => changeStatus(r.locationId, r.reservationId, s, opts))
 
+  // En drop-in är anländ från start: ta bort = ångra anlänt och sedan avboka.
+  const dropIn = r.source === 'walk_in'
+  const removable = dropIn && (r.status === 'arrived' || (r.status === 'reserved' && panel === 'remove'))
+  const remove = () =>
+    run(async () => {
+      if (r.status === 'arrived') onChanged(await changeStatus(r.locationId, r.reservationId, 'reserved'))
+      return changeStatus(r.locationId, r.reservationId, 'cancelled', { notifyGuest: false })
+    }, 'Drop-in togs inte bort.')
+
   const p = r.payment
 
   return (
     <ModalOverlay onPointerDown={(e) => e.target === e.currentTarget && onClose()}>
       {/* En bokning som går att flytta har bordskartan under Ändra: samma bredd från början. */}
       <div
-        className={`modal booking-modal${actions.edit && r.status !== 'arrived' ? ' has-map' : ''}`}
+        className={`modal booking-modal${actions.edit && canMoveTables(r) ? ' has-map' : ''}`}
         role="dialog"
         aria-modal="true"
         aria-label="Bokning"
@@ -381,6 +394,11 @@ export function ReservationModal({
 
             {panel === null && (
               <div className="booking-actions">
+                {order && r.status === 'arrived' && (
+                  <button type="button" className="btn primary square bk-modal-order" disabled={busy} onClick={order.go}>
+                    <Icon name="receipt" size={18} /> {order.label}
+                  </button>
+                )}
                 {actions.resend && (
                   <button
                     type="button"
@@ -439,6 +457,11 @@ export function ReservationModal({
                 {actions.cancel && (
                   <button type="button" className="btn danger-outline square" disabled={busy} onClick={() => open('cancel')}>
                     Avboka
+                  </button>
+                )}
+                {removable && (
+                  <button type="button" className="btn danger-outline square" disabled={busy} onClick={() => open('remove')}>
+                    Ta bort drop-in
                   </button>
                 )}
               </div>
@@ -506,6 +529,16 @@ export function ReservationModal({
               </div>
             )}
 
+            {panel === 'remove' && removable && (
+              <div className="booking-panel">
+                <p className="form-section-label">Ta bort drop-in för {r.customerName || 'Gäst'}?</p>
+                <p className="cell-muted">
+                  {order?.label === 'Lägg till' ? 'Den öppna beställningen står kvar.' : 'Bordet blir ledigt.'}
+                </p>
+                <PanelButtons busy={busy} danger label="Ta bort drop-in" onCancel={() => setPanel(null)} onConfirm={() => void remove()} />
+              </div>
+            )}
+
             {refunding && (
               <RefundDialog
                 title="Återbetala avgiften"
@@ -559,6 +592,9 @@ export function ReservationModal({
     </ModalOverlay>
   )
 }
+
+/** Före ankomst går bord och tid att ändra; en drop-in är anländ från start och går alltid att flytta. */
+const canMoveTables = (r: Reservation) => r.status !== 'arrived' || r.source === 'walk_in'
 
 const toMinute = (clock: string) => Number(clock.slice(0, 2)) * 60 + Number(clock.slice(3, 5))
 const toClock = (m: number) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`
@@ -748,8 +784,11 @@ function EditForm({
   const phoneOk = phone.trim() ? normalizedPhone !== null : !contactRequired
   const emailOk = email.trim() ? validEmail(email) : !contactRequired
   const arrived = r.status === 'arrived'
+  // Bord och tid går att ändra: före ankomst, och för en sittande drop-in.
+  const movable = canMoveTables(r)
+  const seatedDropIn = arrived && movable
   // En anländ gäst sitter redan: fler gäster än borden rymmer kräver bordsbyte.
-  const overSeats = arrived && typeof r.seats === 'number' && size > r.seats
+  const overSeats = !movable && typeof r.seats === 'number' && size > r.seats
   const partyChanged = sizeOk && size !== r.partySize
   const hasCard = Boolean(r.cardOnFile)
   // Servern ber bara om kort för en reserverad bokning som inte är en walk-in.
@@ -788,7 +827,7 @@ function EditForm({
   const partyNotifies = partyChanged && r.status === 'reserved'
   // Valda bords platser (från kartan): stängs Spara av när de inte rymmer sällskapet.
   const [pickedSeats, setPickedSeats] = useState<number | null>(null)
-  const seatsShort = !arrived && sizeOk && pickedSeats !== null && pickedSeats < size
+  const seatsShort = movable && sizeOk && pickedSeats !== null && pickedSeats < size
   const tablesChanged = [...slot.tableIds].sort().join() !== [...r.tableIds].sort().join()
 
   function changes(): ReservationEdit {
@@ -798,11 +837,11 @@ function EditForm({
     if (email.trim().toLowerCase() !== (r.customerEmail ?? '')) edit.email = email.trim() || null
     if (notes.trim() !== (r.notes ?? '')) edit.notes = notes.trim() || null
     if (size !== r.partySize) edit.partySize = size
-    if (!arrived) {
+    if (movable) {
       if (slot.date !== r.date) edit.date = slot.date
       if (slot.startTime !== r.startTime) edit.startTime = slot.startTime
       if (moved || tablesChanged) edit.tableIds = slot.tableIds
-      if (moved) edit.notifyGuest = notify
+      if (moved && !seatedDropIn) edit.notifyGuest = notify
     }
     if (partyChanged) {
       if (partyNotifies && !moved) edit.notifyGuest = notify
@@ -822,7 +861,7 @@ function EditForm({
     name.trim() &&
     phoneOk &&
     emailOk &&
-    (arrived || (slot.startTime && slot.tableIds.length > 0))
+    (!movable || (slot.startTime && slot.tableIds.length > 0))
 
   async function submit(e: FormEvent) {
     e.preventDefault()
@@ -933,7 +972,7 @@ function EditForm({
           <ChangedNote value={`${drift.partySize} personer`} onUse={() => setPartySize(String(drift.partySize))} />
         )}
       </div>
-      {!arrived && (
+      {movable && (
         <SlotTablePicker
           locationId={r.locationId}
           date={slot.date}
@@ -942,6 +981,7 @@ function EditForm({
           partySize={sizeOk ? size : 0}
           today={today}
           walkIn={r.source === 'walk_in' ? 'running' : false}
+          seated={seatedDropIn}
           refreshKey={refreshKey}
           keep={{ date: r.date, startTime: r.startTime, tableIds: r.tableIds, seats: r.seats }}
           onChange={(next) => {
@@ -963,7 +1003,7 @@ function EditForm({
           {willSendLink ? 'Ny tid: gästen får en ny kortlänk i sms om det går.' : 'Ny tid: kortlänken stängs, ingen ny skickas.'}
         </p>
       )}
-      {(moved || partyNotifies) && canContact && (
+      {((moved && !seatedDropIn) || partyNotifies) && canContact && (
         <label className="check-row">
           <input type="checkbox" checked={notify} onChange={(e) => setNotify(e.target.checked)} />
           {moved ? 'Meddela gästen om den nya tiden' : 'Meddela gästen om ändringen'}

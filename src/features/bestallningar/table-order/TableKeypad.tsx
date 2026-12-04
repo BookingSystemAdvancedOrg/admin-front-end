@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Modal } from '@booqy/brand'
 import { tableTitle } from '../../../shared/tables'
+import { blockedText, canOrder } from './tableState'
 import type { TableState } from './types'
 
 /**
@@ -11,10 +12,12 @@ export function TableKeypad({
   tables,
   onPick,
   onClose,
+  arrivals = true,
 }: {
   tables: TableState[]
   onPick: (table: TableState) => void
   onClose: () => void
+  arrivals?: boolean
 }) {
   const [typed, setTyped] = useState('')
   const [error, setError] = useState<string | null>(null)
@@ -33,6 +36,10 @@ export function TableKeypad({
     const hit = tables.find((t) => t.label === value) ?? tables.find((t) => t.label.toLowerCase() === value.toLowerCase())
     if (!hit) {
       setError(value ? `${tableTitle(value)} finns inte. Kolla numret.` : 'Skriv bordets nummer.')
+      return
+    }
+    if (!canOrder(hit, arrivals)) {
+      setError(blockedText(hit))
       return
     }
     onPick(hit)

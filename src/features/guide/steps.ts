@@ -242,7 +242,7 @@ export const GUIDE_STEPS: GuideStep[] = [
   },
   {
     id: 'orders-board',
-    route: '/bestallningar',
+    route: '/bestallningar?vy=ordrar',
     target: 'orders-board',
     feature: 'ordering',
     title: 'Från ny till klar',
@@ -251,7 +251,7 @@ export const GUIDE_STEPS: GuideStep[] = [
   },
   {
     id: 'orders-pause',
-    route: '/bestallningar',
+    route: '/bestallningar?vy=ordrar',
     target: 'orders-pause',
     feature: 'ordering',
     title: 'Pausa vid rusning',

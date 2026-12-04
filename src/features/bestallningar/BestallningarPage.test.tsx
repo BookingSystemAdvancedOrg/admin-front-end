@@ -12,7 +12,16 @@ const moveOrder = vi.fn()
 const pauseOrdering = vi.fn()
 const refundOrder = vi.fn()
 let role = 'owner_user'
-vi.mock('../../shared/tenant', () => ({ useTenant: () => ({ tenant: { role } }), useFeatureOn: () => true }))
+vi.mock('../../shared/tenant', async (orig) => ({
+  ...(await orig<typeof import('../../shared/tenant')>()),
+  useTenant: () => ({ tenant: { role } }),
+  useFeatureOn: () => true,
+}))
+// No floor plan here: tables go by their stored names.
+vi.mock('../../shared/tables', async (orig) => ({
+  ...(await orig<typeof import('../../shared/tables')>()),
+  useTables: () => ({ tables: null, labels: null, error: false }),
+}))
 vi.mock('./ordersApi', async (orig) => ({
   ...(await orig<typeof import('./ordersApi')>()),
   refundOrder: (...a: unknown[]) => refundOrder(...a),
@@ -47,6 +56,8 @@ function list(orders: Order[], ordering: OrderList['ordering'] = { open: true, l
 }
 
 beforeEach(() => {
+  // The online orders list; the page itself opens on Bord.
+  window.history.replaceState(null, '', '/bestallningar?vy=ordrar')
   role = 'owner_user'
   refundOrder.mockReset()
   listOrders.mockReset()
@@ -319,16 +330,19 @@ describe('BestallningarPage', () => {
     expect(screen.getAllByRole('article')).toHaveLength(3)
   })
 
-  it('has the Bord tab and Ny bordsbeställning in the top bar (with a router)', async () => {
+  it('opens on Bord and keeps the online orders one tab away', async () => {
     const user = userEvent.setup()
-    listOrders.mockResolvedValue(list([]))
+    listOrders.mockResolvedValue(list([order()]))
     window.history.replaceState(null, '', '/bestallningar')
     render(<MemoryRouter><BestallningarPage /></MemoryRouter>)
     expect(await screen.findByRole('button', { name: /Ny bordsbeställning/ })).toBeInTheDocument()
+    expect(screen.getByRole('tab', { name: 'Bord' })).toHaveAttribute('aria-selected', 'true')
+    expect(screen.queryByRole('region', { name: 'Nya' })).toBeNull()
+    await user.click(await screen.findByRole('tab', { name: /^Beställningar.*1/ }))
+    expect(window.location.search).toBe('?vy=ordrar')
+    expect(screen.getByRole('region', { name: 'Nya' })).toBeInTheDocument()
     await user.click(screen.getByRole('tab', { name: 'Bord' }))
     expect(window.location.search).toBe('?vy=bord')
-    expect(screen.queryByRole('region', { name: 'Nya' })).toBeNull()
-    expect(screen.getByRole('tab', { name: 'Bord' })).toHaveAttribute('aria-selected', 'true')
     window.history.replaceState(null, '', '/')
   })
 })

@@ -34,6 +34,7 @@ const STATUS: PrintStatus = {
 }
 
 beforeEach(() => {
+  window.history.replaceState(null, '', '/bestallningar?vy=ordrar')
   listOrders.mockReset().mockResolvedValue({ date: '2026-10-12', ordering: { open: true }, orders: [ORDER] })
   getPrintStatus.mockReset().mockResolvedValue(STATUS)
   reprintOrder.mockReset()

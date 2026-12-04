@@ -178,7 +178,7 @@ describe('FloorBooking', () => {
     expect(createManualReservation).toHaveBeenCalledWith('loc-1', expect.objectContaining({ date: '2026-11-14', source: 'walk_in' }))
   })
 
-  it('says when the drop-in time moved on while a table is chosen', async () => {
+  it('moves the drop-in time on silently and keeps a table that is still free', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
     try {
       const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
@@ -192,8 +192,9 @@ describe('FloorBooking', () => {
       await act(async () => {
         await vi.advanceTimersByTimeAsync(msToNextMinute())
       })
-      expect(await screen.findByText('Drop-in-tiden har ändrats - kontrollera bordet.')).toBeInTheDocument()
-      expect(screen.getByLabelText('Tid')).toHaveValue('19:00')
+      await waitFor(() => expect(screen.getByLabelText('Tid')).toHaveValue('19:00'))
+      expect(screen.getByRole('heading', { name: 'Bord 1' })).toBeInTheDocument()
+      expect(screen.queryByText(/inte längre ledigt/)).toBeNull()
     } finally {
       vi.useRealTimers()
     }
@@ -204,7 +205,7 @@ describe('FloorBooking', () => {
     getAvailability.mockImplementation(async () => ({ slots: [], day: null }))
     renderIt()
     await user.click(await screen.findByRole('radio', { name: 'Drop-in' }))
-    expect(await screen.findByText('Inga drop-in-tider just nu.')).toBeInTheDocument()
+    expect(await screen.findByText('Inga lediga bord just nu.')).toBeInTheDocument()
     expect(await screen.findByRole('button', { name: /Bord 1, 4 pl, fullbokat/ })).toHaveAttribute('aria-disabled', 'true')
     expect(screen.getByLabelText('Tid')).toHaveValue('-')
   })

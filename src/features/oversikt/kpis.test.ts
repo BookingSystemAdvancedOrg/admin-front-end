@@ -71,7 +71,7 @@ describe('Översiktens nyckeltal', () => {
     const print = (online: boolean) => ({ autoPrint: true, printerConfigured: true, online, unprinted: 2, failed: 1, orders: {} })
     const q = todoQueue([res({ status: 'pending' })], [], print(true))!
     expect(q.items.map((i) => [i.id, i.count])).toEqual([['prints', 1], ['unconfirmed', 1]])
-    expect(q.items[0].to).toBe('/bestallningar')
+    expect(q.items[0].to).toBe('/bestallningar?vy=ordrar')
     expect(todoQueue([], [], print(false))!.items).toEqual([expect.objectContaining({ id: 'prints', count: 3, label: 'ej utskrivna notor' })])
     expect(todoQueue([], [], { ...print(false), printerConfigured: false })!.total).toBe(0)
   })

@@ -6,10 +6,19 @@ import { NetworkError } from '../../../shared/api'
 import TakeOrderPage from './TakeOrderPage'
 import { listTabs } from './tableOrderApi'
 import type * as Api from './tableOrderApi'
+import { resetMockReservations } from '../../bokningar/bookingsApi'
+import type * as Bookings from '../../bokningar/bookingsApi'
 import { mockOpen, resetMockStore } from './tableOrderMock'
 
-const h = vi.hoisted(() => ({ real: null as unknown as typeof Api, phone: false }))
-const { openTab, addItems } = vi.hoisted(() => ({ openTab: vi.fn(), addItems: vi.fn() }))
+const h = vi.hoisted(() => ({ real: null as unknown as typeof Api, phone: false, features: null as Record<string, boolean> | null }))
+const { openTab, addItems, getReservation } = vi.hoisted(() => ({ openTab: vi.fn(), addItems: vi.fn(), getReservation: vi.fn() }))
+const realBookings = vi.hoisted(() => ({ get: null as unknown as typeof Bookings.getReservation }))
+
+vi.mock('../../bokningar/bookingsApi', async (orig) => {
+  const mod = await orig<typeof Bookings>()
+  realBookings.get = mod.getReservation
+  return { ...mod, getReservation: (...a: Parameters<typeof mod.getReservation>) => getReservation(...a) }
+})
 
 vi.mock('./tableOrderApi', async (orig) => {
   const mod = await orig<typeof Api>()
@@ -36,7 +45,10 @@ vi.mock('../../auth/useAuth', () => ({ useAuth: () => ({ sub: 'staff' }) }))
 vi.mock('../../../shared/location', () => ({
   useLocationId: () => ({ locationId: 'loc-1', resolving: false, setLocationId: () => {} }),
 }))
-vi.mock('../../../shared/tenant', () => ({ useTenant: () => ({ tenant: { role: 'staff_user' } }) }))
+vi.mock('../../../shared/tenant', async (orig) => ({
+  ...(await orig<typeof import('../../../shared/tenant')>()),
+  useTenant: () => ({ tenant: { role: 'staff_user', ...(h.features ? { entitlements: { features: h.features } } : {}) } }),
+}))
 
 function Where() {
   const loc = useLocation()
@@ -61,6 +73,10 @@ const summary = () => screen.getByRole('complementary', { name: 'Beställning' }
 
 beforeEach(() => {
   h.phone = false
+  h.features = null
+  resetMockReservations()
+  getReservation.mockReset()
+  getReservation.mockImplementation((...a: Parameters<typeof realBookings.get>) => realBookings.get(...a))
   resetMockStore()
   localStorage.clear()
   openTab.mockReset()
@@ -74,8 +90,12 @@ describe('TakeOrderPage', () => {
     const user = userEvent.setup()
     renderAt('/bestallningar/bord/ny')
     await user.click(await screen.findByRole('tab', { name: 'Lista' }))
-    await user.click(screen.getByRole('button', { name: /^Bord 5/ }))
-    expect(await screen.findByRole('heading', { name: 'Ny bordsbeställning' })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: /^Bord 4/ }))
+    // the guest is confirmed by name before anything is ordered
+    const confirm = screen.getByRole('dialog', { name: 'Anna Berg' })
+    expect(confirm).toHaveTextContent('Bord 4')
+    await user.click(within(confirm).getByRole('button', { name: 'Ta beställning' }))
+    expect(await screen.findByRole('region', { name: 'Du beställer för' })).toHaveTextContent('Anna BergBord 44 pers')
 
     await user.click(await screen.findByRole('button', { name: /^Toast Skagen, / }))
     // a second tap on a chosen dish adds nothing: the stepper does
@@ -98,10 +118,11 @@ describe('TakeOrderPage', () => {
     expect(within(panel).getByText('Varmrätt 1')).toBeInTheDocument()
     expect(within(panel).getByText(/Att slå in/)).toBeInTheDocument()
 
-    await user.click(within(panel).getByRole('button', { name: /Skicka$/ }))
+    await user.click(within(panel).getByRole('button', { name: /^Skicka/ }))
     expect(openTab).toHaveBeenCalledTimes(1)
     const body = openTab.mock.calls[0][1]
-    expect(body.tableId).toBe('mock-t5')
+    expect(body.tableId).toBe('mock-t4')
+    expect(body.reservationId).toBe('mockres8')
     expect(body.items).toEqual(expect.arrayContaining([
       expect.objectContaining({ menuItemId: 'm-skagen', quantity: 2, course: 'starters', hold: false }),
       expect.objectContaining({ menuItemId: 'm-pilsner', quantity: 1, course: 'drinks', hold: false }),
@@ -111,17 +132,17 @@ describe('TakeOrderPage', () => {
     expect(screen.getByText('Bar har ingen skrivare, bongen skrevs ut i köket.')).toBeInTheDocument()
     const res = await listTabs('mock')
     if ('unchanged' in res) throw new Error('unexpected')
-    expect(res.tables.find((t) => t.label === '5')!.tabId).toBeTruthy()
+    expect(res.tables.find((t) => t.label === '4')!.tabId).toBeTruthy()
   })
 
   it('a network failure keeps the cart and retries with the same requestId', async () => {
     const user = userEvent.setup()
     openTab.mockRejectedValueOnce(new NetworkError())
-    renderAt('/bestallningar/bord/ny?bord=mock-t5')
+    renderAt('/bestallningar/bord/ny?bord=mock-t4&bokning=mockres8')
     await user.click(await screen.findByRole('button', { name: /^Cola, / }))
-    await user.click(within(summary()).getByRole('button', { name: /Skicka$/ }))
+    await user.click(within(summary()).getByRole('button', { name: /^Skicka/ }))
     expect(await screen.findByText(/Vi når inte Booqy just nu/)).toBeInTheDocument()
-    const retry = within(summary()).getByRole('button', { name: /Försök igen$/ })
+    const retry = within(summary()).getByRole('button', { name: /^Försök igen/ })
     expect(within(summary()).getByText('Cola')).toBeInTheDocument()
     await user.click(retry)
     expect(openTab).toHaveBeenCalledTimes(2)
@@ -132,13 +153,13 @@ describe('TakeOrderPage', () => {
   it('flipping a course after a failed send makes the next send a new request with the new choice', async () => {
     const user = userEvent.setup()
     openTab.mockRejectedValueOnce(new NetworkError())
-    renderAt('/bestallningar/bord/ny?bord=mock-t5')
+    renderAt('/bestallningar/bord/ny?bord=mock-t4&bokning=mockres8')
     await user.click(await screen.findByRole('button', { name: /^Cola, / }))
-    await user.click(within(summary()).getByRole('button', { name: /Skicka$/ }))
-    expect(await within(summary()).findByRole('button', { name: /Försök igen$/ })).toBeInTheDocument()
+    await user.click(within(summary()).getByRole('button', { name: /^Skicka/ }))
+    expect(await within(summary()).findByRole('button', { name: /^Försök igen/ })).toBeInTheDocument()
     const drinks = within(summary()).getByRole('region', { name: 'Dryck' })
     await user.click(within(drinks).getByRole('radio', { name: 'Vänta' }))
-    await user.click(within(summary()).getByRole('button', { name: /Skicka$/ }))
+    await user.click(within(summary()).getByRole('button', { name: /^Skicka/ }))
     expect(openTab).toHaveBeenCalledTimes(2)
     expect(openTab.mock.calls[1][1].requestId).not.toBe(openTab.mock.calls[0][1].requestId)
     expect(openTab.mock.calls[1][1].items).toEqual([expect.objectContaining({ menuItemId: 'm-cola', hold: true })])
@@ -146,26 +167,26 @@ describe('TakeOrderPage', () => {
 
   it('two quick taps on Skicka send once', async () => {
     const user = userEvent.setup()
-    renderAt('/bestallningar/bord/ny?bord=mock-t5')
+    renderAt('/bestallningar/bord/ny?bord=mock-t4&bokning=mockres8')
     await user.click(await screen.findByRole('button', { name: /^Cola, / }))
-    const send = within(summary()).getByRole('button', { name: /Skicka$/ })
+    const send = within(summary()).getByRole('button', { name: /^Skicka/ })
     await user.dblClick(send)
     expect(openTab).toHaveBeenCalledTimes(1)
   })
 
   it('a table another waiter just opened switches to add mode and keeps the cart', async () => {
     const user = userEvent.setup()
-    renderAt('/bestallningar/bord/ny?bord=mock-t5')
+    renderAt('/bestallningar/bord/ny?bord=mock-t4&bokning=mockres8')
     await user.click(await screen.findByRole('button', { name: /^Cola, / }))
     // someone else opens Bord 5 meanwhile, on another device (no event on this one)
-    await mockOpen({ requestId: h.real.newRequestId(), tableId: 'mock-t5', items: [{ menuItemId: 'm-vatten', quantity: 1 }] })
-    await user.click(within(summary()).getByRole('button', { name: /Skicka$/ }))
-    expect(await screen.findByText(/Bord 5 har redan en öppen beställning/)).toBeInTheDocument()
+    await mockOpen({ requestId: h.real.newRequestId(), tableId: 'mock-t4', items: [{ menuItemId: 'm-vatten', quantity: 1 }] })
+    await user.click(within(summary()).getByRole('button', { name: /^Skicka/ }))
+    expect(await screen.findByText(/Bord 4 har redan en öppen beställning/)).toBeInTheDocument()
     // the router may apply the new location a render after the notice
     await waitFor(() => expect(screen.getByTestId('where').textContent).toMatch(/\/lagg-till$/))
-    expect(await screen.findByRole('heading', { name: 'Lägg till på Bord 5' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Lägg till på Bord 4' })).toBeInTheDocument()
     expect(within(summary()).getByText('Cola')).toBeInTheDocument()
-    await user.click(within(summary()).getByRole('button', { name: /Skicka$/ }))
+    await user.click(within(summary()).getByRole('button', { name: /^Skicka/ }))
     expect(addItems).toHaveBeenCalledTimes(1)
     expect(addItems.mock.calls[0][2].items).toEqual([expect.objectContaining({ menuItemId: 'm-cola', quantity: 1 })])
   })
@@ -173,6 +194,10 @@ describe('TakeOrderPage', () => {
   it('adds to an open tab and shows what was already sent', async () => {
     const user = userEvent.setup()
     renderAt('/bestallningar/bord/ny?bord=mock-t3')
+    // an address without a booking: the open order is confirmed by name first
+    const confirm = await screen.findByRole('dialog', { name: 'Åsa Öberg' })
+    expect(screen.queryByRole('button', { name: /^Chokladfondant, / })).toBeNull()
+    await user.click(within(confirm).getByRole('button', { name: 'Lägg till' }))
     expect(await screen.findByRole('heading', { name: 'Lägg till på Bord 3' })).toBeInTheDocument()
     await user.click(await screen.findByRole('button', { name: /^Chokladfondant, / }))
     const panel = summary()
@@ -180,26 +205,52 @@ describe('TakeOrderPage', () => {
     // the tab has starters and mains: desserts wait
     expect(within(within(panel).getByRole('region', { name: 'Efterrätt' })).getByRole('radio', { name: 'Vänta' }))
       .toHaveAttribute('aria-checked', 'true')
-    await user.click(within(panel).getByRole('button', { name: /Skicka$/ }))
+    await user.click(within(panel).getByRole('button', { name: /^Skicka/ }))
     expect(addItems).toHaveBeenCalledTimes(1)
     expect(await screen.findByText('Sparat')).toBeInTheDocument()
   })
 
+  it.each([['Karta'], ['Lista'], ['Nummer']])('a table with an open order is confirmed by name when picked (%s)', async (via) => {
+    const user = userEvent.setup()
+    renderAt('/bestallningar/bord/ny')
+    const pick = async () => {
+      if (via === 'Nummer') {
+        await user.click(await screen.findByRole('button', { name: 'Skriv bordsnummer' }))
+        await user.keyboard('3{Enter}')
+      } else {
+        await user.click(await screen.findByRole('tab', { name: via }))
+        await user.click(await screen.findByRole('button', { name: /^Bord 3\b/ }))
+      }
+    }
+    await pick()
+    const confirm = screen.getByRole('dialog', { name: 'Åsa Öberg' })
+    expect(confirm).toHaveTextContent('Bord 3')
+    expect(confirm).toHaveTextContent('Har beställt')
+    expect(screen.getByTestId('where').textContent).toBe('/bestallningar/bord/ny')
+    await user.click(within(confirm).getByRole('button', { name: 'Fel bord' }))
+    expect(screen.queryByRole('dialog', { name: 'Åsa Öberg' })).toBeNull()
+    expect(screen.queryByRole('button', { name: /^Cola, / })).toBeNull()
+    await pick()
+    await user.click(within(screen.getByRole('dialog', { name: 'Åsa Öberg' })).getByRole('button', { name: 'Lägg till' }))
+    expect(await screen.findByRole('heading', { name: 'Lägg till på Bord 3' })).toBeInTheDocument()
+    expect(screen.getByTestId('where').textContent).toMatch(/\/lagg-till$/)
+  })
+
   it('keeps an unsent cart as a draft and restores it', async () => {
     const user = userEvent.setup()
-    const first = renderAt('/bestallningar/bord/ny?bord=mock-t5')
+    const first = renderAt('/bestallningar/bord/ny?bord=mock-t4&bokning=mockres8')
     await user.click(await screen.findByRole('button', { name: /^Cola, / }))
     first.unmount()
     renderAt('/bestallningar/bord/ny')
     await user.click(await screen.findByRole('button', { name: /Fortsätt där du var/ }))
     expect(await screen.findByText('Cola', { selector: '.to-line-name' })).toBeInTheDocument()
-    expect(screen.getByTestId('where').textContent).toBe('/bestallningar/bord/ny?bord=mock-t5')
+    expect(screen.getByTestId('where').textContent).toBe('/bestallningar/bord/ny?bord=mock-t4&bokning=mockres8')
   })
 
   it('the phone order sheet takes focus, closes on Escape and hands focus back', async () => {
     h.phone = true
     const user = userEvent.setup()
-    renderAt('/bestallningar/bord/ny?bord=mock-t5')
+    renderAt('/bestallningar/bord/ny?bord=mock-t4&bokning=mockres8')
     await user.click(await screen.findByRole('button', { name: /^Cola, / }))
     await user.click(screen.getByRole('button', { name: /1 rätt/ }))
     const sheet = await screen.findByRole('dialog', { name: 'Beställning' })
@@ -207,5 +258,166 @@ describe('TakeOrderPage', () => {
     await user.keyboard('{Escape}')
     expect(screen.queryByRole('dialog', { name: 'Beställning' })).toBeNull()
     await waitFor(() => expect(screen.getByRole('button', { name: /1 rätt/ })).toHaveFocus())
+  })
+
+  it.each([
+    ['mock-t1', 'Bord 1 är ledigt. Lägg in en drop-in.'],
+    ['mock-t7', 'Bord 7: Johan har inte kommit. Markera Anlänt i Bokningar.'],
+  ])('does not take an order at %s from the address: says why, no menu', async (id, why) => {
+    renderAt(`/bestallningar/bord/ny?bord=${id}`)
+    expect(await screen.findByRole('alert')).toHaveTextContent(why)
+    expect(screen.queryByRole('button', { name: /^Cola, / })).toBeNull()
+    expect(screen.queryByRole('button', { name: /^Skicka/ })).toBeNull()
+  })
+
+  it('a guest moved away after the confirm never lands on the new guest at the table', async () => {
+    const user = userEvent.setup()
+    renderAt('/bestallningar/bord/ny?bord=mock-t4&bokning=mockres8')
+    await user.click(await screen.findByRole('button', { name: /^Cola, / }))
+    // Meanwhile another host moves Anna to Bord 6's neighbour and seats Karim at Bord 4.
+    const { updateReservation, mockDayReservations, todayIn } = await import('../../bokningar/bookingsApi')
+    const day = mockDayReservations(todayIn('Europe/Stockholm'))
+    const anna = day.find((r) => r.reservationId === 'mockres8')!
+    await updateReservation('loc-1', anna.reservationId, { tableIds: ['mock-t5'] }, anna)
+    const karim = day.find((r) => r.reservationId === 'mockres9')!
+    await updateReservation('loc-1', karim.reservationId, { tableIds: ['mock-t4'] }, karim)
+    await user.click(within(summary()).getByRole('button', { name: /^Skicka/ }))
+    expect(openTab.mock.calls[0][1]).toMatchObject({ tableId: 'mock-t4', reservationId: 'mockres8' })
+    expect(await screen.findByText('Gästen sitter vid ett annat bord nu. Välj bord igen.')).toBeInTheDocument()
+    const res = await listTabs('mock')
+    if ('unchanged' in res) throw new Error('unexpected')
+    expect(res.tabs.filter((t) => t.status === 'open' && t.tableId === 'mock-t4')).toEqual([])
+  })
+
+  it('an address naming another guest than the one at the table takes no order', async () => {
+    renderAt('/bestallningar/bord/ny?bord=mock-t4&bokning=mockres2')
+    expect(await screen.findByRole('alert')).toHaveTextContent('Bord 4: gästen har inte markerats Anlänt.')
+    expect(screen.queryByRole('button', { name: /^Cola, / })).toBeNull()
+  })
+
+  it('changing guest with unsent dishes asks first and names both', async () => {
+    const user = userEvent.setup()
+    renderAt('/bestallningar/bord/ny?bord=mock-t4&bokning=mockres8')
+    await user.click(await screen.findByRole('button', { name: /^Cola, / }))
+    expect(within(summary()).getByRole('button', { name: /^Skicka/ })).toHaveTextContent('Anna Berg · Bord 4')
+    await user.click(screen.getByRole('button', { name: 'Byt bord' }))
+    await user.click(await screen.findByRole('tab', { name: 'Lista' }))
+    await user.click(screen.getByRole('button', { name: /^Bord 6/ }))
+    const ask = screen.getByRole('alertdialog', { name: 'Byta gäst?' })
+    expect(ask).toHaveTextContent('Anna Berg · Bord 4')
+    expect(ask).toHaveTextContent('Karim Said · Bord 6')
+    await user.click(within(ask).getByRole('button', { name: 'Stanna hos Anna' }))
+    await user.click(screen.getByRole('button', { name: /^Bord 6/ }))
+    await user.click(screen.getByRole('button', { name: 'Flytta rätterna till Karim' }))
+    expect(await screen.findByRole('region', { name: 'Du beställer för' })).toHaveTextContent('Karim Said')
+    expect(within(summary()).getByText('Cola')).toBeInTheDocument()
+    await user.click(within(summary()).getByRole('button', { name: /^Skicka/ }))
+    expect(openTab.mock.calls[0][1]).toMatchObject({ tableId: 'mock-t6', reservationId: 'mockres9' })
+  })
+
+  it('dropping the dishes on the way to another guest leaves nothing behind', async () => {
+    const user = userEvent.setup()
+    renderAt('/bestallningar/bord/ny?bord=mock-t4&bokning=mockres8')
+    await user.click(await screen.findByRole('button', { name: /^Cola, / }))
+    await user.click(screen.getByRole('button', { name: 'Byt bord' }))
+    await user.click(await screen.findByRole('tab', { name: 'Lista' }))
+    await user.click(screen.getByRole('button', { name: /^Bord 6/ }))
+    await user.click(screen.getByRole('button', { name: 'Släng rätterna och byt' }))
+    expect(await screen.findByRole('region', { name: 'Du beställer för' })).toHaveTextContent('Karim Said')
+    expect(within(summary()).queryByText('Cola')).toBeNull()
+    expect(localStorage.length).toBeLessThanOrEqual(1)
+  })
+
+  it('a saved draft is never moved to whoever sits at the table now', async () => {
+    const user = userEvent.setup()
+    const first = renderAt('/bestallningar/bord/ny?bord=mock-t4&bokning=mockres8')
+    await user.click(await screen.findByRole('button', { name: /^Cola, / }))
+    first.unmount()
+    renderAt('/bestallningar/bord/ny?bord=mock-t6&bokning=mockres9')
+    await user.click(await screen.findByRole('button', { name: /Fortsätt där du var/ }))
+    await waitFor(() => expect(screen.getByTestId('where').textContent).toBe('/bestallningar/bord/ny?bord=mock-t4&bokning=mockres8'))
+    expect(screen.getByRole('region', { name: 'Du beställer för' })).toHaveTextContent('Anna Berg')
+  })
+
+  it('a bookmarked ?bord= without a booking confirms the guest by name before the menu', async () => {
+    const user = userEvent.setup()
+    renderAt('/bestallningar/bord/ny?bord=mock-t4')
+    const confirm = await screen.findByRole('dialog', { name: 'Anna Berg' })
+    expect(confirm).toHaveTextContent('Bord 4')
+    expect(screen.queryByRole('button', { name: /^Cola, / })).toBeNull()
+    await user.click(within(confirm).getByRole('button', { name: 'Fel bord' }))
+    expect(screen.queryByRole('dialog', { name: 'Anna Berg' })).toBeNull()
+    expect(screen.getByTestId('where').textContent).toBe('/bestallningar/bord/ny')
+    expect(screen.queryByRole('button', { name: /^Cola, / })).toBeNull()
+  })
+
+  it('confirming a bookmarked table goes to that guest booking', async () => {
+    const user = userEvent.setup()
+    renderAt('/bestallningar/bord/ny?bord=mock-t4')
+    await user.click(within(await screen.findByRole('dialog', { name: 'Anna Berg' })).getByRole('button', { name: 'Ta beställning' }))
+    expect(await screen.findByRole('button', { name: /^Cola, / })).toBeInTheDocument()
+    expect(screen.getByTestId('where').textContent).toBe('/bestallningar/bord/ny?bord=mock-t4&bokning=mockres8')
+  })
+
+  it('an old nameless draft without a booking is not bound to whoever sits there now', async () => {
+    const user = userEvent.setup()
+    const first = renderAt('/bestallningar/bord/ny?bord=mock-t4&bokning=mockres8')
+    await user.click(await screen.findByRole('button', { name: /^Cola, / }))
+    first.unmount()
+    const key = Object.keys(localStorage).find((k) => localStorage.getItem(k)!.includes('"lines"'))!
+    const stored = JSON.parse(localStorage.getItem(key)!)
+    delete stored.draft.reservationId
+    delete stored.draft.who
+    stored.draft.guestName = ''
+    localStorage.setItem(key, JSON.stringify(stored))
+    renderAt('/bestallningar/bord/ny?bord=mock-t4&bokning=mockres8')
+    await user.click(await screen.findByRole('button', { name: /Fortsätt där du var/ }))
+    expect(await screen.findByText('Välj bord för rätterna.')).toBeInTheDocument()
+    expect(screen.getByTestId('where').textContent).toBe('/bestallningar/bord/ny')
+    expect(screen.queryByRole('button', { name: /^Skicka/ })).toBeNull()
+    // the waiter says whose they are
+    await user.click(screen.getByRole('tab', { name: 'Lista' }))
+    await user.click(screen.getByRole('button', { name: /^Bord 6/ }))
+    await user.click(within(screen.getByRole('dialog', { name: 'Karim Said' })).getByRole('button', { name: 'Ta beställning' }))
+    expect(await screen.findByRole('region', { name: 'Du beställer för' })).toHaveTextContent('Karim Said')
+    expect(within(summary()).getByText('Cola')).toBeInTheDocument()
+  })
+
+  it('a booking that cannot be loaded is a load error with retry, not a missing arrival', async () => {
+    const user = userEvent.setup()
+    getReservation.mockRejectedValueOnce(new NetworkError())
+    renderAt('/bestallningar/bord/ny?bord=mock-t1&bokning=mockres8')
+    expect(await screen.findByText(/Vi når inte Booqy/)).toBeInTheDocument()
+    expect(screen.queryByText(/markerats Anlänt/)).toBeNull()
+    await user.click(screen.getByRole('button', { name: 'Försök igen' }))
+    expect(await screen.findByText(/Anna Berg har flyttat till Bord 4\./)).toBeInTheDocument()
+  })
+
+  it('a booking that moved leads to the confirm card of its new table', async () => {
+    const user = userEvent.setup()
+    renderAt('/bestallningar/bord/ny?bord=mock-t1&bokning=mockres8')
+    expect(await screen.findByRole('alert')).toHaveTextContent('Anna Berg har flyttat till Bord 4.')
+    expect(screen.queryByRole('button', { name: /^Cola, / })).toBeNull()
+    await user.click(screen.getByRole('button', { name: 'Visa gästens bord' }))
+    const confirm = screen.getByRole('dialog', { name: 'Anna Berg' })
+    expect(confirm).toHaveTextContent('Bord 4')
+    await user.click(within(confirm).getByRole('button', { name: 'Ta beställning' }))
+    expect(await screen.findByRole('region', { name: 'Du beställer för' })).toHaveTextContent('Anna Berg')
+    expect(screen.getByTestId('where').textContent).toBe('/bestallningar/bord/ny?bord=mock-t4&bokning=mockres8')
+  })
+
+  it('without bookings a free table is picked straight away, with no guest to confirm', async () => {
+    h.features = { ordering: true }
+    const user = userEvent.setup()
+    openTab.mockRejectedValueOnce(new NetworkError())
+    renderAt('/bestallningar/bord/ny')
+    await user.click(await screen.findByRole('button', { name: 'Skriv bordsnummer' }))
+    await user.keyboard('1{Enter}')
+    expect(screen.queryByRole('dialog', { name: /Gäst|Anna/ })).toBeNull()
+    expect(screen.getByTestId('where').textContent).toBe('/bestallningar/bord/ny?bord=mock-t1')
+    await user.click(await screen.findByRole('button', { name: /^Cola, / }))
+    await user.click(within(summary()).getByRole('button', { name: /^Skicka/ }))
+    expect(openTab.mock.calls[0][1]).toMatchObject({ tableId: 'mock-t1' })
+    expect(openTab.mock.calls[0][1].reservationId).toBeUndefined()
   })
 })

@@ -48,9 +48,10 @@ function targetOf(step: GuideStep): HTMLElement | null {
   return Array.from(all).find((el) => el.getClientRects().length > 0) ?? null
 }
 
-function routeMatches(route: string, pathname: string, hash: string): boolean {
-  const [path, fragment] = route.split('#')
-  return pathname === path && (!fragment || hash === `#${fragment}`)
+function routeMatches(route: string, pathname: string, search: string, hash: string): boolean {
+  const [address, fragment] = route.split('#')
+  const [path, query] = address.split('?')
+  return pathname === path && (!query || search === `?${query}`) && (!fragment || hash === `#${fragment}`)
 }
 
 export function GuideProvider({
@@ -129,10 +130,10 @@ export function GuideProvider({
   useEffect(() => {
     if (!steps || !step) return
     const keepPage = stayPut.current && index === 0 && !step.target
-    if (step.route && !keepPage && !routeMatches(step.route, location.pathname, location.hash)) {
+    if (step.route && !keepPage && !routeMatches(step.route, location.pathname, location.search, location.hash)) {
       navigatedFor.current = step.id
       // Ny sida: börja överst, som när man klickar i menyn.
-      if (step.route.split('#')[0] !== location.pathname) window.scrollTo({ top: 0 })
+      if (step.route.split(/[?#]/)[0] !== location.pathname) window.scrollTo({ top: 0 })
       navigate(step.route)
       return
     }
@@ -155,7 +156,7 @@ export function GuideProvider({
       }
     }, 100)
     return () => window.clearInterval(timer)
-  }, [steps, step, index, location.pathname, location.hash, navigate, finish])
+  }, [steps, step, index, location.pathname, location.search, location.hash, navigate, finish])
 
   const target = step?.target ?? null
   const api = useMemo(() => ({ start, active: steps !== null, target }), [start, steps, target])

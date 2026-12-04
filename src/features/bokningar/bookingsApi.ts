@@ -3,6 +3,7 @@ import { apiFetch, ApiError, isApiConfigured } from '../../shared/api'
 import { getLocation } from '../installningar/locationApi'
 import type { GuaranteePolicy } from '../installningar/locationApi'
 import { normalizePhone as normalizeE164 } from '../../shared/phone'
+import { mockTableList } from '../layout-editor/mockFloor'
 import type { PaidWith } from '../../shared/paidWith'
 
 /**
@@ -697,19 +698,37 @@ const MINUTE = 60_000
 /** Plats-id för exempeldatan när admin körs utan API. */
 export const MOCK_LOCATION_ID = 'mock'
 
+const MOCK_ZONE = 'Europe/Stockholm'
+
+/** Minuten på dygnet i exemplets tidszon. */
+export function mockMinuteOfDay(now: Date = new Date()): number {
+  const [h, m] = clockLabel(now.toISOString(), MOCK_ZONE).split(':').map(Number)
+  return (h! % 24) * 60 + m!
+}
+
 /**
- * Utan API: en kväll med några bokningar i olika lägen (samma lista varje dag).
+ * Utan API: några bokningar i olika lägen. Idag ligger tiderna kring klockan
+ * just nu, så att alla fyra bordslägen syns i Beställningar (kommit utan
+ * beställning, har beställt, bokad men inte här, ledigt); andra dagar en kväll.
  * `locationId` = sidans plats, annars ser varje ändring ut som en flytt till en
  * annan plats och bokningen försvinner ur listan.
  */
-export function mockReservations(date: string, locationId: string = MOCK_LOCATION_ID): Reservation[] {
-  const now = Date.now()
+export function mockReservations(date: string, locationId: string = MOCK_LOCATION_ID, at: Date = new Date()): Reservation[] {
+  const now = at.getTime()
+  const today = date === todayIn(MOCK_ZONE, at)
+  const minute = mockMinuteOfDay(at)
+  /** Idag: `offset` minuter från nu (hela 5 min, inom dygnet); annars den fasta tiden. */
+  const when = (fixed: string, offset: number): [string, string] => {
+    const start = today
+      ? Math.min(Math.max(Math.floor((minute + offset) / 5) * 5, 0), 23 * 60 + 30)
+      : Number(fixed.slice(0, 2)) * 60 + Number(fixed.slice(3))
+    return [mockMinute(start), mockMinute(Math.min(start + 120, 23 * 60 + 59))]
+  }
   const r = (
     id: string,
-    startTime: string,
-    endTime: string,
+    [startTime, endTime]: [string, string],
     partySize: number,
-    tableIds: string[],
+    tables: number[],
     status: ReservationStatus,
     extra: Partial<Reservation> = {},
   ): Reservation => ({
@@ -719,15 +738,15 @@ export function mockReservations(date: string, locationId: string = MOCK_LOCATIO
     startTime,
     endTime,
     partySize,
-    tableIds,
+    tableIds: tables.map((n) => `mock-t${n}`),
     status,
-    timezone: 'Europe/Stockholm',
+    timezone: MOCK_ZONE,
     source: 'online',
     ...extra,
   })
-  return [
-    r('1', '17:00', '19:00', 2, ['3'], 'arrived', { customerName: 'Åsa Öberg', customerPhone: '070-123 45 67' }),
-    r('2', '17:30', '19:30', 4, ['7'], 'reserved', {
+  const list = [
+    r('1', when('17:00', -40), 4, [3], 'arrived', { customerName: 'Åsa Öberg', customerPhone: '070-123 45 67' }),
+    r('2', when('17:30', 30), 4, [7], 'reserved', {
       customerName: 'Johan Lind',
       notes: 'Barnstol, en glutenfri',
       cardOnFile: true,
@@ -742,7 +761,7 @@ export function mockReservations(date: string, locationId: string = MOCK_LOCATIO
         },
       ],
     }),
-    r('3', '18:00', '20:00', 6, ['9', '10'], 'reserved', {
+    r('3', when('18:00', 60), 6, [13, 14], 'reserved', {
       customerName: 'Sara Ek',
       source: 'phone',
       customerPhone: '+46709876543',
@@ -755,9 +774,9 @@ export function mockReservations(date: string, locationId: string = MOCK_LOCATIO
         expiresAt: new Date(now + 3 * 60 * MINUTE).toISOString(), canSend: true,
       },
     }),
-    r('4', '19:00', '21:00', 2, ['4'], 'reserved', { customerName: 'Erik Holm', source: 'walk_in' }),
-    r('5', '19:30', '21:30', 3, ['5'], 'cancelled_no_charge', { customerName: 'Lina Berg' }),
-    r('6', '20:00', '22:00', 6, ['8'], 'pending', {
+    r('4', when('19:00', 200), 2, [5], 'reserved', { customerName: 'Erik Holm' }),
+    r('5', when('19:30', 90), 3, [9], 'cancelled_no_charge', { customerName: 'Lina Berg' }),
+    r('6', when('20:00', 75), 4, [8], 'pending', {
       customerName: 'Nora Lund',
       source: 'phone',
       customerPhone: '+46701112233',
@@ -765,18 +784,104 @@ export function mockReservations(date: string, locationId: string = MOCK_LOCATIO
       guarantee: { noShowFee: 120000 },
       guaranteeLink: { by: 'booqy', sends: 1, textedAt: new Date(now - 5 * MINUTE).toISOString(), canResend: true },
     }),
+    r('7', when('17:15', -55), 6, [10], 'arrived', { customerName: 'Maja Holm', customerPhone: '+46702223344' }),
+    r('8', when('18:15', -10), 4, [4], 'arrived', { customerName: 'Anna Berg', customerPhone: '+46703334455' }),
+    r('9', when('18:30', -5), 2, [6], 'arrived', { customerName: 'Karim Said', source: 'walk_in' }),
   ]
+  return list.sort((a, b) => a.startTime.localeCompare(b.startTime))
+}
+
+// Exempeldatan lever i minnet: Anlänt, drop-in och ändringar syns på alla sidor.
+const mockDays = new Map<string, Reservation[]>()
+let mockSeq = 0
+
+/** Exempeldatans bokningar en dag (levande, utan API). */
+export function mockDayReservations(date: string): Reservation[] {
+  let list = mockDays.get(date)
+  if (!list) mockDays.set(date, (list = mockReservations(date)))
+  return list
+}
+
+/** Bara för tester: börja om med exempeldatan. */
+export function resetMockReservations(): void {
+  mockDays.clear()
+}
+
+function mockSave(next: Reservation): Reservation {
+  mockDayReservations(next.date)
+  for (const [date, items] of mockDays) {
+    const rest = items.filter((r) => r.reservationId !== next.reservationId)
+    mockDays.set(date, date === next.date ? [...rest, next].sort((a, b) => a.startTime.localeCompare(b.startTime)) : rest)
+  }
+  return next
+}
+
+function mockFind(id: string): Reservation {
+  mockDayReservations(todayIn(MOCK_ZONE))
+  for (const list of mockDays.values()) {
+    const hit = list.find((r) => r.reservationId === id)
+    if (hit) return hit
+  }
+  throw new ApiError(404, 'reservation not found', { fromServer: true })
+}
+
+const MOCK_STATUS: Record<StatusAction, ReservationStatus> = {
+  arrived: 'arrived',
+  reserved: 'reserved',
+  no_show: 'no_show',
+  cancelled: 'cancelled_by_restaurant',
+}
+
+/** Utan API: en ny bokning av personalen. Drop-in kommer in redan anländ (gästen står där). */
+function mockCreate(locationId: string, input: ManualReservationInput): Reservation {
+  const walkIn = input.source === 'walk_in'
+  const slots = mockAvailability(input.date, walkIn).slots
+  const minuteOf = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3))
+  // Drop-in: tiden som gavs, eller en högst 10 minuter äldre (aldrig senare).
+  const slot = walkIn
+    ? slots.find((s) => {
+      const age = minuteOf(s.startTime) - minuteOf(input.startTime)
+      return age >= 0 && age <= 10
+    })
+    : slots.find((s) => s.startTime === input.startTime)
+  if (!slot) throw new ApiError(400, 'startTime is not a bookable time', { fromServer: true })
+  if (!input.tableIds.every((id) => slot.tables.some((t) => t.tableId === id))) {
+    throw new ApiError(409, 'table_taken', { fromServer: true })
+  }
+  const now = new Date().toISOString()
+  mockSeq += 1
+  const status = walkIn ? ('arrived' as const) : ('reserved' as const)
+  return mockSave({
+    reservationId: `mocknew${mockSeq}`,
+    locationId,
+    date: input.date,
+    startTime: input.startTime,
+    endTime: slot.endTime,
+    partySize: input.partySize,
+    tableIds: input.tableIds,
+    customerName: input.name,
+    ...(input.phone ? { customerPhone: input.phone } : {}),
+    ...(input.email ? { customerEmail: input.email } : {}),
+    ...(input.notes ? { notes: input.notes } : {}),
+    source: input.source,
+    status,
+    timezone: MOCK_ZONE,
+    createdAt: now,
+    ...(walkIn ? { arrivedAt: now } : {}),
+    history: [{ at: now, by: 'mock', action: 'created', status }],
+  })
 }
 
 export async function listReservations(locationId: string, date: string): Promise<Reservation[]> {
-  if (!isApiConfigured()) return mockReservations(date, locationId)
+  if (!isApiConfigured()) return mockDayReservations(date).map((r) => ({ ...r, locationId }))
   const res = await apiFetch<{ items?: Reservation[] }>(
     `${base(locationId)}/reservations?date=${encodeURIComponent(date)}`,
   )
   return res.items ?? []
 }
 
-export function getReservation(locationId: string, id: string): Promise<Reservation> {
+export async function getReservation(locationId: string, id: string): Promise<Reservation> {
+  if (!isApiConfigured()) return { ...mockFind(id), locationId }
   return apiFetch<Reservation>(`${base(locationId)}/reservations/${encodeURIComponent(id)}`)
 }
 
@@ -784,6 +889,7 @@ export async function createManualReservation(
   locationId: string,
   input: ManualReservationInput,
 ): Promise<Reservation> {
+  if (!isApiConfigured()) return mockCreate(locationId, input)
   const post = (body: ManualReservationInput) =>
     apiFetch<Reservation>(`${base(locationId)}/reservations/manual`, {
       method: 'POST',
@@ -998,7 +1104,15 @@ export async function updateReservation(
   edit: ReservationEdit,
   current?: Reservation,
 ): Promise<Reservation> {
-  if (!isApiConfigured() && current) {
+  if (!isApiConfigured() && current) return mockSave(mockUpdate(current, edit))
+  return apiFetch<Reservation>(`${base(locationId)}/reservations/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    body: JSON.stringify(edit),
+  })
+}
+
+/** Utan API: ändringen på bokningen, med serverns regler för sällskap och kortlänk. */
+function mockUpdate(current: Reservation, edit: ReservationEdit): Reservation {
     let next = applyMockEdit(current, edit)
     // Som servern: en ny dag eller tid tar bort länken (sidan stänger vid den gamla starten).
     const moved = (edit.date !== undefined && edit.date !== current.date) ||
@@ -1037,11 +1151,6 @@ export async function updateReservation(
       return { ...next, cardLink: mockCardLink({ ...next, cardLink: current.cardLink }), cardLinkSent: true }
     }
     return next
-  }
-  return apiFetch<Reservation>(`${base(locationId)}/reservations/${encodeURIComponent(id)}`, {
-    method: 'PATCH',
-    body: JSON.stringify(edit),
-  })
 }
 
 export function changeStatus(
@@ -1050,6 +1159,12 @@ export function changeStatus(
   status: StatusAction,
   options: { reason?: string; chargeFee?: boolean; notifyGuest?: boolean } = {},
 ): Promise<Reservation> {
+  if (!isApiConfigured()) {
+    return Promise.resolve().then(() => {
+      const next = mockSave({ ...mockFind(id), status: MOCK_STATUS[status] })
+      return { ...next, locationId }
+    })
+  }
   return apiFetch<Reservation>(
     `${base(locationId)}/reservations/${encodeURIComponent(id)}/status`,
     { method: 'POST', body: JSON.stringify({ status, ...options }) },
@@ -1082,8 +1197,8 @@ export interface AvailabilityResult {
 }
 
 /**
- * Lediga tider. `walkIn: true` är drop-in: en enda tid (den första halvtimmen
- * minst 30 minuter fram, idag) med de bord som är lediga från nu. `'running'`
+ * Lediga tider. `walkIn: true` är drop-in: en enda tid (klockan nu avrundad ned
+ * till hela 5 minuter, oavsett öppettider) med de bord som är lediga från den. `'running'`
  * är den äldre listan för kön och en sittande drop-in som flyttas: också den
  * pågående tiden och de inom 30-minutersgränsen.
  */
@@ -1101,41 +1216,40 @@ export async function getAvailability(
 }
 
 /** Bord i exempeldatan (id och platser). */
-const MOCK_TABLES = [
-  { tableId: '3', seats: 2 },
-  { tableId: '4', seats: 4 },
-  { tableId: '5', seats: 4 },
-  { tableId: '7', seats: 6 },
-]
+const mockTables = () => mockTableList().map(({ table }) => ({ tableId: table.id, seats: table.seats }))
 
 const mockMinute = (m: number) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`
 
 /**
  * Utan API: samma regler som servern. Telefon: halvtimmarna minst 30 minuter
  * fram (andra dagar: kvällen). Drop-in (bara idag, annars samma fel som
- * servern): en enda tid, första halvtimmen minst 30 minuter fram, utan
- * tid efter 23:30; 'running' tar även med den pågående halvtimmen.
+ * servern): en enda tid, klockan nu avrundad ned till hela 5 minuter, oavsett
+ * öppettider, med de bord som är lediga från den till bokningens slut (högst
+ * 23:59). 'running' tar även med den pågående halvtimmen.
  */
 export function mockAvailability(
   date: string,
   walkIn: boolean | 'running',
   now: Date = new Date(),
 ): AvailabilityResult {
-  const zone = 'Europe/Stockholm'
-  const today = todayIn(zone, now)
-  const parts = new Intl.DateTimeFormat('sv-SE', { timeZone: zone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(now)
-  const num = (t: string) => Number(parts.find((p) => p.type === t)?.value ?? 0)
-  const nowMinute = num('hour') * 60 + num('minute')
+  const today = todayIn(MOCK_ZONE, now)
+  const nowMinute = mockMinuteOfDay(now)
   const firstGrid = Math.ceil((nowMinute + 30) / 30) * 30
   const slot = (start: number): AvailabilitySlot => ({
     startTime: mockMinute(start),
-    endTime: mockMinute(start + 120),
+    endTime: mockMinute(Math.min(start + 120, 23 * 60 + 59)),
     layoutVersion: 1,
-    tables: MOCK_TABLES,
+    tables: mockTables(),
   })
   if (walkIn === true) {
     if (date !== today) throw new ApiError(400, 'a walk-in is booked for today')
-    return { slots: firstGrid < 24 * 60 ? [slot(firstGrid)] : [], day: null }
+    const s = slot(Math.floor(nowMinute / 5) * 5)
+    const taken = new Set(
+      mockDayReservations(date)
+        .filter((r) => ACTIVE_STATUSES.includes(r.status) && r.startTime < s.endTime && r.endTime > s.startTime)
+        .flatMap((r) => r.tableIds),
+    )
+    return { slots: [{ ...s, tables: s.tables.filter((t) => !taken.has(t.tableId)) }], day: null }
   }
   const first = walkIn === 'running' ? Math.floor(nowMinute / 30) * 30 - 60 : firstGrid
   const from = date === today ? Math.max(first, 0) : 17 * 60

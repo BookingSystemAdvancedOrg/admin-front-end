@@ -21,6 +21,11 @@ const createManualReservation = vi.fn()
 const resendGuaranteeLink = vi.fn()
 const sendCardLink = vi.fn()
 const loadGuaranteePolicy = vi.fn()
+const setGuestLeft = vi.fn()
+vi.mock('../bestallningar/table-order/tableOrderApi', async (orig) => ({
+  ...(await orig<typeof import('../bestallningar/table-order/tableOrderApi')>()),
+  setGuestLeft: (...a: unknown[]) => setGuestLeft(...a),
+}))
 vi.mock('./bookingsApi', async (orig) => ({
   ...(await orig<typeof import('./bookingsApi')>()),
   changeStatus: (...a: unknown[]) => changeStatus(...a),
@@ -75,7 +80,7 @@ function booking(over: Partial<Reservation> = {}): Reservation {
 }
 
 beforeEach(() => {
-  for (const fn of [changeStatus, paymentAction, getReservation, updateReservation, getAvailability, createManualReservation, resendGuaranteeLink, sendCardLink, loadGuaranteePolicy]) {
+  for (const fn of [changeStatus, paymentAction, getReservation, updateReservation, getAvailability, createManualReservation, resendGuaranteeLink, sendCardLink, loadGuaranteePolicy, setGuestLeft]) {
     fn.mockReset()
   }
   loadGuaranteePolicy.mockResolvedValue({ enabled: true, minPartySize: 4, noShowFeePerPerson: 250, lateCancelFeePerPerson: 100, cancelCutoffHours: 24 })
@@ -1369,5 +1374,58 @@ describe('guest self-change', () => {
     ])
     render(<ReservationModal today={TODAY} reservation={r} isOwner onChanged={() => {}} onClose={() => {}} />)
     expect(screen.queryByText('Ändrad')).toBeNull()
+  })
+})
+
+describe('ReservationModal, Har gått', () => {
+  const now = new Date()
+  const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Stockholm' }).format(now)
+  const seated = booking({ status: 'arrived', date: today, startTime: '00:00', endTime: '23:59' })
+  const show = (leaveVia: 'orders' | 'bookings' | null, onChanged = vi.fn()) =>
+    render(<MemoryRouter><ReservationModal today={today} reservation={seated} isOwner={false} leaveVia={leaveVia}
+      onChanged={onChanged} onClose={() => {}} /></MemoryRouter>)
+
+  it('goes through the table orders where the restaurant takes them', async () => {
+    const onChanged = vi.fn()
+    const left = { ...seated, leftAt: now.toISOString() }
+    setGuestLeft.mockResolvedValue({ left: true })
+    getReservation.mockResolvedValue(left)
+    show('orders', onChanged)
+    await userEvent.click(screen.getByRole('button', { name: 'Har gått' }))
+    await waitFor(() => expect(onChanged).toHaveBeenCalledWith(left))
+    expect(setGuestLeft).toHaveBeenCalledWith('loc-1', 'r1', true)
+    expect(changeStatus).not.toHaveBeenCalled()
+  })
+
+  it('says why when an order is still open', async () => {
+    setGuestLeft.mockRejectedValue(new ApiError(409, 'guest_has_open_order', { code: 'guest_has_open_order', fromServer: true }))
+    show('orders')
+    await userEvent.click(screen.getByRole('button', { name: 'Har gått' }))
+    expect(await screen.findByText('Gästen har en öppen beställning. Stäng den först.')).toBeInTheDocument()
+  })
+
+  it('uses the booking without table orders, and is hidden without access to them', async () => {
+    changeStatus.mockResolvedValue({ ...seated, leftAt: now.toISOString() })
+    const first = show('bookings')
+    await userEvent.click(screen.getByRole('button', { name: 'Har gått' }))
+    await waitFor(() => expect(changeStatus.mock.calls[0]?.[2]).toBe('left'))
+    first.unmount()
+    show(null)
+    expect(screen.queryByRole('button', { name: 'Har gått' })).toBeNull()
+  })
+
+  it('offers the undo only until two hours after the end, with Swedish history', () => {
+    const gone = (endsAt: string) => booking({
+      status: 'arrived', date: today, startTime: '00:00', endTime: '23:59', endsAt, leftAt: now.toISOString(),
+      history: [{ at: now.toISOString(), by: 'x', action: 'left' }],
+    })
+    const view = (endsAt: string) => render(<MemoryRouter><ReservationModal today={today} reservation={gone(endsAt)}
+      isOwner={false} onChanged={() => {}} onClose={() => {}} /></MemoryRouter>)
+    const soon = view(new Date(now.getTime() - 60 * 60_000).toISOString())
+    expect(screen.getByRole('button', { name: 'Ångra, gästen är kvar' })).toBeInTheDocument()
+    expect(screen.queryByText(/\bleft\b/)).toBeNull()
+    soon.unmount()
+    view(new Date(now.getTime() - 3 * 60 * 60_000).toISOString())
+    expect(screen.queryByRole('button', { name: 'Ångra, gästen är kvar' })).toBeNull()
   })
 })

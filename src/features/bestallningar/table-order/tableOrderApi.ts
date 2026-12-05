@@ -13,6 +13,7 @@ import {
   mockGetFloors,
   mockGetMenu,
   mockGetTab,
+  mockGuestLeft,
   mockList,
   mockMove,
   mockOpen,
@@ -180,6 +181,13 @@ export function closeTab(
   return post<{ tab: Tab }>(tabPath(locationId, tabId, '/close'), body).then((r) => r.tab)
 }
 
+/** "Har gått" på ett bord utan öppen beställning: borden blir lediga direkt. `left: false` ångrar. */
+export function setGuestLeft(locationId: string, reservationId: string, left: boolean): Promise<{ left: boolean }> {
+  const path = `${base(locationId)}/guests/${encodeURIComponent(reservationId)}/${left ? 'left' : 'returned'}`
+  if (!isApiConfigured()) return mockWrite(path, () => mockGuestLeft(reservationId, left))
+  return post<{ left: boolean }>(path, {})
+}
+
 export function reopenTab(locationId: string, tabId: string, body: { requestId: string }): Promise<Tab> {
   if (!isApiConfigured()) return mockWrite(tabPath(locationId, tabId), () => mockReopen(tabId, body))
   return post<{ tab: Tab }>(tabPath(locationId, tabId, '/reopen'), body).then((r) => r.tab)
@@ -249,6 +257,9 @@ const KNOWN: Record<string, string> = {
   tab_closed: 'Beställningen är redan stängd.',
   table_not_seated: 'Ingen gäst har kommit till bordet. Markera Anlänt i Bokningar eller lägg in en drop-in.',
   guest_moved: 'Gästen sitter vid ett annat bord nu. Välj bord igen.',
+  guest_has_open_order: 'Gästen har en öppen beställning. Stäng den först.',
+  table_taken: 'Bordet har bokats av någon annan, så gästen kan inte flyttas tillbaka. Välj ett annat bord.',
+  booking_changed: 'Någon annan ändrade bokningen. Försök igen.',
   booking_not_found: 'Bokningen finns inte längre. Välj bord igen.',
   reopen_expired: 'Det går bara att ångra inom 15 minuter.',
   tab_full: 'Beställningen är full. Stäng den och öppna en ny för bordet.',

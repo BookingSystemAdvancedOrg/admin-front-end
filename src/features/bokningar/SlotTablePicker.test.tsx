@@ -292,7 +292,8 @@ describe('SlotTablePicker', () => {
     const map = await screen.findByRole('group', { name: 'Bord på Entréplan' })
     expect(map.querySelectorAll('[data-table]')).toHaveLength(3)
     expect(screen.queryByText(/gone/)).toBeNull()
-    expect(loadVersionPlans).toHaveBeenCalledTimes(1)
+    // The version plans are looked up after the map shows (slow CI runners).
+    await waitFor(() => expect(loadVersionPlans).toHaveBeenCalledTimes(1))
     expect(screen.queryByText('Ny bordskarta från den här dagen.')).toBeNull()
   })
 

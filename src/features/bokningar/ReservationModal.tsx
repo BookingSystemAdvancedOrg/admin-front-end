@@ -1,4 +1,6 @@
 import { ChangedNote } from '../../shared/ChangedNote'
+import { canComeBack, stillSeated } from '../bestallningar/table-order/tableState'
+import { setGuestLeft, tabErrorText } from '../bestallningar/table-order/tableOrderApi'
 import { serverChanges } from '../../shared/merge'
 import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
@@ -11,7 +13,8 @@ import {
   NOTES_MAX,
   OVERRIDABLE,
   SOURCE_LABEL,
-  STATUS_CLASS,
+  statusClass,
+  statusLabel,
   STATUS_LABEL,
   availableActions,
   canSendCardLink,
@@ -65,6 +68,8 @@ const HISTORY_ACTION: Record<string, string> = {
   created: 'Bokad',
   edited: 'Ändrad',
   status: 'Status ändrad',
+  left: 'Har gått',
+  returned: 'Tillbaka vid bordet',
   cancelled: 'Avbokad av gästen',
   guarantee_confirmed: 'Kort sparat',
   expired: 'Kortet lades aldrig in - bordet släpptes',
@@ -132,6 +137,7 @@ export function ReservationModal({
   isOwner,
   today,
   order,
+  leaveVia = 'bookings',
   onChanged,
   onClose,
 }: {
@@ -141,6 +147,8 @@ export function ReservationModal({
   today: string
   /** Gästen har kommit: vägen till just den här bokningens bordsbeställning. */
   order?: { label: string; go: () => void }
+  /** Vägen för Har gått: via bordsbeställningen, via bokningen, eller ingen (saknar Beställningar). */
+  leaveVia?: 'orders' | 'bookings' | null
   onChanged: (r: Reservation) => void
   onClose: () => void
 }) {
@@ -230,12 +238,27 @@ export function ReservationModal({
   const cardLink = r.cardLink
   const changedByGuest = guestChange(r)
 
-  const status = (s: 'arrived' | 'reserved' | 'no_show' | 'cancelled', opts = {}) =>
+  const status = (s: 'arrived' | 'left' | 'reserved' | 'no_show' | 'cancelled', opts = {}) =>
     run(() => changeStatus(r.locationId, r.reservationId, s, opts))
+
+  // Med bordsbeställning går det via Beställningar, som vet om en nota är öppen.
+  async function leave() {
+    if (leaveVia !== 'orders') return void status('left')
+    setBusy(true)
+    setError(null)
+    try {
+      await setGuestLeft(r.locationId, r.reservationId, true)
+      onChanged(await getReservation(r.locationId, r.reservationId))
+    } catch (err) {
+      setError(tabErrorText(err).text)
+    } finally {
+      setBusy(false)
+    }
+  }
 
   // En drop-in är anländ från start: ta bort = ångra anlänt och sedan avboka.
   const dropIn = r.source === 'walk_in'
-  const removable = dropIn && (r.status === 'arrived' || (r.status === 'reserved' && panel === 'remove'))
+  const removable = dropIn && ((r.status === 'arrived' && !r.leftAt) || (r.status === 'reserved' && panel === 'remove'))
   const remove = () =>
     run(async () => {
       if (r.status === 'arrived') onChanged(await changeStatus(r.locationId, r.reservationId, 'reserved'))
@@ -260,7 +283,7 @@ export function ReservationModal({
               {dayLabel(r.date)} · {r.startTime}-{r.endTime} · {r.partySize} pers · <TableLinks ids={r.tableIds} labels={labelsFor(r)} date={r.date} />
             </p>
           </div>
-          <span className={`status-badge ${STATUS_CLASS[r.status]}`}>{STATUS_LABEL[r.status]}</span>
+          <span className={`status-badge ${statusClass(r)}`}>{statusLabel(r)}</span>
         </div>
 
         {panel === 'edit' ? (
@@ -417,6 +440,17 @@ export function ReservationModal({
                 {actions.arrive && (
                   <button type="button" className="btn primary square" disabled={busy} onClick={() => status('arrived')}>
                     {r.status === 'no_show' ? 'Gästen kom ändå' : 'Anlänt'}
+                  </button>
+                )}
+                {/* Med en öppen nota går gästen när den stängs i Beställningar. */}
+                {actions.leave && leaveVia && order?.label !== 'Lägg till' && stillSeated(r) && (
+                  <button type="button" className="btn outline square" disabled={busy} onClick={leave}>
+                    Har gått
+                  </button>
+                )}
+                {actions.comeBack && canComeBack(r) && (
+                  <button type="button" className="btn outline square" disabled={busy} onClick={() => status('arrived')}>
+                    Ångra, gästen är kvar
                   </button>
                 )}
                 {actions.undoArrive && (

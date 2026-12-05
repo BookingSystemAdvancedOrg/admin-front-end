@@ -18,6 +18,7 @@ export function SeatConfirm({
   openFor,
   note,
   onTake,
+  onLeft,
   onCancel,
 }: {
   tableLabel: string
@@ -27,6 +28,8 @@ export function SeatConfirm({
   /** One short line above the name ("Flyttad hit"). */
   note?: string
   onTake: () => void
+  /** The guest has paid and gone without an open order: the table becomes free. */
+  onLeft?: () => void
   onCancel: () => void
 }) {
   const ref = useRef<HTMLDivElement>(null)
@@ -67,6 +70,11 @@ export function SeatConfirm({
         <button type="button" className="btn primary square to-seat-go" onClick={onTake}>
           <Icon name="receipt" size={20} /> {openFor !== undefined ? 'Lägg till' : 'Ta beställning'}
         </button>
+        {onLeft && (
+          <button type="button" className="btn outline square to-seat-back" onClick={onLeft}>
+            <Icon name="check" size={18} /> Har gått
+          </button>
+        )}
         <button type="button" className="btn outline square to-seat-back" onClick={onCancel}>
           Fel bord
         </button>

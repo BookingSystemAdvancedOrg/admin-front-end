@@ -164,6 +164,8 @@ export interface Reservation {
   language?: 'sv' | 'en'
   source?: ReservationSource
   status: ReservationStatus
+  /** Gästen har betalat och gått: statusen är kvar anländ men borden är fria igen. */
+  leftAt?: string
   createdAt?: string
   updatedAt?: string
   /** guest = gästen ändrade själv via bokningslänken; annars personalens id. */
@@ -247,7 +249,7 @@ export interface ReservationEdit {
   overrideRule?: boolean
 }
 
-export type StatusAction = 'arrived' | 'reserved' | 'no_show' | 'cancelled'
+export type StatusAction = 'arrived' | 'left' | 'reserved' | 'no_show' | 'cancelled'
 
 // --- labels -----------------------------------------------------------------
 
@@ -263,6 +265,15 @@ export const STATUS_LABEL: Record<ReservationStatus, string> = {
   no_show_charged: 'Uteblev (debiterad)',
   no_show_charge_failed: 'Uteblev (avgiften drogs inte)',
   expired: 'Kort ej lagt in',
+}
+
+/** Bokningens läge i klartext: den som betalat och gått är inte längre "Anlänt". */
+export function statusLabel(r: Pick<Reservation, 'status' | 'leftAt'>): string {
+  return r.status === 'arrived' && r.leftAt ? 'Har gått' : STATUS_LABEL[r.status]
+}
+
+export function statusClass(r: Pick<Reservation, 'status' | 'leftAt'>): string {
+  return r.status === 'arrived' && r.leftAt ? 'cancelled-free' : STATUS_CLASS[r.status]
 }
 
 /** CSS-klass för status-badge (shared/admin.css). */
@@ -408,14 +419,17 @@ export function availableActions(r: Reservation, isOwner: boolean) {
   const p = r.payment
   const charged = r.status === 'no_show_charged' || r.status === 'cancelled_charged'
   const remaining = (p?.amount ?? 0) - (p?.refundedAmount ?? 0)
+  const seated = r.status === 'arrived' && !r.leftAt
   return {
     arrive: r.status === 'reserved' || r.status === 'no_show',
-    undoArrive: r.status === 'arrived',
+    undoArrive: seated,
+    leave: seated,
+    comeBack: r.status === 'arrived' && Boolean(r.leftAt),
     noShow: r.status === 'reserved',
     cancel: r.status === 'reserved' || r.status === 'pending',
     resend: r.status === 'pending' && Boolean(r.guaranteeLink?.canResend),
-    edit: r.status === 'reserved' || r.status === 'arrived',
-    extend: r.status === 'reserved' || r.status === 'arrived',
+    edit: r.status === 'reserved' || seated,
+    extend: r.status === 'reserved' || seated,
     retryCharge:
       r.status === 'no_show_charge_failed' ||
       r.status === 'cancelled_charge_failed' ||
@@ -559,6 +573,10 @@ const ERROR_TEXT: Record<string, string> = {
   already_ended: 'Bokningen är redan över. Den kan inte ändras längre.',
   not_arrivable: 'Den här bokningen kan inte markeras som anländ. Kolla bokningens läge i listan.',
   cannot_undo: 'Det har gått för lång tid, så det går inte att ångra längre.',
+  not_seated: 'Gästen sitter inte vid bordet. Nu syns det senaste.',
+  not_left: 'Gästen sitter redan vid bordet. Nu syns det senaste.',
+  guest_left: 'Gästen har gått, så bokningen kan inte ändras längre.',
+  leave_in_orders: 'Markera Har gått i Beställningar i stället.',
   not_reserved: 'Bara en bokning som fortfarande gäller kan markeras som utebliven.',
   grace_period_not_over:
     'Det är för tidigt. Vänta tills tiden för sena gäster har gått, sedan kan gästen markeras som utebliven.',
@@ -827,9 +845,16 @@ function mockFind(id: string): Reservation {
 
 const MOCK_STATUS: Record<StatusAction, ReservationStatus> = {
   arrived: 'arrived',
+  left: 'arrived',
   reserved: 'reserved',
   no_show: 'no_show',
   cancelled: 'cancelled_by_restaurant',
+}
+
+/** Utan API: gästen går (eller är kvar), som servern (shared/departure.py). */
+export function mockSetLeft(id: string, left: boolean): Reservation {
+  const r = mockFind(id)
+  return mockSave({ ...r, leftAt: left ? new Date().toISOString() : undefined })
 }
 
 /** Utan API: en ny bokning av personalen. Drop-in kommer in redan anländ (gästen står där). */
@@ -1161,7 +1186,12 @@ export function changeStatus(
 ): Promise<Reservation> {
   if (!isApiConfigured()) {
     return Promise.resolve().then(() => {
-      const next = mockSave({ ...mockFind(id), status: MOCK_STATUS[status] })
+      const current = mockFind(id)
+      const next = mockSave({
+        ...current,
+        status: MOCK_STATUS[status],
+        leftAt: status === 'left' ? new Date().toISOString() : undefined,
+      })
       return { ...next, locationId }
     })
   }
@@ -1246,7 +1276,7 @@ export function mockAvailability(
     const s = slot(Math.floor(nowMinute / 5) * 5)
     const taken = new Set(
       mockDayReservations(date)
-        .filter((r) => ACTIVE_STATUSES.includes(r.status) && r.startTime < s.endTime && r.endTime > s.startTime)
+        .filter((r) => ACTIVE_STATUSES.includes(r.status) && !r.leftAt && r.startTime < s.endTime && r.endTime > s.startTime)
         .flatMap((r) => r.tableIds),
     )
     return { slots: [{ ...s, tables: s.tables.filter((t) => !taken.has(t.tableId)) }], day: null }

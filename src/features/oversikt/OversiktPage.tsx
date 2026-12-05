@@ -41,8 +41,8 @@ import { useBookingLabels } from '../../shared/bookingTables'
 import { TableLinks } from '../../shared/TableLinks'
 import {
   ACTIVE_STATUSES,
-  STATUS_CLASS,
-  STATUS_LABEL,
+  statusClass,
+  statusLabel,
   listReservations,
   todayIn,
 } from '../bokningar/bookingsApi'
@@ -418,8 +418,8 @@ export default function OversiktPage() {
                     <span>
                       {r.customerName || 'Gäst'} · <span className="keep-line"><Num>{r.partySize}</Num> pers ·</span> {sample ? tableNames(r.tableIds, SAMPLE_TABLE_LABELS as Map<string, string>) : <TableLinks ids={r.tableIds} labels={labelsFor(r)} date={r.date} />}
                     </span>
-                    <span className={`status-badge ${STATUS_CLASS[r.status]}`}>
-                      {STATUS_LABEL[r.status]}
+                    <span className={`status-badge ${statusClass(r)}`}>
+                      {statusLabel(r)}
                     </span>
                   </li>
                 ))}

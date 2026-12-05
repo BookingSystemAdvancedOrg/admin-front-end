@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Icon } from '../../../shared/Icon'
 import { dishCount } from './cart'
 import type { CartLine } from './cart'
@@ -28,6 +28,16 @@ export function MenuGrid({
   const [category, setCategory] = useState(ALL)
   const [query, setQuery] = useState('')
   const searchRef = useRef<HTMLInputElement>(null)
+  // A new category or search starts at its first dish: further down the page, the
+  // shorter list would otherwise sit hidden above the screen.
+  const menuRef = useRef<HTMLElement>(null)
+  const [picks, setPicks] = useState(0)
+  useLayoutEffect(() => {
+    const el = menuRef.current
+    if (!picks || !el) return
+    const stickLine = parseFloat(getComputedStyle(el).scrollMarginTop) || 0
+    if (el.getBoundingClientRect().top < stickLine) el.scrollIntoView?.({ block: 'start' })
+  }, [picks])
   const stations = useMemo(() => new Map(menu.stations.map((s) => [s.stationId, s])), [menu.stations])
   const categories = menu.categories.filter((c) => menu.items.some((i) => i.categoryId === c.categoryId))
 
@@ -67,7 +77,7 @@ export function MenuGrid({
   )
 
   return (
-    <section className="to-menu" aria-label="Meny">
+    <section ref={menuRef} className="to-menu" aria-label="Meny">
       <div className="to-menu-bar">
         <label className="field-shell to-search">
           <Icon name="search" size={18} />
@@ -79,7 +89,10 @@ export function MenuGrid({
             placeholder="Sök rätt…"
             autoComplete="off"
             enterKeyHint="done"
-            onChange={(e) => setQuery(e.target.value)}
+            onChange={(e) => {
+              setQuery(e.target.value)
+              setPicks((n) => n + 1)
+            }}
             onKeyDown={(e) => {
               if (e.key === 'Enter' && visible.length === 1) {
                 e.preventDefault()
@@ -103,6 +116,7 @@ export function MenuGrid({
               onClick={() => {
                 setQuery('')
                 setCategory(c.categoryId)
+                setPicks((n) => n + 1)
               }}
             >
               {c.name}

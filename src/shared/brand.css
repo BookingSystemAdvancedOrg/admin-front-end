@@ -1525,9 +1525,22 @@ html.is-saving .btn:disabled {
   inline-size: var(--bg-chip);
   block-size: var(--bg-chip);
   border-radius: var(--r-pill);
+  z-index: 2;
+  padding: 0;
+  border: 0;
   background: var(--ink);
   color: var(--surface);
-  pointer-events: none;
+  cursor: pointer;
+}
+/* Träffytan är större än bocken, för fingret. */
+.bg-check::after {
+  content: '';
+  position: absolute;
+  inset: -0.5rem;
+}
+.bg-check:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px var(--field-ring);
 }
 .bg-check svg {
   inline-size: 60%;

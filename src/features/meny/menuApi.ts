@@ -5,6 +5,8 @@ import { ALLERGENS } from './data'
 import type { Allergen, Dish, DishComponent, MenuCategoryEntry, OptionGroup } from './data'
 import { clampFocus, isCentre, sameFocus } from './imageFocus'
 import type { ImageFocus } from './imageFocus'
+import { normalizeServing } from './serving'
+import type { ServingPeriod } from './serving'
 
 /**
  * Klient mot backendens meny-endpoints (openapi.yaml, Menu/Media-taggarna):
@@ -47,6 +49,8 @@ export interface MenuItem {
   availableUntil?: string | null
   /** Paus (UTC) som slutar av sig själv; null/saknas = tills vidare. Bara när active är false. */
   inactiveUntil?: string | null
+  /** Serveringstider (platsens tid); null/saknas = alltid. */
+  serving?: ServingPeriod[] | null
   /** Bongens station; "none" = ingen bong; null = kategorins. */
   station?: string | null
   components?: DishComponent[]
@@ -88,6 +92,8 @@ export interface MenuItemCreate {
   availableUntil?: string | null
   /** Paus (UTC) som slutar av sig själv; null = tills vidare. Skickas bara när active är false. */
   inactiveUntil?: string | null
+  /** null eller tom rensar. Skickas bara när rätten har eller får serveringstider. */
+  serving?: ServingPeriod[] | null
   station?: string | null
   /** null eller tom rensar. */
   components?: DishComponent[] | null
@@ -144,6 +150,7 @@ export function toDish(item: MenuItem): Dish {
     availableFrom: item.availableFrom ?? null,
     availableUntil: item.availableUntil ?? null,
     inactiveUntil: item.inactiveUntil ?? null,
+    serving: normalizeServing(item.serving),
     station: item.station ?? null,
     components: item.components ?? [],
     allergens: (item.allergens ?? []).filter((a): a is Allergen => (ALLERGENS as readonly string[]).includes(a)),
@@ -168,6 +175,7 @@ export function dishAsCreate(d: Dish): MenuItemCreate {
     name: d.name, description: d.description, price: d.price, category: d.category, imageKey: d.imageKey ?? null,
     active: d.active, alcohol: d.alcohol, availableFrom: d.availableFrom ?? null, availableUntil: d.availableUntil ?? null,
     inactiveUntil: d.inactiveUntil ?? null,
+    serving: d.serving ?? null,
     station: d.station ?? null, components: d.components ?? [], allergens: d.allergens ?? [], options: d.options ?? [],
     ...(d.imageFocus ? { imageFocus: d.imageFocus } : {}),
   }
@@ -198,6 +206,9 @@ export function dishChanges(original: Dish, next: MenuItemCreate): MenuItemUpdat
     if (original.inactiveUntil) updates.inactiveUntil = null
   } else if (next.inactiveUntil !== undefined && next.inactiveUntil !== (original.inactiveUntil ?? null)) {
     updates.inactiveUntil = next.inactiveUntil
+  }
+  if (next.serving !== undefined && JSON.stringify(normalizeServing(next.serving)) !== JSON.stringify(normalizeServing(original.serving))) {
+    updates.serving = normalizeServing(next.serving)
   }
   if (next.station !== undefined && next.station !== (original.station ?? null)) updates.station = next.station
   if (next.components !== undefined && JSON.stringify(next.components ?? []) !== JSON.stringify(original.components ?? [])) {
@@ -332,7 +343,7 @@ function toFriendlyMenuError(err: unknown): Error {
 const MENU_FIELDS: Record<string, string> = {
   name: 'namnet', description: 'beskrivningen', price: 'priset', category: 'kategorin',
   allergens: 'allergenerna', imageUrl: 'bilden', imageFocus: 'bildens fokus', availableFrom: 'schemats start', availableUntil: 'schemats slut', inactiveUntil: 'pausen',
-  schedule: 'schemat', vatRate: 'momsen', options: 'tillvalen', sortOrder: 'ordningen',
+  serving: 'serveringstiderna', schedule: 'schemat', vatRate: 'momsen', options: 'tillvalen', sortOrder: 'ordningen',
 }
 
 async function call<T>(fn: () => Promise<T>): Promise<T> {

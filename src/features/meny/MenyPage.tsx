@@ -83,12 +83,12 @@ export default function MenyPage() {
       cancelled = true
     }
   }, [ordering, locationId])
-  // Schemats status räknas om varje minut, så badgen byter utan omladdning.
+  // Schemats status räknas om varje hel minut, så badgen byter utan omladdning.
   const [now, setNow] = useState(() => new Date())
   useEffect(() => {
-    const id = window.setInterval(() => setNow(new Date()), 60_000)
-    return () => window.clearInterval(id)
-  }, [])
+    const id = window.setTimeout(() => setNow(new Date()), 60_000 - (Date.now() % 60_000))
+    return () => window.clearTimeout(id)
+  }, [now])
   const [dishes, setDishes] = useState<Dish[]>([])
   // En paus som går ut: raden blir Aktiv när tiden är ute, utan omladdning.
   const nextPauseEnd = dishes.reduce<number | null>((min, d) => {
@@ -205,7 +205,7 @@ export default function MenyPage() {
   // medan platsen letas upp eller medan menyn för en känd plats laddas.
   const fetching = resolvingLocation || (Boolean(locationId) && loading)
   // "Aktiva" = syns för gäster just nu (växeln på och inom schemat).
-  const visibleDishes = dishes.filter((d) => dishStatus(d, now) === 'active')
+  const visibleDishes = dishes.filter((d) => dishStatus(d, now, timeZone) === 'active')
   const activeCount = visibleDishes.length
   const withImage = dishes.filter((d) => d.imageKey).length
   const avgPrice = activeCount
@@ -283,7 +283,7 @@ export default function MenyPage() {
       return false
     }
     if (filterCategory !== 'alla' && d.category !== filterCategory) return false
-    if (!matchesStatus(filterStatus, dishStatus(d, now))) return false
+    if (!matchesStatus(filterStatus, dishStatus(d, now, timeZone))) return false
     if (priceMin !== null && Number.isFinite(priceMin) && d.price < priceMin) {
       return false
     }
@@ -397,6 +397,8 @@ export default function MenyPage() {
       desired.imageFocus = values.imageFocus
     }
 
+    // Serveringstider likadant: bara när rätten har eller får sådana.
+    if (values.serving || editBase?.serving) desired.serving = values.serving
     if (modal?.mode === 'edit') {
       const base = modal.base
       // Bara det du ändrat sedan dialogen öppnades; API:t kräver minst ett fält.
@@ -512,6 +514,7 @@ export default function MenyPage() {
               >
                 <option value="alla">Alla</option>
                 <option value="active">Aktiva</option>
+                <option value="resting">Inte nu</option>
                 <option value="scheduled">Schemalagda</option>
                 <option value="expired">Utgångna</option>
                 <option value="inactive">Inaktiva</option>

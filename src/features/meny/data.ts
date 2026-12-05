@@ -9,6 +9,7 @@
 
 import type { Allergen } from '../catering/cateringApi'
 import type { ImageFocus } from './imageFocus'
+import type { ServingPeriod } from './serving'
 import type { Course } from '../bestallningar/table-order/types'
 
 /** API:ts categoryId. */
@@ -85,6 +86,8 @@ export interface Dish {
   availableUntil: string | null
   /** Paus som går ut av sig själv (UTC); null/saknas = tills vidare. Gäller bara när active är false. */
   inactiveUntil?: string | null
+  /** Serveringstider (serving.ts); null/saknas = alltid. */
+  serving?: ServingPeriod[] | null
   /** Bongens station (Inställningar, Beställning, Skrivare och stationer), "none" = ingen bong, null/saknas = kategorins. */
   station?: string | null
   /** En meny/combo: delarna får var sin bong; en del utan station följer rätten. */

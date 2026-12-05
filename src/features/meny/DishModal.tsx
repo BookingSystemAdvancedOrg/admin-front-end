@@ -16,6 +16,9 @@ import { effectiveActive, pausePresetOf, resolvePause, utcToZonedInput, zonedInp
 import type { PauseChoice } from './schedule'
 import { PauseOptions } from './PauseOptions'
 import { DateTimeInput } from '../../shared/DateInput'
+import { Choice, ServingSection, toPeriodDrafts } from './ServingSection'
+import { normalizeServing, periodError } from './serving'
+import type { ServingPeriod } from './serving'
 import { Slot } from '../../shared/slots'
 import ModalOverlay from '../../shared/ModalOverlay'
 import { DishImageField } from './DishImageField'
@@ -50,6 +53,8 @@ export interface DishFormValues {
   availableUntil: string | null
   /** Paus (UTC) som går ut av sig själv; null = tills vidare. Bara när active är false. */
   inactiveUntil: string | null
+  /** Serveringstider (platsens tid); null = alltid. */
+  serving: ServingPeriod[] | null
   /** Bongens station, "none" = ingen bong, null = kategorins. */
   station: string | null
   /** Meny/combo: delarna (tomma namn är borttagna). */
@@ -142,8 +147,11 @@ export function DishModal({
   const [initialUntil] = useState(() => utcToZonedInput(initial?.availableUntil ?? null, timeZone))
   const [fromInput, setFromInput] = useState(initialFrom)
   const [untilInput, setUntilInput] = useState(initialUntil)
-  // Schemat är ett tillval: stängt tills någon vill begränsa när rätten syns.
-  const [scheduleOn, setScheduleOn] = useState(Boolean(initialFrom || initialUntil))
+  // Gäller: tills vidare (inget slutdatum) om inget annat valts. Startdatumet visas bara när det används.
+  const [untilMode, setUntilMode] = useState<'forever' | 'date'>(initialUntil ? 'date' : 'forever')
+  const [fromShown, setFromShown] = useState(Boolean(initialFrom))
+  const [servingMode, setServingMode] = useState<'always' | 'chosen'>(initial?.serving?.length ? 'chosen' : 'always')
+  const [periods, setPeriods] = useState(() => toPeriodDrafts(initial?.serving))
   const [station, setStation] = useState<string>(initial?.station ?? '')
   const [parts, setParts] = useState<DishComponent[]>(initial?.components ?? [])
   const [routing, setRouting] = useState<TicketRouting | null>(null)
@@ -164,7 +172,8 @@ export function DishModal({
   // Ändrat något i formuläret? Då frågar ett klick utanför eller Escape först.
   const snapshot = JSON.stringify([
     name, description, category, allergens, optionDrafts, removeImage, price, active, pauseChoice, alcohol,
-    imageFile ? [imageFile.name, imageFile.size] : null, imageFocus, fromInput, untilInput, scheduleOn, station, parts,
+    imageFile ? [imageFile.name, imageFile.size] : null, imageFocus, fromInput, untilMode, untilMode === 'date' ? untilInput : '',
+    servingMode, servingMode === 'chosen' ? periods : null, station, parts,
   ])
   const [initialSnapshot] = useState(snapshot)
   // Spara följer ändringarna: avstängd tills något skiljer sig från det dialogen öppnades med.
@@ -199,7 +208,12 @@ export function DishModal({
   const nameError = validateDishName(name)
   const optionsResult = draftToGroups(optionDrafts)
   const availableFrom = scheduleValue(fromInput, initialFrom, initial?.availableFrom ?? null, timeZone)
-  const availableUntil = scheduleValue(untilInput, initialUntil, initial?.availableUntil ?? null, timeZone)
+  const untilMissing = untilMode === 'date' && !untilInput
+  const availableUntil =
+    untilMode === 'forever' ? null : untilMissing ? undefined : scheduleValue(untilInput, initialUntil, initial?.availableUntil ?? null, timeZone)
+  const untilGap = availableUntil === undefined && !untilMissing
+  const serving = servingMode === 'chosen' ? normalizeServing(periods) : null
+  const servingValid = servingMode === 'always' || (periods.length > 0 && periods.every((p) => !periodError(p)))
   const orderError =
     availableFrom && availableUntil && Date.parse(availableUntil) <= Date.parse(availableFrom)
       ? 'Sluttiden är före starttiden. Välj en sluttid efter starten.'
@@ -215,7 +229,7 @@ export function DishModal({
   const inactiveUntil = active ? null : keepPause ? storedPause : pauseResult.until
   const pauseOk = active || keepPause || (pauseResult.until !== undefined && !pauseResult.error)
   const scheduleValid = availableFrom !== undefined && availableUntil !== undefined && !orderError
-  const valid = !nameError && !priceError && !optionsResult.error && scheduleValid && pauseOk
+  const valid = !nameError && !priceError && !optionsResult.error && scheduleValid && pauseOk && servingValid
   // Ändrat på annat håll sedan dialogen öppnades (bara fält som skiljer sig från formuläret).
   const drift = initial ? serverChanges(initial, latest, ['name', 'description', 'price', 'category', 'active']) : {}
   const driftName = drift.name !== undefined && drift.name !== name.trim() ? drift.name : undefined
@@ -242,6 +256,7 @@ export function DishModal({
         availableFrom,
         availableUntil,
         inactiveUntil,
+        serving,
         station: station || null,
         components: parts
           .map((p) => ({ name: p.name.trim(), ...(p.station ? { station: p.station } : {}) }))
@@ -252,7 +267,8 @@ export function DishModal({
     } catch (err) {
       setError(errorText(err, 'Rätten sparades inte.'))
       focusErrorField(err, {
-        name: 'dish-name', description: 'dish-description', category: 'dish-category', price: 'dish-price',
+        name: 'dish-name', description: 'dish-description', category: 'dish-category', price: 'dish-price', serving: 'dish-serving',
+        availableFrom: 'dish-available-from', availableUntil: 'dish-available-until',
       })
     } finally {
       setBusy(false)
@@ -390,6 +406,69 @@ export function DishModal({
           <PauseOptions value={pauseChoice} onChange={setPauseChoice} now={new Date()} timeZone={timeZone} disabled={busy} />
         )}
 
+        <ServingSection
+          mode={servingMode}
+          periods={periods}
+          timeZone={timeZone}
+          onMode={setServingMode}
+          onChange={setPeriods}
+        />
+
+        <fieldset className="dish-serving dish-validity">
+          <legend>
+            Gäller
+            <InfoTooltip label="Gäller">
+              Hur länge rätten finns på menyn. Tills vidare: tills du ändrar. Till datum: rätten är borta på till-tiden (till 14:00 = borta 14:00). Tiderna gäller platsens tid ({timeZone}).
+            </InfoTooltip>
+          </legend>
+          <Choice
+            label="Gäller"
+            value={untilMode}
+            options={[
+              { value: 'forever', label: 'Tills vidare' },
+              { value: 'date', label: 'Till datum' },
+            ]}
+            onChange={setUntilMode}
+          />
+          {untilMode === 'date' && (
+            <div className="form-field">
+              <label htmlFor="dish-available-until">Visas till</label>
+              <DateTimeInput
+                id="dish-available-until" timeLabel="Visas till, tid"
+                value={untilInput}
+                onChange={(e) => setUntilInput(e.target.value)}
+                aria-invalid={untilGap || orderError ? true : undefined}
+                aria-describedby={untilMissing || untilGap || orderError ? 'dish-until-error' : undefined}
+              />
+              {untilMissing && <p id="dish-until-error" className="dish-serving-empty">Välj datum och tid.</p>}
+              {(untilGap || orderError) && (
+                <p id="dish-until-error" className="form-error">{untilGap ? GAP_ERROR : orderError}</p>
+              )}
+            </div>
+          )}
+          {fromShown ? (
+            <div className="form-field">
+              <label htmlFor="dish-available-from">Visas från</label>
+              <DateTimeInput
+                id="dish-available-from" timeLabel="Visas från, tid"
+                value={fromInput}
+                onChange={(e) => setFromInput(e.target.value)}
+                aria-invalid={availableFrom === undefined ? true : undefined}
+                aria-describedby={availableFrom === undefined ? 'dish-from-error' : undefined}
+              />
+              {availableFrom === undefined && <p id="dish-from-error" className="form-error">{GAP_ERROR}</p>}
+              <button type="button" className="link-action dish-from-toggle" onClick={() => { setFromInput(''); setFromShown(false) }}>
+                Ta bort startdatum
+              </button>
+            </div>
+          ) : (
+            <button type="button" className="link-action dish-from-toggle" onClick={() => setFromShown(true)}>
+              Välj startdatum
+            </button>
+          )}
+          {scheduleWarning && <p className="dish-schedule-warning">{scheduleWarning}</p>}
+        </fieldset>
+
         <div className="toggle-row">
           <span className="toggle-row-label">
             Innehåller alkohol
@@ -460,73 +539,6 @@ export function DishModal({
             </button>
           )}
         </fieldset>
-
-        <div className="toggle-row">
-          <span className="toggle-row-label">
-            Bara under en viss tid
-          </span>
-          <button
-            type="button"
-            role="switch"
-            aria-checked={scheduleOn}
-            aria-controls={scheduleOn ? 'dish-schedule' : undefined}
-            aria-label="Bara under en viss tid"
-            className="switch"
-            onClick={() => {
-              // av = rätten syns hela tiden igen, så tiderna töms
-              if (scheduleOn) {
-                setFromInput('')
-                setUntilInput('')
-              }
-              setScheduleOn((on) => !on)
-            }}
-          />
-        </div>
-
-        {scheduleOn && (
-          <fieldset className="dish-schedule" id="dish-schedule">
-            <legend className="sr-only">När rätten visas</legend>
-            <div className="dish-schedule-help">
-              Svensk tid
-              <InfoTooltip label="Tider">
-                Lämna en ruta tom för ingen gräns åt det hållet. Rätten är borta på till-tiden (till 14:00 = borta 14:00). Svensk tid ({timeZone}).
-              </InfoTooltip>
-            </div>
-            <div className="form-grid">
-              <div className="form-field">
-                <label htmlFor="dish-available-from">Visas från</label>
-                <DateTimeInput
-                  id="dish-available-from" timeLabel="Visas från, tid"
-                  value={fromInput}
-                  onChange={(e) => setFromInput(e.target.value)}
-                  aria-invalid={availableFrom === undefined ? true : undefined}
-                  aria-describedby={availableFrom === undefined ? 'dish-from-error' : undefined}
-                />
-                {availableFrom === undefined && (
-                  <p id="dish-from-error" className="form-error">{GAP_ERROR}</p>
-                )}
-              </div>
-              <div className="form-field">
-                <label htmlFor="dish-available-until">Visas till</label>
-                <DateTimeInput
-                  id="dish-available-until" timeLabel="Visas till, tid"
-                  value={untilInput}
-                  onChange={(e) => setUntilInput(e.target.value)}
-                  aria-invalid={availableUntil === undefined || orderError ? true : undefined}
-                  aria-describedby={
-                    availableUntil === undefined || orderError ? 'dish-until-error' : undefined
-                  }
-                />
-                {(availableUntil === undefined || orderError) && (
-                  <p id="dish-until-error" className="form-error">
-                    {availableUntil === undefined ? GAP_ERROR : orderError}
-                  </p>
-                )}
-              </div>
-            </div>
-            {scheduleWarning && <p className="dish-schedule-warning">{scheduleWarning}</p>}
-          </fieldset>
-        )}
 
         {error && (
           <div className="dish-save-error">

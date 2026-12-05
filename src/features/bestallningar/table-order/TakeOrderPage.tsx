@@ -644,6 +644,8 @@ export default function TakeOrderPage() {
           const id = err.details?.menuItemId
           const name = lines.find((l) => l.menuItemId === id)?.name
           if (name) setError(`${name} går inte att beställa just nu. Ta bort den och skicka igen.`)
+          // A serving period may just have ended: fetch the menu now, not on the next pulse.
+          getTabMenu(locationId).then(setMenu, () => undefined)
         }
         // The guest is not where staff confirmed them: ask the booking again (moved card).
         if (code === 'guest_moved' || code === 'table_not_seated' || code === 'booking_not_found') setNamedTry((n) => n + 1)

@@ -5,10 +5,12 @@ import type { Dish } from './data'
 import { dishStatus, dishStatusLabel, effectiveActive } from './schedule'
 import type { DishStatus } from './schedule'
 import { DishThumb } from './DishThumb'
+import { servingLabel } from './serving'
 import { isRowOpenKey, shouldOpenRow } from './rowClick'
 
 const STATUS_BADGE: Record<DishStatus, string> = {
   active: 'reserved',
+  resting: 'waiting',
   scheduled: 'arrived',
   expired: 'waiting',
   off: 'cancelled-free',
@@ -54,7 +56,8 @@ export function DishRow({
   onDelete: (dish: Dish) => void
   onPreview: (dish: Dish) => void
 }) {
-  const status = dishStatus(dish, now)
+  const status = dishStatus(dish, now, timeZone)
+  const hours = servingLabel(dish.serving)
   return (
     <tr
       className={canEdit ? 'dish-row' : undefined}
@@ -77,6 +80,7 @@ export function DishRow({
       <td className="cell-strong">
         {dish.name}
         {dish.description && <div className="cell-muted">{dish.description}</div>}
+        {hours && <div className="dish-hours">{hours}</div>}
       </td>
       <td>
         <span className={`status-badge${categoryTone >= 0 ? ` cat-tone-${categoryTone % 4}` : ''}`}>{categoryLabel}</span>

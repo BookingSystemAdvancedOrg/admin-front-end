@@ -21,6 +21,8 @@ import type {
   TicketStatus,
   VoidReason,
 } from './types'
+import { LUNCH, servedAt } from '../../meny/serving'
+import type { ServingPeriod } from '../../meny/serving'
 
 /**
  * In-memory table orders for local development without an API
@@ -94,6 +96,13 @@ function dish(
   }
 }
 
+/** Example serving hours: the buffet is lunch only, like a dish with serveringstider in Meny. */
+const SERVING: Record<string, ServingPeriod[]> = { 'm-buffe': [LUNCH] }
+
+function servedNow(menuItemId: string, now: number): boolean {
+  return servedAt(SERVING[menuItemId], new Date(now), ZONE)
+}
+
 export function mockMenu(): TabMenu {
   return {
     categories: [
@@ -108,6 +117,7 @@ export function mockMenu(): TabMenu {
       dish('m-skagen', 'Toast Skagen', 165, 'starters', 'starters', { allergens: ['Skaldjur', 'Gluten', 'Ägg'] }),
       dish('m-lojrom', 'Löjromstoast', 195, 'starters', 'starters', { allergens: ['Fisk', 'Gluten', 'Mjölk'] }),
       dish('m-burrata', 'Burrata', 145, 'starters', 'starters', { allergens: ['Mjölk'] }),
+      dish('m-buffe', 'Lunchbuffé', 135, 'mains', 'mains'),
       dish('m-oxfile', 'Oxfilé', 325, 'mains', 'mains', {
         options: [
           {
@@ -422,7 +432,7 @@ function buildItems(s: Store, items: NewItem[], now: number, tab: StoredTab): Ta
   const menu = mockMenu()
   return items.map((n) => {
     const m = menu.items.find((i) => i.menuItemId === n.menuItemId)
-    if (!m) {
+    if (!m || !servedNow(m.menuItemId, now)) {
       throw new ApiError(409, 'menu_item_unavailable', {
         code: 'menu_item_unavailable',
         fromServer: true,
@@ -542,7 +552,10 @@ export function mockGetTab(tabId: string): Promise<Tab> {
 }
 
 export function mockGetMenu(): Promise<TabMenu> {
-  return later(() => mockMenu())
+  return later(() => {
+    const menu = mockMenu()
+    return { ...menu, items: menu.items.filter((i) => servedNow(i.menuItemId, Date.now())) }
+  })
 }
 
 export function mockClosed(): Promise<Tab[]> {

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import { DishModal } from './DishModal'
@@ -163,9 +163,9 @@ describe('DishModal pause', () => {
   it('shows the pause options only while the switch is off, and saves the choice', async () => {
     const user = userEvent.setup()
     const onSave = open(DISH)
-    expect(screen.queryByRole('radiogroup')).toBeNull()
+    expect(screen.queryByRole('radiogroup', { name: 'Avaktivera till' })).toBeNull()
     await user.click(screen.getByRole('switch', { name: 'Aktiv' }))
-    expect(screen.getByRole('radio', { name: 'Tills vidare' })).toHaveAttribute('aria-checked', 'true')
+    expect(within(screen.getByRole('radiogroup', { name: 'Avaktivera till' })).getByRole('radio', { name: 'Tills vidare' })).toHaveAttribute('aria-checked', 'true')
     await user.click(screen.getByRole('radio', { name: 'I morgon' }))
     await user.click(screen.getByRole('button', { name: 'Spara ändringar' }))
     expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ active: false, inactiveUntil: expect.stringMatching(/T0[34]:00:00Z$/) }))
@@ -177,7 +177,7 @@ describe('DishModal pause', () => {
     const onSave = open({ ...DISH, active: false, inactiveUntil: until })
     expect(screen.getByRole('radio', { name: 'Välj datum och tid' })).toHaveAttribute('aria-checked', 'true')
     await user.click(screen.getByRole('switch', { name: 'Aktiv' }))
-    expect(screen.queryByRole('radiogroup')).toBeNull()
+    expect(screen.queryByRole('radiogroup', { name: 'Avaktivera till' })).toBeNull()
     await user.click(screen.getByRole('button', { name: 'Spara ändringar' }))
     expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ active: true, inactiveUntil: null }))
   })
@@ -194,6 +194,6 @@ describe('DishModal pause', () => {
   it('a lapsed pause opens with the switch on', () => {
     open({ ...DISH, active: false, inactiveUntil: '2026-11-01T10:00:00Z' })
     expect(screen.getByRole('switch', { name: 'Aktiv' })).toHaveAttribute('aria-checked', 'true')
-    expect(screen.queryByRole('radiogroup')).toBeNull()
+    expect(screen.queryByRole('radiogroup', { name: 'Avaktivera till' })).toBeNull()
   })
 })

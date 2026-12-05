@@ -3,8 +3,11 @@
  * ("...Z"), adminen visar och tar emot tider i platsens tidszon via
  * <input type="datetime-local"> ("YYYY-MM-DDTHH:mm"). Samma regel som
  * backenden (application shared/menu.py): rätten syns när den är aktiv och
- * från <= nu < till - till-tiden är inte med.
+ * från <= nu < till - till-tiden är inte med. Serveringstiderna (serving.ts)
+ * gäller ovanpå det.
  */
+import { servedAt } from './serving'
+import type { ServingPeriod } from './serving'
 
 function wallClockMs(instantMs: number, timeZone: string): number {
   const parts = Object.fromEntries(
@@ -60,7 +63,7 @@ export function scheduleLabel(iso: string, timeZone: string): string {
   }).format(new Date(iso))
 }
 
-export type DishStatus = 'active' | 'scheduled' | 'expired' | 'off'
+export type DishStatus = 'active' | 'resting' | 'scheduled' | 'expired' | 'off'
 
 export interface Schedulable {
   active: boolean
@@ -68,6 +71,8 @@ export interface Schedulable {
   inactiveUntil?: string | null
   availableFrom?: string | null
   availableUntil?: string | null
+  /** Serveringstider; null/saknas = alltid. */
+  serving?: ServingPeriod[] | null
 }
 
 /**
@@ -84,17 +89,19 @@ export function effectiveActive(dish: Schedulable, now: Date): boolean {
 }
 
 /** Vad gästen ser just nu. Av-växeln vinner, tills en paus med tid har gått ut. */
-export function dishStatus(dish: Schedulable, now: Date): DishStatus {
+export function dishStatus(dish: Schedulable, now: Date, timeZone = 'Europe/Stockholm'): DishStatus {
   if (!effectiveActive(dish, now)) return 'off'
   if (dish.availableFrom && now.getTime() < Date.parse(dish.availableFrom)) return 'scheduled'
   if (dish.availableUntil && now.getTime() >= Date.parse(dish.availableUntil)) return 'expired'
-  return 'active'
+  return servedAt(dish.serving, now, timeZone) ? 'active' : 'resting'
 }
 
 export function dishStatusLabel(dish: Schedulable, now: Date, timeZone: string): string {
-  switch (dishStatus(dish, now)) {
+  switch (dishStatus(dish, now, timeZone)) {
     case 'off':
       return dish.inactiveUntil ? `Av till ${scheduleLabel(dish.inactiveUntil, timeZone)}` : 'Av'
+    case 'resting':
+      return 'Inte nu'
     case 'scheduled':
       return `Schemalagd (startar ${scheduleLabel(dish.availableFrom!, timeZone)})`
     case 'expired':
@@ -104,7 +111,7 @@ export function dishStatusLabel(dish: Schedulable, now: Date, timeZone: string):
   }
 }
 
-export type StatusFilter = 'alla' | 'active' | 'scheduled' | 'expired' | 'inactive'
+export type StatusFilter = 'alla' | 'active' | 'resting' | 'scheduled' | 'expired' | 'inactive'
 
 /** Status-filtret: "Aktiva" = syns för gäster nu, "Inaktiva" = avstängda.
  * Utan schema blir det samma resultat som det gamla aktiv/inaktiv-filtret. */

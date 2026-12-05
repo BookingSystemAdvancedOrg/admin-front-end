@@ -471,7 +471,7 @@ function ImportModal({ locationId, dishes, onImport, onCancel }: {
           .map((m) => ({ id: m.menuItemId, name: m.name, description: m.description, price: Number(m.price),
             imageKey: m.imageKey || null, imageFocus: m.imageFocus ?? null }))
       } catch {
-        return (await getPublicMenu(locationId)).filter((m) => !m.alcohol)
+        return (await getPublicMenu(locationId, { includeUnavailable: true })).filter((m) => !m.alcohol)
           .map((m) => ({ id: m.menuItemId, name: m.name, description: m.description ?? '', price: Number(m.price),
             imageKey: m.imageKey || null, imageFocus: m.imageFocus ?? null }))
       }

@@ -5,7 +5,8 @@ import type { Dish } from './data'
 import { dishStatus, dishStatusLabel, effectiveActive } from './schedule'
 import type { DishStatus } from './schedule'
 import { DishThumb } from './DishThumb'
-import { servingLabel } from './serving'
+import { effectiveServing, servingLabel } from './serving'
+import type { ServingPeriod } from './serving'
 import { isRowOpenKey, shouldOpenRow } from './rowClick'
 
 const STATUS_BADGE: Record<DishStatus, string> = {
@@ -37,12 +38,15 @@ export function DishRow({
   onPreview,
   categoryLabel,
   categoryTone = -1,
+  categoryServing,
 }: {
   dish: Dish
   /** Kategorins namn (platsens egna kategorier). */
   categoryLabel: string
   /** Kategorins plats i listan, för färgen; -1 = neutral. */
   categoryTone?: number
+  /** Kategorins serveringstider: gäller när rätten saknar egna. */
+  categoryServing?: ServingPeriod[] | null
   index: number
   now: Date
   timeZone: string
@@ -56,8 +60,10 @@ export function DishRow({
   onDelete: (dish: Dish) => void
   onPreview: (dish: Dish) => void
 }) {
-  const status = dishStatus(dish, now, timeZone)
-  const hours = servingLabel(dish.serving)
+  const serving = effectiveServing(dish.serving, categoryServing)
+  const timed = { ...dish, serving }
+  const status = dishStatus(timed, now, timeZone)
+  const hours = servingLabel(serving)
   return (
     <tr
       className={canEdit ? 'dish-row' : undefined}
@@ -104,10 +110,10 @@ export function DishRow({
           <span className={`status-badge ${STATUS_BADGE[status]}`}>
             {status === 'off' && canEdit && onPause ? (
               <button type="button" className="link-action dish-pause-link" disabled={busy} onClick={() => onPause(dish)}>
-                {dishStatusLabel(dish, now, timeZone)}
+                {dishStatusLabel(timed, now, timeZone)}
               </button>
             ) : (
-              dishStatusLabel(dish, now, timeZone)
+              dishStatusLabel(timed, now, timeZone)
             )}
           </span>
         </span>

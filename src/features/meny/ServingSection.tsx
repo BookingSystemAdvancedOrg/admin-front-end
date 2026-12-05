@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { TimeInput } from '../../shared/DateInput'
 import { InfoTooltip } from '../../shared/InfoTooltip'
 import { DAY_NAMES, DINNER, LUNCH, MAX_PERIODS, periodError } from './serving'
@@ -19,7 +20,7 @@ export function Choice<T extends string>({
 }: {
   label: string
   value: T
-  options: { value: T; label: string }[]
+  options: { value: T; label: ReactNode }[]
   onChange: (next: T) => void
 }) {
   return (
@@ -49,14 +50,23 @@ export function Choice<T extends string>({
   )
 }
 
-/** Serveringstider i rättens dialog: alltid, eller valda dagar och tider. */
+/** Serveringstider i rättens och kategorins dialog: alltid, eller valda dagar och tider. */
 export function ServingSection({
+  id = 'dish-serving',
+  info,
+  alwaysLabel = 'Alltid',
   mode,
   periods,
   timeZone,
   onMode,
   onChange,
 }: {
+  /** Fältets id (fokus vid sparfel) och förled för periodernas. */
+  id?: string
+  /** Texten i (i), före raden om platsens tid. */
+  info?: ReactNode
+  /** Första valet när det betyder något annat än alltid (rätten följer kategorin). */
+  alwaysLabel?: ReactNode
   mode: 'always' | 'chosen'
   periods: PeriodDraft[]
   timeZone: string
@@ -70,18 +80,18 @@ export function ServingSection({
     onChange(periods.map((p) => (p.key === key ? { ...p, ...next } : p)))
 
   return (
-    <fieldset className="dish-serving" id="dish-serving" tabIndex={-1}>
+    <fieldset className="dish-serving" id={id} tabIndex={-1}>
       <legend>
         Serveringstider
         <InfoTooltip label="Serveringstider">
-          Utanför tiderna syns rätten inte för gästerna och går inte att beställa. Går en tid över midnatt (till exempel 17:00 till 02:00) hör den till dagen den börjar. Catering påverkas inte. Tiderna gäller platsens tid ({timeZone}).
+          {info ?? 'Utanför tiderna går rätten inte att beställa.'} Går en tid över midnatt (till exempel 17:00 till 02:00) hör den till dagen den börjar. Catering påverkas inte. Tiderna gäller platsens tid ({timeZone}).
         </InfoTooltip>
       </legend>
       <Choice
         label="Serveringstider"
         value={mode}
         options={[
-          { value: 'always', label: 'Alltid' },
+          { value: 'always', label: alwaysLabel },
           { value: 'chosen', label: 'Valda dagar och tider' },
         ]}
         onChange={onMode}
@@ -90,7 +100,8 @@ export function ServingSection({
         <>
           {periods.map((p, i) => {
             const problem = periodError(p)
-            const errorId = `dish-period-${p.key}-error`
+            const prefix = `${id}-period-${p.key}`
+            const errorId = `${prefix}-error`
             // En ny, tom rad klagar inte förrän något är ifyllt.
             const shown = problem && (p.days.length > 0 || p.from || p.to) ? problem : null
             const overnight = !problem && p.to < p.from
@@ -114,9 +125,9 @@ export function ServingSection({
                 </div>
                 <div className="dish-times">
                   <div className="form-field">
-                    <label htmlFor={`dish-period-${p.key}-from`}>Från</label>
+                    <label htmlFor={`${prefix}-from`}>Från</label>
                     <TimeInput
-                      id={`dish-period-${p.key}-from`}
+                      id={`${prefix}-from`}
                       value={p.from}
                       aria-invalid={shown?.field === 'time' ? true : undefined}
                       aria-describedby={shown?.field === 'time' ? errorId : undefined}
@@ -124,9 +135,9 @@ export function ServingSection({
                     />
                   </div>
                   <div className="form-field">
-                    <label htmlFor={`dish-period-${p.key}-to`}>{overnight ? 'Till (nästa dag)' : 'Till'}</label>
+                    <label htmlFor={`${prefix}-to`}>{overnight ? 'Till (nästa dag)' : 'Till'}</label>
                     <TimeInput
-                      id={`dish-period-${p.key}-to`}
+                      id={`${prefix}-to`}
                       value={p.to}
                       aria-invalid={shown?.field === 'time' ? true : undefined}
                       aria-describedby={shown?.field === 'time' ? errorId : undefined}

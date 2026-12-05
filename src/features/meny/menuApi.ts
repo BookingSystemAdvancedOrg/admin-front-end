@@ -292,7 +292,7 @@ export function isMenuRoutesMissing(err: unknown): boolean {
 }
 
 /** Mappar API:ts fel till svenska; statuskoden bevaras som i locationApi. */
-function toFriendlyMenuError(err: unknown): Error {
+function toFriendlyMenuError(err: unknown, action = 'Rätten sparades inte.', fields = MENU_FIELDS): Error {
   if (!(err instanceof ApiError)) {
     return err instanceof Error ? err : new Error('Något gick fel hos Booqy. Försök igen om en stund.')
   }
@@ -311,7 +311,7 @@ function toFriendlyMenuError(err: unknown): Error {
       if (err.message === 'availableUntil must be after availableFrom') {
         return new ApiError(400, 'Schemat slutar före det börjar. Välj en sluttid efter starttiden.')
       }
-      return new ApiError(400, commonError(err, 'Rätten sparades inte.', {}, MENU_FIELDS), { code: err.code, field: err.field })
+      return new ApiError(400, commonError(err, action, {}, fields), { code: err.code, field: err.field })
     case 401:
       return new ApiError(401, 'Du har loggats ut. Logga in igen och gör om det du höll på med.')
     case 403:
@@ -346,11 +346,15 @@ const MENU_FIELDS: Record<string, string> = {
   serving: 'serveringstiderna', schedule: 'schemat', vatRate: 'momsen', options: 'tillvalen', sortOrder: 'ordningen',
 }
 
-async function call<T>(fn: () => Promise<T>): Promise<T> {
+const CATEGORY_FIELDS: Record<string, string> = {
+  categories: 'kategorierna', name: 'namnet', description: 'texten under rubriken', serving: 'serveringstiderna', course: 'rätten',
+}
+
+async function call<T>(fn: () => Promise<T>, action?: string, fields?: Record<string, string>): Promise<T> {
   try {
     return await fn()
   } catch (err) {
-    throw toFriendlyMenuError(err)
+    throw toFriendlyMenuError(err, action, fields)
   }
 }
 
@@ -360,11 +364,14 @@ function itemsPath(locationId: string): string {
   return `/locations/${encodeURIComponent(locationId)}/menu/items`
 }
 
-/** Publika menyn - bara aktiva rätter, ingen inloggning krävs. */
-export function getPublicMenu(locationId: string): Promise<PublicMenuItem[]> {
+/**
+ * Publika menyn - bara aktiva rätter, ingen inloggning krävs. Utan
+ * includeUnavailable bara de som går att beställa just nu.
+ */
+export function getPublicMenu(locationId: string, { includeUnavailable = false } = {}): Promise<PublicMenuItem[]> {
   return call(async () => {
     const res = await apiFetch<{ items?: PublicMenuItem[] }>(
-      `/locations/${encodeURIComponent(locationId)}/menu`,
+      `/locations/${encodeURIComponent(locationId)}/menu${includeUnavailable ? '?includeUnavailable=true' : ''}`,
     )
     return res.items ?? []
   })
@@ -422,17 +429,26 @@ export function getMenuCategories(locationId: string): Promise<MenuCategories> {
   return call(() => apiFetch<MenuCategories>(categoriesPath(locationId)))
 }
 
+/**
+ * En kategori att spara. description/serving: saknas = servern behåller det
+ * sparade, null rensar.
+ */
+export type MenuCategoryInput = Omit<MenuCategoryEntry, 'categoryId'> & { categoryId?: string }
+
 /** Hela listan: ny kategori utan categoryId, byt namn, ordning, ta bort. */
 export function putMenuCategories(
   locationId: string,
-  categories: { categoryId?: string; name: string; course?: MenuCategoryEntry['course'] }[],
+  categories: MenuCategoryInput[],
   version: number,
 ): Promise<MenuCategories> {
-  return call(() =>
-    apiFetch<MenuCategories>(categoriesPath(locationId), {
-      method: 'PUT',
-      body: JSON.stringify({ categories, version }),
-    }),
+  return call(
+    () =>
+      apiFetch<MenuCategories>(categoriesPath(locationId), {
+        method: 'PUT',
+        body: JSON.stringify({ categories, version }),
+      }),
+    'Kategorierna sparades inte.',
+    CATEGORY_FIELDS,
   )
 }
 

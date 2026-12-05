@@ -1530,7 +1530,6 @@ html.is-saving .btn:disabled {
   border: 0;
   background: var(--ink);
   color: var(--surface);
-  cursor: pointer;
 }
 /* Träffytan är större än bocken, för fingret. */
 .bg-check::after {

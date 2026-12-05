@@ -1,6 +1,7 @@
 import { BOOQY_FAULT, errorText } from '../../shared/errors'
 import { apiFetch, ApiError, isApiConfigured } from '../../shared/api'
 import { getLocation } from '../installningar/locationApi'
+import { closedText, timesText } from '../installningar/bookingRules'
 import type { GuaranteePolicy } from '../installningar/locationApi'
 import { normalizePhone as normalizeE164 } from '../../shared/phone'
 import { mockTableList } from '../layout-editor/mockFloor'
@@ -1213,10 +1214,13 @@ export function paymentAction(
   )
 }
 
-/** En avvikande dag (stängt, andra tider, ingen onlinebokning). */
+/** En avvikande dag (stängt, stängt vissa tider, andra tider, ingen onlinebokning). */
 export interface DayStatus {
-  kind: 'closed' | 'hours' | 'no_online'
+  kind: 'closed' | 'closed_hours' | 'hours' | 'no_online'
+  /** 'hours': öppettiderna. 'closed_hours': de stängda tiderna. */
   intervals?: { opensAt: string; closesAt: string }[]
+  /** Gästformen av 'closed_hours' (kind 'hours' eller 'closed'): de stängda tiderna. */
+  closedIntervals?: { opensAt: string; closesAt: string }[]
   note?: string
 }
 
@@ -1293,10 +1297,9 @@ export function dayNotice(day: DayStatus | null): string | null {
   if (!day) return null
   const note = day.note ? ` (${day.note})` : ''
   if (day.kind === 'closed') return `Restaurangen är stängd den dagen${note}.`
-  if (day.kind === 'hours') {
-    const hours = (day.intervals ?? []).map((i) => `${i.opensAt}-${i.closesAt}`).join(', ')
-    return `Avvikande öppettider den dagen: ${hours}${note}.`
-  }
+  const closed = day.kind === 'closed_hours' ? day.intervals : day.closedIntervals
+  if (closed?.length) return `Restaurangen har stängt ${closedText(closed)} den dagen${note}.`
+  if (day.kind === 'hours') return `Avvikande öppettider den dagen: ${timesText(day.intervals)}${note}.`
   return `Onlinebokningen är stängd den dagen${note} - här kan du ändå boka.`
 }
 

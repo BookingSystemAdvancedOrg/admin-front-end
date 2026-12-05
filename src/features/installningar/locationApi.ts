@@ -79,12 +79,12 @@ export interface OrderingPolicy {
 }
 
 /** Avvikande dag (backend shared/booking_rules.py). */
-export type SpecialDayKind = 'closed' | 'hours' | 'no_online'
+export type SpecialDayKind = 'closed' | 'closed_hours' | 'hours' | 'no_online'
 
 export interface SpecialDay {
   date: string
   kind: SpecialDayKind
-  /** Bara för kind 'hours'. */
+  /** Kind 'hours': öppettiderna. Kind 'closed_hours': de STÄNGDA tiderna. */
   intervals?: BusinessHoursInterval[]
   /** Visas för gästerna, högst 80 tecken. */
   note?: string

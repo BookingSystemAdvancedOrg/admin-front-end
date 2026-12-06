@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { useSupport } from '../../shared/support'
 import type { FormEvent } from 'react'
 import {
   addPrinter,
@@ -91,6 +92,8 @@ export function PrinterTiles({
   /** Medan något skrivs i: pausa den levande uppdateringen. */
   onEditing?: (on: boolean) => void
 }) {
+  // Booqy-support lägger inte till skrivare och byter inga nycklar (hemligheter visas en gång, bara för ägaren).
+  const support = useSupport() !== null
   const devices = data.devices
   const simAllowed = data.simulatorAllowed === true
   const [adding, setAdding] = useState<AddStep | null>(null)
@@ -337,7 +340,7 @@ export function PrinterTiles({
                   )}
                   {isOwner && (
                     <>
-                      {!printer.simulated && (
+                      {!printer.simulated && !support && (
                         <button type="button" className="btn outline square" disabled={busy} onClick={() => rotate(printer)}>
                           Ny nyckel
                         </button>
@@ -354,7 +357,7 @@ export function PrinterTiles({
           )
         })}
 
-        {canSetUp && devices.length < MAX_PRINTERS && !adding && (
+        {canSetUp && !support && devices.length < MAX_PRINTERS && !adding && (
           <li className="pset-add-slot">
             <button type="button" className="pset-add" onClick={startAdd} disabled={busy}>
               <span className="pset-add-plus" aria-hidden="true"><Icon name="plus" size={28} /></span>

@@ -20,6 +20,7 @@ import { Choice, ServingSection, toPeriodDrafts } from './ServingSection'
 import { normalizeServing, periodsValid, servingLabel } from './serving'
 import type { ServingPeriod } from './serving'
 import { Slot } from '../../shared/slots'
+import { useSupport } from '../../shared/support'
 import ModalOverlay from '../../shared/ModalOverlay'
 import { DishImageField } from './DishImageField'
 import type { DishImageValue } from './DishImageField'
@@ -116,6 +117,7 @@ export function DishModal({
    */
   latest?: Dish | null
 }) {
+  const support = useSupport() !== null
   const [name, setName] = useState(initial?.name ?? '')
   const [description, setDescription] = useState(initial?.description ?? '')
   const [category, setCategory] = useState<DishCategory>(
@@ -358,7 +360,8 @@ export function DishModal({
             )}
           </div>
         </div>
-        {locationId && initial && (
+        {/* Booqy-support: kostnad och marginal på rätten är pengar, inget fält. */}
+        {locationId && initial && !support && (
           <Slot
             id="meny.dish.cost"
             props={{ locationId, menuItemId: initial.id, priceSek: parsedPrice, alcohol }}

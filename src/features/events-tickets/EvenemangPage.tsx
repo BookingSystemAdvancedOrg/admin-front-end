@@ -35,6 +35,8 @@ export default function EvenemangPage() {
   const enabled = Boolean(tenant?.entitlements?.features?.events)
   const { eventId, occurrenceId } = useParams()
   const isOwner = tenant?.role === 'owner_user'
+  // Booqy-support: ingen försäljning, inga köp, återbetalningar eller intäkt (servern vägrar dem).
+  const support = Boolean(tenant?.support)
 
   return (
     <>
@@ -47,16 +49,16 @@ export default function EvenemangPage() {
         ) : eventId && occurrenceId ? (
           <InslappPage locationId={locationId} eventId={eventId} occurrenceId={occurrenceId} />
         ) : eventId ? (
-          <EventView locationId={locationId} eventId={eventId} isOwner={isOwner} primaryDomain={tenant?.primaryDomain} />
+          <EventView locationId={locationId} eventId={eventId} isOwner={isOwner} support={support} primaryDomain={tenant?.primaryDomain} />
         ) : (
-          <EventList locationId={locationId} isOwner={isOwner} />
+          <EventList locationId={locationId} isOwner={isOwner} support={support} />
         )}
       </main>
     </>
   )
 }
 
-function EventList({ locationId, isOwner }: { locationId: string; isOwner: boolean }) {
+function EventList({ locationId, isOwner, support }: { locationId: string; isOwner: boolean; support: boolean }) {
   const [events, setEvents] = useState<EventSummary[] | null>(null)
   const [creating, setCreating] = useState(false)
   const [loadError, setLoadError] = useState<string | null>(null)
@@ -78,7 +80,7 @@ function EventList({ locationId, isOwner }: { locationId: string; isOwner: boole
   useLiveRefresh(async () => setEvents((await listEvents(locationId)).events), { enabled: events !== null && !creating })
 
   if (creating) {
-    return <EventEditor locationId={locationId} onCancel={() => setCreating(false)}
+    return <EventEditor locationId={locationId} support={support} onCancel={() => setCreating(false)}
       onSaved={(e) => navigate(`/evenemang/${encodeURIComponent(e.eventId)}`)} />
   }
   return (
@@ -125,7 +127,7 @@ function EventList({ locationId, isOwner }: { locationId: string; isOwner: boole
   )
 }
 
-function EventView({ locationId, eventId, isOwner, primaryDomain }: { locationId: string; eventId: string; isOwner: boolean; primaryDomain?: string | null }) {
+function EventView({ locationId, eventId, isOwner, support, primaryDomain }: { locationId: string; eventId: string; isOwner: boolean; support: boolean; primaryDomain?: string | null }) {
   const [event, setEvent] = useState<EventDetail | null>(null)
   const [missing, setMissing] = useState(false)
   const [loadError, setLoadError] = useState<string | null>(null)
@@ -180,7 +182,7 @@ function EventView({ locationId, eventId, isOwner, primaryDomain }: { locationId
   }
   if (!event) return <Printing label="Hämtar evenemanget" />
   if (editing) {
-    return <EventEditor locationId={locationId} existing={editing} fetchLatest={() => getEvent(locationId, eventId)}
+    return <EventEditor locationId={locationId} support={support} existing={editing} fetchLatest={() => getEvent(locationId, eventId)}
       onCancel={() => setEditing(null)}
       onSaved={(e) => { setEvent(e); setEditing(null) }} />
   }
@@ -225,7 +227,7 @@ function EventView({ locationId, eventId, isOwner, primaryDomain }: { locationId
         {event.description ? <p className="evenemang-description">{event.description}</p> : null}
         <p className="cell-muted">
           {event.settings.transferAllowed ? 'Gästen får ge bort sin biljett. ' : 'Biljetter kan inte ges bort. '}
-          {event.settings.resaleAllowed
+          {support ? null : event.settings.resaleAllowed
             ? 'Vidareförsäljning till samma pris är på: biljetter som gäster lägger ut syns på er webbplats.'
             : 'Vidareförsäljning är av.'}
         </p>
@@ -260,8 +262,8 @@ function EventView({ locationId, eventId, isOwner, primaryDomain }: { locationId
                 {o.status === 'cancelled' ? <span className="status-badge">Inställt</span> : null}
                 <Bar variant="meter" value={o.sold} max={o.capacity} label={`Sålda ${when(o.startAt)}`}
                   valueText={`${o.sold} sålda av ${o.capacity}, ${o.checkedIn} insläppta`} />
-                {isOwner && o.revenueOre !== undefined ? <span className="cell-muted">Intäkt {kr(o.revenueOre)}</span> : null}
-                {o.resaleListed ? (
+                {isOwner && !support && o.revenueOre !== undefined ? <span className="cell-muted">Intäkt {kr(o.revenueOre)}</span> : null}
+                {!support && o.resaleListed ? (
                   <span className="cell-muted">{o.resaleListed === 1 ? '1 biljett till salu i andra hand' : `${o.resaleListed} biljetter till salu i andra hand`}</span>
                 ) : null}
               </div>
@@ -273,7 +275,7 @@ function EventView({ locationId, eventId, isOwner, primaryDomain }: { locationId
                   <Button size="sm" variant="secondary" aria-label={`Ändra platser ${when(o.startAt)}`}
                     onClick={(e) => { opener.current = e.currentTarget; setEditingOcc(o) }}>Ändra platser</Button>
                 ) : null}
-                {isOwner && o.status === 'scheduled' && event.status === 'published' ? (
+                {isOwner && !support && o.status === 'scheduled' && event.status === 'published' ? (
                   <Button size="sm" variant="danger" onClick={() => setCancelling(o)}>Ställ in</Button>
                 ) : null}
               </div>
@@ -283,7 +285,7 @@ function EventView({ locationId, eventId, isOwner, primaryDomain }: { locationId
         </div>
       </Card></div>
       {deleteEl}
-      {isOwner && event.status !== 'draft' ? <Orders locationId={locationId} eventId={event.eventId} onChanged={() => void load()} /> : null}
+      {isOwner && !support && event.status !== 'draft' ? <Orders locationId={locationId} eventId={event.eventId} onChanged={() => void load()} /> : null}
       {editingType ? (
         <TypeEditModal locationId={locationId} eventId={event.eventId} type={editingType}
           latest={event.ticketTypes.find((t) => t.typeId === editingType.typeId) ?? null}

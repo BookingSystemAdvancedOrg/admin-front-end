@@ -134,6 +134,8 @@ export function OverviewTab({ onOpen }: { onOpen: (tab: TabId) => void }) {
   // Bara det planen har: bokningar och beställningar syns inte när de inte ingår.
   const bookings = Boolean(tenant?.entitlements.features.reservations)
   const orders = Boolean(tenant?.entitlements.features.ordering)
+  // Booqy-support ser inte omsättning (servern tar bort beloppen).
+  const support = Boolean(tenant?.support)
   const t = data?.totals
   const p = data?.previous
   const against = `de ${days} dagarna innan`
@@ -192,7 +194,7 @@ export function OverviewTab({ onOpen }: { onOpen: (tab: TabId) => void }) {
             ))}
           </section>
 
-          <Slot id="marketing.oversikt.ads" props={{ locationId: forLocation, from: data.from, to: data.to }} />
+          {!support && <Slot id="marketing.oversikt.ads" props={{ locationId: forLocation, from: data.from, to: data.to }} />}
 
           <section className="admin-card table-card">
             <div className="card-head">
@@ -223,7 +225,7 @@ export function OverviewTab({ onOpen }: { onOpen: (tab: TabId) => void }) {
                         <th>Kanal</th>
                         <th>Besök</th>
                         {bookings && <th>Bokningar</th>}
-                        <th>Omsättning</th>
+                        {!support && <th>Omsättning</th>}
                       </tr>
                     </thead>
                     <tbody>
@@ -232,7 +234,7 @@ export function OverviewTab({ onOpen }: { onOpen: (tab: TabId) => void }) {
                           <td className="cell-strong">{channelLabel(c.channel)}</td>
                           <td><Num>{c.visits}</Num></td>
                           {bookings && <td><Num>{c.bookings}</Num></td>}
-                          <td><Num>{kronorFromOre(c.revenueOre)}</Num></td>
+                          {!support && <td><Num>{kronorFromOre(c.revenueOre)}</Num></td>}
                         </tr>
                       ))}
                     </tbody>
@@ -260,7 +262,7 @@ export function OverviewTab({ onOpen }: { onOpen: (tab: TabId) => void }) {
                         <th>Kampanj</th>
                         <th>Besök</th>
                         {bookings && <th>Bokningar</th>}
-                        <th>Omsättning</th>
+                        {!support && <th>Omsättning</th>}
                       </tr>
                     </thead>
                     <tbody>
@@ -272,7 +274,7 @@ export function OverviewTab({ onOpen }: { onOpen: (tab: TabId) => void }) {
                           </td>
                           <td><Num>{c.visits}</Num></td>
                           {bookings && <td><Num>{c.bookings}</Num></td>}
-                          <td><Num>{kronorFromOre(c.revenueOre)}</Num></td>
+                          {!support && <td><Num>{kronorFromOre(c.revenueOre)}</Num></td>}
                         </tr>
                       ))}
                     </tbody>

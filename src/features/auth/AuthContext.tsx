@@ -21,6 +21,7 @@ import { ConnectionNotice } from './ConnectionNotice'
 import {
   clearMockSession,
   getMockSessionEmail,
+  isMockSupportSession,
   tryMockSignIn,
 } from './mockAuth'
 import { resetTenantStore } from '../../shared/tenant'
@@ -35,6 +36,8 @@ import { forgetOrderAlerts } from '../../shared/orderAlert/store'
 // kan ändå aldrig aktiveras där (getMockSessionEmail() är DEV-bunden).
 const MOCK_SUB = import.meta.env.DEV ? 'mock-dev-sub' : ''
 const MOCK_GROUPS = import.meta.env.DEV ? ['owner_user'] : []
+// Förhandsvisningen av Booqy-support (support@test.se): rollen är super_user, som i en riktig token.
+const mockGroups = () => (isMockSupportSession() ? ['super_user'] : MOCK_GROUPS)
 
 /**
  * Håller hela inloggningsläget för appen: vem som är inloggad, om ett
@@ -51,7 +54,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     getMockSessionEmail() ? MOCK_SUB : null,
   )
   const [groups, setGroups] = useState<string[]>(() =>
-    getMockSessionEmail() ? MOCK_GROUPS : [],
+    getMockSessionEmail() ? mockGroups() : [],
   )
   const [hasPendingNewPassword, setHasPendingNewPassword] = useState(false)
   // Utmaningens session + username måste hållas i minnet mellan login-sidan
@@ -109,7 +112,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setHasPendingNewPassword(false)
         setEmail(loginEmail.trim())
         setSub(MOCK_SUB)
-        setGroups(MOCK_GROUPS)
+        setGroups(mockGroups())
         setStatus('signed-in')
         return 'ok' as const
       }

@@ -14,6 +14,8 @@ let place: typeof BISTRO | null = BISTRO
 vi.mock('../../shared/tenant', () => ({
   useTenant: () => ({ tenant, locationId: 'loc-1' }),
   currentLocation: () => place,
+  getTenantState: () => ({ tenant }),
+  subscribeTenant: () => () => {},
 }))
 vi.mock('../../shared/AdminTopbar', () => ({ AdminTopbar: ({ title }: { title: string }) => <h1>{title}</h1> }))
 vi.mock('./api', async (orig) => ({

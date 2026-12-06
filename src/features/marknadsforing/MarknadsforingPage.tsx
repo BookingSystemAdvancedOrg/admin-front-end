@@ -50,9 +50,11 @@ export default function MarknadsforingPage() {
   const [params, setParams] = useSearchParams()
   const marketing = Boolean(tenant?.entitlements?.features?.marketing)
   // De sex vanliga flikarna kräver "marketing"; de övriga sin egen funktion.
+  // Booqy-support: inget välkomsterbjudande (rabatt) och inga annonser (kostnad); servern vägrar dem.
+  const support = Boolean(tenant?.support)
   const tabs: { id: TabId; label: string }[] = [
-    ...(marketing ? TABS : []),
-    ...SLOT_TABS.filter((t) => slotVisible(tenant, t.slot)),
+    ...(marketing ? TABS.filter((t) => !support || t.id !== 'erbjudande') : []),
+    ...SLOT_TABS.filter((t) => slotVisible(tenant, t.slot) && !(support && t.id === 'annonser')),
   ]
   const requested = params.get('flik') as TabId | null
   const fallback: TabId = tabs[0]?.id ?? 'oversikt'
@@ -109,12 +111,12 @@ export default function MarknadsforingPage() {
         </nav>
         <div role="tabpanel" id={`mk-panel-${tab}`} aria-labelledby={`mk-tab-${tab}`} className="mk-panel">
           {tab === 'oversikt' && <OverviewTab onOpen={select} />}
-          {tab === 'kampanjer' && <CampaignsTab onOpen={select} />}
+          {tab === 'kampanjer' && <CampaignsTab onOpen={select} support={support} />}
           {tab === 'mallar' && <TemplatesTab />}
-          {tab === 'erbjudande' && <OfferTab />}
+          {tab === 'erbjudande' && !support && <OfferTab />}
           {/* Överst i Mottagare; ligger här eftersom SubscribersTab inte läser restaurangen själv. */}
           {tab === 'mottagare' && <Slot id="marketing.mottagare.segments" props={{}} />}
-          {tab === 'mottagare' && <SubscribersTab />}
+          {tab === 'mottagare' && <SubscribersTab support={support} />}
           {tab === 'lankar' && <LinksTab primaryDomain={tenant?.primaryDomain ?? null} />}
           {SLOT_TABS.map((t) => tab === t.id && <Slot key={t.id} id={t.slot} props={{}} />)}
         </div>

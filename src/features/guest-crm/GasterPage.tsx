@@ -416,15 +416,15 @@ function GuestDrawer({ guestId, owner, locationName, onClose }: {
             <dt>Vill ha erbjudanden via e-post</dt><dd>{CONSENT_LABEL[guest.consent.email]}</dd>
             <dt>Vill ha erbjudanden via SMS</dt><dd>{CONSENT_LABEL[guest.consent.sms]}</dd>
           </dl>
-          <h3 className="form-section-label">Historik</h3>
-          {guest.history.length === 0 ? <p className="cell-muted">Ingen historik.</p> : (
+          {guest.history ? <h3 className="form-section-label">Historik</h3> : null}
+          {!guest.history ? null : guest.history.length === 0 ? <p className="cell-muted">Ingen historik.</p> : (
             <div className="table-scroll" tabIndex={0}>
               <table className="data-table gaster-history">
                 <thead>
                   <tr><th scope="col">Datum</th><th scope="col">Vad</th><th scope="col">Restaurang</th>{guest.spendSek ? <th scope="col">Belopp</th> : null}</tr>
                 </thead>
                 <tbody>
-                  {guest.history.map((h) => (
+                  {(guest.history ?? []).map((h) => (
                     <tr key={`${h.kind}-${h.sourceId}`}>
                       <td data-label="Datum">{h.date ?? formatDay(h.at)}</td>
                       <td data-label="Vad">{KIND_LABEL[h.kind]}{h.partySize ? `, ${h.partySize} pers.` : ''}{h.sourceId.endsWith('.noshow') ? ' (uteblev)' : ''}</td>

@@ -8,6 +8,7 @@ import { Num } from '../../shared/motion/Num'
 import { AdminTopbar } from '../../shared/AdminTopbar'
 import { isApiConfigured } from '../../shared/api'
 import { currentLocation, hasFeature, useTenant } from '../../shared/tenant'
+import { useSupport } from '../../shared/support'
 import { canOpen } from '../../shared/access'
 import { DROP_IN_PATH } from '../bestallningar/table-order/links'
 import { listTabs, TAB_POLL_MS } from '../bestallningar/table-order/tableOrderApi'
@@ -66,6 +67,7 @@ function landedText(r: Reservation): string {
  * kollegor eller andra platser dyker upp av sig själva.
  */
 export default function BokningarPage() {
+  const support = useSupport() !== null
   const tenantState = useTenant()
   const { tenant } = tenantState
   // Utan API (lokal utveckling): exempeldatan. Demoplatsen har ett eget id
@@ -451,10 +453,10 @@ export default function BokningarPage() {
                           <span className={`status-badge ${statusClass(r)}`}>
                             {statusLabel(r)}
                           </span>
-                          {r.cardOnFile && r.status === 'reserved' && (
+                          {!support && r.cardOnFile && r.status === 'reserved' && (
                             <span className="cell-muted" title="Kort sparat (kortgaranti)"> <Icon name="card" size={15} /></span>
                           )}
-                          {r.cardNeeded && r.status === 'reserved' && (
+                          {!support && r.cardNeeded && r.status === 'reserved' && (
                             <div className="cell-muted">
                               Kort saknas{cardLinkMarker(r.cardLink)}
                             </div>
@@ -463,7 +465,7 @@ export default function BokningarPage() {
                           {r.status === 'pending' && r.pendingExpiresAt && (
                             <div className="cell-muted">hålls till {clockLabel(cardDeadline(r), r.timezone ?? location?.timezone)}</div>
                           )}
-                          {feeSummary(r) && <div className="cell-muted">{feeSummary(r)}</div>}
+                          {!support && feeSummary(r) && <div className="cell-muted">{feeSummary(r)}</div>}
                         </td>
                         {rowButtons && <td className="bk-action">{rowButton(r)}</td>}
                       </tr>

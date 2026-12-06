@@ -87,6 +87,8 @@ export default function CateringkalkylPage() {
   const [confirmEl, ask] = useConfirm()
   const { tenant } = useTenant()
   const isOwner = tenant?.role === 'owner_user'
+  // Booqy-support: inga priser, mottagare, villkor eller signering (servern vägrar dem).
+  const support = Boolean(tenant?.support)
   const [settings, setSettings] = useState<CateringSettings>(DEFAULT_SETTINGS)
   const [orderRules, setOrderRules] = useState<OrderRules>(rulesOf(DEFAULT_SETTINGS))
   const [tiers, setTiers] = useState<DiscountTier[]>([])
@@ -443,17 +445,17 @@ export default function CateringkalkylPage() {
                       onChange={(e) => setBand(i, { upToKm: whole(`band-km-${i}`, e.target.value, b.upToKm) })} />
                     <span className="band-unit" aria-hidden="true">km</span>
                   </label>
-                  <label className="band-field">
+                  {!support && <label className="band-field">
                     <span className="sr-only">Intervall {i + 1}, pris</span>
                     <input inputMode="numeric" value={b.price}
                       onChange={(e) => setBand(i, { price: whole(`band-kr-${i}`, e.target.value, b.price) })} />
                     <span className="band-unit" aria-hidden="true">kr</span>
-                  </label>
-                  <button type="button" className="link-action danger" disabled={bands.length === 1}
+                  </label>}
+                  {!support && <button type="button" className="link-action danger" disabled={bands.length === 1}
                     aria-label={`Ta bort intervall ${i + 1}`}
                     onClick={() => updateSettings({ deliveryBands: bands.filter((_, j) => j !== i) })}>
                     Ta bort
-                  </button>
+                  </button>}
                   {(wholeOnly === `band-km-${i}` || wholeOnly === `band-kr-${i}`) && (
                     <p className="field-hint error band-hint" role="alert">
                       {wholeOnly === `band-kr-${i}` ? 'Skriv hela kronor, till exempel 250.' : 'Skriv hela km, till exempel 15.'}
@@ -462,13 +464,13 @@ export default function CateringkalkylPage() {
                 </li>
               ))}
             </ul>
-            <button type="button" className="btn outline band-add" disabled={bands.length >= 10}
+            {!support && <button type="button" className="btn outline band-add" disabled={bands.length >= 10}
               onClick={() => {
                 const last = bands[bands.length - 1]
                 updateSettings({ deliveryBands: [...bands, { upToKm: (last?.upToKm ?? 0) + 10, price: last?.price ?? 0 }] })
               }}>
               + Lägg till intervall
-            </button>
+            </button>}
             <div style={{ height: 16 }} />
             <p className="calc-hint">
               Max {bands[bands.length - 1]?.upToKm ?? 0} km
@@ -538,6 +540,7 @@ export default function CateringkalkylPage() {
         </section>
 
         <div className="settings-row">
+          {!support && (
           <section className="admin-card table-card">
             <TitleInfo
               title="Moms och servering"
@@ -553,6 +556,7 @@ export default function CateringkalkylPage() {
                 onClick={() => updateSettings({ defaultServiceIncluded: !settings.defaultServiceIncluded })} />
             </div>
           </section>
+          )}
 
           <section className="admin-card table-card">
             <TitleInfo title="Påminnelser" info="Automatiska påminnelser per e-post. 0 = ingen påminnelse." />
@@ -564,12 +568,14 @@ export default function CateringkalkylPage() {
                   onChange={(e) => updateSettings({ ownerReminderHours: whole('ownerReminderHours', e.target.value, settings.ownerReminderHours) })} />
                 {wholeHint('ownerReminderHours')}
               </div>
+              {!support && (
               <div className="form-field">
                 <label htmlFor="cat-sign-reminder">Osignerad offert, påminn kunden (dagar innan den går ut)</label>
                 <input id="cat-sign-reminder" inputMode="numeric" value={settings.signReminderDaysBefore}
                   onChange={(e) => updateSettings({ signReminderDaysBefore: whole('signReminderDaysBefore', e.target.value, settings.signReminderDaysBefore) })} />
                 {wholeHint('signReminderDaysBefore')}
               </div>
+              )}
             </div>
             <div style={{ height: 8 }} />
             <div className="toggle-row">
@@ -581,6 +587,7 @@ export default function CateringkalkylPage() {
           </section>
         </div>
 
+        {!support && (
         <section className="admin-card table-card">
           <TitleInfo
             title="Retur av utrustning"
@@ -601,6 +608,7 @@ export default function CateringkalkylPage() {
             </div>
           </div>
         </section>
+        )}
 
         <section className="admin-card table-card">
           <h2 className="card-title">Offert, betalning och notiser</h2>
@@ -612,6 +620,7 @@ export default function CateringkalkylPage() {
                 onChange={(e) => updateSettings({ maxPortionsPerDay: wholeOrNull('maxPortionsPerDay', e.target.value, settings.maxPortionsPerDay ?? 0) })} />
               {wholeHint('maxPortionsPerDay')}
             </div>
+            {!support && (
             <div className="form-field">
               <span className="form-field-label-row">
                 <label htmlFor="cat-valid">Sista dag att signera, dagar efter att offerten skickas</label>
@@ -623,6 +632,8 @@ export default function CateringkalkylPage() {
                 onChange={(e) => updateSettings({ offerValidDays: whole('offerValidDays', e.target.value, settings.offerValidDays) })} />
               {wholeHint('offerValidDays')}
             </div>
+            )}
+            {!support && (
             <div className="form-field">
               <span className="form-field-label-row">
                 <label htmlFor="cat-terms-days">Fakturan ska vara betald, dagar efter leverans</label>
@@ -634,22 +645,27 @@ export default function CateringkalkylPage() {
                 onChange={(e) => updateSettings({ paymentTermsDays: whole('paymentTermsDays', e.target.value, settings.paymentTermsDays) })} />
               {wholeHint('paymentTermsDays')}
             </div>
+            )}
             <div className="form-field">
               <label htmlFor="cat-expiry">Obesvarad förfrågan går ut efter (timmar)</label>
               <input id="cat-expiry" inputMode="numeric" value={settings.requestExpiryHours}
                 onChange={(e) => updateSettings({ requestExpiryHours: whole('requestExpiryHours', e.target.value, settings.requestExpiryHours) })} />
               {wholeHint('requestExpiryHours')}
             </div>
+            {!support && (
             <div className="form-field">
               <label htmlFor="cat-notify-email">Nya förfrågningar till e-post</label>
               <input id="cat-notify-email" type="email" placeholder="Platsens e-post" value={settings.notifyEmail ?? ''}
                 onChange={(e) => updateSettings({ notifyEmail: e.target.value.trim() || null })} />
             </div>
+            )}
+            {!support && (
             <div className="form-field">
               <label htmlFor="cat-notify-phone">Nya förfrågningar till mobil (sms)</label>
               <PhoneInput id="cat-notify-phone" value={settings.notifyPhone ?? ''}
                 onChange={(v) => updateSettings({ notifyPhone: v || null })} />
             </div>
+            )}
           </div>
           <div className="toggle-stack">
           <div className="toggle-row">
@@ -662,6 +678,7 @@ export default function CateringkalkylPage() {
             <button type="button" role="switch" aria-checked={settings.delivery} aria-labelledby="cat-delivery-label"
               className="switch" onClick={() => updateSettings({ delivery: !settings.delivery })} />
           </div>
+          {!support && (
           <div className="toggle-row">
             <span className="toggle-row-label" id="cat-simple-label">
               Kunden får godkänna offerten utan BankID (namn och kryssruta)
@@ -670,12 +687,15 @@ export default function CateringkalkylPage() {
               aria-labelledby="cat-simple-label" className="switch"
               onClick={() => updateSettings({ allowSimpleAcceptance: !settings.allowSimpleAcceptance })} />
           </div>
+          )}
           </div>
+          {!support && (
           <div className="form-field">
             <label htmlFor="cat-terms">Villkor (visas i offerten och signeras av kunden)</label>
             <textarea id="cat-terms" rows={4} maxLength={4000} value={settings.terms}
               onChange={(e) => updateSettings({ terms: e.target.value })} />
           </div>
+          )}
         </section>
         {isOwner && (
           <SaveBar dirty={dirty} busy={saving} label="Spara inställningar" onSave={() => void save()} onDiscard={discard}

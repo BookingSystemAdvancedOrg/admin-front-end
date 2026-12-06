@@ -113,7 +113,8 @@ export default function InslappPage({ locationId, eventId, occurrenceId }: { loc
 
   const admit = useCallback(async (ticketId: string, sig: string | null) => {
     const current = stateRef.current
-    if (!current?.list) return
+    // Utan scan-nyckel (Booqy-support får ingen) går insläpp inte att signera.
+    if (!current?.list?.scanKey) return
     const ticket = current.list.tickets.find((t) => t.ticketId === ticketId)
     const realSig = sig ?? await signature(current.list.scanKey, ticketId)
     if (!ticket || realSig !== await signature(current.list.scanKey, ticketId)) {
@@ -197,6 +198,7 @@ export default function InslappPage({ locationId, eventId, occurrenceId }: { loc
   }, [admit, camera])
 
   const list = state?.list
+  const canAdmit = Boolean(list?.scanKey)
   const localCount = state ? Object.keys(state.local).filter((id) => list?.tickets.find((t) => t.ticketId === id)?.status === 'valid').length : 0
   const checkedIn = (list?.counters.checkedIn ?? 0) + localCount
   const sold = list?.counters.sold ?? 0
@@ -215,7 +217,7 @@ export default function InslappPage({ locationId, eventId, occurrenceId }: { loc
         ? <ErrorNote text={loadError} onRetry={() => { setLoadError(null); void refresh() }} />
         : <Printing label="Hämtar gästlistan" />) : (
         <>
-          <Card title="Insläpp">
+          {canAdmit ? <Card title="Insläpp">
             <Bar variant="meter" value={checkedIn} max={Math.max(sold, 1)} label="Insläppta"
               valueText={`${checkedIn} insläppta av ${sold} sålda (${list?.counters.capacity ?? 0} platser)`} />
             <div className="evenemang-scan">
@@ -233,7 +235,7 @@ export default function InslappPage({ locationId, eventId, occurrenceId }: { loc
             <div aria-live="polite">
               {notice ? <Bar variant="banner" tone={notice.tone} onDismiss={() => setNotice(null)} dismissLabel="Stäng">{notice.text}</Bar> : null}
             </div>
-          </Card>
+          </Card> : null}
           <Card title="Gästlista">
             <Field label="Sök på namn">
               <Input value={search} onChange={(e) => setSearch(e.target.value)} />
@@ -253,7 +255,7 @@ export default function InslappPage({ locationId, eventId, occurrenceId }: { loc
                           <td data-label="Biljett">{t.typeName}</td>
                           <td data-label="Status"><span className="status-badge">{label}</span></td>
                           <td>
-                            {t.status === 'valid' && !localAt ? (
+                            {canAdmit && t.status === 'valid' && !localAt ? (
                               <Button size="sm" variant="secondary" onClick={() => { void admit(t.ticketId, null) }}>Släpp in</Button>
                             ) : null}
                           </td>

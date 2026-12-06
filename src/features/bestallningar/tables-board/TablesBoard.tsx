@@ -32,6 +32,7 @@ import { Icon } from '../../../shared/Icon'
 import { booqyFaultText } from '../../../shared/errors'
 import type { ErrorInfo } from '../../../shared/errors'
 import { clock, kronor } from '../ordersApi'
+import { useSupport } from '../../../shared/support'
 import { TabCard } from './TabCard'
 import { TabDetail } from './TabDetail'
 import { CloseTabDialog } from './CloseTabDialog'
@@ -88,6 +89,7 @@ export function TablesBoard({ locationId, isOwner, canDropIn = false, arrivals =
   /** False: a restaurant without bookings, where every free table takes an order. */
   arrivals?: boolean
 }) {
+  const support = useSupport() !== null
   const navigate = useNavigate()
   const [data, setData] = useState<TabsResponse | null>(null)
   const version = useRef<number | undefined>(undefined)
@@ -447,7 +449,7 @@ export function TablesBoard({ locationId, isOwner, canDropIn = false, arrivals =
               </div>
             )}
 
-            {closed.length > 0 && (
+            {!support && closed.length > 0 && (
               <details className="admin-card orders-done tables-closed">
                 <summary>
                   Stängda idag (<Num>{String(closed.length)}</Num>)
@@ -506,7 +508,7 @@ export function TablesBoard({ locationId, isOwner, canDropIn = false, arrivals =
               `${firstName(seatGuest.name) || 'Gästen'} har gått, ${tableTitle(seatTable.label)} är ledigt`)
           }} />
       )}
-      {dialog?.kind === 'close' && dialogTab && (
+      {!support && dialog?.kind === 'close' && dialogTab && (
         <CloseTabDialog tab={dialogTab} error={dialogProblem?.text} errorInfo={dialogProblem?.info}
           onCancel={dismissDialog}
           onConfirm={(dropHeld) => close(dialogTab, dropHeld)}

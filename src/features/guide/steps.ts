@@ -10,6 +10,7 @@
  */
 import type { FeatureKey } from '../../shared/contracts'
 import { featuresHave, pathAllowedBy } from '../../shared/plan'
+import { isSupportNow, supportAllowsTo } from '../../shared/support'
 
 export interface GuideStep {
   id: string
@@ -417,6 +418,7 @@ export interface GuideContext {
 export function stepsFor(ctx: GuideContext): GuideStep[] {
   return GUIDE_STEPS.filter(
     (s) =>
+      (!isSupportNow() || !s.route || supportAllowsTo(s.route)) &&
       (!s.ownerOnly || ctx.isOwner) &&
       featuresHave(ctx.features, s.feature) &&
       (!s.route || pathAllowedBy(ctx.features, s.route)) &&

@@ -34,6 +34,7 @@ import { ErrorNote } from '../../shared/ErrorNote'
 import { booqyFaultText } from '../../shared/errors'
 import { Select } from '../../shared/Select'
 import { NoLocation } from '../../shared/NoLocation'
+import { useSupport } from '../../shared/support'
 import { RefundDialog } from '../../shared/RefundDialog'
 import { orderPaidParts, refundFailedText } from '../../shared/paidWith'
 import { hasFeature, useTenant } from '../../shared/tenant'
@@ -80,6 +81,8 @@ const ALL = 'all'
  * steg). Listan hämtas om var tionde sekund; nya beställningar markeras.
  */
 export default function BestallningarPage() {
+  // Booqy-support: inga belopp, ingen avbokning eller återbetalning.
+  const support = useSupport() !== null
   const { sub } = useAuth()
   const { locationId, resolving } = useLocationId(sub)
   const [orders, setOrders] = useState<Order[] | null>(null)
@@ -214,7 +217,7 @@ export default function BestallningarPage() {
 
   // Förra veckans dag hämtas en gång per dag, inte var tionde sekund.
   useEffect(() => {
-    if (!locationId || !listDate) return
+    if (!locationId || !listDate || support) return
     let cancelled = false
     listOrders(locationId, addDays(listDate, -7))
       .then((l) => !cancelled && setLastWeek({ key: `${locationId}|${listDate}`, orders: l.orders }))
@@ -222,7 +225,7 @@ export default function BestallningarPage() {
     return () => {
       cancelled = true
     }
-  }, [locationId, listDate])
+  }, [locationId, listDate, support])
 
   const newCount = (orders ?? []).filter((o) => o.status === 'confirmed').length
   useEffect(() => {
@@ -267,7 +270,7 @@ export default function BestallningarPage() {
     }
   }
 
-  const canRefund = (order: Order) => isOwner && (order.refundable ?? 0) > 0
+  const canRefund = (order: Order) => !support && isOwner && (order.refundable ?? 0) > 0
   const refunding = refundingId ? (orders ?? []).find((o) => o.orderId === refundingId) ?? null : null
 
   async function pause(minutes: number) {
@@ -292,7 +295,7 @@ export default function BestallningarPage() {
   const active = shown.filter((o) => ['confirmed', 'preparing', 'ready'].includes(o.status))
   const done = shown.filter((o) => o.status === 'completed' || o.status === 'cancelled')
   const paused = ordering?.reason === 'paused'
-  const revenue = revenueToday(orders)
+  const revenue = support ? null : revenueToday(orders)
   const lastWeekOrders = lastWeek?.key === `${locationId}|${listDate}` ? lastWeek.orders : null
   // Restaurangerna ligger i Europe/Stockholm (clockIn faller tillbaka dit).
   const revenueBefore = revenueUntil(lastWeekOrders, clockIn(null), null)
@@ -315,11 +318,13 @@ export default function BestallningarPage() {
     { label: 'Nya', value: String(count('confirmed')), tone: count('confirmed') ? ('attention' as const) : undefined },
     { label: 'Tillagas', value: String(count('preparing')) },
     { label: 'Klara', value: String(count('ready')) },
-    {
-      label: 'Omsättning idag',
-      value: revenue ? kronor(revenue.amount) : '-',
-      trend: revenue ? trendOf(revenue.amount, revenueBefore, 'revenue', 'samma tid förra veckan') : undefined,
-    },
+    ...(support
+      ? []
+      : [{
+          label: 'Omsättning idag',
+          value: revenue ? kronor(revenue.amount) : '-',
+          trend: revenue ? trendOf(revenue.amount, revenueBefore, 'revenue', 'samma tid förra veckan') : undefined,
+        }]),
   ]
 
   const pauseControls = (
@@ -400,15 +405,15 @@ export default function BestallningarPage() {
         {order.notes && <p className="order-notes">”{order.notes}”</p>}
         <p className="order-meta cell-muted">
           {order.customerName}
-          {order.customerPhone ? <> · <span className="order-meta-phone">{order.customerPhone}</span></> : ''} · <Num>{kronor(order.totalAmount)}</Num>
-          <PaidWith order={order} />
-          {refundLabel(order) ? <span className="order-refunded"> · {refundLabel(order)}</span> : null}
-          {order.discount ? ` (rabatt ${order.discount.percent} %, kod ${order.discount.code})` : ''}
+          {order.customerPhone ? <> · <span className="order-meta-phone">{order.customerPhone}</span></> : ''} {support ? null : <> · <Num>{kronor(order.totalAmount)}</Num></>}
+          {!support && <PaidWith order={order} />}
+          {!support && refundLabel(order) ? <span className="order-refunded"> · {refundLabel(order)}</span> : null}
+          {!support && order.discount ? ` (rabatt ${order.discount.percent} %, kod ${order.discount.code})` : ''}
           {order.mode === 'pickup' && order.status !== 'ready' && order.readyEstimate
             ? ` · lovad ca ${clock(order.readyEstimate)}`
             : ''}
         </p>
-        <RefundFailedNote order={order} />
+        {!support && <RefundFailedNote order={order} />}
         <div className="order-actions">
           {order.status === 'confirmed' && (
             <button type="button" className="btn primary square" disabled={isBusy}
@@ -428,7 +433,7 @@ export default function BestallningarPage() {
               {order.mode === 'pickup' ? 'Hämtad' : `Serverad vid ${where(order, labels)}`}
             </button>
           )}
-          {confirming ? (
+          {support ? null : confirming ? (
             <>
               <button type="button" className="btn danger-outline square order-cancel-confirm" disabled={isBusy}
                 onClick={() => void move(order, 'cancelled')}>
@@ -595,12 +600,12 @@ export default function BestallningarPage() {
                   {done.map((o) => (
                     <li key={o.orderId}>
                       <span>
-                        #{o.number} · {tableChip(o, 'orders-done-place')} · {o.customerName} · <Num>{kronor(o.totalAmount)}</Num>
-                        <PaidWith order={o} /> ·{' '}
+                        #{o.number} · {tableChip(o, 'orders-done-place')} · {o.customerName}{support ? null : <> · <Num>{kronor(o.totalAmount)}</Num></>}
+                        {!support && <PaidWith order={o} />} ·{' '}
                         {o.status === 'cancelled'
-                          ? (o.refundFailed?.length ? 'Avbruten' : 'Avbruten, återbetald')
+                          ? (support || o.refundFailed?.length ? 'Avbruten' : 'Avbruten, återbetald')
                           : `Klar ${clock(o.completedAt)}`}
-                        {refundLabel(o) ? <span className="order-refunded"> · {refundLabel(o)}</span> : null}
+                        {!support && refundLabel(o) ? <span className="order-refunded"> · {refundLabel(o)}</span> : null}
                       </span>
                       {canRefund(o) && (
                         <button type="button" className="btn outline square orders-done-refund"
@@ -608,7 +613,7 @@ export default function BestallningarPage() {
                           Återbetala
                         </button>
                       )}
-                      <RefundFailedNote order={o} className="orders-done-warning" />
+                      {!support && <RefundFailedNote order={o} className="orders-done-warning" />}
                     </li>
                   ))}
                 </ul>
@@ -618,7 +623,7 @@ export default function BestallningarPage() {
           </>
         )}
       </div>
-      {refunding && (
+      {!support && refunding && (
         <RefundDialog
           title={`Återbetala #${refunding.number ?? ''}, ${where(refunding, labels)}`}
           remaining={refunding.refundable ?? 0}

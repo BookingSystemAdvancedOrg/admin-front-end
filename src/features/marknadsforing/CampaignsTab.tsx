@@ -47,7 +47,10 @@ export function CampaignForm({
   templates,
   onSaved,
   onClose,
+  support = false,
 }: {
+  /** Booqy-support väljer inga målgrupper (exporten är inte tillåten). */
+  support?: boolean
   campaign: Campaign | null
   templates: Template[]
   onSaved: (c: Campaign) => void
@@ -192,7 +195,7 @@ export function CampaignForm({
             </Select>
           </div>
         )}
-        <Slot id="marketing.kampanjer.audience" props={{ value: segment, onChange: setSegment }} />
+        {!support && <Slot id="marketing.kampanjer.audience" props={{ value: segment, onChange: setSegment }} />}
         <p className="mk-audience-count" aria-live="polite" hidden={pickedSegment}>
           {count === null ? 'Räknar mottagare…' : count < 0 ? 'Mottagarna kunde inte räknas.' : `${count} mottagare just nu`}
         </p>
@@ -296,7 +299,8 @@ function SendDialog({ campaign, onDone, onClose }: { campaign: Campaign; onDone:
   )
 }
 
-export function CampaignsTab({ onOpen }: { onOpen: (tab: TabId) => void }) {
+/** `support`: Booqy-support skickar inte och fortsätter inga utskick och ser ingen omsättning (servern vägrar). */
+export function CampaignsTab({ onOpen, support = false }: { onOpen: (tab: TabId) => void; support?: boolean }) {
   const [campaigns, setCampaigns] = useState<Campaign[] | null>(null)
   const [templates, setTemplates] = useState<Template[] | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -408,7 +412,7 @@ export function CampaignsTab({ onOpen }: { onOpen: (tab: TabId) => void }) {
                   <th>Skickade</th>
                   <th>Klick</th>
                   <th>Bokningar</th>
-                  <th>Omsättning</th>
+                  {!support && <th>Omsättning</th>}
                   <th />
                 </tr>
               </thead>
@@ -442,10 +446,12 @@ export function CampaignsTab({ onOpen }: { onOpen: (tab: TabId) => void }) {
                         <Num>{s.bookings ?? 0}</Num>
                         {(s.guests ?? 0) > 0 && <div className="cell-muted">{s.guests} gäster</div>}
                       </td>
-                      <td>
-                        <Num>{kronorFromOre(s.revenueOre ?? 0)}</Num>
-                        {(s.unsubscribed ?? 0) > 0 && <div className="cell-muted">{s.unsubscribed} avregistrerade</div>}
-                      </td>
+                      {!support && (
+                        <td>
+                          <Num>{kronorFromOre(s.revenueOre ?? 0)}</Num>
+                          {(s.unsubscribed ?? 0) > 0 && <div className="cell-muted">{s.unsubscribed} avregistrerade</div>}
+                        </td>
+                      )}
                       <td className="right"><RowActions label="Åtgärder">
                         {c.status === 'draft' && (
                           <>
@@ -453,11 +459,11 @@ export function CampaignsTab({ onOpen }: { onOpen: (tab: TabId) => void }) {
                             <button type="button" className="link-action" disabled={isBusy('test')} onClick={() => void act(c, 'test')}>
                               {isBusy('test') ? 'Skickar…' : 'Testa'}
                             </button>
-                            <button type="button" className="btn outline square mk-small" onClick={() => setSending(c)}>Skicka</button>
+                            {!support && <button type="button" className="btn outline square mk-small" onClick={() => setSending(c)}>Skicka</button>}
                             <button type="button" className="link-action danger" disabled={isBusy('delete')} onClick={() => void act(c, 'delete')}>Ta bort</button>
                           </>
                         )}
-                        {c.status === 'paused_limit' && (
+                        {!support && c.status === 'paused_limit' && (
                           <button type="button" className="link-action" disabled={isBusy('resume')} onClick={() => void act(c, 'resume')}>Fortsätt</button>
                         )}
                         {(c.status === 'scheduled' || c.status === 'sending' || c.status === 'paused_limit') && (
@@ -483,6 +489,7 @@ export function CampaignsTab({ onOpen }: { onOpen: (tab: TabId) => void }) {
 
       {form && templates && (
         <CampaignForm
+          support={support}
           campaign={form.campaign}
           templates={templates}
           onClose={() => setForm(null)}

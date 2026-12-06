@@ -3,6 +3,7 @@ import { ApiError, apiFetch, isApiConfigured } from '../../shared/api'
 import { withBusy } from '../../shared/motion/busy'
 import type { PaidWith, RefundFailure } from '../../shared/paidWith'
 import type { ImageFocus } from '../meny/imageFocus'
+import { isSupportNow, without } from '../../shared/support'
 
 /**
  * Catering (backend: catering-settings, catering-discount-tiers,
@@ -401,8 +402,15 @@ const req = (locationId: string, requestId: string) =>
 export function saveSettings(locationId: string, settings: Partial<CateringSettings>):
   Promise<CateringSettings & { originFound?: boolean | null }> {
   if (!isApiConfigured()) return withBusy(async () => ({ ...DEFAULT_SETTINGS, ...settings, originFound: true }))
-  return apiFetch(`${loc(locationId)}/settings`, { method: 'PUT', body: JSON.stringify(settings) })
+  const body = isSupportNow() ? without(settings, ...SUPPORT_OMIT_SETTINGS) : settings
+  return apiFetch(`${loc(locationId)}/settings`, { method: 'PUT', body: JSON.stringify(body) })
 }
+
+/** Booqy-support sparar inte pengar, mottagare, villkor eller leveransintervall (servern tar bort dem ur svaret). */
+export const SUPPORT_OMIT_SETTINGS = [
+  'priceWithinLimit', 'priceBeyondLimit', 'cleaningFee', 'cleaningFeePerTray', 'paymentTermsDays',
+  'notifyEmail', 'notifyPhone', 'deliveryBands', 'maxDeliveryKm', 'terms',
+]
 
 export async function listTiers(locationId: string): Promise<Tier[]> {
   if (!isApiConfigured()) return MOCK_TIERS

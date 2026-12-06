@@ -1,4 +1,5 @@
 import { apiFetch, isApiConfigured, ApiError } from '../../shared/api'
+import { isSupportNow, without } from '../../shared/support'
 import { getLocation as getPlace, type BusinessHours } from '../installningar/locationApi'
 
 /**
@@ -122,7 +123,10 @@ export interface SetupBody { operator?: Operator; forwarded?: boolean; tested?: 
 
 export const getOverview = () => (isApiConfigured() ? apiFetch<Overview>('/tenant/phone-agent') : mock.overview())
 export const saveConfig = (c: Omit<Config, 'version'> & { version: number }) => (isApiConfigured()
-  ? apiFetch<Config>('/tenant/phone-agent/config', { method: 'PUT', body: JSON.stringify(c) }) : mock.saveConfig(c))
+  // Booqy-support: minuttak och inspelning nekas av servern, så de utelämnas helt.
+  ? apiFetch<Config>('/tenant/phone-agent/config', {
+    method: 'PUT', body: JSON.stringify(isSupportNow() ? without(c, 'recording', 'minutesCapPerMonth') : c),
+  }) : mock.saveConfig(c))
 export const getLocation = (locationId: string) => (isApiConfigured() ? apiFetch<LocationConfig>(loc(locationId)) : mock.location())
 export const saveLocation = (locationId: string, body: LocationBody) => (isApiConfigured()
   ? apiFetch<LocationConfig>(loc(locationId), { method: 'PUT', body: JSON.stringify(body) }) : mock.saveLocation(body))

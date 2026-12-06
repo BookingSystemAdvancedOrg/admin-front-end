@@ -1,5 +1,6 @@
 import { Icon } from './Icon'
 import { useEffect, useState, type MouseEvent } from 'react'
+import { useSupport } from './support'
 import { BackdropLibrary } from './BackdropLibrary'
 import { getLibrary, selectedItem } from './backdropStore'
 import {
@@ -24,7 +25,9 @@ export function BackdropSetting() {
   const [value, setValue] = useState<GlassBackdrop>(readGlassBackdrop)
   const [hasImage, setHasImage] = useState(hasBackdropImage)
   const [lastColour, setLastColour] = useState(value.mode === 'colour' ? value.colour : SWATCHES[0].colour)
-  const [tab, setTab] = useState<Tab>(value.mode === 'image' ? 'image' : 'colour')
+  // Booqy-support kan inte ladda upp eller välja egna bilder (servern stänger det): bara färg.
+  const support = useSupport() !== null
+  const [tab, setTab] = useState<Tab>(value.mode === 'image' && !support ? 'image' : 'colour')
 
   useEffect(
     () =>
@@ -49,18 +52,20 @@ export function BackdropSetting() {
 
   const tabs: { id: Tab; label: string }[] = [
     { id: 'colour', label: 'Färg' },
-    { id: 'image', label: 'Egen bild' },
+    ...(support ? [] : [{ id: 'image' as const, label: 'Egen bild' }]),
   ]
 
   return (
     <div className="backdrop-setting">
-      <div className="backdrop-segment" role="group" aria-label="Bakgrund">
-        {tabs.map((t) => (
-          <button key={t.id} type="button" aria-pressed={tab === t.id} onClick={(e) => choose(t.id, e)}>
-            {t.label}
-          </button>
-        ))}
-      </div>
+      {!support && (
+        <div className="backdrop-segment" role="group" aria-label="Bakgrund">
+          {tabs.map((t) => (
+            <button key={t.id} type="button" aria-pressed={tab === t.id} onClick={(e) => choose(t.id, e)}>
+              {t.label}
+            </button>
+          ))}
+        </div>
+      )}
 
       {tab === 'colour' && (
         <div className="backdrop-swatches" role="group" aria-label="Färg bakom glaset">
@@ -96,7 +101,7 @@ export function BackdropSetting() {
         </div>
       )}
 
-      {tab === 'image' && <BackdropLibrary />}
+      {tab === 'image' && !support && <BackdropLibrary />}
     </div>
   )
 }

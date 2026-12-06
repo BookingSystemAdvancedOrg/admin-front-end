@@ -37,7 +37,8 @@ const HOURS_BRANCH: BranchId = 'dagar'
 
 export function buildApples(i: AppleInput): Partial<Record<TreeId, Apple[]>> {
   const { tenant, isOwner, locExtra } = i
-  const stripeReady = Boolean(tenant?.stripe.chargesEnabled)
+  // Booqy-support ser inga Stripe-uppgifter (alla falska): inget "väntar på Stripe" då.
+  const stripeReady = Boolean(tenant?.stripe.chargesEnabled) || Boolean(tenant?.support)
   return {
     restaurangen: [
       ...(i.noLocation ? [{ text: 'Ingen plats än', branch: 'profil' as const, tone: 'warn' as const }] : []),

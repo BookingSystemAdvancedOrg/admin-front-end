@@ -35,8 +35,10 @@ export default function CateringPage() {
   const [rows, setRows] = useState<RequestSummary[] | null>(null)
   const [error, setError] = useState(false)
   const [filter, setFilter] = useState<Filter>('aktiva')
-  const timezone = currentLocation(useTenant())?.timezone
+  const tenantState = useTenant()
+  const timezone = currentLocation(tenantState)?.timezone
   const navigate = useNavigate()
+  const support = Boolean(tenantState.tenant?.support)
 
   // Hela raden öppnar förfrågan. Länken "Öppna" är radens enda tabbstopp
   // och sköter sig själv (Enter, cmd-klick); ett tryck på resten av raden
@@ -98,7 +100,7 @@ export default function CateringPage() {
     { label: 'Väntar på dig', value: String(waiting), tone: waiting ? ('attention' as const) : undefined },
     { label: 'Pågående', value: String(ongoing.length) },
     { label: 'Kommande 7 dagar', value: String(upcoming) },
-    { label: 'Värde pågående', value: kronor(value) },
+    ...(support ? [] : [{ label: 'Värde pågående', value: kronor(value) }]),
   ]
 
   return (
@@ -150,7 +152,7 @@ export default function CateringPage() {
                       <th>Leverans</th>
                       <th>Kund</th>
                       <th>Gäster</th>
-                      <th>Belopp</th>
+                      {!support && <th>Belopp</th>}
                       <th>Status</th>
                       <th />
                     </tr>
@@ -173,11 +175,11 @@ export default function CateringPage() {
                             {r.customerName}
                           </td>
                           <td className="catering-guests" data-label="Gäster">{r.guests != null ? <Num>{r.guests}</Num> : r.portions != null ? <><Num>{r.portions}</Num> port</> : '-'}</td>
-                          <td className="catering-amount" data-label="Belopp"><Num>{kronor(r.total)}</Num></td>
+                          {!support && <td className="catering-amount" data-label="Belopp"><Num>{kronor(r.total)}</Num></td>}
                           <td className="catering-state">
                             <span className={`status-badge ${statusClass(r.status)}`}>{statusLabel(r)}</span>
-                            {r.paid && <span className="cell-muted"> · betald</span>}
-                            {(r.refundedAmount ?? 0) > 0 && (
+                            {!support && r.paid && <span className="cell-muted"> · betald</span>}
+                            {!support && (r.refundedAmount ?? 0) > 0 && (
                               <span className="cell-muted"> · återbetalt <Num>{kronor(r.refundedAmount)}</Num></span>
                             )}
                           </td>

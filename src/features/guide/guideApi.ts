@@ -1,4 +1,5 @@
 import { apiFetch, isApiConfigured } from '../../shared/api'
+import { isSupportNow } from '../../shared/support'
 import { GUIDE_KEY_PREFIX } from '../../shared/storageRegistry'
 
 /**
@@ -41,7 +42,7 @@ export function rememberLocally(user: string): void {
  * redan sett den. Utan API (lokal utveckling) gäller bara webbläsaren.
  */
 export async function guideDoneOnAccount(): Promise<boolean | null> {
-  if (!isApiConfigured()) return false
+  if (!isApiConfigured() || isSupportNow()) return isSupportNow() ? true : false
   try {
     const res = await apiFetch<{ completed?: boolean }>('/users/me/guide')
     return res.completed === true
@@ -51,7 +52,7 @@ export async function guideDoneOnAccount(): Promise<boolean | null> {
 }
 
 export async function markGuideDoneOnAccount(): Promise<void> {
-  if (!isApiConfigured()) return
+  if (!isApiConfigured() || isSupportNow()) return
   try {
     await apiFetch('/users/me/guide', { method: 'PUT' })
   } catch {

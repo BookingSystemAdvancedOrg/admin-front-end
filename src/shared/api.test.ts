@@ -208,3 +208,19 @@ describe('apiFetch och planen', () => {
     expect(isPlanPending()).toBe(false)
   })
 })
+
+describe('Booqy-support: passet är slut', () => {
+  it('super_session_ended på ett anrop markerar passet som slut, super_forbidden gör det inte', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(json(403, { error: 'x', code: 'super_forbidden' })))
+    const { apiFetch } = await loadApi()
+    const ended = await import('./supportEnded')
+    ended.resetSupportEnded()
+    await expect(apiFetch('/tenant/billing')).rejects.toMatchObject({ status: 403 })
+    expect(ended.supportEnded()).toBe(false)
+
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(json(403, { error: 'x', code: 'super_session_ended' })))
+    await expect(apiFetch('/tenant')).rejects.toMatchObject({ status: 403 })
+    expect(ended.supportEnded()).toBe(true)
+    ended.resetSupportEnded()
+  })
+})

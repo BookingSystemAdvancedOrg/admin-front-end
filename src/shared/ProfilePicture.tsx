@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useSupport } from './support'
 import { coverCrop, cropSquare, getMyAvatar, loadMyAvatar, removeMyAvatar, saveMyAvatar, subscribeMyAvatar } from './avatarStore'
 import { Avatar } from './Avatar'
 import ModalOverlay from './ModalOverlay'
@@ -16,6 +17,9 @@ export function MyAvatarButton({ name, email }: { name?: string | null; email?: 
   useEffect(() => {
     if (!mine.loaded) void loadMyAvatar()
   }, [mine.loaded])
+  // Booqy-support kan inte byta profilbild (servern stänger uppladdningen): bara bilden.
+  const support = useSupport() !== null
+  if (support) return <span className="admin-avatar-btn"><Avatar url={mine.url} name={name} email={email} size="sm" /></span>
   return (
     <>
       <button type="button" className="admin-avatar-btn" aria-label="Profilbild" aria-haspopup="dialog" onClick={() => setOpen(true)}>

@@ -7,6 +7,7 @@ import { ErrorNote } from '../../shared/ErrorNote'
 import { TitleInfo } from '../../shared/TitleInfo'
 import { InfoTooltip } from '../../shared/InfoTooltip'
 import { Select } from '../../shared/Select'
+import { useSupport } from '../../shared/support'
 import { SaveBar } from '../../shared/SaveBar'
 
 /**
@@ -30,8 +31,17 @@ function hoursLabel(hours: number): string {
   return `${hours} timmar före`
 }
 
+/** Bodyn i PATCH /tenant. Booqy-support får bara skicka sms och påminnelse (servern vägrar mejl till restaurangen). */
+export function notificationsEdit(values: TenantNotifications, senderName: string, support: boolean) {
+  return {
+    notifications: support ? { sms: values.sms, reminderHours: values.reminderHours } : values,
+    senderName: senderName || null,
+  }
+}
+
 export function NotificationsCard({ tenant, isOwner }: { tenant: Tenant; isOwner: boolean }) {
   // Det som gäller (efter en sparning: svaret, även innan tenant hunnit uppdateras).
+  const support = useSupport() !== null
   const [stored, setStored] = useState(() => ({ notifications: tenant.notifications ?? DEFAULTS, senderName: tenant.senderName ?? '' }))
   const saved = stored.notifications
   const [values, setValues] = useState<TenantNotifications>(saved)
@@ -49,7 +59,7 @@ export function NotificationsCard({ tenant, isOwner }: { tenant: Tenant; isOwner
   const bookings = hasFeature(tenant, 'reservations')
   const dirty =
     values.sms !== saved.sms ||
-    values.staffEmails !== saved.staffEmails ||
+    (!support && values.staffEmails !== saved.staffEmails) ||
     values.reminderHours !== saved.reminderHours ||
     senderTrimmed !== stored.senderName
 
@@ -87,10 +97,7 @@ export function NotificationsCard({ tenant, isOwner }: { tenant: Tenant; isOwner
     }
     setBusy(true)
     try {
-      const updated = await updateTenant({
-        notifications: values,
-        senderName: senderTrimmed || null,
-      })
+      const updated = await updateTenant(notificationsEdit(values, senderTrimmed, support) as Parameters<typeof updateTenant>[0])
       replaceTenant(updated)
       setStored({ notifications: updated.notifications, senderName: updated.senderName ?? '' })
       setValues(updated.notifications)
@@ -169,7 +176,7 @@ export function NotificationsCard({ tenant, isOwner }: { tenant: Tenant; isOwner
           </Select>
         </div>}
 
-        {bookings && <div className="toggle-row">
+        {bookings && !support && <div className="toggle-row">
           <div>
             <p className="toggle-row-label" id="notif-staff-label">E-post till restaurangen</p>
             <p className="cell-muted">Ny bokning och avbokning</p>

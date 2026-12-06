@@ -58,6 +58,7 @@ import { SkelRows } from '../../shared/Skeleton'
 import './setup.css'
 import './oversikt.css'
 import { useHelpChatEnabled } from '../help/chatState'
+import { useSupport } from '../../shared/support'
 import { SetupStepItem } from './SetupStepItem'
 import { setupProgress } from './setupProgress'
 import { PeakMoment, PeakSuccess } from '../../shared/motion/PeakSuccess'
@@ -73,6 +74,9 @@ const QUICK_LINKS: { to: string; icon: IconName; label: string; ownerOnly?: bool
   { to: '/bokningar', icon: 'calendar', label: 'Se alla bokningar', staffOnly: true, area: 'bokningar' },
   { to: '/installningar', icon: 'gear', label: 'Inställningar' },
 ]
+
+/** Kom igång-steg som handlar om pengar, avtal eller personalens konton: inte för Booqy-support. */
+const SUPPORT_HIDDEN_STEPS: string[] = ['stripe', 'dpa', 'staff']
 
 interface OverviewData {
   /** Platsen datan gäller - en annan plats betyder att ny data hämtas. */
@@ -127,6 +131,8 @@ export default function OversiktPage() {
   const { tenant, locationId } = tenantState
   const location = currentLocation(tenantState)
   const isOwner = tenant?.role === 'owner_user'
+  // Booqy-support: inga belopp, ingen Stripe, inget avtal och ingen personal i Kom igång.
+  const support = useSupport() !== null
   // Fråga Booqy om ett steg: bara när assistenten är på för restaurangen.
   const askOn = useHelpChatEnabled()
   // Kommer man hit direkt efter att ha godkänt avtalet (AvtalPage) står en kvittens överst.
@@ -171,7 +177,7 @@ export default function OversiktPage() {
       seeBookings ? orNull(listReservations(locationId, todayIn(timezoneSetting))) : Promise.resolve(null),
       hasOrdering ? orNull(listOrders(locationId)) : Promise.resolve(null),
       hasCatering ? orNull(listRequests(locationId)) : Promise.resolve(null),
-      hasOrdering ? orNull(listOrders(locationId, addDays(todayIn(timezoneSetting), -7))) : Promise.resolve(null),
+      hasOrdering && !support ? orNull(listOrders(locationId, addDays(todayIn(timezoneSetting), -7))) : Promise.resolve(null),
       hasOrdering ? orNull(getPrintStatus(locationId)) : Promise.resolve(null),
     ]).then(([loc, setup, today, orders, catering, lastWeek, print]) => {
       // Samma lista som beställningslarmet: det som syns här larmar också (shared/orderAlert).
@@ -188,7 +194,7 @@ export default function OversiktPage() {
         print,
       }
     }),
-  [isOwner, timezoneSetting, seeBookings, hasOrdering, hasCatering])
+  [isOwner, support, timezoneSetting, seeBookings, hasOrdering, hasCatering])
 
   useEffect(() => {
     if (!locationId) return
@@ -227,7 +233,7 @@ export default function OversiktPage() {
   // Kom igång: alltid restaurangens riktiga lista (även i exempelläget).
   const setup = fetched.setup
   // Steg som leder till en sida utanför planen (servern kan vara äldre) visas inte.
-  const steps = isOwner ? stepsFromServer(setup, locationId).filter((s) => planAllows(s.to, tenant)) : []
+  const steps = isOwner ? stepsFromServer(setup, locationId).filter((s) => planAllows(s.to, tenant) && (!support || !SUPPORT_HIDDEN_STEPS.includes(s.id))) : []
   const remaining = steps.filter((s) => s.done === false).length
   // "Hoppa över" / "Ångra": servern svarar med hela listan, som ersätter den vi har.
   const [skipping, setSkipping] = useState<string | null>(null)
@@ -314,12 +320,14 @@ export default function OversiktPage() {
           value: inProgress ? String(inProgress.count) : '-',
           to: ORDERS_PATH,
         },
-        {
-          label: 'Dagens omsättning',
-          value: revenue ? kronor(revenue.amount) : '-',
-          to: ORDERS_PATH,
-          trend: revenue ? trendOf(revenue.amount, revenueBefore, 'revenue', 'samma tid förra veckan') : undefined,
-        },
+        ...(support
+          ? []
+          : [{
+              label: 'Dagens omsättning',
+              value: revenue ? kronor(revenue.amount) : '-',
+              to: ORDERS_PATH,
+              trend: revenue ? trendOf(revenue.amount, revenueBefore, 'revenue', 'samma tid förra veckan') : undefined,
+            }]),
         ]
       : []),
   ]
@@ -450,7 +458,7 @@ export default function OversiktPage() {
             locationId={locationId}
             today={todayIn(timezoneSetting)}
             sample={sample}
-            showRevenue={hasOrdering || hasCatering}
+            showRevenue={(hasOrdering || hasCatering) && !support}
             showBookings={seeBookings}
             showOrders={hasOrdering}
           />

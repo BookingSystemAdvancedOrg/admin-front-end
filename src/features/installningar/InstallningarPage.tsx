@@ -33,6 +33,8 @@ import { BokforingCard } from './BokforingCard'
 import { AppearanceCard } from './AppearanceCard'
 import { DesktopAppCard } from './DesktopAppCard'
 import { PlanCard } from './PlanCard'
+import { BooqyAccessCard } from './BooqyAccessCard'
+import { useSupport } from '../../shared/support'
 import {
   createLocation,
   getLocation,
@@ -201,6 +203,8 @@ export default function InstallningarPage() {
   // Rollen kommer från servern (GET /tenant), inte från klientens tolkning
   // av tokenens grupper.
   const isOwner = tenant?.role === 'owner_user'
+  // Booqy-support: får ändra uppgifterna men inte kontaktfälten (e-post och telefon) eller skapa plats.
+  const support = useSupport()
 
   // En plats är redan skapad - hämta den riktiga datan istället för att
   // visa kvarvarande mockvärden.
@@ -314,7 +318,7 @@ export default function InstallningarPage() {
       onDiscard={discardLocation}
       notice={saved ? 'Sparat' : null}
       failed={Boolean(locationError)}
-      disabled={resolvingLocation || !isOwner}
+      disabled={resolvingLocation || !isOwner || (support !== null && !locationId)}
       title={isOwner ? undefined : 'Bara ägaren kan ändra restaurangens uppgifter'}
     />
   )
@@ -373,7 +377,7 @@ export default function InstallningarPage() {
         }
         // API:t kräver minst ett fält i uppdateringen, så en tom diff får
         // aldrig skickas iväg.
-        const updates = locationChanges(savedLocation, values)
+        const updates = locationChanges(savedLocation, values, { contact: !support })
         if (Object.keys(updates).length === 0) {
           setSaved(true)
           return
@@ -429,7 +433,8 @@ export default function InstallningarPage() {
   // Äpplena: det viktigaste per träd, ur det sidan redan har hämtat.
   const { theme } = useTheme()
   const [sound] = useSound()
-  const stripeReady = Boolean(tenant?.stripe.chargesEnabled)
+  // Booqy-support ser inga Stripe-uppgifter (alla falska): inget "väntar på Stripe" då.
+  const stripeReady = Boolean(tenant?.stripe.chargesEnabled) || Boolean(tenant?.support)
   const allApples = buildApples({
     tenant,
     isOwner,
@@ -524,7 +529,7 @@ export default function InstallningarPage() {
                 </div>
                 <div className="form-field">
                   <label htmlFor="rp-phone">Telefon</label>
-                  <PhoneInput id="rp-phone" value={profile.phone} onChange={(v) => updateProfile('phone', v)} />
+                  <PhoneInput id="rp-phone" value={profile.phone} onChange={(v) => updateProfile('phone', v)} disabled={support !== null} />
                   {driftNote('phoneNumber', profile.phone, (v) => updateProfile('phone', v))}
                 </div>
                 <div className="form-field">
@@ -541,6 +546,7 @@ export default function InstallningarPage() {
                   <input
                     id="rp-email"
                     type="email"
+                    disabled={support !== null}
                     value={profile.email}
                     onChange={(e) => updateProfile('email', e.target.value)}
                   />
@@ -660,7 +666,7 @@ export default function InstallningarPage() {
             </div>
           )}
 
-          {isOwner && mounted('integritet') && (
+          {isOwner && visible('integritet') && mounted('integritet') && (
             <div {...pane('integritet')}>
               <div className="settings-row" data-help="settings:integritet:PrivacyCard">
                 <PrivacyCard />
@@ -690,7 +696,7 @@ export default function InstallningarPage() {
             </div>
           )}
 
-          {tenant && isOwner && mounted('abonnemang') && (
+          {tenant && isOwner && visible('abonnemang') && mounted('abonnemang') && (
             <div {...pane('abonnemang')}>
               <div className="settings-row" data-help="settings:abonnemang:PlanCard">
                 <PlanCard tenant={tenant} />
@@ -698,7 +704,7 @@ export default function InstallningarPage() {
             </div>
           )}
 
-          {mounted('betalningar') && (
+          {visible('betalningar') && mounted('betalningar') && (
             <div {...pane('betalningar')}>
               <div className="settings-row" data-help="settings:betalningar:PaymentsCard">
                 {tenant && (
@@ -713,7 +719,7 @@ export default function InstallningarPage() {
             </div>
           )}
 
-          {isOwner && mounted('bokforing') && (
+          {isOwner && visible('bokforing') && mounted('bokforing') && (
             <div {...pane('bokforing')}>
               <div className="settings-row" data-help="settings:bokforing:BokforingCard">
                 <Slot id="installningar.bokforing.sync" props={{}} />
@@ -727,7 +733,7 @@ export default function InstallningarPage() {
             </div>
           )}
 
-          {isOwner && tenant && mounted('statistik') && (
+          {isOwner && tenant && visible('statistik') && mounted('statistik') && (
             <div {...pane('statistik')}>
               <div className="settings-row" data-help="settings:statistik:InsightsSettingsCard">
                 <InsightsSettingsCard key={locationId ?? 'none'} locationId={locationId} />
@@ -735,10 +741,18 @@ export default function InstallningarPage() {
             </div>
           )}
 
-          {isOwner && tenant && mounted('behorighet') && (
+          {isOwner && tenant && visible('behorighet') && mounted('behorighet') && (
             <div {...pane('behorighet')}>
               <div className="settings-row" data-help="settings:behorighet:StaffAccessCard">
                 <StaffAccessCard tenant={tenant} />
+              </div>
+            </div>
+          )}
+
+          {visible('booqy') && mounted('booqy') && (
+            <div {...pane('booqy')}>
+              <div className="settings-row" data-help="settings:booqy:BooqyAccessCard">
+                <BooqyAccessCard />
               </div>
             </div>
           )}

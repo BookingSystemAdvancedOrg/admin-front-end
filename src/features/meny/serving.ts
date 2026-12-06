@@ -33,6 +33,11 @@ export function periodError(p: ServingPeriod): { field: 'days' | 'time'; text: s
   return null
 }
 
+/** Går tiderna att spara? "Alltid" alltid; valda kräver minst en hel period. */
+export function periodsValid(mode: 'always' | 'chosen', periods: ServingPeriod[]): boolean {
+  return mode === 'always' || (periods.length > 0 && periods.every((p) => !periodError(p)))
+}
+
 /** Serveras rätten just nu (platsens tid)? */
 export function servedAt(serving: ServingPeriod[] | null | undefined, now: Date, timeZone: string): boolean {
   if (!serving?.length) return true
@@ -46,6 +51,14 @@ export function servedAt(serving: ServingPeriod[] | null | undefined, now: Date,
     if (from < to) return p.days.includes(day) && at >= from && at < to
     return (p.days.includes(day) && at >= from) || (p.days.includes(yesterday) && at < to)
   })
+}
+
+/** Tiderna som gäller en rätt: dess egna, annars kategorins; null = alltid (som backenden). */
+export function effectiveServing(
+  own: ServingPeriod[] | null | undefined,
+  category: ServingPeriod[] | null | undefined,
+): ServingPeriod[] | null {
+  return normalizeServing(own) ?? normalizeServing(category)
 }
 
 function daysLabel(days: number[]): string {

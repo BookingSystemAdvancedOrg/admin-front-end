@@ -33,8 +33,8 @@ export function BackdropLibrary() {
   const lib = useSyncExternalStore(subscribeLibrary, getLibrary, getLibrary)
   const [progress, setProgress] = useState<number | null>(null)
   const [error, setError] = useState<string | null>(null)
-  // Försök igen i felrutan gör om borttagningen som misslyckades.
-  const [retryRemove, setRetryRemove] = useState<BackdropItem | null>(null)
+  // Försök igen i felrutan gör om det som misslyckades (borttagning eller avmarkering).
+  const [retry, setRetry] = useState<(() => void) | null>(null)
   const [menuFor, setMenuFor] = useState<string | null>(null)
   const [confirmFor, setConfirmFor] = useState<string | null>(null)
   const [preview, setPreview] = useState<number | null>(null)
@@ -60,7 +60,7 @@ export function BackdropLibrary() {
   async function onFile(f: File | undefined) {
     if (!f) return
     setError(null)
-    setRetryRemove(null)
+    setRetry(null)
     const err = await uploadBackdrop(f, setProgress)
     setProgress(null)
     if (err) {
@@ -75,8 +75,19 @@ export function BackdropLibrary() {
     setMenuFor(null)
     setError(null)
     if (!(await deleteBackdrop(item.id))) {
-      setRetryRemove(item)
+      setRetry(() => () => void remove(item))
       setError(booqyFaultText('Bilden kunde inte tas bort.'))
+    }
+  }
+
+  /** Ingen egen bild vald: tillbaka till Booqys bakgrund. Bilden ligger kvar. */
+  async function unselect(origin?: { x: number; y: number }) {
+    setMenuFor(null)
+    setError(null)
+    setRetry(null)
+    if (!(await selectBackdrop(null, origin))) {
+      setRetry(() => () => void unselect())
+      setError(booqyFaultText('Bakgrunden kunde inte ändras.'))
     }
   }
 
@@ -138,9 +149,16 @@ export function BackdropLibrary() {
                   <img src={item.thumbUrl} alt={`Egen bakgrund från ${when(item.uploadedAt)}`} loading="lazy" decoding="async" />
                 </button>
                 {selected && (
-                  <span className="bg-check" aria-hidden="true">
-                    <svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
-                  </span>
+                  <button
+                    type="button"
+                    className="bg-check"
+                    aria-pressed="true"
+                    aria-label="Avmarkera, använd Booqys bakgrund"
+                    title="Avmarkera"
+                    onClick={(e) => void unselect(at(e))}
+                  >
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
+                  </button>
                 )}
                 <div className="bg-tile-menu">
                   <button
@@ -160,6 +178,11 @@ export function BackdropLibrary() {
                       {!selected && (
                         <button type="button" role="menuitem" className="row-action" onClick={(e) => { setMenuFor(null); void selectBackdrop(item.id, at(e)) }}>
                           Använd som bakgrund
+                        </button>
+                      )}
+                      {selected && (
+                        <button type="button" role="menuitem" className="row-action" onClick={(e) => void unselect(at(e))}>
+                          Avmarkera
                         </button>
                       )}
                       <button type="button" role="menuitem" className="row-action" onClick={() => { setMenuFor(null); setPreview(index) }}>
@@ -184,7 +207,7 @@ export function BackdropLibrary() {
       </ul>
 
       {error && (
-        <ErrorNote id="bg-library-error" className="bg-library-error" text={error} onRetry={() => (retryRemove ? void remove(retryRemove) : file.current?.click())} />
+        <ErrorNote id="bg-library-error" className="bg-library-error" text={error} onRetry={() => (retry ? retry() : file.current?.click())} />
       )}
 
       {preview !== null && lib.items[preview] && (

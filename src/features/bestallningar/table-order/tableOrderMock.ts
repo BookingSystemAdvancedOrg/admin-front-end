@@ -21,7 +21,7 @@ import type {
   TicketStatus,
   VoidReason,
 } from './types'
-import { LUNCH, servedAt } from '../../meny/serving'
+import { effectiveServing, LUNCH, servedAt } from '../../meny/serving'
 import type { ServingPeriod } from '../../meny/serving'
 
 /**
@@ -98,17 +98,22 @@ function dish(
   }
 }
 
-/** Example serving hours: the buffet is lunch only, like a dish with serveringstider in Meny. */
-const SERVING: Record<string, ServingPeriod[]> = { 'm-buffe': [LUNCH] }
+/**
+ * Example serving hours, as set in Meny: the Lunch category is lunch only and
+ * its dishes follow it; a dish's own hours (SERVING) would win over them.
+ */
+const SERVING: Record<string, ServingPeriod[]> = {}
+const CATEGORY_SERVING: Record<string, ServingPeriod[]> = { lunch: [LUNCH] }
 
-function servedNow(menuItemId: string, now: number): boolean {
-  return servedAt(SERVING[menuItemId], new Date(now), ZONE)
+function servedNow(item: TabMenuItem, now: number): boolean {
+  return servedAt(effectiveServing(SERVING[item.menuItemId], CATEGORY_SERVING[item.categoryId]), new Date(now), ZONE)
 }
 
 export function mockMenu(): TabMenu {
   return {
     categories: [
       { categoryId: 'starters', name: 'Förrätter', course: 'starters' },
+      { categoryId: 'lunch', name: 'Lunch', course: 'mains' },
       { categoryId: 'mains', name: 'Varmrätter', course: 'mains' },
       { categoryId: 'desserts', name: 'Efterrätter', course: 'desserts' },
       { categoryId: 'drinks', name: 'Drycker', course: 'drinks' },
@@ -119,7 +124,7 @@ export function mockMenu(): TabMenu {
       dish('m-skagen', 'Toast Skagen', 165, 'starters', 'starters', { allergens: ['Skaldjur', 'Gluten', 'Ägg'] }),
       dish('m-lojrom', 'Löjromstoast', 195, 'starters', 'starters', { allergens: ['Fisk', 'Gluten', 'Mjölk'] }),
       dish('m-burrata', 'Burrata', 145, 'starters', 'starters', { allergens: ['Mjölk'] }),
-      dish('m-buffe', 'Lunchbuffé', 135, 'mains', 'mains'),
+      dish('m-buffe', 'Lunchbuffé', 135, 'lunch', 'mains'),
       dish('m-oxfile', 'Oxfilé', 325, 'mains', 'mains', {
         options: [
           {
@@ -434,7 +439,7 @@ function buildItems(s: Store, items: NewItem[], now: number, tab: StoredTab): Ta
   const menu = mockMenu()
   return items.map((n) => {
     const m = menu.items.find((i) => i.menuItemId === n.menuItemId)
-    if (!m || !servedNow(m.menuItemId, now)) {
+    if (!m || !servedNow(m, now)) {
       throw new ApiError(409, 'menu_item_unavailable', {
         code: 'menu_item_unavailable',
         fromServer: true,
@@ -556,7 +561,7 @@ export function mockGetTab(tabId: string): Promise<Tab> {
 export function mockGetMenu(): Promise<TabMenu> {
   return later(() => {
     const menu = mockMenu()
-    return { ...menu, items: menu.items.filter((i) => servedNow(i.menuItemId, Date.now())) }
+    return { ...menu, items: menu.items.filter((i) => servedNow(i, Date.now())) }
   })
 }
 

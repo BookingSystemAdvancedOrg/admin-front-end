@@ -20,6 +20,10 @@ export interface MenuCategoryEntry {
   name: string
   /** Rätt på bordsbeställningar (Förrätt, Varmrätt ...); saknas = standard. */
   course?: Course
+  /** Texten under rubriken på gästsidan ("Dryck ingår"), 1-200 tecken; saknas = ingen. */
+  description?: string | null
+  /** Kategorins serveringstider; gäller rätter utan egna. null/saknas = alltid. */
+  serving?: ServingPeriod[] | null
 }
 
 /** Kategorins rätt när ägaren inte valt: standardkategorierna sin egen, dryck för drycker, annars Övrigt. */

@@ -1,5 +1,7 @@
 import type { OptionGroup } from './data'
 import { parsePrice } from './menuApi'
+import { normalizeServing } from './serving'
+import type { ServingPeriod } from './serving'
 
 /* Formulärlogik för tillval och kategorier (OptionsEditor, CategoriesModal). */
 
@@ -71,6 +73,29 @@ export function parseAddonPrice(text: string): ReturnType<typeof parsePrice> {
 export interface CategoryRow {
   categoryId?: string
   name: string
+  description?: string | null
+  serving?: ServingPeriod[] | null
+}
+
+export const DESCRIPTION_MAX = 200
+
+/** Texten under rubriken som den sparas: styrtecken bort, mellanslag ihopslagna. "" = ingen. */
+export function cleanDescription(text: string): string {
+  return text.replace(/\s+/g, ' ').replace(/\p{Cc}/gu, '').trim()
+}
+
+type Extra = 'description' | 'serving'
+const EXTRAS: Extra[] = ['description', 'serving']
+
+const extraKey = (row: CategoryRow, field: Extra) =>
+  JSON.stringify(field === 'serving' ? normalizeServing(row.serving) : cleanDescription(row.description ?? ''))
+
+export interface CategoryConflict {
+  categoryId: string
+  /** Saknas = namnet. */
+  field?: Extra
+  /** Deras namn, text ("" = ingen). För serveringstider läses deras ur den senaste listan. */
+  theirs: string
 }
 
 export const MAX_CATEGORIES = 30
@@ -93,8 +118,9 @@ export function categoryListError(rows: CategoryRow[]): string | null {
 /**
  * Kategorilistan sparades på annat håll medan dialogen var öppen (409
  * stale_categories): lägg dina ändringar ovanpå den senaste listan.
- * - Namn du bytt behålls; byttes samma kategori till ett annat namn där
- *   också blir det en konflikt (ditt namn står kvar, deras visas under).
+ * - Namn, text och serveringstider du ändrat behålls, resten tas från det
+ *   senaste; ändrades samma fält till något annat där också blir det en
+ *   konflikt (ditt står kvar, deras visas under).
  * - Kategorier du tog bort tas bort; de som togs bort där försvinner.
  * - Nya kategorier från båda hållen kommer med (dina sist).
  * - Flyttade du om gäller din ordning, annars deras.
@@ -103,20 +129,34 @@ export function mergeCategoryRows(
   base: readonly CategoryRow[],
   mine: readonly CategoryRow[],
   theirs: readonly CategoryRow[],
-): { rows: CategoryRow[]; conflicts: { categoryId: string; theirs: string }[] } {
+): { rows: CategoryRow[]; conflicts: CategoryConflict[] } {
   const baseById = new Map(base.filter((r) => r.categoryId).map((r) => [r.categoryId as string, r]))
   const theirsById = new Map(theirs.filter((r) => r.categoryId).map((r) => [r.categoryId as string, r]))
   const mineIds = new Set(mine.filter((r) => r.categoryId).map((r) => r.categoryId as string))
-  const conflicts: { categoryId: string; theirs: string }[] = []
+  const conflicts: CategoryConflict[] = []
 
   const named = (id: string): CategoryRow | null => {
     const t = theirsById.get(id)
     if (!t) return null // borttagen där
     const b = baseById.get(id)
     const m = mine.find((r) => r.categoryId === id)
-    if (!m || !b || m.name.trim() === b.name.trim()) return { categoryId: id, name: t.name }
-    if (t.name.trim() !== b.name.trim() && t.name.trim() !== m.name.trim()) conflicts.push({ categoryId: id, theirs: t.name })
-    return { categoryId: id, name: m.name }
+    const row: CategoryRow = { categoryId: id, name: t.name }
+    if (m && b && m.name.trim() !== b.name.trim()) {
+      row.name = m.name
+      if (t.name.trim() !== b.name.trim() && t.name.trim() !== m.name.trim()) conflicts.push({ categoryId: id, theirs: t.name })
+    }
+    for (const field of EXTRAS) {
+      let from = t
+      if (m && b && extraKey(m, field) !== extraKey(b, field)) {
+        from = m
+        if (extraKey(t, field) !== extraKey(b, field) && extraKey(t, field) !== extraKey(m, field)) {
+          conflicts.push({ categoryId: id, field, theirs: field === 'description' ? t.description ?? '' : '' })
+        }
+      }
+      if (field === 'description' && from.description) row.description = from.description
+      if (field === 'serving' && from.serving?.length) row.serving = from.serving
+    }
+    return row
   }
 
   const baseOrder = base.filter((r) => r.categoryId && mineIds.has(r.categoryId)).map((r) => r.categoryId)
@@ -136,6 +176,6 @@ export function mergeCategoryRows(
       if (row) rows.push(row)
     }
   }
-  for (const r of mine) if (!r.categoryId) rows.push({ name: r.name })
+  for (const r of mine) if (!r.categoryId) rows.push({ ...r })
   return { rows, conflicts }
 }

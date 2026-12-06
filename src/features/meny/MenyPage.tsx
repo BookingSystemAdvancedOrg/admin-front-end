@@ -35,13 +35,14 @@ import {
   updateMenuItem,
   uploadMenuImage,
 } from './menuApi'
-import type { MenuItemCreate } from './menuApi'
+import type { MenuCategoryInput, MenuItemCreate } from './menuApi'
 import { dishStatus, effectiveActive, matchesStatus } from './schedule'
 import { PauseDialog } from './PauseDialog'
 import type { StatusFilter } from './schedule'
 import './meny.css'
 import { ImageLightbox } from '../../shared/ImageLightbox'
 import { DishRow } from './DishRow'
+import { effectiveServing } from './serving'
 import { isCentre } from './imageFocus'
 import { SkelBlock, SkelTableRows } from '../../shared/Skeleton'
 import { ErrorNote } from '../../shared/ErrorNote'
@@ -204,8 +205,12 @@ export default function MenyPage() {
   // Härledd i stället för att sättas synkront i effekten: "hämtar" gäller
   // medan platsen letas upp eller medan menyn för en känd plats laddas.
   const fetching = resolvingLocation || (Boolean(locationId) && loading)
-  // "Aktiva" = syns för gäster just nu (växeln på och inom schemat).
-  const visibleDishes = dishes.filter((d) => dishStatus(d, now, timeZone) === 'active')
+  const categoryServing = (id: string) => categories.find((c) => c.categoryId === id)?.serving
+  /** Status med tiderna som gäller: rättens egna, annars kategorins. */
+  const statusOf = (d: Dish) =>
+    dishStatus({ ...d, serving: effectiveServing(d.serving, categoryServing(d.category)) }, now, timeZone)
+  // "Aktiva" = går att beställa just nu (växeln på, inom schemat och tiderna).
+  const visibleDishes = dishes.filter((d) => statusOf(d) === 'active')
   const activeCount = visibleDishes.length
   const withImage = dishes.filter((d) => d.imageKey).length
   const avgPrice = activeCount
@@ -240,7 +245,7 @@ export default function MenyPage() {
   }, {})
   const toneOf = (id: string) => categories.findIndex((c) => c.categoryId === id)
 
-  async function saveCategories(rows: { categoryId?: string; name: string }[], version: number) {
+  async function saveCategories(rows: MenuCategoryInput[], version: number) {
     if (!locationId) return
     const saved = await putMenuCategories(locationId, rows, version)
     edits.current += 1
@@ -283,7 +288,7 @@ export default function MenyPage() {
       return false
     }
     if (filterCategory !== 'alla' && d.category !== filterCategory) return false
-    if (!matchesStatus(filterStatus, dishStatus(d, now, timeZone))) return false
+    if (!matchesStatus(filterStatus, statusOf(d))) return false
     if (priceMin !== null && Number.isFinite(priceMin) && d.price < priceMin) {
       return false
     }
@@ -581,6 +586,7 @@ export default function MenyPage() {
                     onPreview={setPreview}
                     categoryLabel={categoryName(categories, d.category)}
                     categoryTone={toneOf(d.category)}
+                    categoryServing={categoryServing(d.category)}
                   />
                 ))}
               </tbody>
@@ -621,6 +627,7 @@ export default function MenyPage() {
           routing={ordering && routing ? routing : undefined}
           onRoute={canEdit && locationId ? async (categoryId, next) => setRouting(await saveCategoryRouting(locationId, { [categoryId]: next })) : undefined}
           categories={categories}
+          timeZone={timeZone}
           version={categoriesVersion}
           dishCounts={dishCounts}
           onSave={saveCategories}

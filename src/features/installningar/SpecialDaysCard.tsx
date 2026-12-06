@@ -10,6 +10,7 @@ import {
   DAYS_AHEAD,
   KIND_LABEL,
   NOTE_MAX,
+  closedToStore,
   describe,
   emptyDraft,
   intervalsError,
@@ -28,6 +29,7 @@ import { useDirtyForm } from '../../shared/dirtyForm'
  * Avvikande öppettider för den valda platsen (backend shared/booking_rules.py):
  *
  *   Stängt               inga bokningar alls
+ *   Stängt vissa tider   veckodagens tider utom de stängda (intervals = stängt)
  *   Andra öppettider     ersätter veckodagens tider (för alla)
  *   Ingen onlinebokning  vanliga tider, men bara personalen kan boka
  *
@@ -104,6 +106,7 @@ export function SpecialDaysCard({
   )
   const ready = saved !== null
   const disabled = !isOwner || busy || !ready
+  const closing = draft.kind === 'closed_hours'
   // Tillagda och borttagna dagar mot det sparade; utkastet under "Lägg till dag" räknas inte.
   const dirty = useDirtyForm(sortDays(upcoming), ready ? sortDays(saved.filter((d) => d.date >= today)) : null)
   // En dag har en typ: har idag redan avvikande tider erbjuds inte snabbknappen
@@ -135,10 +138,11 @@ export function SpecialDaysCard({
     const note = draft.note.trim().replace(/\s+/g, ' ')
     if (note.length > NOTE_MAX) return setError(`Anteckningen får vara högst ${NOTE_MAX} tecken.`)
     const day: SpecialDay = { date: draft.date, kind: draft.kind }
-    if (draft.kind === 'hours') {
-      const problem = intervalsError(draft.intervals)
+    if (draft.kind === 'hours' || draft.kind === 'closed_hours') {
+      const intervals = closing ? closedToStore(draft.intervals) : draft.intervals
+      const problem = intervalsError(intervals, closing)
       if (problem) return setError(problem)
-      day.intervals = [...draft.intervals].sort((a, b) => a.opensAt.localeCompare(b.opensAt))
+      day.intervals = [...intervals].sort((a, b) => a.opensAt.localeCompare(b.opensAt))
     }
     if (note) day.note = note
     change([...days, day])
@@ -182,7 +186,7 @@ export function SpecialDaysCard({
     <section id="avvikande-dagar" className="admin-card table-card">
       <TitleInfo
         title="Avvikande öppettider"
-        info="Stängda dagar, andra öppettider eller dagar utan onlinebokning. Gästerna ser det på bokningssidan; bokningar som redan finns avbokas inte automatiskt."
+        info="Stängda dagar eller tider, andra öppettider eller dagar utan onlinebokning. Gästerna ser det på bokningssidan; bokningar som redan finns avbokas inte automatiskt. Stängt till 00:00 stänger resten av natten."
       />
       <div style={{ height: 16 }} />
       {!locationId ? (
@@ -234,7 +238,9 @@ export function SpecialDaysCard({
                         {count} {count === 1 ? 'bokning finns' : 'bokningar finns'} den dagen -{' '}
                         {d.kind === 'closed'
                           ? 'de avbokas inte automatiskt. Avboka dem under Bokningar (gästen får ett meddelande).'
-                          : 'kontrollera att de ryms inom de nya tiderna.'}
+                          : d.kind === 'closed_hours'
+                            ? 'kontrollera att ingen ligger på stängd tid. De avbokas inte automatiskt.'
+                            : 'kontrollera att de ryms inom de nya tiderna.'}
                       </p>
                     )}
                   </li>
@@ -272,21 +278,46 @@ export function SpecialDaysCard({
                   </Select>
                 </div>
               </div>
-              {draft.kind === 'hours' && (
+              {(draft.kind === 'hours' || draft.kind === 'closed_hours') && (
                 <div className="special-intervals">
                   {draft.intervals.map((iv, i) => (
-                    <div key={i} className="special-interval">
-                      <TimeInput
-                        aria-label={`Öppnar (tid ${i + 1})`}
-                        value={iv.opensAt}
-                        onChange={(e) => setInterval_(i, { opensAt: e.target.value })}
-                      />
-                      <span>-</span>
-                      <TimeInput
-                        aria-label={`Stänger (tid ${i + 1})`}
-                        value={iv.closesAt}
-                        onChange={(e) => setInterval_(i, { closesAt: e.target.value })}
-                      />
+                    <div key={i} className={closing ? 'special-interval closed-period' : 'special-interval'}>
+                      {closing ? (
+                        <>
+                          <div className="form-field">
+                            <label htmlFor={`special-from-${i}`}>Stängt från</label>
+                            <TimeInput
+                              id={`special-from-${i}`}
+                              aria-label={`Stängt från (tid ${i + 1})`}
+                              value={iv.opensAt}
+                              onChange={(e) => setInterval_(i, { opensAt: e.target.value })}
+                            />
+                          </div>
+                          <div className="form-field">
+                            <label htmlFor={`special-to-${i}`}>Stängt till</label>
+                            <TimeInput
+                              id={`special-to-${i}`}
+                              aria-label={`Stängt till (tid ${i + 1})`}
+                              value={iv.closesAt}
+                              onChange={(e) => setInterval_(i, { closesAt: e.target.value })}
+                            />
+                          </div>
+                        </>
+                      ) : (
+                        <>
+                          <TimeInput
+                            aria-label={`Öppnar (tid ${i + 1})`}
+                            value={iv.opensAt}
+                            onChange={(e) => setInterval_(i, { opensAt: e.target.value })}
+                          />
+                          <span>-</span>
+                          <TimeInput
+                            aria-label={`Stänger (tid ${i + 1})`}
+                            value={iv.closesAt}
+                            onChange={(e) => setInterval_(i, { closesAt: e.target.value })}
+                          />
+                        </>
+                      )}
                       {draft.intervals.length > 1 && (
                         <button
                           type="button"

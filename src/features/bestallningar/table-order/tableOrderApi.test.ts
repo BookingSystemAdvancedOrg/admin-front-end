@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError, NetworkError } from '../../../shared/api'
 import { errorInfo } from '../../../shared/errors'
 import {
@@ -36,7 +36,15 @@ async function caught(p: Promise<unknown>): Promise<ApiError> {
   throw new Error('expected an error')
 }
 
-beforeEach(() => resetMockStore())
+// The mock places its example bookings around the current time and clamps them
+// to the day, so the clock is fixed: a Monday at 18:00 in Stockholm.
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(new Date('2026-12-07T17:00:00Z'))
+  resetMockStore()
+})
+
+afterEach(() => vi.useRealTimers())
 
 describe('table order API (mock store)', () => {
   it('lists the open tabs and every table with its state', async () => {

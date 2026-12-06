@@ -1591,6 +1591,27 @@ dialog.modal-layer::backdrop {
   gap: 8px;
 }
 
+/* Stängda tider har synliga etiketter: fälten delar raden, Ta bort tid bryts ner vid behov. */
+.special-interval.closed-period {
+  flex-wrap: wrap;
+  align-items: flex-end;
+}
+
+.closed-period .form-field {
+  width: 140px;
+  max-width: calc(50% - 4px);
+}
+
+.closed-period .link-btn {
+  display: inline-flex;
+  align-items: center;
+  height: 44px;
+}
+
+.special-day-row .link-btn {
+  white-space: nowrap;
+}
+
 [hidden] {
   display: none !important;
 }

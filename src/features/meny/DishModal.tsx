@@ -17,7 +17,7 @@ import type { PauseChoice } from './schedule'
 import { PauseOptions } from './PauseOptions'
 import { DateTimeInput } from '../../shared/DateInput'
 import { Choice, ServingSection, toPeriodDrafts } from './ServingSection'
-import { normalizeServing, periodError } from './serving'
+import { normalizeServing, periodsValid, servingLabel } from './serving'
 import type { ServingPeriod } from './serving'
 import { Slot } from '../../shared/slots'
 import ModalOverlay from '../../shared/ModalOverlay'
@@ -213,7 +213,9 @@ export function DishModal({
     untilMode === 'forever' ? null : untilMissing ? undefined : scheduleValue(untilInput, initialUntil, initial?.availableUntil ?? null, timeZone)
   const untilGap = availableUntil === undefined && !untilMissing
   const serving = servingMode === 'chosen' ? normalizeServing(periods) : null
-  const servingValid = servingMode === 'always' || (periods.length > 0 && periods.every((p) => !periodError(p)))
+  const servingValid = periodsValid(servingMode, periods)
+  // Utan egna tider följer rätten den valda kategorins.
+  const categoryHours = normalizeServing(categories.find((c) => c.categoryId === category)?.serving)
   const orderError =
     availableFrom && availableUntil && Date.parse(availableUntil) <= Date.parse(availableFrom)
       ? 'Sluttiden är före starttiden. Välj en sluttid efter starten.'
@@ -407,6 +409,8 @@ export function DishModal({
         )}
 
         <ServingSection
+          alwaysLabel={categoryHours ? <>Som kategorin <span className="dish-chip-sub">{servingLabel(categoryHours)}</span></> : undefined}
+          info={categoryHours ? 'Rätten följer kategorins tider. Valda dagar och tider gäller i stället för kategorins. Utanför tiderna går rätten inte att beställa.' : undefined}
           mode={servingMode}
           periods={periods}
           timeZone={timeZone}

@@ -669,6 +669,24 @@ export function saveOfferSettings(s: OfferSettings): Promise<OfferView> {
   })
 }
 
+/** Dagens datum i Sverige, "ÅÅÅÅ-MM-DD": samma dag som webbplatsen jämför med. */
+export function stockholmDay(now: Date = new Date()): string {
+  return new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Stockholm' }).format(now)
+}
+
+export type OfferState = 'off' | 'upcoming' | 'live' | 'ended'
+
+/** Om erbjudandet syns för gäster idag (samma regel som is_live i API:t). */
+export function offerState(
+  s: Pick<OfferSettings, 'enabled' | 'activeFrom' | 'activeTo'>,
+  today: string = stockholmDay(),
+): OfferState {
+  if (!s.enabled) return 'off'
+  if (s.activeTo && today > s.activeTo) return 'ended'
+  if (s.activeFrom && today < s.activeFrom) return 'upcoming'
+  return 'live'
+}
+
 export function offerErrors(s: OfferSettings): string[] {
   const out: string[] = []
   if (!s.headline.trim()) out.push('Skriv en rubrik.')

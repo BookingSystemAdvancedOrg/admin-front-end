@@ -154,7 +154,7 @@ export const LEAVES: Leaf[] = [
   { label: 'E-post', branch: 'profil', keywords: 'mejl kontakt' },
   { label: 'Väntetid för sena gäster', branch: 'profil', keywords: 'sen grace' },
   { label: 'Öppettider', branch: 'dagar', keywords: 'öppet stänger veckodagar' },
-  { label: 'Avvikande öppettider', branch: 'dagar', keywords: 'helgdag stängt jul midsommar' },
+  { label: 'Avvikande öppettider', branch: 'dagar', keywords: 'helgdag stängt fullbokat jul midsommar' },
   { label: 'Bokningstid', branch: 'bord', keywords: 'sittning längd' },
   { label: 'Sista sittning', branch: 'bord', find: 'Sista sittning' },
   { label: 'Bord vid onlinebokning', branch: 'bord', keywords: 'bordsregler sällskap kombinationer' },

@@ -41,8 +41,41 @@
   justify-content: flex-end;
 }
 
+/* Namnet och e-posten på en rad var: namnkolumnen får all bredd som blir
+   över, de andra kolumnerna är aldrig bredare än sitt innehåll. */
+.personal-table td {
+  white-space: nowrap;
+}
+
+.personal-table td.cell-strong {
+  width: 100%;
+  max-width: 0;
+}
+
+.personal-table .person-cell {
+  display: flex;
+}
+
 .personal-table .person-cell-text {
-  overflow-wrap: anywhere;
+  flex: 1 1 auto;
+}
+
+.person-cell-line {
+  display: flex;
+  align-items: baseline;
+  gap: 0.35em;
+}
+
+.person-cell-you {
+  flex: none;
+}
+
+.person-place {
+  display: inline-block;
+  max-width: 20ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: bottom;
 }
 
 @container personal-list (max-width: 1000px) {
@@ -94,6 +127,8 @@
   .personal-scroll .data-table.personal-table td.cell-strong {
     order: 0;
     flex: 1 1 calc(100% - 44px - 14px);
+    width: auto;
+    max-width: none;
   }
 
   .personal-scroll .data-table.personal-table td.right {
@@ -111,6 +146,16 @@
   .personal-scroll .data-table.personal-table td:nth-child(3) {
     order: 3;
     margin-left: auto;
+  }
+
+  /* i kortet har roll och plats en egen rad och får brytas mellan ord */
+  .personal-scroll .data-table.personal-table td:nth-child(2) {
+    white-space: normal;
+  }
+
+  .personal-table .person-place {
+    display: inline;
+    max-width: none;
   }
 
   /* kortet säger själv vad värdena är */

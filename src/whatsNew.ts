@@ -164,6 +164,9 @@ export const WHATS_NEW: WhatsNewEntry[] = [
   { n: 154, text: 'Stängt vissa tider' },
   { n: 155, text: 'Bakgrund kan avmarkeras' },
   { n: 160, text: 'Booqy-åtkomst i Inställningar' },
+  { n: 161, text: 'Välkomsterbjudande status' },
+  { n: 162, text: 'E-post på en rad' },
+  { n: 163, text: 'Fullbokat vissa tider' },
 ]
 
 declare const __WHATS_NEW_N__: number | undefined

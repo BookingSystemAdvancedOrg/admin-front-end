@@ -2,7 +2,7 @@ import { BOOQY_FAULT, errorText } from '../../shared/errors'
 import { apiFetch, ApiError, isApiConfigured } from '../../shared/api'
 import { isSupportNow, without } from '../../shared/support'
 import { getLocation } from '../installningar/locationApi'
-import { closedText, timesText } from '../installningar/bookingRules'
+import { bookedText, timesText } from '../installningar/bookingRules'
 import type { GuaranteePolicy } from '../installningar/locationApi'
 import { normalizePhone as normalizeE164 } from '../../shared/phone'
 import { mockTableList } from '../layout-editor/mockFloor'
@@ -1250,12 +1250,12 @@ export function paymentAction(
   )
 }
 
-/** En avvikande dag (stängt, stängt vissa tider, andra tider, ingen onlinebokning). */
+/** En avvikande dag (stängt, fullbokat vissa tider, andra tider, ingen onlinebokning). */
 export interface DayStatus {
   kind: 'closed' | 'closed_hours' | 'hours' | 'no_online'
-  /** 'hours': öppettiderna. 'closed_hours': de stängda tiderna. */
+  /** 'hours': öppettiderna. 'closed_hours': de fullbokade tiderna. */
   intervals?: { opensAt: string; closesAt: string }[]
-  /** Gästformen av 'closed_hours' (kind 'hours' eller 'closed'): de stängda tiderna. */
+  /** Gästformen av 'closed_hours' (kind 'hours' eller 'closed'): de fullbokade tiderna. */
   closedIntervals?: { opensAt: string; closesAt: string }[]
   note?: string
 }
@@ -1267,7 +1267,8 @@ export interface AvailabilityResult {
 }
 
 /**
- * Lediga tider. `walkIn: true` är drop-in: en enda tid (klockan nu avrundad ned
+ * Personalens lediga tider (`staff=true`: fullbokade tider går att boka; drop-in
+ * är redan personalens vy). `walkIn: true` är drop-in: en enda tid (klockan nu avrundad ned
  * till hela 5 minuter, oavsett öppettider) med de bord som är lediga från den. `'running'`
  * är den äldre listan för kön och en sittande drop-in som flyttas: också den
  * pågående tiden och de inom 30-minutersgränsen.
@@ -1278,7 +1279,7 @@ export async function getAvailability(
   { walkIn = false }: { walkIn?: boolean | 'running' } = {},
 ): Promise<AvailabilityResult> {
   if (!isApiConfigured()) return mockAvailability(date, walkIn)
-  const flag = walkIn === 'running' ? '&walkIn=running' : walkIn ? '&walkIn=true' : ''
+  const flag = walkIn === 'running' ? '&walkIn=running' : walkIn ? '&walkIn=true' : '&staff=true'
   const res = await apiFetch<{ slots?: AvailabilitySlot[]; day?: DayStatus }>(
     `${base(locationId)}/availability?date=${encodeURIComponent(date)}${flag}`,
   )
@@ -1291,7 +1292,8 @@ const mockTables = () => mockTableList().map(({ table }) => ({ tableId: table.id
 const mockMinute = (m: number) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`
 
 /**
- * Utan API: samma regler som servern. Telefon: halvtimmarna minst 30 minuter
+ * Utan API: samma regler som servern för personalen (fullbokade tider tas
+ * aldrig bort). Telefon: halvtimmarna minst 30 minuter
  * fram (andra dagar: kvällen). Drop-in (bara idag, annars samma fel som
  * servern): en enda tid, klockan nu avrundad ned till hela 5 minuter, oavsett
  * öppettider, med de bord som är lediga från den till bokningens slut (högst
@@ -1332,9 +1334,10 @@ export function mockAvailability(
 export function dayNotice(day: DayStatus | null): string | null {
   if (!day) return null
   const note = day.note ? ` (${day.note})` : ''
+  // Först fullbokat: en helt fullbokad dag har kind 'closed' i gästformen.
+  const booked = day.kind === 'closed_hours' ? day.intervals : day.closedIntervals
+  if (booked?.length) return `${bookedText(booked)} den dagen${note} - här kan du ändå boka.`
   if (day.kind === 'closed') return `Restaurangen är stängd den dagen${note}.`
-  const closed = day.kind === 'closed_hours' ? day.intervals : day.closedIntervals
-  if (closed?.length) return `Restaurangen har stängt ${closedText(closed)} den dagen${note}.`
   if (day.kind === 'hours') return `Avvikande öppettider den dagen: ${timesText(day.intervals)}${note}.`
   return `Onlinebokningen är stängd den dagen${note} - här kan du ändå boka.`
 }

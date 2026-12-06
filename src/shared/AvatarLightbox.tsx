@@ -14,7 +14,7 @@ export function AvatarLightbox({ url, name, email, onClose }: { url?: string | n
         <Avatar url={url} name={name} email={email} size="xl" />
         <figcaption>
           <span className="avatar-lightbox-name">{title}</span>
-          {name?.trim() && email && <span className="avatar-lightbox-email">{email}</span>}
+          {name?.trim() && email && <span className="avatar-lightbox-email email-line" title={email}>{email}</span>}
         </figcaption>
       </figure>
     </ImageLightbox>

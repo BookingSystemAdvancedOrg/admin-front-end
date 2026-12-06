@@ -1880,7 +1880,6 @@ html.is-saving .btn:disabled {
 .avatar-lightbox-email {
   font-size: 13px;
   color: var(--muted);
-  overflow-wrap: anywhere;
 }
 .lightbox:has(.avatar-lightbox) .lightbox-close {
   inset-block-start: 10px;
@@ -1924,9 +1923,20 @@ html.is-saving .btn:disabled {
   min-width: 0;
 }
 .person-cell-email {
-  display: block;
   font-weight: 400;
-  overflow-wrap: anywhere;
+}
+/* E-postadresser och namn bryts aldrig: en rad, och "..." (med title) bara
+   när adressen verkligen inte ryms. */
+.email-line {
+  display: block;
+  max-inline-size: 100%;
+  min-inline-size: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+a.email-line {
+  inline-size: fit-content;
 }
 /* Släppytan i profilbildsdialogen (shared/fileDrop.tsx): bilden och knapparna. */
 .profile-picture-drop {

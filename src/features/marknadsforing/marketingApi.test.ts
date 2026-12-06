@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { ApiError } from '../../shared/api'
 import { errorInfo } from '../../shared/errors'
-import { campaignSlug, cleanTemplate, errorText, percent, templateErrors, trackedLink } from './marketingApi'
+import { campaignSlug, cleanTemplate, errorText, percent, templateErrors, trackedLink, offerState, stockholmDay } from './marketingApi'
 import type { TemplateInput } from './marketingApi'
 
 const base: TemplateInput = {
@@ -95,5 +95,22 @@ describe('errorText who acts', () => {
     )
     expect(legal).toMatch(/Be Booqy/)
     expect(errorInfo(legal)?.actor).toBe('booqy')
+  })
+})
+
+describe('offerState', () => {
+  const s = { enabled: true, activeFrom: '2026-12-02', activeTo: '2026-12-05' }
+
+  it('follows the same window as the public API, both ends included', () => {
+    expect(offerState(s, '2026-12-01')).toBe('upcoming')
+    expect(offerState(s, '2026-12-02')).toBe('live')
+    expect(offerState(s, '2026-12-05')).toBe('live')
+    expect(offerState(s, '2026-12-06')).toBe('ended')
+    expect(offerState({ ...s, enabled: false }, '2026-12-03')).toBe('off')
+    expect(offerState({ enabled: true, activeFrom: null, activeTo: null }, '2026-12-03')).toBe('live')
+  })
+
+  it('takes the day in Sweden, not in UTC', () => {
+    expect(stockholmDay(new Date('2026-12-05T23:30:00Z'))).toBe('2026-12-06')
   })
 })

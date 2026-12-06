@@ -8,8 +8,9 @@ import { getLocation, updateLocation } from './locationApi'
 import type { BusinessHoursInterval, SpecialDay, SpecialDayKind } from './locationApi'
 import {
   DAYS_AHEAD,
-  KIND_LABEL,
+  KIND_OPTION,
   NOTE_MAX,
+  bookedText,
   closedToStore,
   describe,
   emptyDraft,
@@ -29,7 +30,8 @@ import { useDirtyForm } from '../../shared/dirtyForm'
  * Avvikande öppettider för den valda platsen (backend shared/booking_rules.py):
  *
  *   Stängt               inga bokningar alls
- *   Stängt vissa tider   veckodagens tider utom de stängda (intervals = stängt)
+ *   Fullbokat vissa tider  gäster kan inte boka tiderna online; personalen bokar
+ *                          som vanligt (intervals = de fullbokade tiderna)
  *   Andra öppettider     ersätter veckodagens tider (för alla)
  *   Ingen onlinebokning  vanliga tider, men bara personalen kan boka
  *
@@ -106,7 +108,7 @@ export function SpecialDaysCard({
   )
   const ready = saved !== null
   const disabled = !isOwner || busy || !ready
-  const closing = draft.kind === 'closed_hours'
+  const booking = draft.kind === 'closed_hours'
   // Tillagda och borttagna dagar mot det sparade; utkastet under "Lägg till dag" räknas inte.
   const dirty = useDirtyForm(sortDays(upcoming), ready ? sortDays(saved.filter((d) => d.date >= today)) : null)
   // En dag har en typ: har idag redan avvikande tider erbjuds inte snabbknappen
@@ -139,8 +141,8 @@ export function SpecialDaysCard({
     if (note.length > NOTE_MAX) return setError(`Anteckningen får vara högst ${NOTE_MAX} tecken.`)
     const day: SpecialDay = { date: draft.date, kind: draft.kind }
     if (draft.kind === 'hours' || draft.kind === 'closed_hours') {
-      const intervals = closing ? closedToStore(draft.intervals) : draft.intervals
-      const problem = intervalsError(intervals, closing)
+      const intervals = booking ? closedToStore(draft.intervals) : draft.intervals
+      const problem = intervalsError(intervals, booking)
       if (problem) return setError(problem)
       day.intervals = [...intervals].sort((a, b) => a.opensAt.localeCompare(b.opensAt))
     }
@@ -186,7 +188,7 @@ export function SpecialDaysCard({
     <section id="avvikande-dagar" className="admin-card table-card">
       <TitleInfo
         title="Avvikande öppettider"
-        info="Stängda dagar eller tider, andra öppettider eller dagar utan onlinebokning. Gästerna ser det på bokningssidan; bokningar som redan finns avbokas inte automatiskt. Stängt till 00:00 stänger resten av natten."
+        info="Stängda dagar, fullbokade tider, andra öppettider eller dagar utan onlinebokning. Gästerna ser det på bokningssidan. Fullbokade tider kan gäster inte boka online, men ni kan fortfarande lägga in bokningar själva. Bokningar som redan finns avbokas inte automatiskt. Fullbokat till 00:00 gäller resten av natten."
       />
       <div style={{ height: 16 }} />
       {!locationId ? (
@@ -234,12 +236,12 @@ export function SpecialDaysCard({
                       )}
                     </div>
                     {count > 0 && (
-                      <p className="form-error">
+                      <p className={d.kind === 'closed_hours' ? 'field-hint' : 'form-error'}>
                         {count} {count === 1 ? 'bokning finns' : 'bokningar finns'} den dagen -{' '}
                         {d.kind === 'closed'
                           ? 'de avbokas inte automatiskt. Avboka dem under Bokningar (gästen får ett meddelande).'
                           : d.kind === 'closed_hours'
-                            ? 'kontrollera att ingen ligger på stängd tid. De avbokas inte automatiskt.'
+                            ? `${bookedText(d.intervals)} gäller bara nya onlinebokningar.`
                             : 'kontrollera att de ryms inom de nya tiderna.'}
                       </p>
                     )}
@@ -270,9 +272,9 @@ export function SpecialDaysCard({
                     value={draft.kind}
                     onChange={(e) => setDraft((d) => ({ ...d, kind: e.target.value as SpecialDayKind }))}
                   >
-                    {(Object.keys(KIND_LABEL) as SpecialDayKind[]).filter((k) => bookings || k !== 'no_online').map((k) => (
+                    {(Object.keys(KIND_OPTION) as SpecialDayKind[]).filter((k) => bookings || k !== 'no_online').map((k) => (
                       <option key={k} value={k}>
-                        {KIND_LABEL[k]}
+                        {KIND_OPTION[k]}
                       </option>
                     ))}
                   </Select>
@@ -281,23 +283,23 @@ export function SpecialDaysCard({
               {(draft.kind === 'hours' || draft.kind === 'closed_hours') && (
                 <div className="special-intervals">
                   {draft.intervals.map((iv, i) => (
-                    <div key={i} className={closing ? 'special-interval closed-period' : 'special-interval'}>
-                      {closing ? (
+                    <div key={i} className={booking ? 'special-interval closed-period' : 'special-interval'}>
+                      {booking ? (
                         <>
                           <div className="form-field">
-                            <label htmlFor={`special-from-${i}`}>Stängt från</label>
+                            <label htmlFor={`special-from-${i}`}>Fullbokat från</label>
                             <TimeInput
                               id={`special-from-${i}`}
-                              aria-label={`Stängt från (tid ${i + 1})`}
+                              aria-label={`Fullbokat från (tid ${i + 1})`}
                               value={iv.opensAt}
                               onChange={(e) => setInterval_(i, { opensAt: e.target.value })}
                             />
                           </div>
                           <div className="form-field">
-                            <label htmlFor={`special-to-${i}`}>Stängt till</label>
+                            <label htmlFor={`special-to-${i}`}>Fullbokat till</label>
                             <TimeInput
                               id={`special-to-${i}`}
-                              aria-label={`Stängt till (tid ${i + 1})`}
+                              aria-label={`Fullbokat till (tid ${i + 1})`}
                               value={iv.closesAt}
                               onChange={(e) => setInterval_(i, { closesAt: e.target.value })}
                             />

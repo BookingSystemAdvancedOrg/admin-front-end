@@ -97,7 +97,7 @@ export const GUIDE_STEPS: GuideStep[] = [
     ownerOnly: true,
     title: 'Öppettider och avvikande dagar',
     text:
-      'Öppettider per veckodag, och helgdagar, stängt för privat fest eller andra tider. Gästerna kan bara boka när ni har öppet.',
+      'Öppettider per veckodag, och helgdagar, andra tider eller fullbokat för ett sällskap. Gästerna kan bara boka online när ni har öppet och inte är fullbokade.',
   },
   {
     id: 'set-personal',

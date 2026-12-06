@@ -67,9 +67,15 @@ export function rulesToSave(
 
 export const KIND_LABEL: Record<SpecialDayKind, string> = {
   closed: 'Stängt',
-  closed_hours: 'Stängt vissa tider',
+  closed_hours: 'Fullbokat vissa tider',
   hours: 'Andra öppettider',
   no_online: 'Ingen onlinebokning',
+}
+
+/** Valet i listan Typ: 'hours' får inte förväxlas med fullbokade tider. */
+export const KIND_OPTION: Record<SpecialDayKind, string> = {
+  ...KIND_LABEL,
+  hours: 'Andra öppettider (öppet bara då)',
 }
 export const NOTE_MAX = 80
 export const DAYS_AHEAD = 730
@@ -86,17 +92,17 @@ export function emptyDraft(): Draft {
   return { date: '', kind: 'closed', intervals: [{ opensAt: '17:00', closesAt: '22:00' }], note: '' }
 }
 
-/** `closed`: tiderna är stängda tider (kind 'closed_hours'), samma regler. */
-export function intervalsError(intervals: BusinessHoursInterval[], closed = false): string | null {
-  if (intervals.length === 0) return closed ? 'Lägg till minst en stängd tid.' : 'Lägg till minst en öppettid.'
+/** `booked`: tiderna är fullbokade tider (kind 'closed_hours'), samma regler. */
+export function intervalsError(intervals: BusinessHoursInterval[], booked = false): string | null {
+  if (intervals.length === 0) return booked ? 'Lägg till minst en fullbokad tid.' : 'Lägg till minst en öppettid.'
   for (const { opensAt, closesAt } of intervals) {
     if (!TIME.test(opensAt) || !TIME.test(closesAt)) return 'Skriv tiderna som timmar och minuter, till exempel 11:30.'
-    if (opensAt >= closesAt && closed) return 'Stängt till måste vara efter Stängt från. Ändra tiderna, till exempel 17:00 till 22:00.'
+    if (opensAt >= closesAt && booked) return 'Fullbokat till måste vara efter Fullbokat från. Ändra tiderna, till exempel 17:00 till 20:00.'
     if (opensAt >= closesAt) return 'Stängningstiden är före öppningstiden. Ändra tiderna, till exempel 11:00 till 22:00.'
   }
   const sorted = [...intervals].sort((a, b) => a.opensAt.localeCompare(b.opensAt))
   for (let i = 1; i < sorted.length; i++) {
-    if (sorted[i - 1].closesAt > sorted[i].opensAt && closed) return 'Två stängda tider går in i varandra. Ändra dem så att de inte krockar.'
+    if (sorted[i - 1].closesAt > sorted[i].opensAt && booked) return 'Två fullbokade tider går in i varandra. Ändra dem så att de inte krockar.'
     if (sorted[i - 1].closesAt > sorted[i].opensAt) return 'Två öppettider går in i varandra. Ändra dem så att de inte krockar.'
   }
   return null
@@ -106,7 +112,7 @@ export function timesText(intervals: BusinessHoursInterval[] = []): string {
   return intervals.map((i) => `${i.opensAt}-${i.closesAt}`).join(', ')
 }
 
-// En stängd tid till midnatt sparas som 23:59 (backendens "resten av natten",
+// En fullbokad tid till midnatt sparas som 23:59 (backendens "resten av natten",
 // även timmarna efter midnatt) men skrivs och visas som 00:00.
 export function closedToStore(intervals: BusinessHoursInterval[]): BusinessHoursInterval[] {
   return intervals.map((i) => (i.closesAt === '00:00' ? { ...i, closesAt: '23:59' } : i))
@@ -116,9 +122,14 @@ export function closedText(intervals: BusinessHoursInterval[] = []): string {
   return timesText(intervals.map((i) => (i.closesAt === '23:59' ? { ...i, closesAt: '00:00' } : i)))
 }
 
+/** "Fullbokat 17:00-20:00" */
+export function bookedText(intervals: BusinessHoursInterval[] = []): string {
+  return `Fullbokat ${closedText(intervals)}`
+}
+
 export function describe(day: SpecialDay): string {
   if (day.kind === 'hours') return `${KIND_LABEL.hours} ${timesText(day.intervals)}`
-  if (day.kind === 'closed_hours') return `${KIND_LABEL.closed} ${closedText(day.intervals)}`
+  if (day.kind === 'closed_hours') return bookedText(day.intervals)
   return KIND_LABEL[day.kind]
 }
 

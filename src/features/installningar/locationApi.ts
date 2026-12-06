@@ -84,7 +84,7 @@ export type SpecialDayKind = 'closed' | 'closed_hours' | 'hours' | 'no_online'
 export interface SpecialDay {
   date: string
   kind: SpecialDayKind
-  /** Kind 'hours': öppettiderna. Kind 'closed_hours': de STÄNGDA tiderna. */
+  /** Kind 'hours': öppettiderna. Kind 'closed_hours': de FULLBOKADE tiderna (bara onlinegäster stoppas). */
   intervals?: BusinessHoursInterval[]
   /** Visas för gästerna, högst 80 tecken. */
   note?: string

@@ -568,14 +568,15 @@ describe('SlotTablePicker', () => {
 })
 
 describe('dayNotice', () => {
-  it('names the closed periods, in the stored and the guest form', () => {
+  it('names the fully booked periods, in the stored and the guest form', () => {
     const closed = [{ opensAt: '17:00', closesAt: '22:00' }]
-    const text = 'Restaurangen har stängt 17:00-22:00 den dagen (Privatfest).'
+    const text = 'Fullbokat 17:00-22:00 den dagen (Privatfest) - här kan du ändå boka.'
     expect(dayNotice({ kind: 'closed_hours', intervals: closed, note: 'Privatfest' })).toBe(text)
     expect(dayNotice({ kind: 'hours', intervals: [{ opensAt: '11:00', closesAt: '17:00' }], closedIntervals: closed, note: 'Privatfest' })).toBe(text)
-    expect(dayNotice({ kind: 'closed', closedIntervals: closed })).toBe('Restaurangen är stängd den dagen.')
+    expect(dayNotice({ kind: 'closed', closedIntervals: closed })).toBe('Fullbokat 17:00-22:00 den dagen - här kan du ändå boka.')
+    expect(dayNotice({ kind: 'closed' })).toBe('Restaurangen är stängd den dagen.')
     expect(dayNotice({ kind: 'closed_hours', intervals: [{ opensAt: '21:00', closesAt: '23:59' }] }))
-      .toBe('Restaurangen har stängt 21:00-00:00 den dagen.')
+      .toBe('Fullbokat 21:00-00:00 den dagen - här kan du ändå boka.')
   })
 
   it('describes each kind of special day', () => {

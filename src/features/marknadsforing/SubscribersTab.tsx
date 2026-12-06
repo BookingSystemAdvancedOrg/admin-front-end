@@ -247,8 +247,8 @@ export function SubscribersTab({ support = false }: { support?: boolean } = {}) 
           </p>
         )}
         {rows && rows.length > 0 && (
-          <div className="table-scroll" tabIndex={0}>
-            <table className="data-table">
+          <div className="table-scroll mk-sub-scroll" tabIndex={0}>
+            <table className="data-table mk-sub-table">
               <thead>
                 <tr>
                   <th>Gäst</th>
@@ -262,8 +262,10 @@ export function SubscribersTab({ support = false }: { support?: boolean } = {}) 
                 {rows.map((s) => (
                   <tr key={s.subscriberId}>
                     <td className="cell-strong">
-                      {s.email ? (s.name || s.email) : <span className="cell-muted">Adressen raderad, spärren finns kvar</span>}
-                      {s.email && s.name && <div className="cell-muted">{s.email}</div>}
+                      {s.email
+                        ? <div className="email-line" title={s.name || s.email}>{s.name || s.email}</div>
+                        : <span className="cell-muted mk-sub-gone">Adressen raderad, spärren finns kvar</span>}
+                      {s.email && s.name && <div className="cell-muted email-line" title={s.email}>{s.email}</div>}
                     </td>
                     <td><span className={`status-badge ${SUBSCRIBER_STATUS_CLASS[s.status]}`}>{SUBSCRIBER_STATUS_LABEL[s.status]}</span></td>
                     <td className="cell-muted">
@@ -271,7 +273,7 @@ export function SubscribersTab({ support = false }: { support?: boolean } = {}) 
                       {s.consentSource && <div>{CONSENT_SOURCE[s.consentSource] ?? s.consentSource}</div>}
                     </td>
                     <td className="cell-muted">{s.lastVisit ? s.lastVisit.slice(0, 10) : '-'}</td>
-                    <td className="right"><RowActions label="Åtgärder">
+                    <td className="right">{s.email && <RowActions label="Åtgärder">
                       {s.email && (
                         <button type="button" className="link-action" onClick={() => void openHistory(s)}>Historik</button>
                       )}
@@ -281,7 +283,7 @@ export function SubscribersTab({ support = false }: { support?: boolean } = {}) 
                       {!support && s.email && (
                         <button type="button" className="link-action danger" onClick={() => setConfirmErase(s)}>Radera</button>
                       )}
-                    </RowActions></td>
+                    </RowActions>}</td>
                   </tr>
                 ))}
               </tbody>

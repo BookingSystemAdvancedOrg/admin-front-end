@@ -411,7 +411,7 @@ function GuestDrawer({ guestId, owner, locationName, onClose }: {
             {guest.spendSek ? (
               <><dt>Handlat för</dt><dd>{(guest.spendSek.orders + guest.spendSek.catering + guest.spendSek.bookingFees).toLocaleString('sv-SE')} kr</dd></>
             ) : null}
-            {guest.contact.email ? <><dt>E-post</dt><dd>{guest.contact.email}</dd></> : null}
+            {guest.contact.email ? <><dt>E-post</dt><dd className="email-line" title={guest.contact.email}>{guest.contact.email}</dd></> : null}
             {guest.contact.phone ? <><dt>Telefon</dt><dd>{guest.contact.phone}</dd></> : null}
             <dt>Vill ha erbjudanden via e-post</dt><dd>{CONSENT_LABEL[guest.consent.email]}</dd>
             <dt>Vill ha erbjudanden via SMS</dt><dd>{CONSENT_LABEL[guest.consent.sms]}</dd>

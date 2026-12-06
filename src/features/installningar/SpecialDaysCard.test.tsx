@@ -83,7 +83,7 @@ describe('SpecialDaysCard', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('Stängningstiden är före öppningstiden. Ändra tiderna, till exempel 11:00 till 22:00.')
   })
 
-  it('adds several closed periods, lists them as closed and saves them', async () => {
+  it('adds several fully booked periods, lists them as booked and saves them', async () => {
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
     getLocation.mockResolvedValue({ locationId: 'loc-1' })
     render(<SpecialDaysCard locationId="loc-1" isOwner />)
@@ -91,15 +91,15 @@ describe('SpecialDaysCard', () => {
     await user.type(screen.getByLabelText('Datum'), '30/10/2026')
     await user.click(screen.getByRole('combobox', { name: 'Typ' }))
     expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(
-      ['Stängt', 'Stängt vissa tider', 'Andra öppettider', 'Ingen onlinebokning'],
+      ['Stängt', 'Fullbokat vissa tider', 'Andra öppettider (öppet bara då)', 'Ingen onlinebokning'],
     )
     await user.keyboard('{Escape}')
     await chooseOption(screen.getByLabelText('Typ'), 'closed_hours')
     await user.click(screen.getByRole('button', { name: 'Lägg till tid' }))
-    expect(screen.getAllByText('Stängt från')).toHaveLength(2)
-    expect(screen.getAllByText('Stängt till')).toHaveLength(2)
+    expect(screen.getAllByText('Fullbokat från')).toHaveLength(2)
+    expect(screen.getAllByText('Fullbokat till')).toHaveLength(2)
     await user.click(screen.getByRole('button', { name: 'Lägg till' }))
-    expect(screen.getByText(/Stängt 11:00-14:00, 17:00-22:00/)).toBeInTheDocument()
+    expect(screen.getByText(/Fullbokat 11:00-14:00, 17:00-22:00/)).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Spara dagar' }))
     expect(updateLocation).toHaveBeenCalledWith('loc-1', {
       specialDays: [{
@@ -110,67 +110,67 @@ describe('SpecialDaysCard', () => {
     })
   })
 
-  it('closed periods need valid times', async () => {
+  it('fully booked periods need valid times', async () => {
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
     getLocation.mockResolvedValue({ locationId: 'loc-1' })
     render(<SpecialDaysCard locationId="loc-1" isOwner />)
     await screen.findByText('Inga avvikande dagar.')
     await user.type(screen.getByLabelText('Datum'), '30/10/2026')
     await chooseOption(screen.getByLabelText('Typ'), 'closed_hours')
-    await user.clear(screen.getByLabelText('Stängt till (tid 1)'))
-    await user.type(screen.getByLabelText('Stängt till (tid 1)'), '16:00')
+    await user.clear(screen.getByLabelText('Fullbokat till (tid 1)'))
+    await user.type(screen.getByLabelText('Fullbokat till (tid 1)'), '16:00')
     await user.click(screen.getByRole('button', { name: 'Lägg till' }))
-    expect(screen.getByRole('alert')).toHaveTextContent('Stängt till måste vara efter Stängt från.')
+    expect(screen.getByRole('alert')).toHaveTextContent('Fullbokat till måste vara efter Fullbokat från.')
   })
 
-  it('takes Stängt till 00:00 as the rest of the night', async () => {
+  it('takes Fullbokat till 00:00 as the rest of the night', async () => {
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
     getLocation.mockResolvedValue({ locationId: 'loc-1' })
     render(<SpecialDaysCard locationId="loc-1" isOwner />)
     await screen.findByText('Inga avvikande dagar.')
     await user.click(screen.getByRole('button', { name: 'Förklaring: Avvikande öppettider' }))
-    expect(screen.getByRole('dialog')).toHaveTextContent('Stängt till 00:00 stänger resten av natten.')
+    expect(screen.getByRole('dialog')).toHaveTextContent('Fullbokat till 00:00 gäller resten av natten.')
     await user.type(screen.getByLabelText('Datum'), '30/10/2026')
     await chooseOption(screen.getByLabelText('Typ'), 'closed_hours')
-    await user.clear(screen.getByLabelText('Stängt från (tid 1)'))
-    await user.type(screen.getByLabelText('Stängt från (tid 1)'), '21:00')
-    await user.clear(screen.getByLabelText('Stängt till (tid 1)'))
-    await user.type(screen.getByLabelText('Stängt till (tid 1)'), '00:00')
+    await user.clear(screen.getByLabelText('Fullbokat från (tid 1)'))
+    await user.type(screen.getByLabelText('Fullbokat från (tid 1)'), '21:00')
+    await user.clear(screen.getByLabelText('Fullbokat till (tid 1)'))
+    await user.type(screen.getByLabelText('Fullbokat till (tid 1)'), '00:00')
     await user.click(screen.getByRole('button', { name: 'Lägg till' }))
     expect(screen.queryByRole('alert')).toBeNull()
-    expect(screen.getByText(/Stängt 21:00-00:00/)).toBeInTheDocument()
+    expect(screen.getByText(/Fullbokat 21:00-00:00/)).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Spara dagar' }))
     expect(updateLocation).toHaveBeenCalledWith('loc-1', {
       specialDays: [{ date: '2026-10-30', kind: 'closed_hours', intervals: [{ opensAt: '21:00', closesAt: '23:59' }] }],
     })
   })
 
-  it('a period closed to midnight still collides with a later one', async () => {
+  it('a period booked to midnight still collides with a later one', async () => {
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
     getLocation.mockResolvedValue({ locationId: 'loc-1' })
     render(<SpecialDaysCard locationId="loc-1" isOwner />)
     await screen.findByText('Inga avvikande dagar.')
     await user.type(screen.getByLabelText('Datum'), '30/10/2026')
     await chooseOption(screen.getByLabelText('Typ'), 'closed_hours')
-    await user.clear(screen.getByLabelText('Stängt till (tid 1)'))
-    await user.type(screen.getByLabelText('Stängt till (tid 1)'), '00:00')
+    await user.clear(screen.getByLabelText('Fullbokat till (tid 1)'))
+    await user.type(screen.getByLabelText('Fullbokat till (tid 1)'), '00:00')
     await user.click(screen.getByRole('button', { name: 'Lägg till tid' }))
-    await user.clear(screen.getByLabelText('Stängt från (tid 2)'))
-    await user.type(screen.getByLabelText('Stängt från (tid 2)'), '22:00')
-    await user.clear(screen.getByLabelText('Stängt till (tid 2)'))
-    await user.type(screen.getByLabelText('Stängt till (tid 2)'), '23:00')
+    await user.clear(screen.getByLabelText('Fullbokat från (tid 2)'))
+    await user.type(screen.getByLabelText('Fullbokat från (tid 2)'), '22:00')
+    await user.clear(screen.getByLabelText('Fullbokat till (tid 2)'))
+    await user.type(screen.getByLabelText('Fullbokat till (tid 2)'), '23:00')
     await user.click(screen.getByRole('button', { name: 'Lägg till' }))
-    expect(screen.getByRole('alert')).toHaveTextContent('Två stängda tider går in i varandra.')
+    expect(screen.getByRole('alert')).toHaveTextContent('Två fullbokade tider går in i varandra.')
   })
 
-  it('warns about bookings on a day with closed periods', async () => {
+  it('tells that bookings on a fully booked day stay', async () => {
     getLocation.mockResolvedValue({
       locationId: 'loc-1',
       specialDays: [{ date: '2026-10-15', kind: 'closed_hours', intervals: [{ opensAt: '17:00', closesAt: '22:00' }] }],
     })
     listReservations.mockResolvedValue([{ reservationId: 'a', status: 'reserved' }])
     render(<SpecialDaysCard locationId="loc-1" isOwner />)
-    expect(await screen.findByText(/1 bokning finns den dagen - kontrollera att ingen ligger på stängd tid/)).toBeInTheDocument()
+    expect(await screen.findByText(/1 bokning finns den dagen - Fullbokat 17:00-22:00 gäller bara nya onlinebokningar/)).toBeInTheDocument()
   })
 
   it('refuses a date twice and a passed date', async () => {

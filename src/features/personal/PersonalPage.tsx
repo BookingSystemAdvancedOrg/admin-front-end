@@ -322,15 +322,22 @@ export default function PersonalPage() {
                             <Avatar url={avatarFor(s)} name={s.name} email={s.email} size="md" />
                           </button>
                           <span className="person-cell-text">
-                            {s.name}
-                            {s.cognitoSub === sub && <span className="cell-muted"> (du)</span>}
-                            <span className="cell-muted person-cell-email">{s.email}</span>
+                            <span className="person-cell-line">
+                              <span className="email-line" title={s.name}>{s.name}</span>
+                              {s.cognitoSub === sub && <span className="cell-muted person-cell-you">(du)</span>}
+                            </span>
+                            <span className="cell-muted person-cell-email email-line" title={s.email}>{s.email}</span>
                           </span>
                         </span>
                       </td>
                       <td>
                         {ROLE_LABEL[s.role] ?? s.role}
-                        {s.role === 'staff' && <span className="cell-muted">{' · '}{placeName(s.locationId)}</span>}
+                        {s.role === 'staff' && (
+                          <span className="cell-muted">
+                            {' · '}
+                            <span className="person-place" title={placeName(s.locationId)}>{placeName(s.locationId)}</span>
+                          </span>
+                        )}
                       </td>
                       <td>
                         <span className={`status-badge ${s.status === 'active' ? 'reserved' : 'cancelled'}`}>

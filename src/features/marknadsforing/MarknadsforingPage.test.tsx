@@ -334,6 +334,22 @@ describe('Välkomsterbjudande', () => {
     expect(await screen.findByText('Sparat. Erbjudandet visas nu på er webbplats.')).toBeInTheDocument()
   })
 
+  it('says that an ended offer is not shown, before and after saving', async () => {
+    const ended = { ...view, enabled: true, activeFrom: '2020-01-01', activeTo: '2020-01-05' }
+    api.getOfferSettings.mockResolvedValue(ended)
+    api.saveOfferSettings.mockImplementation(async (s: Record<string, unknown>) => ({ ...ended, ...s }))
+    renderAt('/marknadsforing?flik=erbjudande')
+    expect(await screen.findByTestId('offer-state')).toHaveTextContent('Slutade 05/01/2020')
+    expect(screen.getByText('Datumet har passerat. Rensa fältet eller välj ett nytt.')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('switch', { name: 'Visa i mobilen' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Spara' }))
+    expect(await screen.findByText('Sparat, men visas inte: slutdatumet har passerat.')).toBeInTheDocument()
+    await userEvent.clear(screen.getByLabelText('Till (valfritt)'))
+    await userEvent.click(screen.getByRole('button', { name: 'Spara' }))
+    expect(await screen.findByText('Sparat. Erbjudandet visas nu på er webbplats.')).toBeInTheDocument()
+    expect(screen.getByTestId('offer-state')).toHaveTextContent('Visas nu')
+  })
+
   it('explains in Swedish when the legal sender is missing', async () => {
     api.getOfferSettings.mockResolvedValue(view)
     api.saveOfferSettings.mockRejectedValue(new ApiError(400, 'the restaurant has no legal name and address for the footer'))

@@ -1591,7 +1591,7 @@ dialog.modal-layer::backdrop {
   gap: 8px;
 }
 
-/* Stängda tider har synliga etiketter: fälten delar raden, Ta bort tid bryts ner vid behov. */
+/* Fullbokade tider har synliga etiketter: fälten delar raden, Ta bort tid bryts ner vid behov. */
 .special-interval.closed-period {
   flex-wrap: wrap;
   align-items: flex-end;

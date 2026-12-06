@@ -2769,6 +2769,9 @@
         "midsommar",
         "stängt idag",
         "privat fest",
+        "fullbokat",
+        "abonnerat",
+        "after work",
         "semester",
         "stäng onlinebokning",
         "stänga onlinebokning",
@@ -2776,10 +2779,11 @@
         "stänga onlinebokningen",
         "stäng onlinebokningen"
       ],
-      "answer": "Helgdagar, stängda dagar eller tider och andra öppettider lägger ägaren in under Inställningar, Restaurangen, Öppettider och avvikande dagar.",
+      "answer": "Helgdagar, stängda dagar, fullbokade tider och andra öppettider lägger ägaren in under Inställningar, Restaurangen, Öppettider och avvikande dagar.",
       "steps": [
         "Öppna Inställningar, välj Restaurangen och sedan Öppettider och avvikande dagar.",
-        "Tryck Lägg till dag, välj datum och typ (Stängt, Stängt vissa tider, Andra öppettider eller Ingen onlinebokning). Stängt vissa tider: skriv Stängt från och Stängt till.",
+        "Tryck Lägg till dag, välj datum och typ (Stängt, Fullbokat vissa tider, Andra öppettider (öppet bara då) eller Ingen onlinebokning).",
+        "Fullbokat vissa tider: skriv Fullbokat från och Fullbokat till. Gäster kan inte boka de tiderna online, men ni kan fortfarande lägga in bokningar själva.",
         "Skriv gärna en anteckning till gästerna och tryck Lägg till.",
         "Tryck Spara dagar.",
         "Behöver ni stänga direkt: Stäng onlinebokning idag."

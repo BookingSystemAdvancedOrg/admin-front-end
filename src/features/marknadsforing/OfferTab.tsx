@@ -5,9 +5,11 @@ import { useTenant } from '../../shared/tenant'
 import { listMenuItems, menuImageUrl } from '../meny/menuApi'
 import { effectiveActive } from '../meny/schedule'
 import type { MenuItem } from '../meny/menuApi'
-import { errorText, getOfferSettings, kronorFromOre, offerErrors, saveOfferSettings, withPercent } from './marketingApi'
+import {
+  errorText, getOfferSettings, kronorFromOre, offerErrors, offerState, saveOfferSettings, withPercent,
+} from './marketingApi'
 import type { OfferSettings, OfferView } from './marketingApi'
-import { DateInput } from '../../shared/DateInput'
+import { DateInput, formatDate } from '../../shared/DateInput'
 import { SkelCard, SkelPage } from '../../shared/Skeleton'
 import { ErrorNote } from '../../shared/ErrorNote'
 import { InfoTooltip } from '../../shared/InfoTooltip'
@@ -38,6 +40,24 @@ function toSettings(v: OfferView): OfferSettings {
     showOnMobile: v.showOnMobile,
     activeFrom: v.activeFrom,
     activeTo: v.activeTo,
+  }
+}
+
+/** Det sparade läget: kortets etikett och kvittot efter Spara. */
+function describeOffer(s: OfferSettings) {
+  switch (offerState(s)) {
+    case 'off':
+      return { badge: 'invited', label: 'Avstängt', notice: 'Sparat. Erbjudandet är avstängt.' }
+    case 'ended': {
+      const label = `Slutade ${formatDate(s.activeTo ?? '')}`
+      return { badge: 'cancelled', label, notice: 'Sparat, men visas inte: slutdatumet har passerat.' }
+    }
+    case 'upcoming': {
+      const label = `Börjar ${formatDate(s.activeFrom ?? '')}`
+      return { badge: 'waiting', label, notice: `Sparat. Erbjudandet visas från ${formatDate(s.activeFrom ?? '')}.` }
+    }
+    default:
+      return { badge: 'arrived', label: 'Visas nu', notice: 'Sparat. Erbjudandet visas nu på er webbplats.' }
   }
 }
 
@@ -130,6 +150,8 @@ export function OfferTab() {
   const chosenDish = dishes?.find((d) => d.menuItemId === draft.imageMenuItemId)
   const image = chosenDish ? menuImageUrl(chosenDish.imageKey) : draft.imageMenuItemId === view.imageMenuItemId ? view.imageUrl : null
   const st = view.stats
+  const current = describeOffer(toSettings(view))
+  const passed = draft.enabled && offerState(draft) === 'ended'
 
   const save = async (e: FormEvent) => {
     e.preventDefault()
@@ -144,7 +166,7 @@ export function OfferTab() {
       setView(saved)
       setDraft(toSettings(saved))
       setShowErrors(false)
-      setNotice(saved.enabled ? 'Sparat. Erbjudandet visas nu på er webbplats.' : 'Sparat. Erbjudandet är avstängt.')
+      setNotice(describeOffer(toSettings(saved)).notice)
     } catch (err) {
       setError(errorText(err, 'Erbjudandet sparades inte.'))
     } finally {
@@ -174,6 +196,7 @@ export function OfferTab() {
       <form className="admin-card table-card mk-offer" onSubmit={(e) => void save(e)}>
         <div className="card-head">
           <h2 className="card-title">Välkomsterbjudande</h2>
+          <span className={`status-badge ${current.badge}`} data-testid="offer-state">{current.label}</span>
         </div>
 
         <div className="mk-editor-grid">
@@ -288,7 +311,11 @@ export function OfferTab() {
               </div>
               <div className="form-field">
                 <label htmlFor="mk-o-to">Till (valfritt)</label>
-                <DateInput id="mk-o-to" value={draft.activeTo ?? ''} onChange={(e) => set('activeTo', e.target.value || null)} />
+                <DateInput id="mk-o-to" value={draft.activeTo ?? ''} onChange={(e) => set('activeTo', e.target.value || null)}
+                  aria-describedby={passed ? 'mk-o-to-passed' : undefined} />
+                {passed && (
+                  <p className="field-hint error" id="mk-o-to-passed">Datumet har passerat. Rensa fältet eller välj ett nytt.</p>
+                )}
               </div>
             </div>
             <div className="field-hint mk-footnote">

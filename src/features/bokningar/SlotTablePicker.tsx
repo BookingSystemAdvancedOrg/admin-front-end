@@ -85,8 +85,8 @@ export interface SlotValue {
  * bord i tiden som inte står i dagens karta hämtas versionerna (en gång) och
  * tidens version ritas. Ett ledigt bord som ändå saknas i kartan visas inte;
  * ett valt bord som saknas (bokningens eget) står under kartan och går att
- * ta bort. En avvikande dag (stängt, andra tider, ingen onlinebokning)
- * förklaras ovanför tiderna.
+ * ta bort. En avvikande dag (stängt, fullbokat, andra tider, ingen
+ * onlinebokning) förklaras ovanför tiderna.
  */
 export function SlotTablePicker({
   locationId,

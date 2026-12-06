@@ -509,7 +509,7 @@ function OwnerCateringRequestPage() {
                   </dd>
                 </div>
               )}
-              <div><dt>E-post</dt><dd><a href={`mailto:${request.customerEmail}`}>{request.customerEmail}</a></dd></div>
+              <div><dt>E-post</dt><dd><a className="email-line" title={request.customerEmail} href={`mailto:${request.customerEmail}`}>{request.customerEmail}</a></dd></div>
               <div><dt>Telefon</dt><dd><a href={`tel:${request.customerPhone}`}>{request.customerPhone}</a></dd></div>
               {request.deliveryAddress && (
                 <div>

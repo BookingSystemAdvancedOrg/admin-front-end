@@ -164,10 +164,10 @@ describe('bookingsApi', () => {
       .toBe('Bokningen sparades inte. Ett av fälten ser inte rätt ut. Kolla fälten och försök igen.')
   })
 
-  it('asks for walk-in times only for drop-ins', async () => {
+  it('asks for the staff view, and for walk-in times only for drop-ins', async () => {
     apiFetch.mockResolvedValue({ slots: [] })
     await getAvailability('loc-1', '2026-10-12')
-    expect(apiFetch).toHaveBeenLastCalledWith('/locations/loc-1/availability?date=2026-10-12')
+    expect(apiFetch).toHaveBeenLastCalledWith('/locations/loc-1/availability?date=2026-10-12&staff=true')
     await getAvailability('loc-1', '2026-10-12', { walkIn: true })
     expect(apiFetch).toHaveBeenLastCalledWith('/locations/loc-1/availability?date=2026-10-12&walkIn=true')
     await getAvailability('loc-1', '2026-10-12', { walkIn: 'running' })

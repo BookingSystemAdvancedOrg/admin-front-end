@@ -322,7 +322,7 @@ export function ReservationModal({
               <dt>Telefon</dt>
               <dd>{r.customerPhone ? <a href={`tel:${r.customerPhone}`}>{r.customerPhone}</a> : '-'}</dd>
               <dt>E-post</dt>
-              <dd>{r.customerEmail ? <a href={`mailto:${r.customerEmail}`}>{r.customerEmail}</a> : '-'}</dd>
+              <dd>{r.customerEmail ? <a className="email-line" title={r.customerEmail} href={`mailto:${r.customerEmail}`}>{r.customerEmail}</a> : '-'}</dd>
               <dt>Källa</dt>
               <dd>{r.source ? SOURCE_LABEL[r.source] : '-'}</dd>
               {r.bookingRule && (

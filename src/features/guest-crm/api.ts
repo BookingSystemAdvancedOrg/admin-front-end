@@ -38,7 +38,8 @@ export interface GuestProfile extends GuestSummary {
 }
 
 export interface GuestDetail extends GuestProfile {
-  history: GuestHistoryRow[]
+  /** Saknas för Booqy-support (servern tar bort historiken). */
+  history?: GuestHistoryRow[]
   contact: { email?: string; phone?: string }
   consent: { email: ConsentState; sms: ConsentState }
 }

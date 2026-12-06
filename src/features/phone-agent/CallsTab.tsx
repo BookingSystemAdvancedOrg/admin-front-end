@@ -79,7 +79,7 @@ export default function CallsTab({ locationId, owner }: { locationId: string; ow
                     {c.counterOffer !== 'none' ? <span className="cell-muted"> {COUNTER_LABEL[c.counterOffer]}</span> : null}
                     {c.outcome === 'refused' && c.refusedReason ? <span className="cell-muted"> ({REFUSED_LABEL[c.refusedReason] ?? c.refusedReason})</span> : null}
                   </td>
-                  <td className="telefon-calls__summary" data-label="Sammanfattning" lang="sv">{c.summary}</td>
+                  <td className="telefon-calls__summary" data-label="Sammanfattning" lang="sv">{c.summary ?? ''}</td>
                   <td className="telefon-calls__len" data-label="Längd">{Math.max(0, Math.round(c.durationSec / 60))} min</td>
                 </tr>
               ))}

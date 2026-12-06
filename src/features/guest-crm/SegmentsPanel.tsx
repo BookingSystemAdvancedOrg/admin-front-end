@@ -5,6 +5,7 @@ import { Bar, Button, Card, Field, Input, toast } from '@booqy/brand'
 import { BrandSelect as Select } from '../../shared/Select'
 import { errorText } from '../../shared/errors'
 import { useTenant } from '../../shared/tenant'
+import { without } from '../../shared/support'
 import {
   deleteSegment,
   describeRules,
@@ -29,6 +30,8 @@ import { useUnsavedGuard } from '../../shared/unsaved'
 export default function SegmentsPanel() {
   const { tenant } = useTenant()
   const locations = tenant?.locations ?? []
+  // Booqy-support sätter inga belopp i regler (servern tar bort dem och vägrar dem i en sparning).
+  const support = Boolean(tenant?.support)
   const [segments, setSegments] = useState<Segment[] | null>(null)
   const [templates, setTemplates] = useState<SegmentTemplate[]>([])
   const [error, setError] = useState<string | null>(null)
@@ -83,7 +86,7 @@ export default function SegmentsPanel() {
     setSaving(true)
     setFailed(false)
     const send = (d: Draft) => saveSegment(d.segmentId, {
-      name: d.name.trim(), rules: rulesFrom(d), ...(d.version ? { version: d.version } : {}),
+      name: d.name.trim(), rules: support ? without(rulesFrom(d), 'minSpendSek') : rulesFrom(d), ...(d.version ? { version: d.version } : {}),
     })
     try {
       let saved
@@ -186,9 +189,11 @@ export default function SegmentsPanel() {
           <Field label="Fyller år inom (dagar)">
             <Input type="number" min={1} max={60} value={draft.birthdayWithinDays} onChange={(e) => set({ birthdayWithinDays: e.target.value })} />
           </Field>
-          <Field label="Handlat för minst (kr)">
-            <Input type="number" min={1} value={draft.minSpendSek} onChange={(e) => set({ minSpendSek: e.target.value })} />
-          </Field>
+          {!support && (
+            <Field label="Handlat för minst (kr)">
+              <Input type="number" min={1} value={draft.minSpendSek} onChange={(e) => set({ minSpendSek: e.target.value })} />
+            </Field>
+          )}
           <Field label="Minst antal besök">
             <Input type="number" min={1} max={1000} value={draft.minVisits} onChange={(e) => set({ minVisits: e.target.value })} />
           </Field>
@@ -208,7 +213,7 @@ export default function SegmentsPanel() {
           <Bar variant="action" label="Spara målgrupp" sticky={changed || isNew} status={changed && !saving ? 'Osparade ändringar' : undefined}>
             <Button type="button" variant="secondary" onClick={() => { setDraft(null); setFailed(false) }}>Avbryt</Button>
             <Button type="submit" busy={saving} busyLabel="Sparar…"
-              disabled={!(isNew || changed) || !draft.name.trim() || Object.keys(rulesFrom(draft)).length === 0}>
+              disabled={!(isNew || changed) || !draft.name.trim() || Object.keys(support ? without(rulesFrom(draft), 'minSpendSek') : rulesFrom(draft)).length === 0}>
               {failed ? 'Spara igen' : 'Spara'}
             </Button>
           </Bar>

@@ -4,6 +4,7 @@ import { ADMIN_SLOTS } from './contracts'
 import type { AdminSlotId, FeatureKey } from './contracts'
 import { useTenant } from './tenant'
 import type { Tenant } from './tenant'
+import { supportOf } from './support'
 import type { InsightsResponse } from '../features/statistik/insights'
 
 /**
@@ -68,6 +69,17 @@ const LAZY = Object.fromEntries(
   Object.entries(SLOT_LOADERS).map(([id, load]) => [id, lazy(load)]),
 ) as Record<string, ComponentType<any>>
 
+/** Delar som handlar om pengar: finns inte för Booqy-support (shared/support.ts). */
+const SUPPORT_HIDDEN_SLOTS: string[] = [
+  'marketing.tab.annonser',
+  'marketing.oversikt.ads',
+  'marketing.kampanjer.audience',
+  'installningar.bokforing.sync',
+  'meny.dish.cost',
+  'statistik.dishes.margin',
+  'statistik.events',
+]
+
 /**
  * Syns platsen för den här restaurangen och användaren? Tål en ofullständig
  * restaurang (äldre API-svar, tester) och räknar då funktionen som av.
@@ -76,6 +88,7 @@ export function slotVisible(
   tenant: Partial<Pick<Tenant, 'entitlements' | 'role'>> | null | undefined,
   id: AdminSlotId,
 ): boolean {
+  if (supportOf(tenant as Tenant | null | undefined) && SUPPORT_HIDDEN_SLOTS.includes(id)) return false
   const { feature, ownerOnly } = ADMIN_SLOTS[id]
   const keys: FeatureKey[] = Array.isArray(feature) ? feature : [feature]
   const features = tenant?.entitlements?.features

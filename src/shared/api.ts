@@ -1,6 +1,7 @@
 import { AuthUnavailableError, getAccessToken, refreshAfterUnauthorized } from '../features/auth/cognito'
 import { busyEnd, busyStart } from './motion/busy'
 import { markPlanPending } from './planPending'
+import { markSupportEnded } from './supportEnded'
 
 /**
  * Bas-URL till backend-API:t. VITE_API_BASE_URL sätts i .env lokalt och i
@@ -247,6 +248,8 @@ export async function apiFetch<T>(
       markPlanPending()
       window.dispatchEvent(new CustomEvent(PLAN_CHANGED_EVENT, { detail: { path } }))
     }
+    // Booqy-supportens pass är slut (servern kollar varje anrop): skärmen "Passet är slut".
+    if (res.status === 403 && err.code === 'super_session_ended') markSupportEnded()
     // Någon annan sparade emellan: sidorna hämtar det senaste direkt (shared/live.ts).
     if (writing && res.status === 409 && typeof window !== 'undefined') {
       window.dispatchEvent(new CustomEvent(DATA_CHANGED_EVENT, { detail: { path, conflict: true } }))

@@ -12,6 +12,7 @@ import ModalOverlay from '../ModalOverlay'
 import { reducedMotion } from '../motion/countUp'
 import { Num } from '../motion/Num'
 import { hasFeature, useTenant } from '../tenant'
+import { isSupportNow, useSupport } from '../support'
 import { requestLeave } from '../unsaved'
 import { unlockOrderAudio } from './alertSound'
 import { isChangeRequest, isCustomerSigned, orderSummary, requestAlertAt, requestAlertId } from './queue'
@@ -87,7 +88,7 @@ const FOCUSABLE = 'button:not([disabled]), [href], [tabindex]:not([tabindex="-1"
 /** "#12, Åsa Öberg, 18:40, 460 kr, allergi": samma ord som raden läses upp med. */
 function slipLabel(order: Order): string {
   const allergy = order.lines.some((l) => l.allergy)
-  return [`#${order.number ?? ''}`, order.customerName, clock(order.confirmedAt ?? order.createdAt), kronor(order.totalAmount), allergy ? 'allergi' : '']
+  return [`#${order.number ?? ''}`, order.customerName, clock(order.confirmedAt ?? order.createdAt), isSupportNow() ? '' : kronor(order.totalAmount), allergy ? 'allergi' : '']
     .filter(Boolean)
     .join(', ')
 }
@@ -337,7 +338,9 @@ function OrderSlip({
 }) {
   const time = clock(order.confirmedAt ?? order.createdAt)
   const allergy = order.lines.some((l) => l.allergy)
-  const total = kronor(order.totalAmount)
+  // Booqy-support ser inga belopp.
+  const support = useSupport() !== null
+  const total = support ? '' : kronor(order.totalAmount)
   return (
     <button
       type="button"
@@ -354,9 +357,11 @@ function OrderSlip({
       <span className="order-alert-top">
         <span className="order-alert-number">#{order.number ?? '-'}</span>
         {time && <span className="order-alert-time">{time}</span>}
-        <span className="order-alert-total">
-          <Num>{total}</Num>
-        </span>
+        {!support && (
+          <span className="order-alert-total">
+            <Num>{total}</Num>
+          </span>
+        )}
       </span>
       <span className="order-alert-who">
         {order.customerName && <span className="order-alert-name">{order.customerName}</span>}

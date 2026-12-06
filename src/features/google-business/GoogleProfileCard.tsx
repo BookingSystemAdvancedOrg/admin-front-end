@@ -29,9 +29,12 @@ import { InfoTooltip } from '../../shared/InfoTooltip'
 import { Disclosure } from '../../shared/Disclosure'
 import { Icon } from '../../shared/Icon'
 import { withBusy } from '../../shared/motion/busy'
+import { useTenant } from '../../shared/tenant'
 
 /** Inställningar, Restaurangen, Google-profil: koppla Google (valfritt), välj Google-plats, synka öppettider (Booqy styr). */
 export default function GoogleProfileCard({ locationId }: { locationId: string }) {
+  // Booqy-support kopplar inte Google och kopplar inte bort det (kontot är ägarens).
+  const support = Boolean(useTenant().tenant?.support)
   const [params] = useSearchParams()
   const navigate = useNavigate()
   const { hash } = useLocation()
@@ -167,7 +170,7 @@ export default function GoogleProfileCard({ locationId }: { locationId: string }
           Vill ni synas på Google Maps?{' '}
           <a href="https://business.google.com" target="_blank" rel="noreferrer">Skapa en gratis profil</a>
         </p>
-        {connection.status === 'connected' ? (
+        {!support && connection.status === 'connected' ? (
           <p className="google-skipped__hint">
             <button type="button" className="link-action" disabled={busy !== null} onClick={remove}>Koppla bort Google</button>
           </p>
@@ -187,19 +190,23 @@ export default function GoogleProfileCard({ locationId }: { locationId: string }
         {connection.status === 'needs_reauth' ? (
           <Bar variant="banner" tone="warning">Kopplingen till Google har gått ut. Gör om steg 1-5.</Bar>
         ) : null}
-        <Guide current={0} />
-        <Bar variant="action" label="Koppla Google">
-          <Button type="button" variant="primary" busy={busy === 'connect'} busyLabel="Öppnar Google…" onClick={connect}>Koppla Google</Button>
-        </Bar>
+        {support ? <p className="google-skipped__hint">Google är inte kopplat. Restaurangens ägare kopplar Google.</p> : (
+          <>
+            <Guide current={0} />
+            <Bar variant="action" label="Koppla Google">
+              <Button type="button" variant="primary" busy={busy === 'connect'} busyLabel="Öppnar Google…" onClick={connect}>Koppla Google</Button>
+            </Bar>
+          </>
+        )}
         {view.link ? null : skipLink}
-        <Help connected={false} />
+        {support ? null : <Help connected={false} />}
       </Card>,
     )
   }
 
   const free = (places ?? []).filter((p) => !p.linkedTo || p.linkedTo === locationId)
   return wrap(
-    <Card title="Google-profil" actions={<Button size="sm" variant="ghost" busy={busy === 'disconnect'} onClick={remove}>Koppla bort</Button>}>
+    <Card title="Google-profil" actions={support ? undefined : <Button size="sm" variant="ghost" busy={busy === 'disconnect'} onClick={remove}>Koppla bort</Button>}>
       {banner}
       <Bar variant="banner" tone="info">Ändra öppettiderna här, inte i Google.</Bar>
       {view.link ? (
@@ -241,7 +248,7 @@ export default function GoogleProfileCard({ locationId }: { locationId: string }
               </p>
             </div>
           </div>
-          <Help connected />
+          {support ? null : <Help connected />}
         </>
       )}
     </Card>,

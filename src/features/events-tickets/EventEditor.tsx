@@ -69,8 +69,10 @@ function eventForm(e: EventDetail): EventForm {
   }
 }
 
-export default function EventEditor({ locationId, existing, fetchLatest, onSaved, onCancel }: {
+export default function EventEditor({ locationId, existing, fetchLatest, onSaved, onCancel, support = false }: {
   locationId: string
+  /** Booqy-support: ingen vidareförsäljning och inga återbetalningsvillkor (servern tar dem inte emot). */
+  support?: boolean
   /** Evenemanget som det såg ut när ändringen började. */
   existing?: EventDetail
   /** Det senaste sparade (efter 409 changed_retry): dina fält läggs ovanpå och sparas igen. */
@@ -120,7 +122,7 @@ export default function EventEditor({ locationId, existing, fetchLatest, onSaved
   async function save(e: React.FormEvent) {
     e.preventDefault()
     setError(null)
-    const settings = { perOrderMax: Number(perOrderMax), transferAllowed, resaleAllowed, refundPolicy: refundPolicy.trim() || undefined }
+    const settings = { perOrderMax: Number(perOrderMax), transferAllowed, resaleAllowed, ...(support ? {} : { refundPolicy: refundPolicy.trim() || undefined }) }
     const altProblem = imageAltError(image)
     if (altProblem) {
       setShowErrors(true)
@@ -135,7 +137,7 @@ export default function EventEditor({ locationId, existing, fetchLatest, onSaved
         // Ingen bild = inga fält (servern tar bort bilden), så bilden följer fusionen som de andra fälten.
         const send = (v: EventForm, on: EventDetail) => updateEvent(locationId, existing.eventId, {
           title: v.title.trim(), description: v.description, version: on.version,
-          settings: { perOrderMax: Number(v.perOrderMax), transferAllowed: v.transferAllowed, resaleAllowed: v.resaleAllowed, refundPolicy: v.refundPolicy.trim() || undefined },
+          settings: { perOrderMax: Number(v.perOrderMax), transferAllowed: v.transferAllowed, resaleAllowed: v.resaleAllowed, ...(support ? {} : { refundPolicy: v.refundPolicy.trim() || undefined }) },
           ...(v.image.key ? { imageKey: v.image.key, imageAlt: v.image.alt } : {}),
           ...(on.status === 'draft' && repeat && until ? { series: { freq: repeat, until } } : {}),
         })
@@ -263,7 +265,7 @@ export default function EventEditor({ locationId, existing, fetchLatest, onSaved
             Gästen får ge bort sin biljett (stänger 2 timmar före start)
           </label>
         </div>
-        <div className="evenemang-check-block">
+        {!support && <div className="evenemang-check-block">
           <label className="evenemang-check">
             <input type="checkbox" checked={resaleAllowed} onChange={(e) => setResaleAllowed(e.target.checked)} />
             Gästen får sälja sin biljett vidare
@@ -273,10 +275,10 @@ export default function EventEditor({ locationId, existing, fetchLatest, onSaved
             pengarna tillbaka automatiskt; ni behåller intäkten och bokföringen går jämnt ut. Stripes avgifter för båda
             betalningarna står ni för.
           </InfoTooltip>
-        </div>
-        <Field label="Villkor för återbetalning" hint="Visas vid köpet">
+        </div>}
+        {!support && <Field label="Villkor för återbetalning" hint="Visas vid köpet">
           <textarea className="evenemang-text" value={refundPolicy} maxLength={1000} rows={2} onChange={(e) => setRefundPolicy(e.target.value)} />
-        </Field>
+        </Field>}
         {error ? <Bar variant="banner" tone="danger" action={<ErrorActions text={error} />}>{error}</Bar> : null}
         <Bar variant="action" label="Spara evenemanget" sticky={dirty} status={dirty && !busy ? 'Osparade ändringar' : undefined}>
           <Button type="button" variant="secondary" onClick={onCancel}>Avbryt</Button>

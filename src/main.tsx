@@ -25,6 +25,8 @@ import NewPasswordPage from './features/auth/NewPasswordPage.tsx'
 import ForgotPasswordPage from './features/auth/ForgotPasswordPage.tsx'
 import ResetPasswordPage from './features/auth/ResetPasswordPage.tsx'
 import CookiesPage from './features/cookies/CookiesPage.tsx'
+import SupportPage from './features/support/SupportPage.tsx'
+import { SupportEndedGate } from './features/support/SupportEndedPage.tsx'
 // Rörelsens tider och kurvor, tryck, menyer och dialoger (efter appens stilar).
 import './shared/motion/motion.css'
 // Riktigt glas (lins i stället för oskärpa): efter ytornas egna regler.
@@ -33,8 +35,8 @@ import './shared/liquidGlass/liquid-glass.css'
 import './shared/edges.css'
 
 // Top-level router. Only /logga-in, /nytt-losenord, the forgot-password
-// pages (/glomt-losenord, /aterstall-losenord - the emailed reset link) and
-// /cookies are reachable while signed out; everything else is the admin panel (App.tsx)
+// pages (/glomt-losenord, /aterstall-losenord - the emailed reset link), /cookies
+// and /support (Booqy's one-time support link) are reachable while signed out; everything else is the admin panel (App.tsx)
 // and is gated by RequireAuth, which redirects signed-out visitors to
 // /logga-in.
 installPress()
@@ -61,12 +63,14 @@ createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <BrowserRouter>
       <AuthProvider>
+       <SupportEndedGate>
         <Routes>
           <Route path="/logga-in" element={<LoginPage />} />
           <Route path="/nytt-losenord" element={<NewPasswordPage />} />
           <Route path="/glomt-losenord" element={<ForgotPasswordPage />} />
           <Route path="/aterstall-losenord" element={<ResetPasswordPage />} />
           <Route path="/cookies" element={<CookiesPage />} />
+          <Route path="/support" element={<SupportPage />} />
           <Route
             path="/*"
             element={
@@ -76,6 +80,7 @@ createRoot(document.getElementById('root')!).render(
             }
           />
         </Routes>
+       </SupportEndedGate>
       </AuthProvider>
     </BrowserRouter>
   </StrictMode>,

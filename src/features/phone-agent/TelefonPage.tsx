@@ -5,6 +5,7 @@ import { Bar, Button, toast } from '@booqy/brand'
 import { AdminTopbar } from '../../shared/AdminTopbar'
 import { errorText } from '../../shared/errors'
 import { currentLocation, useTenant } from '../../shared/tenant'
+import { useSupport } from '../../shared/support'
 import { NoLocation } from '../../shared/NoLocation'
 import { PlanLocked } from '../../shared/PlanLocked'
 import { Loading } from '../../shared/Loading'
@@ -40,6 +41,7 @@ export default function TelefonPage() {
 function Telefon() {
   const state = useTenant()
   const owner = state.tenant?.role === 'owner_user'
+  const support = useSupport() !== null
   const location = currentLocation(state)
   const locationId = location?.locationId
   const { callId } = useParams()
@@ -121,7 +123,7 @@ function Telefon() {
             : `Assistenten svarar ${MODE_LABEL[config.mode].toLowerCase()}.`}
         </Bar>
       ) : (
-        <Bar variant="banner" tone="info" action={owner && tab !== 'installningar'
+        <Bar variant="banner" tone="info" action={owner && !support && tab !== 'installningar'
           ? <Button size="sm" variant="primary" onClick={() => setTab('installningar')}>Kom igång</Button> : undefined}>
           {owner ? (config?.enabled ? 'Assistenten är inte klar än.' : 'Assistenten är inte på än.') : 'Assistenten är inte på för den här platsen.'}
         </Bar>

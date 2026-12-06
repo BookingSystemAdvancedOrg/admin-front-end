@@ -1,0 +1,150 @@
+/* Booqy-support: remsan överst och rummet den tar. Remsan ligger överst, så
+   telefonens meny längst ner aldrig täcks; skalet lägger till samma höjd. */
+
+:root {
+  --support-bar-h: 0px;
+}
+
+html.has-support-bar {
+  --support-bar-h: 40px;
+}
+
+.support-bar {
+  position: fixed;
+  inset: 0 0 auto 0;
+  z-index: 70;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 40px;
+  padding: 0 14px;
+  background: #350001;
+  color: #f2e8da;
+  font-size: var(--fs-sm, 0.875rem);
+  line-height: 1;
+}
+
+.support-bar-icon {
+  display: inline-flex;
+  flex: none;
+}
+
+.support-bar-text {
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+  align-items: baseline;
+  gap: 4px 12px;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.support-bar-text strong {
+  flex: none;
+  font-weight: var(--fw-strong, 700);
+}
+
+.support-bar-who {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.support-bar-until {
+  flex: none;
+  opacity: 0.85;
+}
+
+.support-bar .info-tooltip-trigger,
+.support-bar .info-tooltip button {
+  color: #f2e8da;
+}
+
+.support-bar-out {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  padding: 0 10px;
+  border: 1px solid rgb(242 232 218 / 0.45);
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+}
+
+.support-bar-out:hover {
+  background: rgb(242 232 218 / 0.14);
+}
+
+.support-bar-out:focus-visible {
+  outline: 2px solid #f2e8da;
+  outline-offset: 2px;
+}
+
+/* Rummet remsan tar: skalet, den klistrade menyn och sidhuvudet börjar under den. */
+html.has-support-bar .admin-shell {
+  padding-top: calc(var(--shell-gap, 12px) + var(--support-bar-h));
+}
+
+html.has-support-bar .admin-sidebar {
+  top: calc(var(--support-bar-h) + var(--shell-gap, 12px));
+}
+
+html.has-support-bar .admin-topbar {
+  top: calc(var(--support-bar-h) + var(--shell-gap, 12px));
+}
+
+@media (max-width: 600px), (pointer: coarse) and (max-height: 500px) {
+  .support-bar {
+    gap: 6px;
+    padding: 0 10px;
+  }
+
+  /* Smal skärm: namnet kortas, knappen blir bara en symbol. */
+  .support-bar-who {
+    display: none;
+  }
+
+  .support-bar-out span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .support-bar-out {
+    width: 32px;
+    min-height: 32px;
+    padding: 0;
+    justify-content: center;
+  }
+
+  html.has-support-bar .admin-topbar {
+    top: calc(var(--support-bar-h) + var(--space-2, 8px));
+  }
+}
+
+/* Booqy-åtkomst (Inställningar) */
+.booqy-access-list {
+  list-style: none;
+  margin: 0 0 16px;
+  padding: 0;
+}
+.booqy-access-list li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border);
+  flex-wrap: wrap;
+}
+.booqy-access .card-subtitle {
+  margin: 0 0 6px;
+  font-size: 0.95rem;
+}
+.booqy-access-log summary {
+  padding: 8px 0;
+}

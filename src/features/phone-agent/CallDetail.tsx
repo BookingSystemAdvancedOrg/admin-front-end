@@ -7,6 +7,7 @@ import { ErrorActions } from '../../shared/ErrorNote'
 import { SkelLines } from '../../shared/Skeleton'
 import { BackButton } from '../../shared/BackButton'
 import { useTenant } from '../../shared/tenant'
+import { useSupport } from '../../shared/support'
 import { Transcript } from './Transcript'
 import { translationState } from './transcriptText'
 
@@ -16,6 +17,8 @@ export default function CallDetail({ locationId, callId, owner }: { locationId: 
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const { sub } = useTenant()
+  // Booqy-support: servern tar bort utskrift och inspelning ur svaret.
+  const support = useSupport() !== null
 
   const load = useCallback(async () => {
     try {
@@ -28,7 +31,7 @@ export default function CallDetail({ locationId, callId, owner }: { locationId: 
 
   useEffect(() => { void load() }, [load])
   // Tätare medan översättningen pågår, så utskriften byts när den är klar.
-  const translating = call ? translationState(call.turns, call) === 'pending' : false
+  const translating = call ? translationState(call.turns ?? [], call) === 'pending' : false
   useLiveRefresh(async () => {
     setCall(await getCall(locationId, callId))
     setError(null)
@@ -66,13 +69,17 @@ export default function CallDetail({ locationId, callId, owner }: { locationId: 
               {call.disclosure.repeats ? <>, <span className="telefon-nowrap">upprepad {call.disclosure.repeats} gång{call.disclosure.repeats > 1 ? 'er' : ''}</span></> : null}
             </dd>
           </dl>
-          {owner && call.recordingUrl ? (
+          {owner && !support && call.recordingUrl ? (
             <div className="telefon-recording">
               <audio controls src={call.recordingUrl} aria-label="Inspelning av samtalet" />
               <Button variant="danger" size="sm" busy={busy} busyLabel="Raderar…" onClick={() => void removeRecording()}>Radera inspelningen</Button>
             </div>
           ) : null}
-          <Transcript turns={call.turns} call={call} userKey={sub ?? 'du'} />
+          {support ? (
+            <p className="telefon-hint">Utskrift och inspelning visas inte för Booqy-support.</p>
+          ) : (
+            <Transcript turns={call.turns ?? []} call={call} userKey={sub ?? 'du'} />
+          )}
         </>
       )}
     </Card>

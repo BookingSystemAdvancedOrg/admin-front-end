@@ -3,6 +3,7 @@ import { Icon } from '../../../shared/Icon'
 import { InfoTooltip } from '../../../shared/InfoTooltip'
 import { Num } from '../../../shared/motion/Num'
 import { kronor } from '../ordersApi'
+import { useSupport } from '../../../shared/support'
 import { cartCount, cartTotal, MAX_QTY, sendPreview } from './cart'
 import type { CartLine } from './cart'
 import { COURSE_LABEL, COURSE_ORDER, TICKET_LABEL } from './courses'
@@ -46,6 +47,7 @@ export function OrderSummary({
   footer: ReactNode
   bodyRef?: Ref<HTMLDivElement>
 }) {
+  const support = useSupport() !== null
   const groups = COURSE_ORDER.map((course) => ({ course, lines: lines.filter((l) => l.course === course) })).filter((g) => g.lines.length > 0)
   const sent = tab ? tab.items.filter((i) => i.state !== 'void') : []
 
@@ -118,7 +120,7 @@ export function OrderSummary({
                         </span>
                       )}
                     </button>
-                    <span className="to-line-price">{kronor(l.unitPrice * l.quantity)}</span>
+                    {!support && <span className="to-line-price">{kronor(l.unitPrice * l.quantity)}</span>}
                   </li>
                 ))}
               </ul>
@@ -133,6 +135,7 @@ export function OrderSummary({
 
 /** "Skickas till Kök 3 · Bar 2", "Väntar: Varmrätt 2" and "Att slå in". */
 export function SendPreview({ lines, hold, menu }: { lines: CartLine[]; hold: Record<Course, boolean>; menu: TabMenu | null }) {
+  const support = useSupport() !== null
   const preview = sendPreview(lines, hold, menu)
   return (
     <div className="to-preview">
@@ -157,14 +160,16 @@ export function SendPreview({ lines, hold, menu }: { lines: CartLine[]; hold: Re
           <InfoTooltip label="Vänta">{HOLD_TIP}</InfoTooltip>
         </div>
       )}
-      <div className="to-preview-row to-total">
-        <span className="to-label">Att slå in</span>
-        <InfoTooltip label="Att slå in">{TOTAL_TIP}</InfoTooltip>
-        <span className="to-total-sum">
-          <span className="cell-muted">{cartCount(lines)} st · </span>
-          <Num>{kronor(cartTotal(lines))}</Num>
-        </span>
-      </div>
+      {!support && (
+        <div className="to-preview-row to-total">
+          <span className="to-label">Att slå in</span>
+          <InfoTooltip label="Att slå in">{TOTAL_TIP}</InfoTooltip>
+          <span className="to-total-sum">
+            <span className="cell-muted">{cartCount(lines)} st · </span>
+            <Num>{kronor(cartTotal(lines))}</Num>
+          </span>
+        </div>
+      )}
     </div>
   )
 }

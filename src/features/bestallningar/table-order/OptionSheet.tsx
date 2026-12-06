@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Bar, Button, Modal } from '@booqy/brand'
 import { kronor } from '../ordersApi'
+import { useSupport } from '../../../shared/support'
 import type { TabMenuItem, TabOption } from './types'
 
 /** The chosen options are complete: every required group has a choice. */
@@ -18,6 +19,7 @@ export function OptionGroups({
   value: TabOption[]
   onChange: (next: TabOption[]) => void
 }) {
+  const support = useSupport() !== null
   if (item.options.length === 0) return null
   return (
     <div className="to-option-groups">
@@ -52,7 +54,7 @@ export function OptionGroups({
                     }}
                   >
                     {c.name}
-                    {c.price > 0 && <span className="to-chip-price"> +{kronor(c.price)}</span>}
+                    {!support && c.price > 0 && <span className="to-chip-price"> +{kronor(c.price)}</span>}
                   </button>
                 )
               })}

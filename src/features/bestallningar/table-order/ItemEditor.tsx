@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Bar, Button, Modal } from '@booqy/brand'
 import { Icon } from '../../../shared/Icon'
 import { kronor } from '../ordersApi'
+import { useSupport } from '../../../shared/support'
 import { MAX_QTY, NOTE_MAX, unitPriceOf } from './cart'
 import type { CartLine, LineExtra } from './cart'
 import { COURSE_LABEL, COURSE_ORDER } from './courses'
@@ -40,6 +41,7 @@ export function ItemEditor({
   const [allergy, setAllergy] = useState(Boolean(line?.allergy))
   const [course, setCourse] = useState<Course>(line?.course ?? item.course)
   const [quantity, setQuantity] = useState(line?.quantity ?? 1)
+  const support = useSupport() !== null
   const ready = optionsComplete(item, options)
   const price = unitPriceOf(item, options) * quantity
 
@@ -50,7 +52,7 @@ export function ItemEditor({
       onClose={onClose}
       closeLabel="Stäng"
       footer={
-        <Bar variant="action" label={line ? `Spara ${item.name}` : `Lägg till ${item.name}`} status={kronor(price)}>
+        <Bar variant="action" label={line ? `Spara ${item.name}` : `Lägg till ${item.name}`} status={support ? undefined : kronor(price)}>
           <Button variant="ghost" onClick={onClose}>Avbryt</Button>
           <Button
             disabled={!ready}

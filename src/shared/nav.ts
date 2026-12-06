@@ -6,6 +6,7 @@ import type { Area } from './access'
 import type { Tenant } from './tenant'
 import { showDownloadNav } from './desktopDownloads'
 import { showPhoneInstallNav } from './pwa'
+import { supportAllowsPath, supportOf } from './support'
 
 // Sidomenyns länkar, i korta grupper i den ordning man behöver dem: överblicken,
 // driften under passet, restaurangen själv, det som ger fler gäster.
@@ -103,6 +104,7 @@ export const NAV_FOOTER: NavItem[] = [
 /** Får användaren se länken (plan, behörighet)? */
 export function navVisible(item: NavItem, tenant: Tenant | null): boolean {
   return (
+    (!supportOf(tenant) || supportAllowsPath(item.to.split('#')[0])) &&
     (!item.feature || hasFeature(tenant, item.feature)) &&
     (!item.area || canOpen(tenant, item.area)) &&
     (!item.browserOnly || showDownloadNav()) &&
@@ -117,6 +119,7 @@ export function navVisible(item: NavItem, tenant: Tenant | null): boolean {
  */
 export function roleAllows(pathname: string, tenant: Tenant | null): boolean {
   if (!tenant) return true
+  if (supportOf(tenant) && !supportAllowsPath(pathname)) return false
   const area = areaOf(pathname)
   return !area || canOpen(tenant, area)
 }

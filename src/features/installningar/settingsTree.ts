@@ -3,6 +3,7 @@ import type { FeatureKey } from '../../shared/contracts'
 import { BRANCH_FEATURE, featuresHave } from '../../shared/plan'
 import { slotVisible } from '../../shared/slots'
 import type { Tenant } from '../../shared/tenant'
+import { SUPPORT_HIDDEN_BRANCHES, supportOf } from '../../shared/support'
 import { isDesktopShell } from '../../shared/desktopDownloads'
 
 /**
@@ -30,6 +31,7 @@ export type BranchId =
   | 'bokforing'
   | 'statistik'
   | 'behorighet'
+  | 'booqy'
   | 'utseende'
   | 'skrivbordsappen'
 
@@ -50,6 +52,7 @@ export const BRANCH_LABEL: Record<BranchId, string> = {
   bokforing: 'Bokföring',
   statistik: 'Statistik',
   behorighet: 'Behörigheter',
+  booqy: 'Booqy-åtkomst',
   utseende: 'Utseende och ljud',
   skrivbordsappen: 'Appen',
 }
@@ -70,6 +73,7 @@ export const BRANCH_HINT: Record<BranchId, string> = {
   bokforing: 'Exportera försäljningen till bokföringsprogrammet',
   statistik: 'När lunchen slutar och middagen börjar i statistiken',
   behorighet: 'Vilka sidor personalen får öppna, för alla eller en person i taget',
+  booqy: 'Vem hos Booqy som har tillgång, öppna pass och vad som gjorts',
   utseende: 'Ljust eller mörkt läge och klickljud, bara på den här skärmen',
   skrivbordsappen: 'Booqy som app på datorn eller telefonen',
 }
@@ -86,7 +90,7 @@ export const TREES: Tree[] = [
   { id: 'gaster', label: 'Gäster', icon: 'users', branches: ['notiser', 'avbokning', 'integritet'] },
   { id: 'bestallningar', label: 'Beställning', icon: 'bag', branches: ['bestallning', 'skrivare'] },
   { id: 'ekonomi', label: 'Ekonomi', icon: 'chart', branches: ['abonnemang', 'betalningar', 'bokforing', 'statistik'] },
-  { id: 'personalen', label: 'Personal', icon: 'staff', branches: ['behorighet'] },
+  { id: 'personalen', label: 'Personal', icon: 'staff', branches: ['behorighet', 'booqy'] },
   { id: 'enheten', label: 'Den här enheten', icon: 'mobile', branches: ['utseende', 'skrivbordsappen'] },
 ]
 
@@ -114,6 +118,9 @@ const OWNER_ONLY: BranchId[] = ['abonnemang', 'bokforing', 'statistik', 'behorig
  * beställning.
  */
 export function branchVisible(branch: BranchId, tenant: Tenant | null | undefined): boolean {
+  // Booqy-support: pengar, konton, avtal och gästernas uppgifter finns inte.
+  if (supportOf(tenant) && (SUPPORT_HIDDEN_BRANCHES as readonly string[]).concat('integritet').includes(branch)) return false
+  if (branch === 'booqy') return tenant?.role === 'owner_user'
   if (OWNER_ONLY.includes(branch)) return tenant?.role === 'owner_user'
   if (!featuresHave(tenant?.entitlements.features, BRANCH_FEATURE[branch])) return false
   if (branch === 'google') return slotVisible(tenant, 'installningar.verksamhet.google')
@@ -173,6 +180,7 @@ export const LEAVES: Leaf[] = [
   { label: 'Konton', branch: 'bokforing', keywords: 'kontoplan verifikation räkenskapsår' },
   { label: 'Lunchen slutar', branch: 'statistik', keywords: 'lunch middag' },
   { label: 'Personalens behörighet', branch: 'behorighet', keywords: 'personal sidor åtkomst' },
+  { label: 'Vem har åtkomst', branch: 'booqy', keywords: 'support pass logg åtgärder' },
   { label: 'Ljust eller mörkt', branch: 'utseende', keywords: 'tema mörkt läge' },
   { label: 'Bakgrund', branch: 'utseende', keywords: 'bild färg' },
   { label: 'Klickljud', branch: 'utseende', keywords: 'ljud' },

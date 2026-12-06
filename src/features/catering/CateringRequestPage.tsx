@@ -5,6 +5,7 @@ import { ChangedNote } from '../../shared/ChangedNote'
 import { useLocation, useParams } from 'react-router-dom'
 import { AdminTopbar } from '../../shared/AdminTopbar'
 import { useTenant } from '../../shared/tenant'
+import { SupportCateringRequest } from './SupportCateringRequest'
 import {
   EQUIPMENT_RETURN_LABEL,
   cancelRequest,
@@ -168,7 +169,7 @@ function manualOwed(r: CateringRequest): number {
  * rabatt, leverans, meddelande, giltig till), skicka eller neka, och efter
  * signeringen: signaturen, betalning/faktura, levererad och avbokning.
  */
-export default function CateringRequestPage() {
+function OwnerCateringRequestPage() {
   const { locationId = '', requestId = '' } = useParams()
   const { tenant } = useTenant()
   const isOwner = tenant?.role === 'owner_user'
@@ -1031,6 +1032,12 @@ export default function CateringRequestPage() {
       </main>
     </>
   )
+}
+
+/** Booqy-support får en smalare vy utan offert, signering, betalning och belopp. */
+export default function CateringRequestPage() {
+  const { tenant } = useTenant()
+  return tenant?.support ? <SupportCateringRequest /> : <OwnerCateringRequestPage />
 }
 
 /** Radens namn växer på höjden med texten där field-sizing saknas (äldre Safari). */

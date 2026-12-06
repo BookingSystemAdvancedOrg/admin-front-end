@@ -40,7 +40,8 @@ type View = { filter: SubscriberFilter; email: string | null }
  * går via gästintegriteten, så varje återkallelse står i samtyckesloggen.
  * Nya mottagare läggs bara till av gästen själv.
  */
-export function SubscribersTab() {
+/** `support`: Booqy-support kan inte ladda ned listan eller radera gäster (servern vägrar). */
+export function SubscribersTab({ support = false }: { support?: boolean } = {}) {
   const [view, setView] = useState<View>({ filter: 'subscribed', email: null })
   const [query, setQuery] = useState('')
   // Listan hör till en vy; en annan vy visar laddning direkt.
@@ -208,9 +209,11 @@ export function SubscribersTab() {
               <option value="suppressed">Spärrade</option>
               <option value="">Alla</option>
             </Select>
-            <button type="button" className="btn outline square" disabled={exporting} onClick={() => void doExport()}>
-              {exporting ? 'Laddar ned…' : 'Ladda ned CSV'}
-            </button>
+            {!support && (
+              <button type="button" className="btn outline square" disabled={exporting} onClick={() => void doExport()}>
+                {exporting ? 'Laddar ned…' : 'Ladda ned CSV'}
+              </button>
+            )}
           </div>
         </div>
         <form className="mk-sub-search" role="search" onSubmit={search}>
@@ -275,7 +278,7 @@ export function SubscribersTab() {
                       {s.email && s.status === 'subscribed' && (
                         <button type="button" className="link-action" onClick={() => void doUnsubscribe(s)}>Avregistrera</button>
                       )}
-                      {s.email && (
+                      {!support && s.email && (
                         <button type="button" className="link-action danger" onClick={() => setConfirmErase(s)}>Radera</button>
                       )}
                     </RowActions></td>

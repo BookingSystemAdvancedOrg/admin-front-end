@@ -42,6 +42,7 @@ import { sampleInsights } from './insightsSample'
 import { Overview } from './Overview'
 import { Card, Tile, Tip } from './parts'
 import { useLiveRefresh } from './live'
+import { useSupport } from '../../shared/support'
 import { addDays, daysBetween, deltaPct, fmtDecimal, fmtInt, fmtKr, fmtPct, insightTitle, rangeLabel, shortDate } from './stats'
 import './statistik.css'
 import { DateInput } from '../../shared/DateInput'
@@ -107,6 +108,9 @@ export default function StatistikPage() {
   const { tenant, locationId } = tenantState
   const location = currentLocation(tenantState)
   const isOwner = tenant?.role === 'owner_user'
+  // Booqy-support ser inga belopp, även om demodata skulle ha dem.
+  const support = useSupport() !== null
+  const seesMoney = isOwner && !support
   const allowed = canSeeInsights(tenant)
   const features = tenant?.entitlements.features ?? {}
   const locations = tenant?.locations ?? []
@@ -147,7 +151,7 @@ export default function StatistikPage() {
   }
   const offline = !isApiConfigured()
   const showSample = sample || offline
-  const key = `${insightsQuery(f)}|${showSample ? 'sample' : 'live'}|${isOwner ? 'o' : 's'}`
+  const key = `${insightsQuery(f)}|${showSample ? 'sample' : 'live'}|${seesMoney ? 'o' : 's'}`
 
   const { from, to, service, channel, compare } = f
   const target = f.locationId
@@ -155,7 +159,7 @@ export default function StatistikPage() {
   const sampleName = target === 'all' ? 'Alla platser' : (locations.find((l) => l.locationId === target)?.name ?? 'Exempelrestaurangen')
   const sampleData =
     showSample && allowed && target
-      ? sampleInsights({ preset: 'custom', from, to, locationId: target, service, channel, compare }, today, isOwner, sampleName)
+      ? sampleInsights({ preset: 'custom', from, to, locationId: target, service, channel, compare }, today, seesMoney, sampleName)
       : null
 
   // Når perioden idag räknas den om efter varje ändring, när fliken syns igen och varje minut.
@@ -205,7 +209,7 @@ export default function StatistikPage() {
   const error = errorKey === key && !ready
   const s = ready?.current ?? null
   const p = ready?.previous ?? null
-  const money = ready?.money ?? isOwner
+  const money = seesMoney && (ready?.money ?? isOwner)
   const cmp = compareLabel(f.compare)
   const comparing = f.compare !== 'none'
   const versus = (cur: number | null | undefined, prev: number | null | undefined, metric: TrendMetric) =>
@@ -355,7 +359,7 @@ export default function StatistikPage() {
           </div>
         )}
         {target && showBookings && (
-          <Overview locationId={target} today={today} money={isOwner} sample={showSample} sampleName={sampleName} />
+          <Overview locationId={target} today={today} money={seesMoney} sample={showSample} sampleName={sampleName} />
         )}
 
         <div className="sk-deep-head">
@@ -457,14 +461,14 @@ export default function StatistikPage() {
                 ))}
               </Select>
             </label>
-            <button
+            {!support && <button
               type="button"
               className="btn outline square sk-export"
               disabled={!ready || nothing}
               onClick={() => ready && download(csvFileName(ready, locationName), toCsv(ready))}
             >
               Exportera CSV
-            </button>
+            </button>}
           </div>
         </div>
         {/* Bara perioden syns; resten (antal dagar, jämförelse, plats, pass)
@@ -487,7 +491,7 @@ export default function StatistikPage() {
             Senaste 31 dagarna. Äldre dagar kommer i morgon.
           </p>
         )}
-        {ready && !money && (
+        {ready && !money && !support && (
           <p className="sk-note" role="status">
             Belopp visas bara för ägaren.
           </p>

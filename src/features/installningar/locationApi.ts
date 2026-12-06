@@ -370,6 +370,8 @@ export function updateLocation(
 export function locationChanges(
   original: LocationCreateRequest,
   next: LocationCreateRequest,
+  // Booqy-support får inte skicka e-post (och servern kräver telefon och e-post ihop): contact false lämnar båda.
+  opts: { contact?: boolean } = {},
 ): LocationUpdate {
   const updates: LocationUpdate = {}
   if (original.name !== next.name) updates.name = next.name
@@ -377,7 +379,7 @@ export function locationChanges(
   // Servern kräver båda kontaktfälten tillsammans så fort ett av dem skickas
   // (annars kan en äldre plats utan kontaktuppgifter inte uppdateras) - så
   // de diffas och skickas alltid ihop, aldrig var för sig.
-  if (original.email !== next.email || original.phoneNumber !== next.phoneNumber) {
+  if (opts.contact !== false && (original.email !== next.email || original.phoneNumber !== next.phoneNumber)) {
     updates.email = next.email
     updates.phoneNumber = next.phoneNumber
   }

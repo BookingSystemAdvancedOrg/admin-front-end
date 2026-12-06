@@ -10,6 +10,8 @@ import { chooseOption } from '../../test/select'
 
 vi.mock('../../shared/tenant', () => ({
   useTenant: () => ({ tenant: { role: 'owner_user', locations: [{ locationId: 'loc-1', name: 'Bistro' }] }, locationId: 'loc-1' }),
+  getTenantState: () => ({ tenant: null }),
+  subscribeTenant: () => () => {},
 }))
 vi.mock('../../shared/api', async (orig) => ({
   ...(await orig<typeof import('../../shared/api')>()),

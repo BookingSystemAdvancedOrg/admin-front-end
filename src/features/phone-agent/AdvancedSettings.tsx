@@ -10,6 +10,7 @@ import { toE164 } from '../../shared/phone'
 import { withBusy } from '../../shared/motion/busy'
 import { errorText } from '../../shared/errors'
 import { ApiError } from '../../shared/api'
+import { useSupport } from '../../shared/support'
 import SimulatorPanel from './SimulatorPanel'
 import { RetryBanner } from './RetryBanner'
 import { TimeInput } from '../../shared/DateInput'
@@ -122,6 +123,8 @@ export default function AdvancedSettings({ locationId, config, loc, open, onOpen
 }) {
   const savedMaxMin = String(Math.round(loc.maxCallSeconds / 60))
   const savedMaxParty = loc.phoneMaxPartySize != null ? String(loc.phoneMaxPartySize) : ''
+  // Booqy-support: minuttak och inspelning är ägarens (servern nekar dem).
+  const support = useSupport() !== null
   const [tone, setTone] = useState(config.tone)
   const [greetSv, setGreetSv] = useState(loc.greetingExtraSv)
   const [greetEn, setGreetEn] = useState(loc.greetingExtraEn)
@@ -291,7 +294,7 @@ export default function AdvancedSettings({ locationId, config, loc, open, onOpen
           </Field>
         </Group>
 
-        <Group title="Minuttak" info={includedMinutes !== null ? `Minuter per månad. Ingår i er plan: ${includedMinutes}.` : 'Minuter per månad.'}
+        {!support && <Group title="Minuttak" info={includedMinutes !== null ? `Minuter per månad. Ingår i er plan: ${includedMinutes}.` : 'Minuter per månad.'}
           setFieldErrors={setErrs('cap')}
           value={cap} saved={String(config.minutesCapPerMonth)} onDiscard={() => setCap(String(config.minutesCapPerMonth))}
           onSave={async () => {
@@ -305,9 +308,9 @@ export default function AdvancedSettings({ locationId, config, loc, open, onOpen
           <Field label="Minuter per månad" error={errs('cap').minutesCapPerMonth}>
             <Input id="pa-cap" type="number" inputMode="numeric" min={0} value={cap} onChange={(e) => setCap(e.target.value)} />
           </Field>
-        </Group>
+        </Group>}
 
-        <Group title="Inspelning" info="Av som standard. När den är på hör den som ringer: Samtalet spelas in."
+        {!support && <Group title="Inspelning" info="Av som standard. När den är på hör den som ringer: Samtalet spelas in."
           setFieldErrors={setErrs('rec')}
           value={recordingPayload(rec)} saved={recordingPayload(config.recording)} onDiscard={() => setRec(config.recording)}
           onSave={async () => {
@@ -333,7 +336,7 @@ export default function AdvancedSettings({ locationId, config, loc, open, onOpen
               </Field>
             </>
           ) : null}
-        </Group>
+        </Group>}
 
         <section className="telefon-group" aria-label="Prova att skriva">
           <div className="telefon-q telefon-q--small">

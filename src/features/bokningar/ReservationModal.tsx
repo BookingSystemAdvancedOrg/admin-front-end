@@ -1,4 +1,5 @@
 import { ChangedNote } from '../../shared/ChangedNote'
+import { useSupport } from '../../shared/support'
 import { canComeBack, stillSeated } from '../bestallningar/table-order/tableState'
 import { setGuestLeft, tabErrorText } from '../bestallningar/table-order/tableOrderApi'
 import { serverChanges } from '../../shared/merge'
@@ -17,6 +18,7 @@ import {
   statusLabel,
   STATUS_LABEL,
   availableActions,
+  supportPartyLocked,
   canSendCardLink,
   cardDeadline,
   cardLinkExpired,
@@ -153,7 +155,9 @@ export function ReservationModal({
   onClose: () => void
 }) {
   const r = reservation
-  const actions = availableActions(r, isOwner)
+  // Booqy-support: inget om kort, avgift eller återbetalning.
+  const support = useSupport() !== null
+  const actions = availableActions(r, isOwner, support)
   const { labelsFor } = useBookingLabels(r.locationId, [r])
   const [panel, setPanel] = useState<Panel>(null)
   const [busy, setBusy] = useState(false)
@@ -167,7 +171,7 @@ export function ReservationModal({
   // En ny tid på en bokning som väntar på kort skickar en ny kortlänk: att den gick iväg.
   const [notice, setNotice] = useState<string | null>(null)
 
-  const noShowFee = r.cardOnFile ? (r.guarantee?.noShowFee ?? 0) : 0
+  const noShowFee = !support && r.cardOnFile ? (r.guarantee?.noShowFee ?? 0) : 0
   const canNotify = Boolean(r.customerEmail || r.customerPhone)
   // En bokning som väntar på kort har aldrig bekräftats: gästen får inget om avbokningen.
   const cancelNotify = canNotify && r.status !== 'pending'
@@ -333,7 +337,7 @@ export function ReservationModal({
                   <dd className="booking-notes">{r.notes}</dd>
                 </>
               )}
-              {r.guarantee && (
+              {!support && r.guarantee && (
                 <>
                   <dt>Kortgaranti</dt>
                   <dd>
@@ -347,7 +351,7 @@ export function ReservationModal({
                   </dd>
                 </>
               )}
-              {r.cardNeeded && (
+              {!support && r.cardNeeded && (
                 <>
                   <dt>Kort</dt>
                   <dd>
@@ -364,7 +368,7 @@ export function ReservationModal({
                   </dd>
                 </>
               )}
-              {r.cardNeeded && cardLink && (
+              {!support && r.cardNeeded && cardLink && (
                 <>
                   <dt>Kortlänk</dt>
                   <dd>
@@ -388,7 +392,7 @@ export function ReservationModal({
                   <dd>{timestampLabel(cardDeadline(r), r.timezone)}</dd>
                 </>
               )}
-              {linkSent && link?.textedAt && (
+              {!support && linkSent && link?.textedAt && (
                 <>
                   <dt>Kortlänk</dt>
                   <dd>
@@ -397,7 +401,7 @@ export function ReservationModal({
                   </dd>
                 </>
               )}
-              {p?.amount ? (
+              {!support && p?.amount ? (
                 <>
                   <dt>Avgift</dt>
                   <dd>
@@ -414,6 +418,12 @@ export function ReservationModal({
                 </>
               ) : null}
             </dl>
+
+            {support && r.status === 'pending' && (
+              <p className="field-hint" role="status">
+                Bokningen väntar på gästens kort. Restaurangen hanterar den.
+              </p>
+            )}
 
             {panel === null && (
               <div className="booking-actions">
@@ -432,7 +442,7 @@ export function ReservationModal({
                     {busy ? 'Skickar…' : 'Skicka länken igen'}
                   </button>
                 )}
-                {canSendCardLink(r) && (
+                {!support && canSendCardLink(r) && (
                   <button type="button" className="btn outline square" disabled={busy} onClick={() => void sendLink()}>
                     {sending ? 'Skickar…' : cardLink?.sends ? 'Skicka kortlänken igen' : 'Skicka kortlänk'}
                   </button>
@@ -473,7 +483,7 @@ export function ReservationModal({
                     Uteblev
                   </button>
                 )}
-                {actions.retryCharge && (
+                {!support && actions.retryCharge && (
                   <button
                     type="button"
                     className={`btn ${actions.arrive ? 'outline' : 'primary'} square`}
@@ -483,7 +493,7 @@ export function ReservationModal({
                     {busy ? 'Debiterar…' : 'Debitera avgiften igen'}
                   </button>
                 )}
-                {actions.refund && (
+                {!support && actions.refund && (
                   <button type="button" className="btn outline square" disabled={busy} onClick={() => setRefunding(true)}>
                     Återbetala
                   </button>
@@ -573,7 +583,7 @@ export function ReservationModal({
               </div>
             )}
 
-            {refunding && (
+            {!support && refunding && (
               <RefundDialog
                 title="Återbetala avgiften"
                 remaining={actions.refundable}
@@ -601,7 +611,7 @@ export function ReservationModal({
               <ErrorNote text={error} onRetry={retryResend && actions.resend ? () => void resend() : undefined} />
             )}
 
-            {r.history && r.history.length > 0 && (
+            {!support && r.history && r.history.length > 0 && (
               <details className="booking-history">
                 <summary>Historik</summary>
                 <ol>
@@ -796,6 +806,8 @@ function EditForm({
   // Bokningen som formuläret öppnades med: bara det du ändrar mot den skickas,
   // så en ändring en kollega gjort under tiden (listan är levande) står kvar.
   const [r] = useState(latest)
+  const support = useSupport() !== null
+  const partyLocked = support && supportPartyLocked(r)
   const drift = serverChanges(r, latest, ['customerName', 'customerPhone', 'customerEmail', 'notes', 'partySize'])
   const [name, setName] = useState(r.customerName ?? '')
   const [phone, setPhone] = useState(r.customerPhone ?? '')
@@ -837,7 +849,7 @@ function EditForm({
   // Ny dag eller tid på en bokning med en öppen kortlänk: den stängs och en ny skickas.
   const relinks = Boolean(needed && cardRelevant && moved && slot.startTime && r.cardLink && !r.cardLink.doneAt)
   // Kortpolicyn behövs bara för att förhandsvisa när sällskapet ändras utan kort.
-  const needPolicy = partyChanged && !hasCard && cardRelevant
+  const needPolicy = !support && partyChanged && !hasCard && cardRelevant
   useEffect(() => {
     if (!needPolicy || policy) return
     let live = true
@@ -856,7 +868,7 @@ function EditForm({
   )
   // Kort saknas redan och behövs fortfarande: ett belopp som följer sällskapet, eller kan hoppas över.
   const stillNeeded = Boolean(needPolicy && needed && requiredNow)
-  const feeNote = partyChanged ? feePreview(r, size, hasCard, crossesCard ? policy : null, stillNeeded) : null
+  const feeNote = !support && partyChanged ? feePreview(r, size, hasCard, crossesCard ? policy : null, stillNeeded) : null
   // Gästen får besked om en ny storlek bara för en reserverad bokning.
   const partyNotifies = partyChanged && r.status === 'reserved'
   // Valda bords platser (från kartan): stängs Spara av när de inte rymmer sällskapet.
@@ -965,6 +977,7 @@ function EditForm({
           )}
         </div>
       </div>
+      {!partyLocked && (
       <div className="form-field">
         <label htmlFor="ed-size">Antal personer</label>
         <input
@@ -1006,6 +1019,7 @@ function EditForm({
           <ChangedNote value={`${drift.partySize} personer`} onUse={() => setPartySize(String(drift.partySize))} />
         )}
       </div>
+      )}
       {movable && (
         <SlotTablePicker
           locationId={r.locationId}

@@ -3,6 +3,7 @@ import type { CSSProperties, ReactNode } from 'react'
 import { Icon } from '../../../shared/Icon'
 import { Num } from '../../../shared/motion/Num'
 import { kronor } from '../ordersApi'
+import { useSupport } from '../../../shared/support'
 
 /**
  * Phones and tablets in portrait: the order lives in a sheet, and this bar
@@ -29,12 +30,13 @@ export function SendBar({
   label: string
   style?: CSSProperties
 }) {
+  const support = useSupport() !== null
   return createPortal(
     <div className={`to-sendbar${open ? ' is-open' : ''}`} style={style} role="region" aria-label="Beställning">
       <button type="button" className="to-sendbar-sum" onClick={onToggle} aria-expanded={open} aria-controls="to-sheet">
         <span className="to-sendbar-label">{label}</span>
         <span className="to-sendbar-count">
-          {count === 1 ? '1 rätt' : `${count} rätter`} · <Num>{kronor(total)}</Num>
+          {count === 1 ? '1 rätt' : `${count} rätter`}{!support && <> · <Num>{kronor(total)}</Num></>}
         </span>
         <span className="to-sendbar-open">
           {open ? 'Dölj' : 'Visa'}

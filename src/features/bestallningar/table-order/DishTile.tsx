@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Icon } from '../../../shared/Icon'
 import { kronor } from '../ordersApi'
+import { useSupport } from '../../../shared/support'
 import { menuImageUrl } from '../../meny/menuApi'
 import { needsOptions } from './cart'
 import type { TabMenu, TabMenuItem } from './types'
@@ -30,6 +31,7 @@ export function DishTile({
   onRemoveOne: () => void
   onEdit: () => void
 }) {
+  const support = useSupport() !== null
   const timer = useRef<number | null>(null)
   const longFired = useRef(false)
   const start = useRef<{ x: number; y: number } | null>(null)
@@ -57,7 +59,7 @@ export function DishTile({
         ref={mainRef}
         type="button"
         className="to-tile-main"
-        aria-label={`${item.name}, ${kronor(item.price)}${needsOptions(item) ? ', välj tillval' : ''}${chosen ? `, vald, ${count} st` : ''}`}
+        aria-label={`${item.name}${support ? '' : `, ${kronor(item.price)}`}${needsOptions(item) ? ', välj tillval' : ''}${chosen ? `, vald, ${count} st` : ''}`}
         aria-pressed={chosen}
         onPointerDown={(e) => {
           longFired.current = false
@@ -88,7 +90,7 @@ export function DishTile({
         <span className="to-tile-text">
           <span className="to-tile-name">{item.name}</span>
           <span className="to-tile-meta">
-            <span className="to-tile-price">{kronor(item.price)}</span>
+            {!support && <span className="to-tile-price">{kronor(item.price)}</span>}
             {stationName && (
               <span className={`to-station to-station--${kind}`}>
                 <Icon name={kind === 'dryck' ? 'glass' : kind === 'kok' ? 'tool-kitchen' : 'station'} size={14} />

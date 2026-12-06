@@ -3,7 +3,7 @@ import { useRef, useState } from 'react'
 import { shake } from '../../shared/motion/shake'
 import type { FormEvent } from 'react'
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
-import { isMockAuthEnabled, MOCK_EMAIL, MOCK_PASSWORD } from './mockAuth'
+import { isMockAuthEnabled, MOCK_EMAIL, MOCK_PASSWORD, MOCK_SUPPORT_EMAIL } from './mockAuth'
 import { useAuth } from './useAuth'
 import { AuthLayout } from './AuthLayout'
 import { ErrorNote } from '../../shared/ErrorNote'
@@ -109,6 +109,8 @@ export default function LoginPage() {
       {isMockAuthEnabled() ? (
         <p className="auth-hint">
           Utveckling: {MOCK_EMAIL} / {MOCK_PASSWORD}
+          <br />
+          Support: {MOCK_SUPPORT_EMAIL} / {MOCK_PASSWORD}
         </p>
       ) : (
         <p className="auth-hint">

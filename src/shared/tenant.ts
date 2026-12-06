@@ -5,6 +5,8 @@ import { ApiError, apiFetch, isApiConfigured } from './api'
 import type { FeatureKey, LimitKey } from './contracts'
 import { LEGACY_LOCATION_KEY, LOCATION_KEY_PREFIX } from './storageRegistry'
 import { canOpen } from './access'
+import { isMockSupportSession } from '../features/auth/mockAuth'
+import { FEATURE_KEYS } from './contracts'
 import type { Area, StaffAccessConfig } from './access'
 
 export { canOpen }
@@ -23,6 +25,12 @@ export { canOpen }
  */
 
 export type TenantRole = 'owner_user' | 'staff_user'
+
+/** Booqys personal inne hos restaurangen (shared/support.ts): finns bara för supportanvändaren. */
+export interface TenantSupport {
+  name: string | null
+  expiresAt: string | null
+}
 
 export interface TenantLocation {
   locationId: string
@@ -138,6 +146,8 @@ export interface Tenant {
   access?: { areas: Area[] }
   /** Vem i personalen som får öppna vad: bara för ägaren, null för personal. */
   staffAccess?: StaffAccessConfig | null
+  /** Bara för Booqy-support (rollen är då owner_user): vem och när passet slutar. Pengar och konton saknas i svaret. */
+  support?: TenantSupport | null
 }
 
 /** Har restaurangens plan funktionen? En lista betyder minst en av dem. */
@@ -230,6 +240,24 @@ const LOCAL_DEMO_TENANT: Tenant = {
   locations: [{ locationId: 'local-demo-1', name: 'Demo', address: null, timezone: 'Europe/Stockholm' }],
 }
 
+/**
+ * Förhandsvisning av Booqy-support (bara utan API, mock-inloggning
+ * support@test.se): som svaret från servern för en supportanvändare. Rollen
+ * är ägare, abonnemang, personalrättigheter och betalstatus saknas, och
+ * `support` säger vem och när passet slutar. Alla planfunktioner är på så att
+ * varje meny går att gå igenom.
+ */
+export function supportDemoTenant(): Tenant {
+  return {
+    ...LOCAL_DEMO_TENANT,
+    entitlements: { maxLocations: null, features: Object.fromEntries(FEATURE_KEYS.map((k) => [k, true])) },
+    billing: null,
+    free: null,
+    staffAccess: null,
+    support: { name: 'Anna Support', expiresAt: new Date(Date.now() + 4 * 3600_000).toISOString() },
+  }
+}
+
 // --- Store ------------------------------------------------------------------
 //
 // En enda kopia per flik, delad av alla komponenter (sidebar, topbar, sidor)
@@ -274,6 +302,9 @@ function subscribe(listener: () => void): () => void {
   listeners.add(listener)
   return () => listeners.delete(listener)
 }
+
+/** För shared/support.ts: lyssna på restaurangen utan att starta en hämtning. */
+export const subscribeTenant = subscribe
 
 /**
  * Har den laddade restaurangens plan funktionen? Läser bara det som redan är
@@ -358,7 +389,7 @@ export function loadTenant(
   if (inflight) return inflight
 
   setState({ status: state.tenant ? state.status : 'loading', error: null })
-  const request = (isApiConfigured() ? getTenant() : Promise.resolve(LOCAL_DEMO_TENANT))
+  const request = (isApiConfigured() ? getTenant() : Promise.resolve(isMockSupportSession() ? supportDemoTenant() : LOCAL_DEMO_TENANT))
     .then((tenant) => {
       if (inflight !== request) return tenant
       // En levande omhämtning utan ändring: samma objekt, inget ritas om.

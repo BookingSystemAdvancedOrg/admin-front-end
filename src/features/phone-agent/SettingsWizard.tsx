@@ -8,6 +8,7 @@ import { errorText } from '../../shared/errors'
 import { RetryBanner } from './RetryBanner'
 import { withBusy } from '../../shared/motion/busy'
 import { useTenant } from '../../shared/tenant'
+import { useSupport } from '../../shared/support'
 import type { BusinessHours } from '../installningar/locationApi'
 import AdvancedSettings from './AdvancedSettings'
 import ForwardingStep, { BigNumber, forwardingMeaning } from './ForwardingStep'
@@ -45,6 +46,8 @@ export default function SettingsWizard({ locationId, onSaved, startAt = null }: 
   const [wizardAt, setWizardAt] = useState<Step | null>(startAt)
   // Fler inställningar förblir utfällt efter Spara och efter guiden.
   const [moreOpen, setMoreOpen] = useState(false)
+  // Booqy-support: numret och vidarekopplingen sätts upp av ägaren (servern nekar guiden).
+  const support = useSupport() !== null
 
   const load = useCallback(async () => {
     setLoadError(null)
@@ -73,6 +76,17 @@ export default function SettingsWizard({ locationId, onSaved, startAt = null }: 
     onSaved(loc)
   }
 
+  if (support) {
+    return (
+      <Card title="Telefonassistenten">
+        <p className="telefon-hint">
+          {data.loc.number ? 'Numret och vidarekopplingen sätts upp av restaurangens ägare.' : 'Restaurangens ägare sätter upp numret.'}
+        </p>
+        <AdvancedSettings key={locationId} locationId={locationId} config={data.config} loc={data.loc} open={true} onOpenChange={setMoreOpen}
+          restaurantPhone={data.restaurantPhone} includedMinutes={data.includedMinutes} onConfig={setConfig} onLoc={setLoc} />
+      </Card>
+    )
+  }
   if (wizardAt) {
     return (
       <Wizard locationId={locationId} data={data} start={wizardAt} onConfig={setConfig} onLoc={setLoc}

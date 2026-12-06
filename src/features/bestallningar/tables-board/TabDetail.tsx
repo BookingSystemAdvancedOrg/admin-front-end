@@ -6,6 +6,7 @@ import { InfoTooltip } from '../../../shared/InfoTooltip'
 import { Num } from '../../../shared/motion/Num'
 import { tableTitle } from '../../../shared/tables'
 import { clock, kronor } from '../ordersApi'
+import { useSupport } from '../../../shared/support'
 import { TICKET_TEXT } from '../printApi'
 import { elapsed, fireLabel, heldByCourse, itemTicket, PAY_TIP, tabTitle, VOID_REASONS } from './tabState'
 
@@ -67,6 +68,7 @@ export function TabDetail({
   onClose: () => void
   onRedispatch: (round: number) => void
 }) {
+  const support = useSupport() !== null
   const ref = useRef<HTMLElement>(null)
   const title = tabTitle(tab)
   const time = elapsed(tab.openedAt, now)
@@ -109,9 +111,11 @@ export function TabDetail({
         ))}
         <button type="button" className="btn outline square" disabled={busy || !hasSent} onClick={onVoid}>Makulera</button>
         <button type="button" className="btn outline square" disabled={busy} onClick={onMove}>Flytta</button>
-        <button type="button" className="btn outline square" disabled={busy} onClick={onClose}>
-          <Icon name="check" size={16} /> Stäng
-        </button>
+        {!support && (
+          <button type="button" className="btn outline square" disabled={busy} onClick={onClose}>
+            <Icon name="check" size={16} /> Stäng
+          </button>
+        )}
       </div>
 
       <section className="tab-detail-section" aria-label="Rätter">
@@ -138,12 +142,14 @@ export function TabDetail({
             </ul>
           </div>
         ))}
-        <p className="to-enter-total">
-          <span className="title-info">
-            Att slå in <InfoTooltip label="Att slå in">{PAY_TIP}</InfoTooltip>
-          </span>
-          <Num>{kronor(tab.referenceTotal)}</Num>
-        </p>
+        {!support && (
+          <p className="to-enter-total">
+            <span className="title-info">
+              Att slå in <InfoTooltip label="Att slå in">{PAY_TIP}</InfoTooltip>
+            </span>
+            <Num>{kronor(tab.referenceTotal)}</Num>
+          </p>
+        )}
       </section>
 
       {tab.rounds.length > 0 && (

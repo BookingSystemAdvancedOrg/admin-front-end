@@ -3,6 +3,7 @@ import type { ReactNode } from 'react'
 import { Navigate, useLocation } from 'react-router-dom'
 import { roleAllows } from './nav'
 import { planAllows } from './plan'
+import { supportAllowsPath, supportOf } from './support'
 import { useTenant } from './tenant'
 
 /**
@@ -22,6 +23,8 @@ export function RoleGate({ children }: { children: ReactNode }) {
   // En sida som inte ingår i planen finns inte: tyst till Översikt, utan
   // förklaring (Booqy kan ta bort en funktion medan sidan är öppen).
   if (!planAllows(pathname, tenant)) return <Navigate to="/" replace />
+  // Booqy-support: sidor om pengar, konton och avtal finns inte, tyst till Översikt.
+  if (supportOf(tenant) && !supportAllowsPath(pathname)) return <Navigate to="/" replace />
   return <AreaGate pathname={pathname}>{children}</AreaGate>
 }
 

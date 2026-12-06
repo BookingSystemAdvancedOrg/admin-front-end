@@ -1,5 +1,6 @@
 import { BOOQY_FAULT, errorText } from '../../shared/errors'
 import { apiFetch, ApiError, isApiConfigured } from '../../shared/api'
+import { isSupportNow, without } from '../../shared/support'
 import { getLocation } from '../installningar/locationApi'
 import { closedText, timesText } from '../installningar/bookingRules'
 import type { GuaranteePolicy } from '../installningar/locationApi'
@@ -384,6 +385,7 @@ export function cardLinkMarker(link: CardLinkView | undefined, now = Date.now())
 
 /** Personalen kan skicka (en ny) kortlänk till en bokning som saknar kort. */
 export function canSendCardLink(r: Reservation): boolean {
+  if (isSupportNow()) return false
   if (r.status !== 'reserved' || !r.cardNeeded || r.cardOnFile || r.source === 'walk_in') return false
   return r.cardLink ? r.cardLink.canSend : Boolean(r.customerPhone)
 }
@@ -416,7 +418,8 @@ export function guestChangeText(h: HistoryEntry, dayLabel?: (date: string) => st
 
 /** Vilka handlingar personalen kan erbjudas för en bokning. Servern har
  * sista ordet (tidsfönster, grace period) - ett nej visas som fel. */
-export function availableActions(r: Reservation, isOwner: boolean) {
+export function availableActions(r: Reservation, isOwner: boolean, support: boolean = isSupportNow()) {
+  if (support) return supportActions(r)
   const p = r.payment
   const charged = r.status === 'no_show_charged' || r.status === 'cancelled_charged'
   const remaining = (p?.amount ?? 0) - (p?.refundedAmount ?? 0)
@@ -438,6 +441,34 @@ export function availableActions(r: Reservation, isOwner: boolean) {
     refund: isOwner && charged && p?.status === 'succeeded' && remaining > 0,
     refundable: charged && p?.status === 'succeeded' ? remaining : 0,
   }
+}
+
+/**
+ * Booqy-support: bara anlänt, har gått, ångra, uteblev (utan avgift), avboka,
+ * ändra och förläng. Inget om kort, avgift, återbetalning. En bokning som väntar
+ * på kort (pending) vägrar servern alla steg på: den visas bara.
+ */
+function supportActions(r: Reservation) {
+  const seated = r.status === 'arrived' && !r.leftAt
+  return {
+    arrive: r.status === 'reserved' || r.status === 'no_show',
+    undoArrive: seated,
+    leave: seated,
+    comeBack: r.status === 'arrived' && Boolean(r.leftAt),
+    noShow: r.status === 'reserved',
+    cancel: r.status === 'reserved',
+    resend: false,
+    edit: r.status === 'reserved' || seated,
+    extend: r.status === 'reserved' || seated,
+    retryCharge: false,
+    refund: false,
+    refundable: 0,
+  }
+}
+
+/** Support: sällskapet på en bokning med kortgaranti får inte ändras (servern vägrar). */
+export function supportPartyLocked(r: Reservation): boolean {
+  return Boolean(r.guarantee || r.cardOnFile || r.cardNeeded || r.guaranteeLink)
 }
 
 // --- booking window (same rule as the server: shared/availability.py) --------
@@ -916,10 +947,11 @@ export async function createManualReservation(
   input: ManualReservationInput,
 ): Promise<Reservation> {
   if (!isApiConfigured()) return mockCreate(locationId, input)
+  // Support får inte sätta kortgaranti (pengar): fältet utelämnas helt.
   const post = (body: ManualReservationInput) =>
     apiFetch<Reservation>(`${base(locationId)}/reservations/manual`, {
       method: 'POST',
-      body: JSON.stringify(body),
+      body: JSON.stringify(isSupportNow() ? without(body, 'guarantee') : body),
     })
   try {
     return await post(input)
@@ -1133,7 +1165,7 @@ export async function updateReservation(
   if (!isApiConfigured() && current) return mockSave(mockUpdate(current, edit))
   return apiFetch<Reservation>(`${base(locationId)}/reservations/${encodeURIComponent(id)}`, {
     method: 'PATCH',
-    body: JSON.stringify(edit),
+    body: JSON.stringify(isSupportNow() ? without(edit, 'waiveCard', 'sendCardLink') : edit),
   })
 }
 
@@ -1196,9 +1228,13 @@ export function changeStatus(
       return { ...next, locationId }
     })
   }
+  // Support: uteblev skickas alltid med chargeFee false, inget annat bär avgift.
+  const body = isSupportNow()
+    ? { status, ...without(options, 'chargeFee'), ...(status === 'no_show' ? { chargeFee: false } : {}) }
+    : { status, ...options }
   return apiFetch<Reservation>(
     `${base(locationId)}/reservations/${encodeURIComponent(id)}/status`,
-    { method: 'POST', body: JSON.stringify({ status, ...options }) },
+    { method: 'POST', body: JSON.stringify(body) },
   )
 }
 

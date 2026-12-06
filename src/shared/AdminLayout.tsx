@@ -19,6 +19,8 @@ import { useLiquidFill } from './motion/useLiquidFill'
 import { MotionScope, sidebarPourDone, sidebarShouldPour } from './motion/MotionScope'
 import { BusyBar } from './motion/BusyBar'
 import { DpaBanner } from '../features/dpa/DpaBanner'
+import { SupportBar } from '../features/support/SupportBar'
+import { useSupport } from './support'
 import { SkelCard, SkelPage, SkelTiles } from './Skeleton'
 import { NAV_CLOSED_KEY } from './storageRegistry'
 import { preloadPages } from '../pages'
@@ -84,6 +86,7 @@ export function AdminLayout() {
   useEffect(() => syncBackdropImage(), [])
   const { email, sub, groups, logout } = useAuth()
   const { tenant, status, error, locationId, refresh } = useTenant()
+  const support = useSupport()
   // Restaurangen (platser, Stripe-läget, avtalet, abonnemanget) är levande som
   // sidorna: ändras den på annat håll syns det av sig självt.
   useLiveRefresh(() => refresh(), { enabled: status === 'ready' && isApiConfigured() })
@@ -230,6 +233,7 @@ export function AdminLayout() {
       autoStart={status === 'ready' && import.meta.env.MODE !== 'test'}
     >
     <div className="admin-shell">
+      {support && <SupportBar support={support} onLogout={logout} />}
       <ShellPalette onLogout={() => setConfirmLogout(true)} />
       <HelpChat />
       {/* Telefonens rad överst: bara märket och restaurangen, inga knappar (menyn är längst ner). */}
@@ -250,7 +254,7 @@ export function AdminLayout() {
         <BottomNav
           tenant={tenant}
           locationId={locationId}
-          person={{ name: displayName, role: primaryGroupLabel(tenant ? [tenant.role] : groups) }}
+          person={{ name: displayName, role: support ? 'Booqy-support' : primaryGroupLabel(tenant ? [tenant.role] : groups) }}
           email={email}
           intro={pour}
           onLogout={() => setConfirmLogout(true)}
@@ -355,7 +359,7 @@ export function AdminLayout() {
             <span className="admin-user-name">
               {/* Rollen enligt servern när restaurangen är laddad. */}
               {displayName}{' '}
-              <span className="admin-user-role">{primaryGroupLabel(tenant ? [tenant.role] : groups)}</span>
+              <span className="admin-user-role">{support ? 'Booqy-support' : primaryGroupLabel(tenant ? [tenant.role] : groups)}</span>
             </span>
           </div>
           <button
@@ -397,7 +401,7 @@ export function AdminLayout() {
           </div>
         ) : status === 'ready' ? (
           <MotionScope>
-            <DpaBanner />
+            {!support && <DpaBanner />}
             {/* Sidans kod hämtas när den öppnas (App.tsx); under tiden samma skelett som när restaurangen hämtas. */}
             <Suspense fallback={<div className="admin-main"><SkelPage label="Hämtar sidan"><SkelTiles /><SkelCard rows={5} /></SkelPage></div>}>
               <RoleGate>

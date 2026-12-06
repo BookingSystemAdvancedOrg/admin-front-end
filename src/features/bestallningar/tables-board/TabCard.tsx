@@ -2,6 +2,7 @@ import type { Course, Tab } from '../table-order/types'
 import { Icon } from '../../../shared/Icon'
 import { Num } from '../../../shared/motion/Num'
 import { kronor } from '../ordersApi'
+import { useSupport } from '../../../shared/support'
 import {
   COURSE_STATE_TEXT,
   courseProgress,
@@ -41,6 +42,7 @@ export function TabCard({
   onFire: (tab: Tab, course: Course) => void
   onClose: (tab: Tab) => void
 }) {
+  const support = useSupport() !== null
   const time = elapsed(tab.openedAt, now)
   const progress = courseProgress(tab)
   const next = nextHeldCourse(tab)
@@ -78,9 +80,11 @@ export function TabCard({
           </span>
         )}
         {stuck && <span className="tab-card-stuck">Inte skickad</span>}
-        <span className="tab-card-total">
-          <span className="cell-muted">Att slå in</span> <Num>{kronor(tab.referenceTotal)}</Num>
-        </span>
+        {!support && (
+          <span className="tab-card-total">
+            <span className="cell-muted">Att slå in</span> <Num>{kronor(tab.referenceTotal)}</Num>
+          </span>
+        )}
       </button>
       <div className="tab-card-actions">
         <button type="button" className="btn outline square" disabled={busy} onClick={() => onAdd(tab)}>
@@ -96,9 +100,11 @@ export function TabCard({
             <Icon name="send" size={16} /> {fireLabel(next)}
           </button>
         )}
-        <button type="button" className="btn outline square tab-card-close" disabled={busy} onClick={() => onClose(tab)}>
-          <Icon name="check" size={16} /> Stäng
-        </button>
+        {!support && (
+          <button type="button" className="btn outline square tab-card-close" disabled={busy} onClick={() => onClose(tab)}>
+            <Icon name="check" size={16} /> Stäng
+          </button>
+        )}
       </div>
     </article>
   )

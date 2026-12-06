@@ -15,6 +15,7 @@ export interface OrderAction {
  * to by this guest's name). null for a booking without a table.
  */
 export function orderActionFor(r: Reservation, tabs: TabsResponse | null): OrderAction | null {
+  if (r.leftAt) return null
   const open = tabs?.tabs.filter((t) => t.status === 'open') ?? []
   const own = open.find((t) => t.reservationId === r.reservationId)
   if (own) return { label: 'Lägg till', to: addToTabPath(own.tabId) }

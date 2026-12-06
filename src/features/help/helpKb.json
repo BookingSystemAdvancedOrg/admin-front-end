@@ -1344,7 +1344,7 @@
         "Öppna Beställningar och fliken Bord.",
         "Tryck Stäng på bordets kort.",
         "Slå in raderna under Att slå in i er kassa.",
-        "Tryck Betald i kassan, stäng. Ångra går i 15 minuter."
+        "Tryck Betald i kassan, stäng. Gästen försvinner från bordet och tiden går att boka igen. Ångra går i 15 minuter."
       ],
       "actions": [
         {

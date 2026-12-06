@@ -116,10 +116,10 @@ const minuteOf = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.s
  * 06:00, as the server: shared/table_orders.py).
  */
 export function stillSeated(
-  r: { status: string; date: string; startTime: string; endTime: string; timezone?: string | null },
+  r: { status: string; leftAt?: string | null; date: string; startTime: string; endTime: string; timezone?: string | null },
   now: Date = new Date(),
 ): boolean {
-  if (r.status !== 'arrived') return false
+  if (r.status !== 'arrived' || r.leftAt) return false
   const zone = r.timezone || 'Europe/Stockholm'
   const today = todayIn(zone, now)
   if (r.date === today) return true
@@ -131,6 +131,15 @@ export function stillSeated(
   // Past midnight in its own booking ("23:00-00:30"): the end is today.
   const endToday = end <= minuteOf(r.startTime) ? end : end - 24 * 60
   return minute < endToday + 120
+}
+
+/** May "Har gått" still be undone? Until two hours past the booked end, as the server. */
+export function canComeBack(
+  r: { status: string; endsAt?: string | null; date: string; startTime: string; endTime: string; timezone?: string | null },
+  now: Date = new Date(),
+): boolean {
+  if (r.endsAt) return r.status === 'arrived' && now.getTime() < Date.parse(r.endsAt) + 120 * 60_000
+  return stillSeated({ ...r, leftAt: null }, now)
 }
 
 /** "Anna Berg · Bord 4" ("Bord 4" without a name). */

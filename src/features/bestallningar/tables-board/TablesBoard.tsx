@@ -12,6 +12,7 @@ import {
   redispatchRound,
   reopenTab,
   sendHeld,
+  setGuestLeft,
   TAB_POLL_MS,
   tabErrorText,
   voidItems,
@@ -19,7 +20,8 @@ import {
 import { FloorMap } from '../table-order/FloorMap'
 import { DROP_IN_PATH, newOrderPath } from '../table-order/links'
 import { SeatConfirm } from '../table-order/SeatConfirm'
-import { canOrder, seatedGuest } from '../table-order/tableState'
+import { canOrder, firstName, seatedGuest } from '../table-order/tableState'
+import { tableTitle } from '../../../shared/tables'
 import { useLiveRefresh } from '../../../shared/live'
 import { StatTile } from '../../../shared/motion/StatTile'
 import { Num } from '../../../shared/motion/Num'
@@ -109,6 +111,8 @@ export function TablesBoard({ locationId, isOwner, canDropIn = false, arrivals =
   })
   const [announce, setAnnounce] = useState('')
   const [undo, setUndo] = useState<Tab | null>(null)
+  /** "Har gått" without an order: its own undo. */
+  const [gone, setGone] = useState<{ reservationId: string; text: string } | null>(null)
   const [now, setNow] = useState(() => Date.now())
   const wide = useSyncExternalStore(subscribeWide, wideNow, () => true)
   /** The published plan's geometry for Karta (loaded the first time the map is shown). */
@@ -150,6 +154,12 @@ export function TablesBoard({ locationId, isOwner, canDropIn = false, arrivals =
     const t = window.setTimeout(() => setUndo(null), UNDO_BAR_MS)
     return () => window.clearTimeout(t)
   }, [undo])
+
+  useEffect(() => {
+    if (!gone) return
+    const t = window.setTimeout(() => setGone(null), UNDO_BAR_MS)
+    return () => window.clearTimeout(t)
+  }, [gone])
 
   useEffect(() => {
     if (!notice) return
@@ -211,10 +221,13 @@ export function TablesBoard({ locationId, isOwner, canDropIn = false, arrivals =
       const closedToday = open
         ? prev.closedToday.filter((t) => t.tabId !== tab.tabId)
         : [tab, ...prev.closedToday.filter((t) => t.tabId !== tab.tabId)]
+      // Paid and closed: the guest leaves every table, unless the party has another order open.
+      const leaves = !open && tab.reservationId && !tabs.some((t) => t.reservationId === tab.reservationId)
       const tables = prev.tables.map((t) => {
         if (open && t.tableId === tab.tableId) return { ...t, tabId: tab.tabId }
-        if (t.tabId === tab.tabId && (!open || t.tableId !== tab.tableId)) return { ...t, tabId: null }
-        return t
+        const guest = leaves && t.guest?.reservationId === tab.reservationId ? null : t.guest
+        if (t.tabId === tab.tabId && (!open || t.tableId !== tab.tableId)) return { ...t, tabId: null, guest }
+        return guest === t.guest ? t : { ...t, guest }
       })
       return { ...prev, tabs, closedToday, tables }
     })
@@ -284,8 +297,29 @@ export function TablesBoard({ locationId, isOwner, canDropIn = false, arrivals =
       put(res)
       setDialog(null)
       setSelected((s) => (s === tab.tabId ? null : s))
+      setGone(null)
       setUndo(res)
+      void refresh()
     }
+  }
+
+  /** "Har gått" on a seated guest without an order (and its undo). */
+  async function guestLeft(reservationId: string, left: boolean, text: string) {
+    const res = await act(reservationId, () => setGuestLeft(locationId, reservationId, left))
+    if (!res) return
+    setUndo(null)
+    if (left) {
+      setData((prev) => prev && {
+        ...prev,
+        tables: prev.tables.map((t) => (t.guest?.reservationId === reservationId ? { ...t, guest: null } : t)),
+      })
+      setGone({ reservationId, text })
+    } else {
+      setGone(null)
+      setNotice('Gästen är tillbaka vid bordet')
+    }
+    version.current = undefined
+    void refresh()
   }
 
   async function sendFirst(tab: Tab) {
@@ -299,6 +333,7 @@ export function TablesBoard({ locationId, isOwner, canDropIn = false, arrivals =
       put(res)
       setUndo(null)
       setNotice(`${tabTitle(res)} är öppen igen`)
+      void refresh()
     }
   }
 
@@ -464,7 +499,12 @@ export function TablesBoard({ locationId, isOwner, canDropIn = false, arrivals =
 
       {seat && seatTable && seatGuest?.reservationId === seat.reservationId && (
         <SeatConfirm tableLabel={seatTable.label} guest={seatGuest} onCancel={() => setSeat(null)}
-          onTake={() => navigate(newOrderPath(seatTable.tableId, seatGuest.reservationId))} />
+          onTake={() => navigate(newOrderPath(seatTable.tableId, seatGuest.reservationId))}
+          onLeft={tabs.some((t) => t.reservationId === seatGuest.reservationId) ? undefined : () => {
+            setSeat(null)
+            void guestLeft(seatGuest.reservationId, true,
+              `${firstName(seatGuest.name) || 'Gästen'} har gått, ${tableTitle(seatTable.label)} är ledigt`)
+          }} />
       )}
       {dialog?.kind === 'close' && dialogTab && (
         <CloseTabDialog tab={dialogTab} error={dialogProblem?.text} errorInfo={dialogProblem?.info}
@@ -479,6 +519,16 @@ export function TablesBoard({ locationId, isOwner, canDropIn = false, arrivals =
       {dialog?.kind === 'void' && dialogTab && (
         <VoidDialog tab={dialogTab} error={dialogProblem?.text} errorInfo={dialogProblem?.info}
           onCancel={dismissDialog} onConfirm={(items, reason, note) => voidSome(dialogTab, items, reason, note)} />
+      )}
+
+      {gone && (
+        <div className="tables-undo" role="status">
+          <span>{gone.text}</span>
+          <button type="button" className="btn outline square" disabled={busy === gone.reservationId}
+            onClick={() => void guestLeft(gone.reservationId, false, '')}>
+            <Icon name="undo" size={16} /> Ångra
+          </button>
+        </div>
       )}
 
       {undo && (

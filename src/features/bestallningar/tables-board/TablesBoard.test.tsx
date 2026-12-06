@@ -15,6 +15,7 @@ const api = {
   moveTab: vi.fn(),
   voidItems: vi.fn(),
   redispatchRound: vi.fn(),
+  setGuestLeft: vi.fn(),
 }
 vi.mock('../table-order/tableOrderApi', () => ({
   TAB_POLL_MS: 5000,
@@ -28,6 +29,7 @@ vi.mock('../table-order/tableOrderApi', () => ({
   moveTab: (...a: unknown[]) => api.moveTab(...a),
   voidItems: (...a: unknown[]) => api.voidItems(...a),
   redispatchRound: (...a: unknown[]) => api.redispatchRound(...a),
+  setGuestLeft: (...a: unknown[]) => api.setGuestLeft(...a),
   tabErrorText: (err: unknown) => {
     const e = err as ApiError
     return e.code === 'changed_retry'
@@ -145,8 +147,14 @@ describe('TablesBoard', () => {
     const noneHeld = tab({ items: [item({ itemId: 's1' })] })
     api.listTabs.mockResolvedValue(response([noneHeld]))
     const closed = { ...noneHeld, status: 'closed' as const, closedAt: new Date().toISOString(), closedByName: 'Anna', version: 4 }
-    api.closeTab.mockResolvedValue(closed)
-    api.reopenTab.mockResolvedValue({ ...noneHeld, version: 5 })
+    api.closeTab.mockImplementation(() => {
+      api.listTabs.mockResolvedValue(response([], { version: 2, closedToday: [closed] }))
+      return Promise.resolve(closed)
+    })
+    api.reopenTab.mockImplementation(() => {
+      api.listTabs.mockResolvedValue(response([{ ...noneHeld, version: 5 }], { version: 3 }))
+      return Promise.resolve({ ...noneHeld, version: 5 })
+    })
     renderBoard()
     await user.click(await screen.findByRole('button', { name: /^Stäng$/ }))
     const dialog = screen.getByRole('dialog', { name: 'Stäng Bord 3' })
@@ -260,5 +268,62 @@ describe('TablesBoard', () => {
     renderBoard()
     expect(await screen.findByText('Inga öppna bord')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /Ny bordsbeställning/ })).toBeInTheDocument()
+  })
+})
+
+describe('TablesBoard, paid and gone', () => {
+  const JONAS = { reservationId: 'j'.repeat(32), name: 'jonas', partySize: 2, startTime: '18:00', endTime: '20:00', status: 'arrived' as const }
+  const seated: TableState = { tableId: 't5', label: '5', seats: 4, floorId: 'f', floorName: 'Matsal', tabId: null, guest: JONAS }
+  const plan = [{ id: 'f', name: 'Matsal', grounds: [], walls: [], tables: [{ id: 't5' }] }]
+
+  beforeEach(() => api.getFloorPlan.mockResolvedValue(plan))
+
+  it('"Har gått" on a seated guest frees the table, and Ångra brings them back', async () => {
+    const user = userEvent.setup()
+    api.listTabs.mockResolvedValue(response([], { tables: [seated] }))
+    api.setGuestLeft.mockImplementation((_l: string, _r: string, left: boolean) => {
+      api.listTabs.mockResolvedValue(response([], { version: 2, tables: [{ ...seated, guest: left ? null : JONAS }] }))
+      return Promise.resolve({ left })
+    })
+    renderBoard()
+    await user.click(await screen.findByRole('button', { name: 'Karta 5' }))
+    await user.click(within(screen.getByRole('dialog', { name: 'jonas' })).getByRole('button', { name: 'Har gått' }))
+    expect(api.setGuestLeft).toHaveBeenCalledWith('loc-1', JONAS.reservationId, true)
+    const bar = (await screen.findByText('jonas har gått, Bord 5 är ledigt')).closest('div')!
+    // Nobody there any more: a tap opens no card.
+    await user.click(screen.getByRole('button', { name: 'Karta 5' }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    await user.click(within(bar).getByRole('button', { name: /Ångra/ }))
+    expect(api.setGuestLeft).toHaveBeenLastCalledWith('loc-1', JONAS.reservationId, false)
+    expect(await screen.findByText('Gästen är tillbaka vid bordet')).toBeInTheDocument()
+  })
+
+  it('closing the paid order removes the guest from the table at once', async () => {
+    const user = userEvent.setup()
+    const open = tab({ tableId: 't5', tableLabel: '5', guestName: 'jonas', reservationId: JONAS.reservationId, items: [item({ itemId: 's1' })] })
+    api.getFloorPlan.mockResolvedValue([])
+    api.listTabs.mockResolvedValueOnce(response([open], { tables: [{ ...seated, tabId: open.tabId }] }))
+    // The refresh after the close is slow: the guest is gone before it answers.
+    api.listTabs.mockReturnValue(new Promise(() => {}))
+    api.closeTab.mockResolvedValue({ ...open, status: 'closed', closedAt: new Date().toISOString(), version: 4 })
+    renderBoard()
+    await user.click(await screen.findByRole('button', { name: /^Stäng$/ }))
+    await user.click(within(screen.getByRole('dialog', { name: 'Stäng Bord 5' })).getByRole('button', { name: 'Betald i kassan, stäng' }))
+    expect(await screen.findByText('Bord 5 stängd')).toBeInTheDocument()
+    expect(screen.queryByRole('article', { name: /Bord 5/ })).toBeNull()
+  })
+})
+
+describe('TablesBoard, a party with an order on another table', () => {
+  it('offers no "Har gått" while their order is open', async () => {
+    const guest = { reservationId: 'p'.repeat(32), name: 'Per', partySize: 8, startTime: '18:00', endTime: '20:00', status: 'arrived' as const }
+    api.getFloorPlan.mockResolvedValue([{ id: 'f', name: 'Matsal', grounds: [], walls: [], tables: [{ id: 't5' }] }])
+    api.listTabs.mockResolvedValue(response([tab({ reservationId: guest.reservationId })], {
+      tables: [{ tableId: 't5', label: '5', seats: 4, floorId: 'f', floorName: 'Matsal', tabId: null, guest }],
+    }))
+    renderBoard()
+    await userEvent.click(await screen.findByRole('button', { name: 'Karta 5' }))
+    const card = screen.getByRole('dialog', { name: 'Per' })
+    expect(within(card).queryByRole('button', { name: 'Har gått' })).toBeNull()
   })
 })

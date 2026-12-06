@@ -1,7 +1,7 @@
 import { ApiError } from '../../../shared/api'
 import type { Floor } from '../../layout-editor/data'
 import { mockFloors, mockTableList as tablesWithFloors } from '../../layout-editor/mockFloor'
-import { mockDayReservations, mockMinuteOfDay, resetMockReservations, todayIn } from '../../bokningar/bookingsApi'
+import { mockDayReservations, mockMinuteOfDay, mockSetLeft, resetMockReservations, todayIn } from '../../bokningar/bookingsApi'
 import type {
   Course,
   HeldEdit,
@@ -58,6 +58,8 @@ interface Store {
   locks: Map<string, string>
   /** REQ#<requestId> -> the result of that request */
   requests: Map<string, unknown>
+  /** reservationId -> the order whose close made the guest leave. */
+  leftByTab: Map<string, string>
   seq: number
 }
 
@@ -167,7 +169,7 @@ function mockGuests(now: number): Map<string, TableGuest> {
     const start = minutes(r.startTime)
     const end = minutes(r.endTime)
     let kind: keyof typeof rank
-    if (r.status === 'arrived' && at < end + 120) kind = 'arrived'
+    if (r.status === 'arrived' && !r.leftAt && at < end + 120) kind = 'arrived'
     else if (r.status !== 'reserved' && r.status !== 'pending') continue
     else if (start - 30 <= at && at < end) kind = 'current'
     else if (at < start && start <= at + 90) kind = 'upcoming'
@@ -241,7 +243,7 @@ function seedRound(round: number, kind: TabRound['kind'], at: number, items: Tab
 }
 
 function seed(now: number): Store {
-  const s: Store = { version: 1, tabs: new Map(), locks: new Map(), requests: new Map(), seq: 0x1000 }
+  const s: Store = { version: 1, tabs: new Map(), locks: new Map(), requests: new Map(), leftByTab: new Map(), seq: 0x1000 }
 
   // Bord 3: Åsa, drinks and starters sent, mains held.
   {
@@ -591,10 +593,10 @@ export function mockOpen(body: {
         ? mockDayReservations(todayIn(ZONE, new Date(now))).find((r) => r.reservationId === body.reservationId)
         : undefined
       if (body.reservationId && !booking) fail(409, 'booking_not_found', 'Bokningen finns inte längre. Välj bord igen.')
-      const named = booking && booking.status === 'arrived' && booking.tableIds.includes(body.tableId) ? booking : undefined
+      const named = booking && booking.status === 'arrived' && !booking.leftAt && booking.tableIds.includes(body.tableId) ? booking : undefined
       // As the server: a named guest is never swapped for whoever sits there.
       if (booking && !named) {
-        if (booking.status === 'arrived') fail(409, 'guest_moved', 'Gästen sitter vid ett annat bord nu. Välj bord igen.')
+        if (booking.status === 'arrived' && !booking.leftAt) fail(409, 'guest_moved', 'Gästen sitter vid ett annat bord nu. Välj bord igen.')
         fail(409, 'table_not_seated', 'Ingen gäst har kommit till bordet. Markera Anlänt i Bokningar eller lägg in en drop-in.')
       }
       const here = mockGuests(now).get(body.tableId)
@@ -781,9 +783,32 @@ export function mockClose(tabId: string, body: { requestId: string; expectedVers
       tab.closedByName = WAITER
       s.locks.delete(tab.tableId)
       touch(s, tab, 'close', now)
+      // Betalt: gästen har gått, om inte sällskapet har en nota till.
+      const booking = arrivedBooking(tab.reservationId, now)
+      if (booking && !booking.leftAt && !hasOpenTab(s, booking.reservationId)) {
+        mockSetLeft(booking.reservationId, true)
+        s.leftByTab.set(booking.reservationId, tab.tabId)
+      }
       return view(tab)
     }),
   )
+}
+
+const arrivedBooking = (id: string | null | undefined, now: number) =>
+  id ? mockDayReservations(todayIn(ZONE, new Date(now))).find((r) => r.reservationId === id && r.status === 'arrived') : undefined
+
+const hasOpenTab = (s: Store, reservationId: string) =>
+  [...s.tabs.values()].some((t) => t.status === 'open' && t.reservationId === reservationId)
+
+export function mockGuestLeft(reservationId: string, left: boolean): Promise<{ left: boolean }> {
+  return later(() => {
+    const s = db()
+    if (!arrivedBooking(reservationId, Date.now())) fail(409, 'table_not_seated', 'Ingen gäst har kommit till bordet.')
+    if (left && hasOpenTab(s, reservationId)) fail(409, 'guest_has_open_order', 'Gästen har en öppen beställning. Stäng den först.')
+    mockSetLeft(reservationId, left)
+    s.version += 1
+    return { left }
+  })
 }
 
 export function mockReopen(tabId: string, body: { requestId: string }): Promise<Tab> {
@@ -802,6 +827,10 @@ export function mockReopen(tabId: string, body: { requestId: string }): Promise<
       delete tab.closedAt
       delete tab.closedByName
       s.locks.set(tab.tableId, tabId)
+      if (tab.reservationId && s.leftByTab.get(tab.reservationId) === tabId) {
+        s.leftByTab.delete(tab.reservationId)
+        mockSetLeft(tab.reservationId, false)
+      }
       touch(s, tab, 'reopen', now)
       return view(tab)
     }),

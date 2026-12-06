@@ -20,8 +20,8 @@ import { ReservationModal } from './ReservationModal'
 import {
   ACTIVE_STATUSES,
   SOURCE_LABEL,
-  STATUS_CLASS,
-  STATUS_LABEL,
+  statusClass,
+  statusLabel,
   addDays,
   cardDeadline,
   cardLinkMarker,
@@ -180,7 +180,9 @@ export default function BokningarPage() {
   useLiveRefresh(() => fetchList(true), { enabled: Boolean(key) && isApiConfigured() })
 
   // Bordens öppna notor: avgör om knappen är Ta beställning eller Lägg till.
-  const takesOrders = Boolean(tenant) && (!tenant?.entitlements || hasFeature(tenant, 'ordering')) && canOpen(tenant, 'bestallningar')
+  const hasOrdering = Boolean(tenant) && (!tenant?.entitlements || hasFeature(tenant, 'ordering'))
+  const takesOrders = hasOrdering && canOpen(tenant, 'bestallningar')
+  const leaveVia = !hasOrdering ? 'bookings' as const : takesOrders ? 'orders' as const : null
   // Igår också: strax efter midnatt sitter kvällens gäster kvar.
   const wantTabs = Boolean(locationId) && takesOrders && (date === today || date === addDays(today, -1))
   const [tabs, setTabs] = useState<{ loc: string; data: TabsResponse } | null>(null)
@@ -446,8 +448,8 @@ export default function BokningarPage() {
                         <td className="bk-pers" data-label="Pers"><Num>{r.partySize}</Num></td>
                         <td className="bk-tables"><TableLinks ids={r.tableIds} labels={labelsFor(r)} date={r.date} /></td>
                         <td className="bk-status">
-                          <span className={`status-badge ${STATUS_CLASS[r.status]}`}>
-                            {STATUS_LABEL[r.status]}
+                          <span className={`status-badge ${statusClass(r)}`}>
+                            {statusLabel(r)}
                           </span>
                           {r.cardOnFile && r.status === 'reserved' && (
                             <span className="cell-muted" title="Kort sparat (kortgaranti)"> <Icon name="card" size={15} /></span>
@@ -483,6 +485,7 @@ export default function BokningarPage() {
 
       {open && (
         <ReservationModal
+          leaveVia={leaveVia}
           key={open.reservationId}
           reservation={open}
           isOwner={isOwner}

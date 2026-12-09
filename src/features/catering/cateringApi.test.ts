@@ -11,6 +11,10 @@ describe('errorText for signing', () => {
     expect(errorText(new ApiError(409, 'signing_authentication_to_sign_method_disabled'))).toMatch(/Signering med BankID är inte påslagen/)
   })
 
+  it('invalidParameters from BankID is Booqy\'s error, with Rapportera till Booqy', () => {
+    expect(errorText(new ApiError(409, 'signing_invalidParameters', { fromServer: true }))).toMatch(/Felet ligger hos Booqy, inte hos er\..*Rapportera till Booqy/)
+  })
+
   it('explains any other refusal from the signing service', () => {
     expect(errorText(new ApiError(409, 'signing_document_state_error'))).toMatch(/BankID tog inte emot offerten/)
   })
@@ -223,9 +227,11 @@ describe('restaurantSignStatus (BankID poll, once a second)', () => {
     window.addEventListener(api.DATA_CHANGED_EVENT, changed)
 
     await expect(restaurantSignStatus('loc-1', 'req-1')).resolves.toMatchObject({ state: 'pending' })
-    await restaurantSignStatus('loc-1', 'req-1')
+    await restaurantSignStatus('loc-1', 'req-1', true)
     expect(fetchMock).toHaveBeenCalledTimes(2)
     expect(String((fetchMock.mock.calls[0] as unknown[])[0])).toMatch(/\/restaurant-sign\/status$/)
+    // Every other poll only wants a new QR code (BankID collect every 2 s).
+    expect(String((fetchMock.mock.calls[1] as unknown[])[0])).toMatch(/\/restaurant-sign\/status\?qr=1$/)
     expect(start).not.toHaveBeenCalled()
     expect(changed).not.toHaveBeenCalled()
 

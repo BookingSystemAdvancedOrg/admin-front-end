@@ -1,6 +1,10 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
-import { POLL_MISSES, RETURN_CHECK_MS, RestaurantSigning, SIGN_POLL_MS, bankidLink, failedText, pendingText } from './RestaurantSigning'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { existsSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import {
+  BANKID_RFA, POLL_GIVE_UP_MS, RETURN_CHECK_MS, RestaurantSigning, SIGN_POLL_MS, SIGN_RESUME_MS, bankidLink, failedText, pendingText, sameName,
+} from './RestaurantSigning'
 import { ApiError, NetworkError } from '../../shared/api'
 import type { CateringRequest } from './cateringApi'
 
@@ -14,6 +18,9 @@ vi.mock('./cateringApi', async (orig) => ({
 vi.mock('qrcode', () => ({ default: { toDataURL: (d: string) => Promise.resolve(`data:qr,${d}`) } }))
 
 const request = { locationId: 'loc-1', requestId: 'req-1', currentOfferVersion: 1 } as CateringRequest
+
+// A signing a test started stays in sessionStorage: every test starts without one.
+beforeEach(() => sessionStorage.clear())
 
 describe('RestaurantSigning back from the signing page', () => {
   afterEach(() => {
@@ -52,8 +59,12 @@ describe('RestaurantSigning BankID texts (RFA)', () => {
     expect(pendingText('outstandingTransaction', true, false)).toBe('Starta BankID-appen.')
     expect(pendingText('outstandingTransaction', true, true)).toBe('Försöker starta BankID-appen.')
     expect(pendingText('noClient', false, true)).toBe('Starta BankID-appen och skanna QR-koden.')
-    expect(pendingText('started', false, false)).toMatch(/^Söker efter BankID\. .*på den här datorn\. Om du har ett BankID på kort/)
-    expect(pendingText('started', true, false)).toBe('Söker efter BankID. Säkerställ att du har ett giltigt BankID på den här enheten.')
+    expect(pendingText('started', false, false, false)).toMatch(/^Söker efter BankID\. .*på den här datorn\. Om du har ett BankID på kort/)
+    expect(pendingText('started', true, false, true)).toBe('Söker efter BankID. Säkerställ att du har ett giltigt BankID på den här enheten.')
+    expect(pendingText('userFace', false, false)).toBe('Gör en ansiktsigenkänning i BankID-appen.')
+    expect(pendingText('userStepUp', false, false)).toBe('Välj hur du vill bekräfta din identitet i BankID-appen.')
+    expect(pendingText('userMrtd', false, false)).toBe('Fotografera och läs av din ID-handling med BankID-appen.')
+    expect(pendingText('processing', false, false)).toBe('En identifiering eller underskrift pågår.')
     expect(pendingText('userSign', false, false)).toBe('Skriv in din säkerhetskod i BankID-appen och välj Identifiera eller Skriv under.')
     expect(pendingText('somethingNew', false, false)).toBe('En identifiering eller underskrift pågår.')
   })
@@ -66,12 +77,31 @@ describe('RestaurantSigning BankID texts (RFA)', () => {
     expect(failedText('startFailed', true)).toBe('Du verkar inte ha BankID-appen/programmet. Installera den och skaffa ett BankID hos din bank.')
     expect(failedText('startFailed', false)).toBe('Misslyckades att läsa av QR-koden. Starta BankID-appen och läs av QR-koden.')
     expect(failedText(undefined, false)).toBe('Något gick fel. Försök igen.')
+    expect(failedText('stepUpFailed', false)).toBe('Bekräftelsen av din identitet misslyckades. Försök igen.')
+    expect(failedText('facialRecognitionFailed', false)).toBe('Ansiktsigenkänningen misslyckades. Försök igen.')
     expect(failedText('timedout', false)).toMatch(/Tiden för att signera tog slut/)
   })
 
-  it('same-device link: app.bankid.com on phones, bankid:/// on computers', () => {
-    expect(bankidLink('abc', true)).toBe('https://app.bankid.com/?autostarttoken=abc&redirect=null')
-    expect(bankidLink('abc', false)).toBe('bankid:///?autostarttoken=abc&redirect=null')
+  it('same-device link: bankid:/// on computers, redirect null on Android, back to the browser on iOS', () => {
+    const back = 'https://admin.example/catering/r1?signering=klar'
+    const mac = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Safari/605.1.15'
+    const android = 'Mozilla/5.0 (Linux; Android 14; Pixel 8) Chrome/120 Mobile Safari/537.36'
+    const ios = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 Version/17.0 Mobile Safari/604.1'
+    expect(bankidLink('abc', back, mac)).toBe('bankid:///?autostarttoken=abc&redirect=null')
+    expect(bankidLink('abc', back, android)).toBe('https://app.bankid.com/?autostarttoken=abc&redirect=null')
+    expect(bankidLink('abc', back, ios)).toBe(`https://app.bankid.com/?autostarttoken=abc&redirect=${encodeURIComponent(back)}`)
+    expect(bankidLink('abc', back, `${ios} CriOS/120`)).toBe('https://app.bankid.com/?autostarttoken=abc&redirect=googlechrome%3A%2F%2F')
+    expect(bankidLink('abc', back, `${ios} FxiOS/120`)).toBe('https://app.bankid.com/?autostarttoken=abc&redirect=firefox%3A%2F%2F')
+  })
+
+  it('the RFA table is the same as the guest page (site-kit BANKID_RFA)', () => {
+    const sibling = join(__dirname, '../../../../site-kit/src/features/catering/cateringApi.ts')
+    if (!existsSync(sibling)) return // CI: only this repo is checked out
+    const text = readFileSync(sibling, 'utf8')
+    const block = /export const BANKID_RFA = \{([\s\S]*?)\n\} as const/.exec(text)?.[1] ?? ''
+    const theirs = Object.fromEntries([...block.matchAll(/^\s*'?([0-9A-Z]+)'?: '(.*)',$/gm)].map((m) => [m[1], m[2]]))
+    expect(Object.keys(theirs).length).toBeGreaterThan(20)
+    expect(Object.fromEntries(Object.entries(BANKID_RFA).map(([k, v]) => [k, v]))).toEqual(theirs)
   })
 
   it('shows a QR code and Öppna BankID-appen, refreshes the QR, hides it once the app has read it', async () => {
@@ -84,7 +114,7 @@ describe('RestaurantSigning BankID texts (RFA)', () => {
     render(<RestaurantSigning request={request} onSigned={vi.fn()} returned={false} />)
     act(() => { screen.getByRole('button', { name: 'Signera med BankID' }).click() })
     expect(await screen.findByAltText('QR-kod för BankID')).toHaveAttribute('src', 'data:qr,bankid.a.0.x')
-    expect(screen.getByRole('link', { name: 'Öppna BankID-appen' })).toHaveAttribute('href', 'bankid:///?autostarttoken=tok&redirect=null')
+    expect(screen.getByRole('link', { name: 'Öppna BankID på den här enheten' })).toHaveAttribute('href', 'bankid:///?autostarttoken=tok&redirect=null')
     await act(async () => { vi.advanceTimersByTime(SIGN_POLL_MS) })
     await vi.waitFor(() => expect(screen.getByAltText('QR-kod för BankID')).toHaveAttribute('src', 'data:qr,bankid.a.1.y'))
     await act(async () => { vi.advanceTimersByTime(SIGN_POLL_MS) })
@@ -148,11 +178,11 @@ describe('RestaurantSigning lifecycle', () => {
     expect(screen.getByRole('status')).toBeEmptyDOMElement()
   })
 
-  it('startFailed after Öppna BankID-appen on a computer shows the app text (RFA17A)', async () => {
+  it('startFailed after Öppna BankID on a computer shows the app text (RFA17A)', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
     restaurantSignStatus.mockResolvedValue({ state: 'failed', hint: 'startFailed' })
     await begin()
-    const link = screen.getByRole('link', { name: 'Öppna BankID-appen' })
+    const link = screen.getByRole('link', { name: 'Öppna BankID på den här enheten' })
     link.addEventListener('click', (e) => e.preventDefault())
     fireEvent.click(link)
     await act(async () => { vi.advanceTimersByTime(SIGN_POLL_MS) })
@@ -167,16 +197,272 @@ describe('RestaurantSigning lifecycle', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Misslyckades att läsa av QR-koden.')
   })
 
-  it('a lost status answer keeps the signing going; too many in a row show the error', async () => {
+  it('a lost answer or a 5xx is retried with longer and longer waits; after about 30 s the error shows', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
-    restaurantSignStatus.mockRejectedValue(new NetworkError())
+    restaurantSignStatus.mockRejectedValueOnce(new NetworkError()).mockRejectedValue(new ApiError(503, 'signing_unavailable', { fromServer: true }))
     await begin()
-    for (let i = 0; i < POLL_MISSES - 1; i++) {
-      await act(async () => { vi.advanceTimersByTime(SIGN_POLL_MS) })
-      expect(screen.getByAltText('QR-kod för BankID')).toBeInTheDocument()
-    }
     await act(async () => { vi.advanceTimersByTime(SIGN_POLL_MS) })
-    expect(await screen.findByRole('alert')).toBeInTheDocument()
-    expect(restaurantSignStatus).toHaveBeenCalledTimes(POLL_MISSES)
+    expect(restaurantSignStatus).toHaveBeenCalledTimes(1)
+    // 1 s, 2 s, 4 s, 8 s, 8 s ...
+    await act(async () => { vi.advanceTimersByTime(1_000) })
+    expect(restaurantSignStatus).toHaveBeenCalledTimes(2)
+    await act(async () => { vi.advanceTimersByTime(1_500) })
+    expect(restaurantSignStatus).toHaveBeenCalledTimes(2)
+    await act(async () => { vi.advanceTimersByTime(500) })
+    expect(restaurantSignStatus).toHaveBeenCalledTimes(3)
+    expect(screen.getByAltText('QR-kod för BankID')).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).toBeNull()
+    await act(async () => { vi.advanceTimersByTime(POLL_GIVE_UP_MS) })
+    expect(await screen.findByRole('alert')).toHaveTextContent('Signeringen med BankID svarar inte just nu.')
+    expect(screen.getByRole('button', { name: 'Signera med BankID' })).toBeInTheDocument()
+    const calls = restaurantSignStatus.mock.calls.length
+    expect(calls).toBeLessThanOrEqual(8)
+    await act(async () => { vi.advanceTimersByTime(SIGN_POLL_MS * 10) })
+    expect(restaurantSignStatus).toHaveBeenCalledTimes(calls)
+  })
+
+  it('a 4xx stops at once with its text', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    restaurantSignStatus.mockRejectedValue(new ApiError(409, 'not_signable', { fromServer: true }))
+    await begin()
+    await act(async () => { vi.advanceTimersByTime(SIGN_POLL_MS) })
+    expect(await screen.findByRole('alert')).toHaveTextContent('Den här versionen av offerten kan inte signeras.')
+    await act(async () => { vi.advanceTimersByTime(SIGN_POLL_MS * 10) })
+    expect(restaurantSignStatus).toHaveBeenCalledTimes(1)
+  })
+
+  it('Avbryt and a new start while an old status question is still out: the new signing keeps polling', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    let answerOld: (v: unknown) => void = () => {}
+    restaurantSignStatus.mockImplementationOnce(() => new Promise((resolve) => { answerOld = resolve }))
+    restaurantSignStatus.mockResolvedValue({ state: 'pending', hint: 'outstandingTransaction', qrData: 'new' })
+    await begin()
+    await act(async () => { vi.advanceTimersByTime(SIGN_POLL_MS) })
+    fireEvent.click(screen.getByRole('button', { name: 'Avbryt' }))
+    act(() => { screen.getByRole('button', { name: 'Signera med BankID' }).click() })
+    await screen.findByRole('group', { name: 'Signera med BankID' })
+    await act(async () => { vi.advanceTimersByTime(SIGN_POLL_MS) })
+    await act(async () => { vi.advanceTimersByTime(SIGN_POLL_MS) })
+    expect(restaurantSignStatus.mock.calls.length).toBeGreaterThanOrEqual(3)
+    await act(async () => { answerOld({ state: 'failed', hint: 'userCancel' }) })
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(screen.getByRole('group', { name: 'Signera med BankID' })).toBeInTheDocument()
+  })
+
+  it('collect and QR ticks alternate (qr=1 every other second)', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    restaurantSignStatus.mockResolvedValue({ state: 'pending', qrData: 'q' })
+    restaurantSignStatus.mockResolvedValueOnce({ state: 'pending', hint: 'outstandingTransaction', qrData: 'q' })
+    await begin()
+    for (let i = 0; i < 4; i++) await act(async () => { vi.advanceTimersByTime(SIGN_POLL_MS) })
+    expect(restaurantSignStatus.mock.calls.map((c) => c[2])).toEqual([false, true, false, true])
+    // A QR-only answer has no hint: the last one stays.
+    expect(screen.getByRole('status')).toHaveTextContent('Starta BankID-appen och skanna QR-koden.')
+  })
+})
+
+describe('RestaurantSigning: never lose a signature', () => {
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.clearAllMocks()
+    vi.restoreAllMocks()
+    sessionStorage.clear()
+  })
+
+  it('a start that answers signed (the last order was signed in the app) is done at once', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    const signed = { ...request, status: 'signed' } as CateringRequest
+    restaurantSign.mockResolvedValue({ state: 'signed', request: signed })
+    const onSigned = vi.fn()
+    render(<RestaurantSigning request={request} onSigned={onSigned} returned={false} />)
+    act(() => { screen.getByRole('button', { name: 'Signera med BankID' }).click() })
+    await vi.waitFor(() => expect(onSigned).toHaveBeenCalledWith(signed))
+    await act(async () => { vi.advanceTimersByTime(SIGN_POLL_MS * 3) })
+    expect(restaurantSignStatus).not.toHaveBeenCalled()
+    expect(screen.queryByRole('group', { name: 'Signera med BankID' })).toBeNull()
+  })
+
+  it('409 signing_in_progress on start keeps polling the stored order', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    restaurantSign.mockRejectedValue(new ApiError(409, 'signing_in_progress', { fromServer: true }))
+    restaurantSignStatus
+      .mockRejectedValueOnce(new ApiError(409, 'signing_in_progress', { fromServer: true }))
+      .mockResolvedValueOnce({ state: 'pending', hint: 'outstandingTransaction', qrData: 'bankid.b.1.z' })
+      .mockResolvedValue({ state: 'signed', request })
+    const onSigned = vi.fn()
+    render(<RestaurantSigning request={request} onSigned={onSigned} returned={false} />)
+    act(() => { screen.getByRole('button', { name: 'Signera med BankID' }).click() })
+    expect(await screen.findByRole('group', { name: 'Signera med BankID' })).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).toBeNull()
+    await act(async () => { vi.advanceTimersByTime(SIGN_POLL_MS) })
+    await act(async () => { vi.advanceTimersByTime(SIGN_POLL_MS) })
+    expect(await screen.findByAltText('QR-kod för BankID')).toHaveAttribute('src', 'data:qr,bankid.b.1.z')
+    await act(async () => { vi.advanceTimersByTime(SIGN_POLL_MS) })
+    await vi.waitFor(() => expect(onSigned).toHaveBeenCalledWith(request))
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('signingOpen: polls once on load and records a signature made in the app', async () => {
+    const signed = { ...request, status: 'signed' } as CateringRequest
+    restaurantSignStatus.mockResolvedValue({ state: 'signed', request: signed })
+    const onSigned = vi.fn()
+    render(<RestaurantSigning request={{ ...request, signingOpen: true }} onSigned={onSigned} returned={false} />)
+    await vi.waitFor(() => expect(onSigned).toHaveBeenCalledWith(signed))
+    expect(restaurantSignStatus).toHaveBeenCalledTimes(1)
+  })
+
+  it('signingOpen and still pending: the box comes back and polling goes on', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    restaurantSignStatus.mockResolvedValue({ state: 'pending', hint: 'outstandingTransaction', qrData: 'q' })
+    render(<RestaurantSigning request={{ ...request, signingOpen: true }} onSigned={vi.fn()} returned={false} />)
+    expect(await screen.findByAltText('QR-kod för BankID')).toBeInTheDocument()
+    await act(async () => { vi.advanceTimersByTime(SIGN_POLL_MS) })
+    expect(restaurantSignStatus.mock.calls.length).toBeGreaterThanOrEqual(2)
+  })
+
+  it('signingOpen but the order failed: no error, only the button', async () => {
+    restaurantSignStatus.mockResolvedValue({ state: 'failed', hint: 'expiredTransaction' })
+    render(<RestaurantSigning request={{ ...request, signingOpen: true }} onSigned={vi.fn()} returned={false} />)
+    await vi.waitFor(() => expect(restaurantSignStatus).toHaveBeenCalledTimes(1))
+    expect(screen.getByRole('button', { name: 'Signera med BankID' })).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('no open order: no status question on load', () => {
+    render(<RestaurantSigning request={request} onSigned={vi.fn()} returned={false} />)
+    expect(restaurantSignStatus).not.toHaveBeenCalled()
+  })
+
+  it('signingOpen: polls when the page becomes visible again', async () => {
+    restaurantSignStatus.mockRejectedValueOnce(new ApiError(409, 'no_signing_started', { fromServer: true }))
+    const onSigned = vi.fn()
+    // First load: nothing to resume (stale), then ignored until a new start.
+    render(<RestaurantSigning request={{ ...request, signingOpen: true }} onSigned={onSigned} returned={false} />)
+    await vi.waitFor(() => expect(restaurantSignStatus).toHaveBeenCalledTimes(1))
+    act(() => { document.dispatchEvent(new Event('visibilitychange')) })
+    expect(restaurantSignStatus).toHaveBeenCalledTimes(1)
+  })
+
+  it('back from the app (visibilitychange) while the box shows: asks at once', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    restaurantSign.mockResolvedValue({ kind: 'bankid', qrData: 'q0', autoStartToken: 'tok' })
+    restaurantSignStatus.mockResolvedValue({ state: 'signed', request })
+    const onSigned = vi.fn()
+    render(<RestaurantSigning request={request} onSigned={onSigned} returned={false} />)
+    act(() => { screen.getByRole('button', { name: 'Signera med BankID' }).click() })
+    await screen.findByRole('group', { name: 'Signera med BankID' })
+    await act(async () => { document.dispatchEvent(new Event('visibilitychange')) })
+    await vi.waitFor(() => expect(onSigned).toHaveBeenCalledWith(request))
+    expect(restaurantSignStatus).toHaveBeenCalledTimes(1)
+  })
+
+  it('a reload resumes a signing this tab started (sessionStorage), without signingOpen', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    restaurantSign.mockResolvedValue({ kind: 'bankid', qrData: 'q0', autoStartToken: 'tok' })
+    restaurantSignStatus.mockResolvedValue({ state: 'pending', hint: 'outstandingTransaction', qrData: 'q' })
+    const first = render(<RestaurantSigning request={request} onSigned={vi.fn()} returned={false} />)
+    act(() => { screen.getByRole('button', { name: 'Signera med BankID' }).click() })
+    await screen.findByRole('group', { name: 'Signera med BankID' })
+    first.unmount()
+    restaurantSignStatus.mockClear()
+    const signed = { ...request, status: 'signed' } as CateringRequest
+    restaurantSignStatus.mockResolvedValue({ state: 'signed', request: signed })
+    const onSigned = vi.fn()
+    render(<RestaurantSigning request={request} onSigned={onSigned} returned={false} />)
+    await vi.waitFor(() => expect(onSigned).toHaveBeenCalledWith(signed))
+    expect(sessionStorage.length).toBe(0)
+  })
+
+  it('a stored signing older than the BankID order is forgotten', () => {
+    sessionStorage.setItem('booqy-catering-bankid:req-1', JSON.stringify({ startedAt: Date.now() - SIGN_RESUME_MS - 1 }))
+    render(<RestaurantSigning request={request} onSigned={vi.fn()} returned={false} />)
+    expect(restaurantSignStatus).not.toHaveBeenCalled()
+    expect(sessionStorage.getItem('booqy-catering-bankid:req-1')).toBeNull()
+  })
+
+  it('Avbryt forgets the stored signing', async () => {
+    restaurantSign.mockResolvedValue({ kind: 'bankid', qrData: 'q0', autoStartToken: 'tok' })
+    restaurantSignStatus.mockResolvedValue({ state: 'pending', hint: 'outstandingTransaction', qrData: 'q' })
+    render(<RestaurantSigning request={request} onSigned={vi.fn()} returned={false} />)
+    act(() => { screen.getByRole('button', { name: 'Signera med BankID' }).click() })
+    await screen.findByRole('group', { name: 'Signera med BankID' })
+    expect(sessionStorage.getItem('booqy-catering-bankid:req-1')).not.toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Avbryt' }))
+    expect(sessionStorage.getItem('booqy-catering-bankid:req-1')).toBeNull()
+  })
+})
+
+describe('RestaurantSigning on a phone', () => {
+  const iphone = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 Version/17.0 Mobile Safari/604.1'
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.clearAllMocks()
+    vi.restoreAllMocks()
+    sessionStorage.clear()
+  })
+
+  it('never opens the app on its own: Öppna BankID is a tap, with the redirect back on iOS', async () => {
+    vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(iphone)
+    const href = window.location.href
+    restaurantSign.mockResolvedValue({ kind: 'bankid', qrData: 'q0', autoStartToken: 'tok' })
+    restaurantSignStatus.mockResolvedValue({ state: 'pending', hint: 'outstandingTransaction', qrData: 'q' })
+    render(<RestaurantSigning request={request} onSigned={vi.fn()} returned={false} autoStart />)
+    const link = await screen.findByRole('link', { name: 'Öppna BankID' })
+    expect(window.location.href).toBe(href)
+    const back = encodeURIComponent(`${window.location.origin}${window.location.pathname}?signering=klar`)
+    expect(link).toHaveAttribute('href', `https://app.bankid.com/?autostarttoken=tok&redirect=${back}`)
+    expect(link).toHaveClass('primary')
+    expect(screen.getByRole('status')).toHaveTextContent('Starta BankID-appen.')
+    expect(screen.queryByAltText('QR-kod för BankID')).toBeNull()
+    link.addEventListener('click', (e) => e.preventDefault())
+    fireEvent.click(link)
+    expect(screen.getByRole('status')).toHaveTextContent('Försöker starta BankID-appen.')
+  })
+
+  it('BankID på en annan enhet shows the QR code', async () => {
+    vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(iphone)
+    restaurantSign.mockResolvedValue({ kind: 'bankid', qrData: 'q0', autoStartToken: 'tok' })
+    restaurantSignStatus.mockResolvedValue({ state: 'pending', hint: 'outstandingTransaction', qrData: 'q' })
+    render(<RestaurantSigning request={request} onSigned={vi.fn()} returned={false} />)
+    act(() => { screen.getByRole('button', { name: 'Signera med BankID' }).click() })
+    fireEvent.click(await screen.findByRole('button', { name: 'BankID på en annan enhet' }))
+    expect(screen.getByAltText('QR-kod för BankID')).toBeInTheDocument()
+    expect(screen.getByRole('status')).toHaveTextContent('Starta BankID-appen och skanna QR-koden.')
+    expect(screen.getByRole('link', { name: 'Öppna BankID på den här enheten' })).toHaveClass('outline')
+    expect(screen.queryByRole('button', { name: 'BankID på en annan enhet' })).toBeNull()
+  })
+})
+
+describe('RestaurantSigning: who signed for the customer', () => {
+  const signedBy = (name: string, extra: Partial<CateringRequest> = {}) => ({
+    ...request,
+    status: 'customer_signed',
+    signing: { offerVersion: 1, customer: { name, personalNumberMasked: '19900101-****', method: 'bankid', signedAt: '2026-12-09T10:00:00Z' } },
+    ...extra,
+  }) as CateringRequest
+
+  it('shows the BankID name and masked personal number', () => {
+    render(<RestaurantSigning request={signedBy('Anna Svensson')} onSigned={vi.fn()} returned={false} />)
+    expect(screen.getByText(/Signerad av kunden:/)).toHaveTextContent('Signerad av kunden: Anna Svensson (19900101-****)')
+  })
+
+  it('a soft hint when it is not the signatory the customer named', () => {
+    render(<RestaurantSigning request={signedBy('Anna Svensson', { signatory: { name: 'Karl Ek', role: 'VD', authorityConfirmed: true } })}
+      onSigned={vi.fn()} returned={false} />)
+    expect(screen.getByText(/Inte samma namn som firmatecknaren/)).toHaveTextContent('(Karl Ek)')
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('no hint when the names match (BankID may carry more given names)', () => {
+    render(<RestaurantSigning request={signedBy('Karl Johan Ek', { signatory: { name: 'karl ek', role: 'VD', authorityConfirmed: true } })}
+      onSigned={vi.fn()} returned={false} />)
+    expect(screen.queryByText(/Inte samma namn/)).toBeNull()
+    expect(sameName('Karl Johan Ek', 'Karl Ek')).toBe(true)
+    expect(sameName('Anna Svensson', 'Karl Ek')).toBe(false)
+  })
+
+  it('nothing for an older version', () => {
+    render(<RestaurantSigning request={{ ...signedBy('Anna Svensson'), currentOfferVersion: 2 }} onSigned={vi.fn()} returned={false} />)
+    expect(screen.queryByText(/Signerad av kunden/)).toBeNull()
   })
 })

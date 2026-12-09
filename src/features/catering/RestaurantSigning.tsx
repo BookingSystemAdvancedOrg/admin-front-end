@@ -152,16 +152,40 @@ function forgetSigning(requestId: string) {
   }
 }
 
+/**
+ * Avbryt: BankID håller ordern öppen tills den går ut (servern: signingOpen),
+ * så en omladdning eller en ny rendering ska inte ta upp den igen. Nästa
+ * Signera med BankID skriver över markeringen (rememberSigning).
+ */
+function rememberCancel(requestId: string) {
+  try {
+    sessionStorage.setItem(signKey(requestId), JSON.stringify({ cancelledAt: Date.now() }))
+  } catch {
+    // se ovan
+  }
+}
+
+function saved(requestId: string): { startedAt?: number; cancelledAt?: number } | null {
+  try {
+    return JSON.parse(sessionStorage.getItem(signKey(requestId)) ?? 'null') as { startedAt?: number; cancelledAt?: number } | null
+  } catch {
+    return null
+  }
+}
+
+/** Avbryt trycktes för en order som BankID fortfarande kan hålla öppen. */
+function cancelledRecently(requestId: string): boolean {
+  const s = saved(requestId)
+  return typeof s?.cancelledAt === 'number' && Date.now() - s.cancelledAt < SIGN_RESUME_MS
+}
+
 /** Den här fliken startade en signering som BankID fortfarande håller öppen. */
 export function signingStarted(requestId: string): boolean {
-  try {
-    const saved = JSON.parse(sessionStorage.getItem(signKey(requestId)) ?? 'null') as { startedAt?: number } | null
-    const fresh = typeof saved?.startedAt === 'number' && Date.now() - saved.startedAt < SIGN_RESUME_MS
-    if (!fresh) forgetSigning(requestId)
-    return fresh
-  } catch {
-    return false
-  }
+  const s = saved(requestId)
+  if (cancelledRecently(requestId)) return false
+  const fresh = typeof s?.startedAt === 'number' && Date.now() - s.startedAt < SIGN_RESUME_MS
+  if (!fresh) forgetSigning(requestId)
+  return fresh
 }
 
 /** Ett tappat svar, ett tak (429) eller ett fel hos servern (5xx): värt ett nytt försök. */
@@ -210,11 +234,13 @@ export function CustomerSigner({ request }: { request: CateringRequest }) {
  * (QR-kod, eller appen på samma enhet) eller på signeringstjänstens egen
  * sida, beroende på vad servern svarar.
  */
-export function RestaurantSigning({ request, onSigned, returned, autoStart = false, onAutoStarted }: {
+export function RestaurantSigning({ request, onSigned, returned, onReturnChecked, autoStart = false, onAutoStarted }: {
   request: CateringRequest
   onSigned: (r?: CateringRequest) => void
   /** Tillbaka från signeringstjänstens sida eller BankID-appen (?signering=klar). */
   returned: boolean
+  /** The return check is over: the page drops ?signering=klar, so a reload does not check again. */
+  onReturnChecked?: () => void
   /** Nästa: signera was just pressed: start BankID at once, no second press. */
   autoStart?: boolean
   /** Called when the auto start fired, so the page turns autoStart off (one shot, survives remounts). */
@@ -243,11 +269,13 @@ export function RestaurantSigning({ request, onSigned, returned, autoStart = fal
   // The run whose status question is out now (0: none): one question at a time per signing.
   const inFlight = useRef(0)
   const resuming = useRef(false)
+  // The return check (?signering=klar) is asking now: resume waits for it.
+  const checkingReturn = useRef(false)
   // Avbryt, or the open order ended: request.signingOpen (from the last load) no longer counts.
   const ignoreOpen = useRef(false)
   // The latest props and box state for callbacks scheduled earlier (timers, visibilitychange).
-  const latest = useRef({ request, onSigned, bankid })
-  latest.current = { request, onSigned, bankid }
+  const latest = useRef({ request, onSigned, onReturnChecked, bankid })
+  latest.current = { request, onSigned, onReturnChecked, bankid }
   const boxRef = useRef<HTMLDivElement>(null)
   const btnRef = useRef<HTMLButtonElement>(null)
   const wasSigning = useRef(false)
@@ -287,8 +315,13 @@ export function RestaurantSigning({ request, onSigned, returned, autoStart = fal
   useEffect(() => {
     if (!returned || asked.current) return
     asked.current = true
+    checkingReturn.current = true
     let tries = 0
     setBankid({ hint: 'checking' })
+    const over = () => {
+      checkingReturn.current = false
+      latest.current.onReturnChecked?.()
+    }
     const check = async () => {
       try {
         const r = await restaurantSignStatus(locationId, requestId)
@@ -297,17 +330,29 @@ export function RestaurantSigning({ request, onSigned, returned, autoStart = fal
           timer.current = window.setTimeout(() => void check(), RETURN_CHECK_MS)
           return
         }
+        over()
+        if (r.state === 'pending') {
+          // Not signed in the app yet (or BankID is slow): the order is still open, keep asking as usual.
+          const r0 = ++run.current
+          rememberSigning(requestId)
+          const image = await qr(r.qrData)
+          if (!current(r0)) return
+          setBankid({ hint: r.hint ?? 'outstandingTransaction', qr: image })
+          tick.current = 1
+          schedule(r0, SIGN_POLL_MS)
+          return
+        }
         setBankid(null)
-        if (r.state !== 'pending') forgetSigning(requestId)
+        forgetSigning(requestId)
         if (r.state === 'signed') latest.current.onSigned(r.request)
-        else if (r.state === 'failed') setError(failedText(r.hint, isMobile()))
-        else setError('Signeringen är inte klar än. Sidan visar den så fort den är klar.')
+        else setError(failedText(r.hint, isMobile()))
       } catch (err) {
         if (!alive.current) return
         if (transient(err) && ++tries < RETURN_CHECKS) {
           timer.current = window.setTimeout(() => void check(), RETURN_CHECK_MS)
           return
         }
+        over()
         setBankid(null)
         forgetSigning(requestId)
         // no_signing_started: ingen signering väntar (t.ex. sidan laddades om), knappen räcker
@@ -315,7 +360,7 @@ export function RestaurantSigning({ request, onSigned, returned, autoStart = fal
       }
     }
     void check()
-  }, [returned, locationId, requestId])
+  }, [returned, locationId, requestId]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const qr = async (data?: string) => (data ? QRCode.toDataURL(data, { margin: 1, width: 240, color: { light: tokens.palette.snow } }).catch(() => undefined) : undefined)
 
@@ -390,7 +435,7 @@ export function RestaurantSigning({ request, onSigned, returned, autoStart = fal
    * och fortsätt fråga. Annars inget fel, bara knappen.
    */
   async function resume() {
-    if (resuming.current || latest.current.bankid || returned) return
+    if (resuming.current || latest.current.bankid || checkingReturn.current) return
     resuming.current = true
     const mine = signingStarted(requestId)
     const r0 = ++run.current
@@ -424,8 +469,9 @@ export function RestaurantSigning({ request, onSigned, returned, autoStart = fal
   // Sidan laddades om, eller blev synlig igen (tillbaka från BankID-appen):
   // fråga direkt i stället för att vänta på en strypt timer i bakgrunden.
   useEffect(() => {
-    const open = () => !ignoreOpen.current && (Boolean(latest.current.request.signingOpen) || signingStarted(requestId))
-    if (!returned && !autoStart && open()) void resume()
+    const open = () => !ignoreOpen.current && !cancelledRecently(requestId)
+      && (Boolean(latest.current.request.signingOpen) || signingStarted(requestId))
+    if (!checkingReturn.current && !autoStart && open()) void resume()
     const onVisible = () => {
       if (document.visibilityState !== 'visible' || !alive.current) return
       const b = latest.current.bankid
@@ -491,6 +537,7 @@ export function RestaurantSigning({ request, onSigned, returned, autoStart = fal
   function cancel() {
     run.current++
     finish()
+    rememberCancel(requestId)
     setError(null)
   }
 

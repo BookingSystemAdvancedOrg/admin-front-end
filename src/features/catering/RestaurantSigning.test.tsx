@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
-  BANKID_RFA, POLL_GIVE_UP_MS, RETURN_CHECK_MS, RestaurantSigning, SIGN_POLL_MS, SIGN_RESUME_MS, bankidLink, failedText, pendingText, sameName,
+  BANKID_RFA, POLL_GIVE_UP_MS, RETURN_CHECKS, RETURN_CHECK_MS, RestaurantSigning, SIGN_POLL_MS, SIGN_RESUME_MS, bankidLink, failedText, pendingText, sameName,
 } from './RestaurantSigning'
 import { ApiError, NetworkError } from '../../shared/api'
 import type { CateringRequest } from './cateringApi'
@@ -45,6 +45,38 @@ describe('RestaurantSigning back from the signing page', () => {
     render(<RestaurantSigning request={request} onSigned={vi.fn()} returned />)
     expect(await screen.findByRole('alert')).toHaveTextContent('Tiden för att signera tog slut.')
     expect(screen.getByRole('button', { name: 'Signera med BankID' })).toBeInTheDocument()
+  })
+
+  it('the page drops ?signering=klar once the check is over', async () => {
+    const signed = { ...request, restaurantSignedAt: '2026-10-28T10:00:00Z' }
+    restaurantSignStatus.mockResolvedValue({ state: 'signed', request: signed })
+    const onReturnChecked = vi.fn()
+    render(<RestaurantSigning request={request} onSigned={vi.fn()} returned onReturnChecked={onReturnChecked} />)
+    await vi.waitFor(() => expect(onReturnChecked).toHaveBeenCalledTimes(1))
+  })
+
+  it('back before signing in the app: still pending after the checks, polling goes on until it is signed', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    const signed = { ...request, restaurantSignedAt: '2026-10-28T10:00:00Z' }
+    for (let i = 0; i < RETURN_CHECKS; i++) restaurantSignStatus.mockResolvedValueOnce({ state: 'pending', hint: 'userSign' })
+    restaurantSignStatus.mockResolvedValueOnce({ state: 'pending', hint: 'userSign' }).mockResolvedValue({ state: 'signed', request: signed })
+    const onSigned = vi.fn()
+    const onReturnChecked = vi.fn()
+    render(<RestaurantSigning request={request} onSigned={onSigned} returned onReturnChecked={onReturnChecked} />)
+    for (let i = 1; i < RETURN_CHECKS; i++) {
+      await vi.waitFor(() => expect(restaurantSignStatus).toHaveBeenCalledTimes(i))
+      await act(async () => { vi.advanceTimersByTime(RETURN_CHECK_MS) })
+    }
+    await vi.waitFor(() => expect(onReturnChecked).toHaveBeenCalledTimes(1))
+    expect(restaurantSignStatus).toHaveBeenCalledTimes(RETURN_CHECKS)
+    expect(await screen.findByRole('group', { name: 'Signera med BankID' })).toBeInTheDocument()
+    expect(screen.getByRole('status')).toHaveTextContent(BANKID_RFA[9])
+    expect(screen.getByRole('button', { name: 'Avbryt' })).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(sessionStorage.getItem('booqy-catering-bankid:req-1')).not.toBeNull()
+    await act(async () => { vi.advanceTimersByTime(SIGN_POLL_MS) })
+    await act(async () => { vi.advanceTimersByTime(SIGN_POLL_MS) })
+    await vi.waitFor(() => expect(onSigned).toHaveBeenCalledWith(signed))
   })
 })
 
@@ -380,7 +412,47 @@ describe('RestaurantSigning: never lose a signature', () => {
     expect(sessionStorage.getItem('booqy-catering-bankid:req-1')).toBeNull()
   })
 
-  it('Avbryt forgets the stored signing', async () => {
+  it('Avbryt is remembered: a reload or remount with signingOpen does not bring the box back', async () => {
+    restaurantSign.mockResolvedValue({ kind: 'bankid', qrData: 'q0', autoStartToken: 'tok' })
+    restaurantSignStatus.mockResolvedValue({ state: 'pending', hint: 'outstandingTransaction', qrData: 'q' })
+    const first = render(<RestaurantSigning request={request} onSigned={vi.fn()} returned={false} />)
+    act(() => { screen.getByRole('button', { name: 'Signera med BankID' }).click() })
+    await screen.findByRole('group', { name: 'Signera med BankID' })
+    fireEvent.click(screen.getByRole('button', { name: 'Avbryt' }))
+    first.unmount()
+    restaurantSignStatus.mockClear()
+    render(<RestaurantSigning request={{ ...request, signingOpen: true }} onSigned={vi.fn()} returned={false} />)
+    act(() => { document.dispatchEvent(new Event('visibilitychange')) })
+    await act(async () => { await Promise.resolve() })
+    expect(restaurantSignStatus).not.toHaveBeenCalled()
+    expect(screen.queryByRole('group', { name: 'Signera med BankID' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Signera med BankID' })).toBeInTheDocument()
+  })
+
+  it('an old Avbryt no longer counts once the BankID order has run out', async () => {
+    sessionStorage.setItem('booqy-catering-bankid:req-1', JSON.stringify({ cancelledAt: Date.now() - SIGN_RESUME_MS - 1 }))
+    restaurantSignStatus.mockResolvedValue({ state: 'failed', hint: 'expiredTransaction' })
+    render(<RestaurantSigning request={{ ...request, signingOpen: true }} onSigned={vi.fn()} returned={false} />)
+    await vi.waitFor(() => expect(restaurantSignStatus).toHaveBeenCalledTimes(1))
+  })
+
+  it('a new start after Avbryt is resumed again after a reload', async () => {
+    restaurantSign.mockResolvedValue({ kind: 'bankid', qrData: 'q0', autoStartToken: 'tok' })
+    restaurantSignStatus.mockResolvedValue({ state: 'pending', hint: 'outstandingTransaction', qrData: 'q' })
+    const first = render(<RestaurantSigning request={request} onSigned={vi.fn()} returned={false} />)
+    act(() => { screen.getByRole('button', { name: 'Signera med BankID' }).click() })
+    await screen.findByRole('group', { name: 'Signera med BankID' })
+    fireEvent.click(screen.getByRole('button', { name: 'Avbryt' }))
+    act(() => { screen.getByRole('button', { name: 'Signera med BankID' }).click() })
+    await screen.findByRole('group', { name: 'Signera med BankID' })
+    first.unmount()
+    restaurantSignStatus.mockClear()
+    render(<RestaurantSigning request={request} onSigned={vi.fn()} returned={false} />)
+    await vi.waitFor(() => expect(restaurantSignStatus).toHaveBeenCalledTimes(1))
+    expect(await screen.findByRole('group', { name: 'Signera med BankID' })).toBeInTheDocument()
+  })
+
+  it('Avbryt forgets the stored signing (only the cancel is kept)', async () => {
     restaurantSign.mockResolvedValue({ kind: 'bankid', qrData: 'q0', autoStartToken: 'tok' })
     restaurantSignStatus.mockResolvedValue({ state: 'pending', hint: 'outstandingTransaction', qrData: 'q' })
     render(<RestaurantSigning request={request} onSigned={vi.fn()} returned={false} />)
@@ -388,7 +460,7 @@ describe('RestaurantSigning: never lose a signature', () => {
     await screen.findByRole('group', { name: 'Signera med BankID' })
     expect(sessionStorage.getItem('booqy-catering-bankid:req-1')).not.toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Avbryt' }))
-    expect(sessionStorage.getItem('booqy-catering-bankid:req-1')).toBeNull()
+    expect(JSON.parse(sessionStorage.getItem('booqy-catering-bankid:req-1') ?? '{}')).not.toHaveProperty('startedAt')
   })
 })
 

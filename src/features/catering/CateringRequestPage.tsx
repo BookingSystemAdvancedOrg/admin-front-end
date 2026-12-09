@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { formatPhoneNational } from '../../shared/phone'
 import { sameData, useLiveRefresh } from '../../shared/live'
 import { ChangedNote } from '../../shared/ChangedNote'
-import { useLocation, useParams } from 'react-router-dom'
+import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { AdminTopbar } from '../../shared/AdminTopbar'
 import { useTenant } from '../../shared/tenant'
 import { SupportCateringRequest } from './SupportCateringRequest'
@@ -188,7 +188,16 @@ function OwnerCateringRequestPage() {
   // Offerten mot den sparade: Spara utkast följer ändringarna och adminen frågar innan man lämnar sidan.
   const offerDirty = useDirtyForm(offer, offerBase ? offerFromRequest(offerBase) : null)
   useUnsavedGuard(offerDirty)
-  const returnedFromSigning = new URLSearchParams(useLocation().search).get('signering') === 'klar'
+  const location = useLocation()
+  const navigate = useNavigate()
+  const returnedFromSigning = new URLSearchParams(location.search).get('signering') === 'klar'
+  // The return check is over: drop ?signering=klar so a reload resumes instead of checking again.
+  const returnChecked = useCallback(() => {
+    const params = new URLSearchParams(location.search)
+    params.delete('signering')
+    const search = params.toString()
+    navigate({ search: search ? `?${search}` : '', hash: location.hash }, { replace: true })
+  }, [navigate, location.search, location.hash])
   const [menu, setMenu] = useState<{ dishes: CateringDish[]; packages: CateringPackage[] }>({ dishes: [], packages: [] })
 
   const load = useCallback(async () => {
@@ -442,7 +451,7 @@ function OwnerCateringRequestPage() {
   // The owner has to sign now: the steps come first on every screen size.
   const stepsOnTop = request.status === 'customer_signed' && isOwner
   const stepsBlock = step > 1 && EDITABLE.includes(request.status) && (
-    <OfferSteps request={request} canAct={isOwner} returned={returnedFromSigning} onSigned={signed}
+    <OfferSteps request={request} canAct={isOwner} returned={returnedFromSigning} onReturnChecked={returnChecked} onSigned={signed}
       sending={busy} sendError={sendError} landed={landSigning}
       signNow={signNow} onSignStarted={() => setSignNow(false)}
       onSend={() => void sendToCustomer(request.currentOfferVersion ?? 0)} />

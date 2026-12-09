@@ -1,5 +1,5 @@
 import { errorText as commonError } from '../../shared/errors'
-import { ApiError, apiFetch, isApiConfigured } from '../../shared/api'
+import { ApiError, NetworkError, apiFetch, isApiConfigured } from '../../shared/api'
 import { withBusy } from '../../shared/motion/busy'
 import type { PaidWith, RefundFailure } from '../../shared/paidWith'
 import type { ImageFocus } from '../meny/imageFocus'
@@ -787,9 +787,26 @@ export function restaurantSign(locationId: string, requestId: string): Promise<S
  * och ingen DATA_CHANGED_EVENT, annars hämtar hela sidan om varje sekund.
  * Den signerade förfrågan kommer tillbaka i svaret (request).
  */
+/** A status question that hangs (dropped mobile connection) gives up after this long, as a lost answer. */
+export const SIGN_STATUS_TIMEOUT_MS = 10_000
+
 export function restaurantSignStatus(locationId: string, requestId: string, qrOnly = false): Promise<SignPoll> {
   // qrOnly: varannan fråga vill bara ha en ny QR-kod (BankID: collect var 2:a sekund). Ett äldre API ignorerar den.
-  return apiFetch(`${req(locationId, requestId)}/restaurant-sign/status${qrOnly ? '?qr=1' : ''}`, { method: 'POST', quiet: true })
+  const ctrl = new AbortController()
+  let timer: ReturnType<typeof setTimeout> | undefined
+  // Times out as a NetworkError (status 0): the poll's retries and its 30 s give-up apply.
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      // Reject first: the aborted fetch rejects at once too, and the race takes the first answer.
+      reject(new NetworkError())
+      ctrl.abort()
+    }, SIGN_STATUS_TIMEOUT_MS)
+  })
+  const call = apiFetch<SignPoll>(`${req(locationId, requestId)}/restaurant-sign/status${qrOnly ? '?qr=1' : ''}`,
+    { method: 'POST', quiet: true, signal: ctrl.signal })
+  // The aborted fetch rejects too: the timeout has already answered.
+  call.catch(() => undefined)
+  return Promise.race([call, timeout]).finally(() => clearTimeout(timer))
 }
 
 /** Portioner i ett bleck (GN-bleck), för uppskattningen (som servern, shared/catering.py). */

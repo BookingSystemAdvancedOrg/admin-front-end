@@ -58,12 +58,14 @@ export const OFFER_STEPS_ID = 'offertens-steg'
  * BankID, 3 skicka till kunden. Skicka är låst tills ni har signerat
  * (409 restaurant_signature_required). Varje ny version börjar om.
  */
-export function OfferSteps({ request, canAct, returned, onSigned, onSend, sending, sendError, landed = false, signNow = false, onSignStarted }: {
+export function OfferSteps({ request, canAct, returned, onReturnChecked, onSigned, onSend, sending, sendError, landed = false, signNow = false, onSignStarted }: {
   request: CateringRequest
   /** Ägaren: signerar och skickar. Personal ser bara stegen. */
   canAct: boolean
   /** Tillbaka från signeringstjänstens sida (?signering=klar). */
   returned: boolean
+  /** The return check is over: the page drops ?signering=klar. */
+  onReturnChecked?: () => void
   onSigned: (r?: CateringRequest) => void
   onSend: () => void
   sending: boolean
@@ -104,7 +106,7 @@ export function OfferSteps({ request, canAct, returned, onSigned, onSend, sendin
             )}
             {canAct ? (
               <div className="offer-steps-actions">
-                <RestaurantSigning request={request} onSigned={onSigned} returned={returned} />
+                <RestaurantSigning request={request} onSigned={onSigned} returned={returned} onReturnChecked={onReturnChecked} />
               </div>
             ) : <OwnerSigns />}
           </>
@@ -124,7 +126,7 @@ export function OfferSteps({ request, canAct, returned, onSigned, onSend, sendin
       <OfferStepList step={step} />
       {canAct && step < 4 && (
         <div className="offer-steps-actions">
-          {step === 2 && <RestaurantSigning request={request} onSigned={onSigned} returned={returned} autoStart={signNow} onAutoStarted={onSignStarted} />}
+          {step === 2 && <RestaurantSigning request={request} onSigned={onSigned} returned={returned} onReturnChecked={onReturnChecked} autoStart={signNow} onAutoStarted={onSignStarted} />}
           {step === 3 ? (
             <button type="button" className="btn primary square" disabled={sending} onClick={onSend}>
               <Icon name="send" size={16} />

@@ -772,8 +772,13 @@ export function restaurantSign(locationId: string, requestId: string): Promise<S
   return apiFetch(`${req(locationId, requestId)}/restaurant-sign`, { method: 'POST' })
 }
 
+/**
+ * Statusfrågan (en gång i sekunden medan BankID pågår) är tyst: ingen strimma
+ * och ingen DATA_CHANGED_EVENT, annars hämtar hela sidan om varje sekund.
+ * Den signerade förfrågan kommer tillbaka i svaret (request).
+ */
 export function restaurantSignStatus(locationId: string, requestId: string): Promise<SignPoll> {
-  return apiFetch(`${req(locationId, requestId)}/restaurant-sign/status`, { method: 'POST' })
+  return apiFetch(`${req(locationId, requestId)}/restaurant-sign/status`, { method: 'POST', quiet: true })
 }
 
 /** Portioner i ett bleck (GN-bleck), för uppskattningen (som servern, shared/catering.py). */

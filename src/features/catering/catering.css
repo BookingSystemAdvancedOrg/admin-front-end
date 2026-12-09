@@ -290,6 +290,23 @@
   gap: 12px;
 }
 
+.restaurant-signing .bankid-box:focus {
+  outline: none;
+}
+
+.restaurant-signing .bankid-status {
+  margin: 0;
+}
+
+/* Tom medan ingen signering pågår: kvar för skärmläsaren, tar ingen plats. */
+.restaurant-signing .bankid-status:empty {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
 .restaurant-signing .bankid-qr {
   width: 200px;
   height: 200px;

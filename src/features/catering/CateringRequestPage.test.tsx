@@ -862,10 +862,14 @@ describe('Customer signs first, then the restaurant', () => {
       history: [
         { action: 'signed_customer_pending', by: 'customer', at: '2026-10-13T09:00:00Z', version: 1 },
         { action: 'signed_restaurant', by: 'restaurant', at: '2026-10-13T10:00:00Z', version: 1 },
+        { action: 'sealed', by: 'provider', at: '2026-10-13T10:01:00Z' },
       ] }))
     renderAt()
     expect(await screen.findByText(/Signerad av kunden \(v1\)/)).toBeInTheDocument()
     expect(screen.getByText(/Signerad av er, avtalet är bindande \(v1\)/)).toBeInTheDocument()
+    // Older requests: the archived signed document, never the raw action name.
+    expect(screen.getByText(/Signerat dokument arkiverat/)).toBeInTheDocument()
+    expect(screen.queryByText(/^sealed$/)).toBeNull()
   })
 
   it('a company invoice shows its due date until it is paid; a private payment its last day', async () => {

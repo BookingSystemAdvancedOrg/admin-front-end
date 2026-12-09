@@ -100,6 +100,7 @@ const ACTION_LABEL: Record<string, string> = {
   signing_started_customer: 'Kunden startade signeringen',
   signing_failed_customer: 'Kundens signering avbröts',
   signing_webhook: 'Besked från signeringstjänsten',
+  sealed: 'Signerat dokument arkiverat',
   reminder_owner: 'Påminnelse till er om obesvarad förfrågan',
   reminder_sign: 'Påminnelse till kunden om signering',
   reminder_day: 'Påminnelse till kunden dagen före',

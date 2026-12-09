@@ -77,6 +77,10 @@
 .presentkort-table th {
   white-space: normal;
 }
+.presentkort-who {
+  overflow-wrap: anywhere;
+  max-width: 28ch;
+}
 .presentkort-amount,
 .presentkort-date,
 .presentkort-table .status-badge {
@@ -113,6 +117,10 @@
   }
   .presentkort-table td:first-child {
     flex: 1 1 100%;
+  }
+  .presentkort-table td.presentkort-who {
+    flex: 1 1 100%;
+    max-width: none;
   }
   .presentkort-table td[data-label]::before {
     content: attr(data-label);

@@ -98,6 +98,7 @@ const COMMON: Record<string, Mapped> = {
   invalid_json: booqy(`Booqy kunde inte läsa det appen skickade. ${BOOQY_FAULT}`),
   stripe_unavailable: booqy(`Stripe svarar inte just nu. ${NOT_YOUR_FAULT}`),
   payment_unavailable: booqy(`Betaltjänsten svarar inte just nu. ${NOT_YOUR_FAULT}`),
+  signing_not_configured: booqy(`Signering med BankID är inte aktiverad än, Booqy slutför anslutningen. ${NOT_YOUR_FAULT}`),
   internal_error: booqy(`Något gick snett. ${BOOQY_FAULT}`),
   service_unavailable: booqy(`Booqy svarar inte just nu. ${BOOQY_FAULT}`),
   access_denied: booqy(`Något gick snett. ${BOOQY_FAULT}`),

@@ -976,6 +976,7 @@ const ERRORS: Record<string, string> = {
   payment_provider_rejected: 'Stripe sa nej. Kolla i Stripe att allt ser rätt ut och försök igen.',
   payment_unavailable: 'Stripe svarar inte just nu. Det är inte ert fel. Försök igen om en stund, eller rapportera det till Booqy.',
   signing_unavailable: 'Signeringen med BankID svarar inte just nu. Det är inte ert fel. Försök igen om en stund, eller rapportera det till Booqy.',
+  signing_not_configured: 'Signering med BankID är inte aktiverad än, Booqy slutför anslutningen. Det är inte ert fel. Försök igen om en stund, eller rapportera det till Booqy.',
   document_unavailable: 'Offerten kunde inte göras om till en PDF just nu. Felet ligger hos Booqy, inte hos er. Försök igen, eller tryck Rapportera till Booqy.',
   not_signable: 'Den här versionen av offerten kan inte signeras. Gör en ny version av offerten.',
   restaurant_signature_required: 'Signera med BankID först. Sedan kan ni skicka offerten till kunden.',

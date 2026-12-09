@@ -167,6 +167,7 @@ export const WHATS_NEW: WhatsNewEntry[] = [
   { n: 161, text: 'Välkomsterbjudande status' },
   { n: 162, text: 'E-post på en rad' },
   { n: 163, text: 'Fullbokat vissa tider' },
+  { n: 164, text: 'Catering BankID-signering' },
 ]
 
 declare const __WHATS_NEW_N__: number | undefined

@@ -114,8 +114,9 @@ function GiftCards({ owner }: { owner: boolean }) {
       </div>
       {owner && <SettingsCard />}
       <Card title="Sålda presentkort">
-        <Field label="Sök på de fyra sista tecknen">
-          <Input value={search} maxLength={24} inputMode="text" autoComplete="off" onChange={(e) => setSearch(e.target.value)} />
+        <Field label="Sök på kod, namn eller e-post">
+          <Input value={search} maxLength={80} inputMode="text" autoComplete="off" spellCheck={false}
+            onChange={(e) => setSearch(e.target.value)} />
         </Field>
         {!listing ? (loadError ? <ErrorNote text={loadError} onRetry={() => { setLoadError(null); void load() }} /> : <Loading variant="inline" label="Hämtar presentkorten" />) : null}
         {searching && searchError ? <ErrorNote text={searchError} onRetry={() => void runSearch(term)} /> : null}
@@ -125,11 +126,13 @@ function GiftCards({ owner }: { owner: boolean }) {
         {cards.length ? (
           <div className="table-scroll" tabIndex={0}>
             <table className="data-table presentkort-table">
-              <thead><tr><th scope="col">Kort</th><th scope="col">Saldo</th><th scope="col">Status</th><th scope="col">Gäller till</th></tr></thead>
+              <thead><tr><th scope="col">Kort</th><th scope="col">Mottagare</th><th scope="col">Köpare</th><th scope="col">Saldo</th><th scope="col">Status</th><th scope="col">Gäller till</th></tr></thead>
               <tbody>
                 {cards.map((c) => (
                   <tr key={c.cardId}>
                     <td><button type="button" className="card-link presentkort-open" onClick={() => setOpenId(c.cardId)}>****{c.last4}</button></td>
+                    <td data-label="Mottagare" className="presentkort-who">{c.recipientName || '-'}</td>
+                    <td data-label="Köpare" className="presentkort-who">{c.buyerEmail || '-'}</td>
                     <td data-label="Saldo"><span className="presentkort-amount">{c.balanceSek.toLocaleString('sv-SE')}</span> av <span className="presentkort-amount">{c.initialSek.toLocaleString('sv-SE')} kr</span></td>
                     <td data-label="Status"><span className="status-badge">{STATUS_LABEL[c.status]}</span></td>
                     <td data-label="Gäller till" className="presentkort-date">{stockholmDate(c.expiresAt)}</td>

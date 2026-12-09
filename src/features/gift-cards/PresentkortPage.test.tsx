@@ -41,19 +41,24 @@ describe('PresentkortPage', () => {
     expect(api.listCards).not.toHaveBeenCalled()
   })
 
-  it('searches on the server by the last characters, with or without dash, and shows an empty state', async () => {
+  it('searches on the server by code, name or email and shows an empty state', async () => {
     tenant = { role: 'owner_user', entitlements: { maxLocations: null, features: { giftCards: true } } }
     const other: api.Card = { ...card, cardId: 'gc2', last4: 'AB12' }
     vi.mocked(api.listCards).mockImplementation(async (_s, _c, q) => ({
-      cards: q ? (q === 'AB12' ? [other] : []) : [card, other], liabilitySek: 760, liabilityOre: 76000, cursor: null,
+      cards: q ? (q === 'ab-12' ? [other] : q === 'anna svensson' ? [{ ...card, cardId: 'gc3', last4: 'NAME', recipientName: 'Anna Svensson', buyerEmail: 'olle@foretag.se' }] : []) : [card, other], liabilitySek: 760, liabilityOre: 76000, cursor: null,
     }))
     render(<PresentkortPage />)
     await screen.findByRole('button', { name: '****QRST' })
-    const box = screen.getByLabelText(/Sök på de fyra sista/)
+    const box = screen.getByLabelText(/Sök på kod, namn eller e-post/)
     fireEvent.change(box, { target: { value: 'ab-12' } })
-    await waitFor(() => expect(api.listCards).toHaveBeenCalledWith(undefined, null, 'AB12'))
+    await waitFor(() => expect(api.listCards).toHaveBeenCalledWith(undefined, null, 'ab-12'))
     expect(await screen.findByRole('button', { name: '****AB12' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: '****QRST' })).toBeNull()
+    fireEvent.change(box, { target: { value: '  anna   svensson ' } })
+    await waitFor(() => expect(api.listCards).toHaveBeenCalledWith(undefined, null, 'anna svensson'))
+    expect(await screen.findByRole('button', { name: '****NAME' })).toBeInTheDocument()
+    expect(screen.getByText('Anna Svensson')).toBeInTheDocument()
+    expect(screen.getByText('olle@foretag.se')).toBeInTheDocument()
     fireEvent.change(box, { target: { value: 'zz99' } })
     expect(await screen.findByText('Inga presentkort matchar')).toBeInTheDocument()
     fireEvent.change(box, { target: { value: '' } })

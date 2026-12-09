@@ -7,11 +7,11 @@ export type CardStatus = 'active' | 'used' | 'expired' | 'void'
 export interface Settings { enabled: boolean; amountsSek: number[]; customMinSek: number; customMaxSek: number; validityMonths: number; version: number }
 export interface Card {
   cardId: string; last4: string; initialSek: number; balanceSek: number; balanceOre: number; status: CardStatus
-  expiresAt: string; soldAtLocationId?: string; purchasedAt?: string
+  expiresAt: string; soldAtLocationId?: string; purchasedAt?: string; buyerEmail?: string; recipientName?: string
 }
 export interface Tx { txId: string; kind: string; amountOre: number; balanceAfterOre: number; channel: string; at: string }
 export interface CardDetail extends Card {
-  recipientName?: string; buyerEmail?: string; recipientEmail?: string; message?: string; transactions: Tx[]
+  recipientEmail?: string; message?: string; transactions: Tx[]
 }
 export interface Listing { cards: Card[]; liabilitySek: number; liabilityOre: number; cursor: string | null }
 
@@ -27,8 +27,8 @@ export const listCards = (status?: CardStatus, cursor?: string | null, search?: 
   const qs = q.toString()
   return apiFetch<Listing>(`/tenant/gift-cards${qs ? `?${qs}` : ''}`)
 }
-/** Sökrutans text som servern ska matcha: versaler, utan mellanslag och bindestreck. */
-export const searchText = (raw: string) => raw.replace(/[\s*-]+/g, '').toUpperCase()
+/** Sökrutans text till servern, som matchar kodens fyra sista tecken eller namn och e-post. */
+export const searchText = (raw: string) => raw.trim().replace(/\s+/g, ' ')
 
 export const getCard = (id: string) => apiFetch<CardDetail>(card(id))
 export const extendCard = (id: string, expiresAt: string, reason: string) =>

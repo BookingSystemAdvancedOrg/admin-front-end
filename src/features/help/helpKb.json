@@ -2281,10 +2281,10 @@
         "återbetala presentkort",
         "sök presentkort"
       ],
-      "answer": "Ett sålt presentkort hittar ägaren med de fyra sista tecknen i koden.",
+      "answer": "Ett sålt presentkort hittar ägaren med de fyra sista tecknen i koden, mottagarens namn eller köparens eller mottagarens e-post.",
       "steps": [
         "Öppna Presentkort.",
-        "Sök på de fyra sista tecknen och tryck på kortet.",
+        "Sök på kod, namn eller e-post och tryck på kortet.",
         "Tryck Förläng, Skicka ny kod eller Återbetala."
       ],
       "actions": [

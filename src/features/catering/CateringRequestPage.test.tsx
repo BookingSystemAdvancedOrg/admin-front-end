@@ -78,7 +78,10 @@ function renderAt() {
 beforeEach(() => {
   role = 'owner_user'
   for (const fn of [getRequest, createOfferVersion, sendOfferToCustomer, saveDraft, declineRequest, cancelRequest, markDelivered, listRequests,
-    refundRequest]) fn.mockReset()
+    refundRequest, restaurantSign, restaurantSignStatus]) fn.mockReset()
+  // A BankID signing a test started (or cancelled) stays in sessionStorage for req-1: the next
+  // test's page would resume it on mount and ask restaurantSignStatus. Every test starts without one.
+  sessionStorage.clear()
 })
 
 describe('offerTotals', () => {

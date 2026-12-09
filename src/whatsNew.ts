@@ -172,6 +172,7 @@ export const WHATS_NEW: WhatsNewEntry[] = [
   { n: 166, text: 'Catering BankID avbryt' },
   { n: 167, text: 'Catering kundens BankID-signatur' },
   { n: 168, text: 'Catering BankID efter appen' },
+  { n: 169, text: 'Catering BankID starta om' },
 ]
 
 declare const __WHATS_NEW_N__: number | undefined

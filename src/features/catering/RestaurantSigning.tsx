@@ -53,6 +53,13 @@ export const BANKID_RFA = {
 /** RFA1 med QR-koden (datorn, eller BankID på en annan enhet). */
 const SCAN_QR = 'Starta BankID-appen och skanna QR-koden.'
 
+/**
+ * Telefon, signeringen togs upp igen (omladdning, signingOpen, tillbaka från
+ * appen) utan autoStartToken: appen på telefonen hittar inte ordern. En ny
+ * start (Starta om) ger en ny token och Öppna BankID.
+ */
+export const RESTART_TEXT = 'Starta om signeringen för att öppna BankID-appen.'
+
 /** Texter som inte kommer från BankID:s hintCodes. */
 const OTHER: Record<string, string> = {
   checking: 'Kontrollerar signeringen',
@@ -527,6 +534,8 @@ export function RestaurantSigning({ request, onSigned, returned, onReturnChecked
         polling()
         return
       }
+      // Starta om som misslyckades: den gamla rutan frågar inte längre, så bort med den.
+      if (latest.current.bankid) finish()
       setError(errorText(err, 'Signeringen blev inte klar.'))
     } finally {
       if (alive.current) setBusy(false)
@@ -545,13 +554,15 @@ export function RestaurantSigning({ request, onSigned, returned, onReturnChecked
   const showQr = SHOW_QR.has(bankid?.hint ?? '')
   const sameDevice = Boolean(bankid?.launched) || (mobile && !bankid?.otherDevice)
   const appHere = mobile && !bankid?.otherDevice
+  // Telefon utan token (signeringen togs upp igen): Öppna BankID går inte, Starta om i stället.
+  const restart = appHere && Boolean(bankid) && !bankid?.autoStartToken && showQr
 
   return (
     <div className="restaurant-signing">
       <CustomerSigner request={request} />
       {/* Alltid på sidan, så att skärmläsaren läser upp även den första texten. */}
       <p className="bankid-status" role="status" aria-live="polite">
-        {bankid && pendingText(bankid.hint, sameDevice, Boolean(bankid.launched))}
+        {bankid && (restart ? RESTART_TEXT : pendingText(bankid.hint, sameDevice, Boolean(bankid.launched)))}
         {checking && <span className="checking-dots" aria-hidden="true" />}
       </p>
       {bankid ? (
@@ -565,6 +576,11 @@ export function RestaurantSigning({ request, onSigned, returned, onReturnChecked
               onClick={() => setBankid((b) => (b ? { ...b, launched: true, otherDevice: false } : b))}>
               {appHere ? 'Öppna BankID' : 'Öppna BankID på den här enheten'}
             </a>
+          )}
+          {restart && (
+            <button type="button" className="btn primary square" disabled={busy} onClick={() => void start()}>
+              {busy ? 'Startar…' : 'Starta om'}
+            </button>
           )}
           {appHere && bankid.qr && showQr && (
             <button type="button" className="btn outline square"

@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
-  BANKID_RFA, POLL_GIVE_UP_MS, RETURN_CHECKS, RETURN_CHECK_MS, RestaurantSigning, SIGN_POLL_MS, SIGN_RESUME_MS, bankidLink, failedText, pendingText, sameName,
+  BANKID_RFA, POLL_GIVE_UP_MS, RESTART_TEXT, RETURN_CHECKS, RETURN_CHECK_MS, RestaurantSigning, SIGN_POLL_MS, SIGN_RESUME_MS, bankidLink, failedText, pendingText, sameName,
 } from './RestaurantSigning'
 import { ApiError, NetworkError } from '../../shared/api'
 import type { CateringRequest } from './cateringApi'
@@ -502,6 +502,64 @@ describe('RestaurantSigning on a phone', () => {
     expect(screen.getByRole('status')).toHaveTextContent('Starta BankID-appen och skanna QR-koden.')
     expect(screen.getByRole('link', { name: 'Öppna BankID på den här enheten' })).toHaveClass('outline')
     expect(screen.queryByRole('button', { name: 'BankID på en annan enhet' })).toBeNull()
+  })
+
+  it('resumed without a token (signingOpen): Starta om is the primary action, Avbryt stays, no Öppna BankID', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(iphone)
+    restaurantSignStatus.mockResolvedValue({ state: 'pending', hint: 'outstandingTransaction', qrData: 'q' })
+    restaurantSign.mockResolvedValue({ kind: 'bankid', qrData: 'q1', autoStartToken: 'tok2' })
+    render(<RestaurantSigning request={{ ...request, signingOpen: true }} onSigned={vi.fn()} returned={false} />)
+    const restart = await screen.findByRole('button', { name: 'Starta om' })
+    expect(restart).toHaveClass('primary')
+    expect(screen.getByRole('status')).toHaveTextContent(RESTART_TEXT)
+    expect(screen.queryByRole('link', { name: /Öppna BankID/ })).toBeNull()
+    expect(screen.getByRole('button', { name: 'BankID på en annan enhet' })).toHaveClass('outline')
+    expect(screen.getByRole('button', { name: 'Avbryt' })).toBeInTheDocument()
+    // Nothing starts on its own: the new order comes only from the tap.
+    await act(async () => { vi.advanceTimersByTime(SIGN_POLL_MS * 3) })
+    expect(restaurantSign).not.toHaveBeenCalled()
+    fireEvent.click(restart)
+    const link = await screen.findByRole('link', { name: 'Öppna BankID' })
+    expect(restaurantSign).toHaveBeenCalledTimes(1)
+    expect(link.getAttribute('href')).toContain('autostarttoken=tok2')
+    expect(screen.queryByRole('button', { name: 'Starta om' })).toBeNull()
+    expect(screen.getByRole('status')).toHaveTextContent('Starta BankID-appen.')
+  })
+
+  it('back from the app (iOS return) and still pending without a token: Starta om', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(iphone)
+    restaurantSignStatus.mockResolvedValue({ state: 'pending', hint: 'outstandingTransaction', qrData: 'q' })
+    render(<RestaurantSigning request={request} onSigned={vi.fn()} returned />)
+    for (let i = 1; i < RETURN_CHECKS; i++) {
+      await vi.waitFor(() => expect(restaurantSignStatus).toHaveBeenCalledTimes(i))
+      await act(async () => { vi.advanceTimersByTime(RETURN_CHECK_MS) })
+    }
+    expect(await screen.findByRole('button', { name: 'Starta om' })).toHaveClass('primary')
+    expect(screen.getByRole('button', { name: 'Avbryt' })).toBeInTheDocument()
+  })
+
+  it('Starta om that fails: the box goes, the error says what to do, Signera med BankID is back', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(iphone)
+    restaurantSignStatus.mockResolvedValue({ state: 'pending', hint: 'outstandingTransaction', qrData: 'q' })
+    restaurantSign.mockRejectedValue(new ApiError(409, 'countersign_expired', { fromServer: true }))
+    render(<RestaurantSigning request={{ ...request, signingOpen: true }} onSigned={vi.fn()} returned={false} />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Starta om' }))
+    expect(await screen.findByRole('alert')).toBeInTheDocument()
+    expect(screen.queryByRole('group', { name: 'Signera med BankID' })).toBeNull()
+    const calls = restaurantSignStatus.mock.calls.length
+    await act(async () => { vi.advanceTimersByTime(SIGN_POLL_MS * 4) })
+    expect(restaurantSignStatus.mock.calls.length).toBe(calls)
+    expect(screen.getByRole('button', { name: 'Signera med BankID' })).toBeInTheDocument()
+  })
+
+  it('a computer resumed without a token keeps the QR code, no Starta om', async () => {
+    restaurantSignStatus.mockResolvedValue({ state: 'pending', hint: 'outstandingTransaction', qrData: 'q' })
+    render(<RestaurantSigning request={{ ...request, signingOpen: true }} onSigned={vi.fn()} returned={false} />)
+    expect(await screen.findByAltText('QR-kod för BankID')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Starta om' })).toBeNull()
   })
 })
 

@@ -583,13 +583,14 @@ export function RestaurantSigning({ request, onSigned, returned, onReturnChecked
             </button>
           )}
           {appHere && bankid.qr && showQr && (
-            <button type="button" className="btn outline square"
+            <button type="button" className="btn outline square" disabled={busy}
               onClick={() => setBankid((b) => (b ? { ...b, launched: false, otherDevice: true } : b))}>
               BankID på en annan enhet
             </button>
           )}
+          {/* Starta om pågår: inget val förrän svaret kommit (annars skrivs valet över eller ordern blir kvar). */}
           {!checking && (
-            <button type="button" className="btn outline square" onClick={cancel}>Avbryt</button>
+            <button type="button" className="btn outline square" disabled={busy} onClick={cancel}>Avbryt</button>
           )}
         </div>
       ) : (

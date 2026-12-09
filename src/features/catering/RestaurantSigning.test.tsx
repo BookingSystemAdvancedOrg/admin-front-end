@@ -555,6 +555,22 @@ describe('RestaurantSigning on a phone', () => {
     expect(screen.getByRole('button', { name: 'Signera med BankID' })).toBeInTheDocument()
   })
 
+  it('while Starta om runs, BankID på en annan enhet and Avbryt wait for the answer', async () => {
+    vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(iphone)
+    restaurantSignStatus.mockResolvedValue({ state: 'pending', hint: 'outstandingTransaction', qrData: 'q' })
+    let answer: (v: unknown) => void = () => {}
+    restaurantSign.mockReturnValue(new Promise((r) => { answer = r }))
+    render(<RestaurantSigning request={{ ...request, signingOpen: true }} onSigned={vi.fn()} returned={false} />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Starta om' }))
+    expect(await screen.findByRole('button', { name: 'Startar…' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'BankID på en annan enhet' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Avbryt' })).toBeDisabled()
+    await act(async () => { answer({ kind: 'bankid', qrData: 'q1', autoStartToken: 'tok2' }) })
+    expect(await screen.findByRole('link', { name: 'Öppna BankID' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'BankID på en annan enhet' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Avbryt' })).toBeEnabled()
+  })
+
   it('a computer resumed without a token keeps the QR code, no Starta om', async () => {
     restaurantSignStatus.mockResolvedValue({ state: 'pending', hint: 'outstandingTransaction', qrData: 'q' })
     render(<RestaurantSigning request={{ ...request, signingOpen: true }} onSigned={vi.fn()} returned={false} />)

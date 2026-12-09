@@ -39,6 +39,12 @@ describe('errorText', () => {
     expect(errorText(server(401, 'Unauthorized', { code: 'unauthorized' }))).toMatch(/Logga in igen/)
   })
 
+  it('BankID inte aktiverad: Booqys sak, med Rapportera till Booqy', () => {
+    const info = describeError(server(503, 'signing_not_configured'), 'Signeringen blev inte klar.')
+    expect(info.text).toMatch(/^Signering med BankID är inte aktiverad än, Booqy slutför anslutningen\. Det är inte ert fel\./)
+    expect(info.actor).toBe('booqy')
+  })
+
   it('en sidas text som ber om en rapport får knappen Rapportera till Booqy', () => {
     const text = 'BankID tog inte emot det. Försök igen om en stund, eller rapportera det till Booqy.'
     expect(describeError(server(409, 'signing_x'), 'X.', { signing_x: text }).actor).toBe('booqy')
@@ -61,7 +67,7 @@ describe('errorText', () => {
   it('felen är korta och fria från teknikord', () => {
     const codes = ['network', 'unauthorized', 'forbidden', 'owner_only', 'tenant_inactive', 'feature_not_in_plan', 'plan_limit_reached',
       'dpa_version_outdated', 'dpa_required', 'changed_retry', 'too_many_requests', 'too_large', 'unsupported_fields', 'stripe_refused',
-      'no_stripe_account', 'no_tenant', 'timeout', 'route_not_found', 'invalid_json', 'stripe_unavailable', 'internal_error',
+      'no_stripe_account', 'signing_not_configured', 'no_tenant', 'timeout', 'route_not_found', 'invalid_json', 'stripe_unavailable', 'internal_error',
       'service_unavailable', 'required', 'invalid_request', 'invalid_value', 'not_found']
     for (const code of codes) {
       const text = errorText(server(code === 'network' ? 0 : 400, code, { code }), 'Kunde inte spara.')

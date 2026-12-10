@@ -58,6 +58,8 @@ export const UPDATED_FLAG_KEY = 'booqy-updated'
 export const CALL_TEXT_VIEW_KEY_PREFIX = 'booqy-samtal-sprak:'
 /** Bordsbeställningens osända rätter och vyn Karta/Lista, per plats. */
 export const TABLE_ORDER_DRAFT_KEY_PREFIX = 'booqy-bordsbestallning:'
+/** En BankID-signering som restaurangen startade i den här fliken, så en omladdning fortsätter fråga (per förfrågan). */
+export const CATERING_BANKID_KEY_PREFIX = 'booqy-catering-bankid:'
 /** IndexedDB-databasen för insläpp vid dörren, en per tillfälle (CONTRACTS.md 10). */
 export const EVENT_SCAN_KEY_PREFIX = STORAGE_KEYS.EVENT_SCAN_KEY_PREFIX
 
@@ -222,6 +224,14 @@ export const STORAGE_REGISTRY: readonly StorageEntry[] = [
     setBy: 'Booqy (Beställningar, Ny bordsbeställning)',
     purpose: 'Rätter du har tryckt in men inte skickat än, bordet och gästens namn om du skrev ett, så att du kan fortsätta där du var. Och om bordsväljaren visar Karta eller Lista. Inga betalningsuppgifter.',
     lifetime: 'Tills beställningen skickas, högst 12 timmar',
+    category: 'nödvändig',
+  },
+  {
+    name: `${CATERING_BANKID_KEY_PREFIX}{förfrågan}`,
+    kind: 'sessionStorage',
+    setBy: 'Booqy (Catering, Signera med BankID)',
+    purpose: 'Att du har startat en signering med BankID och när, så att sidan fortsätter vänta på BankID-appen om du laddar om den.',
+    lifetime: 'Tills signeringen är klar eller avbruten, högst några minuter, eller fliken stängs',
     category: 'nödvändig',
   },
   {

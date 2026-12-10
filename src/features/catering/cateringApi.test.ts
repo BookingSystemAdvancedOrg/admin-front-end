@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ApiError } from '../../shared/api'
 import {
   addDaysIso, cleaningFeeOre, defaultInvoiceDue, defaultValidUntil, errorText, estimateTrays, lastBindingDay, lastSignDay, offerBody, offerFromRequest,
@@ -9,6 +9,10 @@ import type { CateringRequest } from './cateringApi'
 describe('errorText for signing', () => {
   it('names a sign method the signing service has not switched on', () => {
     expect(errorText(new ApiError(409, 'signing_authentication_to_sign_method_disabled'))).toMatch(/Signering med BankID är inte påslagen/)
+  })
+
+  it('invalidParameters from BankID is Booqy\'s error, with Rapportera till Booqy', () => {
+    expect(errorText(new ApiError(409, 'signing_invalidParameters', { fromServer: true }))).toMatch(/Felet ligger hos Booqy, inte hos er\..*Rapportera till Booqy/)
   })
 
   it('explains any other refusal from the signing service', () => {
@@ -195,5 +199,45 @@ describe('review fixes: the 90-day cap and the invoice date after the last signi
     expect(errorText(dueErr)).toContain('Fakturan ska vara betald senast måste vara efter')
     const capErr = new ApiError(400, 'validUntil must be at most 90 days from today', { field: 'validUntil', code: 'invalid_value', fromServer: true })
     expect(errorText(capErr)).toContain('högst 90 dagar fram')
+  })
+})
+
+describe('restaurantSignStatus (BankID poll, once a second)', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs()
+    vi.unstubAllGlobals()
+    vi.doUnmock('../auth/cognito')
+  })
+
+  it('is quiet: no busy bar and no data-changed event, so the page does not refetch every second', async () => {
+    vi.resetModules()
+    vi.stubEnv('VITE_API_BASE_URL', 'https://api.example.com')
+    vi.doMock('../auth/cognito', () => ({
+      AuthUnavailableError: class extends Error {},
+      getAccessToken: () => Promise.resolve('tok'),
+      refreshAfterUnauthorized: () => Promise.resolve(null),
+    }))
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ state: 'pending', hint: 'outstandingTransaction' }), { status: 200 }))
+    vi.stubGlobal('fetch', fetchMock)
+    const api = await import('../../shared/api')
+    const busy = await import('../../shared/motion/busy')
+    const { restaurantSign, restaurantSignStatus } = await import('./cateringApi')
+    const start = vi.spyOn(busy, 'busyStart')
+    const changed = vi.fn()
+    window.addEventListener(api.DATA_CHANGED_EVENT, changed)
+
+    await expect(restaurantSignStatus('loc-1', 'req-1')).resolves.toMatchObject({ state: 'pending' })
+    await restaurantSignStatus('loc-1', 'req-1', true)
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    expect(String((fetchMock.mock.calls[0] as unknown[])[0])).toMatch(/\/restaurant-sign\/status$/)
+    // Every other poll only wants a new QR code (BankID collect every 2 s).
+    expect(String((fetchMock.mock.calls[1] as unknown[])[0])).toMatch(/\/restaurant-sign\/status\?qr=1$/)
+    expect(start).not.toHaveBeenCalled()
+    expect(changed).not.toHaveBeenCalled()
+
+    // The start call stays a normal write (busy bar on).
+    await restaurantSign('loc-1', 'req-1')
+    expect(start).toHaveBeenCalledTimes(1)
+    window.removeEventListener(api.DATA_CHANGED_EVENT, changed)
   })
 })

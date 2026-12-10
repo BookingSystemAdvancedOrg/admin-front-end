@@ -1,5 +1,5 @@
 import { errorText as commonError } from '../../shared/errors'
-import { ApiError, apiFetch, isApiConfigured } from '../../shared/api'
+import { ApiError, NetworkError, apiFetch, isApiConfigured } from '../../shared/api'
 import { withBusy } from '../../shared/motion/busy'
 import type { PaidWith, RefundFailure } from '../../shared/paidWith'
 import type { ImageFocus } from '../meny/imageFocus'
@@ -225,6 +225,8 @@ export function offerStep(r: Pick<CateringRequest, 'status' | 'currentOfferVersi
 /** Vem som har signerat den aktuella offertversionen. */
 export interface SignerState {
   name?: string
+  /** BankID: personnumret med de fyra sista dolda (bara personalens vy). */
+  personalNumberMasked?: string
   role?: string
   method?: string
   signedAt?: string
@@ -364,6 +366,8 @@ export interface CateringRequest extends RequestSummary {
   signature?: { name: string; personalNumberMasked?: string; signedAt: string; documentHash?: string; method?: string;
     role?: string; pdfSha256?: string }
   signing?: { offerVersion: number; pdfSha256?: string; restaurant?: SignerState; customer?: SignerState }
+  /** Restaurangens BankID-order (under 3 minuter gammal) är fortfarande öppen: fråga status en gång. */
+  signingOpen?: boolean
   signedPdfKey?: string
   stripeInvoiceId?: string
   invoiceNumber?: string
@@ -753,11 +757,17 @@ export function documentLink(locationId: string, requestId: string, docId: 'offe
   return apiFetch(`${req(locationId, requestId)}/documents/${docId}`)
 }
 
+/**
+ * Svaret på restaurant-sign. state signed: restaurangens förra BankID-order
+ * var redan signerad i appen men aldrig hämtad, servern registrerade den nu.
+ */
 export interface SignStart {
-  kind: 'bankid' | 'redirect'
+  kind?: 'bankid' | 'redirect'
   url?: string
   qrData?: string
   autoStartToken?: string
+  state?: 'signed'
+  request?: CateringRequest
 }
 
 export interface SignPoll {
@@ -772,8 +782,31 @@ export function restaurantSign(locationId: string, requestId: string): Promise<S
   return apiFetch(`${req(locationId, requestId)}/restaurant-sign`, { method: 'POST' })
 }
 
-export function restaurantSignStatus(locationId: string, requestId: string): Promise<SignPoll> {
-  return apiFetch(`${req(locationId, requestId)}/restaurant-sign/status`, { method: 'POST' })
+/**
+ * Statusfrågan (en gång i sekunden medan BankID pågår) är tyst: ingen strimma
+ * och ingen DATA_CHANGED_EVENT, annars hämtar hela sidan om varje sekund.
+ * Den signerade förfrågan kommer tillbaka i svaret (request).
+ */
+/** A status question that hangs (dropped mobile connection) gives up after this long, as a lost answer. */
+export const SIGN_STATUS_TIMEOUT_MS = 10_000
+
+export function restaurantSignStatus(locationId: string, requestId: string, qrOnly = false): Promise<SignPoll> {
+  // qrOnly: varannan fråga vill bara ha en ny QR-kod (BankID: collect var 2:a sekund). Ett äldre API ignorerar den.
+  const ctrl = new AbortController()
+  let timer: ReturnType<typeof setTimeout> | undefined
+  // Times out as a NetworkError (status 0): the poll's retries and its 30 s give-up apply.
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      // Reject first: the aborted fetch rejects at once too, and the race takes the first answer.
+      reject(new NetworkError())
+      ctrl.abort()
+    }, SIGN_STATUS_TIMEOUT_MS)
+  })
+  const call = apiFetch<SignPoll>(`${req(locationId, requestId)}/restaurant-sign/status${qrOnly ? '?qr=1' : ''}`,
+    { method: 'POST', quiet: true, signal: ctrl.signal })
+  // The aborted fetch rejects too: the timeout has already answered.
+  call.catch(() => undefined)
+  return Promise.race([call, timeout]).finally(() => clearTimeout(timer))
 }
 
 /** Portioner i ett bleck (GN-bleck), för uppskattningen (som servern, shared/catering.py). */
@@ -986,6 +1019,8 @@ const ERRORS: Record<string, string> = {
   countersign_expired: 'Tiden att signera har gått ut. Gör en ny version och skicka den till kunden.',
   invoice_due_passed: 'Fakturadatumet har passerat. Gör en ny version med ett senare datum.',
   catering_closed_day: 'Restaurangen har stängt den dagen. Välj en annan dag.',
+  signing_invalidParameters: 'BankID tog inte emot signeringen. Felet ligger hos Booqy, inte hos er. Försök igen, eller tryck Rapportera till Booqy.',
+  signing_in_progress: 'En BankID-signering pågår redan, till exempel i en annan flik. Slutför den i BankID-appen eller tryck Avbryt och försök igen.',
   signing_alreadyInProgress: 'En BankID-signering pågår redan. Avbryt den i BankID-appen och försök igen.',
   signing_document_timedout: 'Tiden för att signera tog slut. Gör en ny version av offerten.',
   signing_document_canceled: 'Den här versionen av offerten kan inte signeras längre. Gör en ny version av offerten.',

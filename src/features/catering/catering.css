@@ -290,6 +290,38 @@
   gap: 12px;
 }
 
+.restaurant-signing .bankid-box:focus {
+  outline: none;
+}
+
+.restaurant-signing .bankid-status {
+  margin: 0;
+}
+
+/* Tom medan ingen signering pågår: kvar för skärmläsaren, tar ingen plats. */
+.restaurant-signing .bankid-status:empty {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+/* Vem som signerade för kunden, och en mjuk varning om fel namn. */
+.restaurant-signing .bankid-signer p {
+  margin: 0;
+}
+
+.restaurant-signing .bankid-signer {
+  display: grid;
+  gap: 4px;
+}
+
+.restaurant-signing .bankid-signer-hint {
+  color: var(--muted);
+  font-size: 0.9em;
+}
+
 .restaurant-signing .bankid-qr {
   width: 200px;
   height: 200px;

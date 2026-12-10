@@ -50,7 +50,8 @@ export const CATERING_ALERT_KEY = 'booqy-catering-alert'
 /** Cateringförfrågningar som en flik redan har larmat om, delat mellan flikarna (per plats). */
 export const CATERING_PINGED_KEY_PREFIX = 'booqy-catering-pinged:'
 export const NAV_CLOSED_KEY = 'booqy-nav-closed'
-export const SAMPLE_DATA_KEY = 'booqy-sample-data'
+/** Äldre sparat val för exempeldata; tas bort vid start och sparas inte längre. */
+export const LEGACY_SAMPLE_DATA_KEY = 'booqy-sample-data'
 /** 2D eller 3D på bordskartan i Bokningar, per enhet. */
 export const FLOOR_VIEW_KEY = 'booqy-floor-view'
 export const STATISTIK_OPEN_KEY_PREFIX = 'booqy-statistik-open:'
@@ -192,14 +193,6 @@ export const STORAGE_REGISTRY: readonly StorageEntry[] = [
     setBy: 'Booqy',
     purpose: 'Om bordskartan i Bokningar visas i 2D eller 3D på den här enheten. Sparas bara när du byter. Inga personuppgifter.',
     lifetime: 'Tills du rensar webbläsaren',
-    category: 'nödvändig',
-  },
-  {
-    name: SAMPLE_DATA_KEY,
-    kind: 'localStorage',
-    setBy: 'Booqy',
-    purpose: 'Att du valt att se Översikten med exempeldata i stället för restaurangens riktiga siffror. Inga personuppgifter.',
-    lifetime: 'Tills du stänger av det eller rensar webbläsaren',
     category: 'nödvändig',
   },
   {

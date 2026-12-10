@@ -1,7 +1,7 @@
 import type { Reservation } from '../bokningar/bookingsApi'
 import type { Order } from '../bestallningar/ordersApi'
 import type { RequestSummary } from '../catering/cateringApi'
-import { SAMPLE_DATA_KEY } from '../../shared/storageRegistry'
+import { LEGACY_SAMPLE_DATA_KEY } from '../../shared/storageRegistry'
 
 /**
  * Exempeldata för Översikten: en fullsatt kväll på en påhittad restaurang,
@@ -171,19 +171,24 @@ export function sampleData(date: string): SampleData {
 
 /* --- Valet att se exempel, sparat i webbläsaren ---------------------------- */
 
+/**
+ * Valet gäller bara i den här fliken tills sidan laddas om: det sparas
+ * aldrig, så ingen fastnar med exempelsiffror när riktiga bokningar kommer.
+ * Översikt och Statistik delar valet medan man byter sida.
+ */
+let sampleOn = false
+
+/** Äldre versioner sparade valet i webbläsaren; det tas bort direkt. */
+try {
+  localStorage.removeItem(LEGACY_SAMPLE_DATA_KEY)
+} catch {
+  /* privat läge utan lagring */
+}
+
 export function sampleModeOn(): boolean {
-  try {
-    return localStorage.getItem(SAMPLE_DATA_KEY) === '1'
-  } catch {
-    return false
-  }
+  return sampleOn
 }
 
 export function setSampleMode(on: boolean) {
-  try {
-    if (on) localStorage.setItem(SAMPLE_DATA_KEY, '1')
-    else localStorage.removeItem(SAMPLE_DATA_KEY)
-  } catch {
-    /* privat läge utan lagring: valet gäller tills sidan laddas om */
-  }
+  sampleOn = on
 }

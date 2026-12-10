@@ -27,6 +27,8 @@ import {
 import { resetTenantStore } from '../../shared/tenant'
 import { resetMotion } from '../../shared/motion/MotionScope'
 import { forgetOrderAlerts } from '../../shared/orderAlert/store'
+import { setSampleMode } from '../oversikt/sample'
+import { clearInsightsCache } from '../statistik/insightsApi'
 
 // Mock-inloggningen (bara i npm run dev) har ingen riktig Cognito-session, så
 // den ges ägarrollen (den högsta en restauranganvändare kan ha) för att kunna
@@ -155,6 +157,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     resetTenantStore()
     resetMotion()
     forgetOrderAlerts()
+    // Exempeldata och sparad statistik hör till den som loggade ut.
+    setSampleMode(false)
+    clearInsightsCache()
     pendingChallenge.current = null
     setHasPendingNewPassword(false)
     setEmail(null)

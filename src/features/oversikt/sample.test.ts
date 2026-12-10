@@ -1,8 +1,8 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { SAMPLE_TABLE_LABELS, sampleData, sampleModeOn, setSampleMode } from './sample'
 import { activeOrders, bookingsToday, revenueToday, todoQueue } from './overview'
 import { tableNames } from '../../shared/tables'
-import { SAMPLE_DATA_KEY } from '../../shared/storageRegistry'
+import { LEGACY_SAMPLE_DATA_KEY } from '../../shared/storageRegistry'
 
 describe('sample data for Översikt', () => {
   const data = sampleData('2026-10-21')
@@ -40,15 +40,23 @@ describe('sample data for Översikt', () => {
   })
 
   describe('the choice', () => {
-    afterEach(() => localStorage.removeItem(SAMPLE_DATA_KEY))
+    afterEach(() => setSampleMode(false))
 
-    it('is off until chosen and remembered once chosen', () => {
+    it('is off until chosen and never stored in the browser', () => {
       expect(sampleModeOn()).toBe(false)
       setSampleMode(true)
       expect(sampleModeOn()).toBe(true)
+      expect(localStorage.getItem(LEGACY_SAMPLE_DATA_KEY)).toBeNull()
       setSampleMode(false)
       expect(sampleModeOn()).toBe(false)
-      expect(localStorage.getItem(SAMPLE_DATA_KEY)).toBeNull()
+    })
+
+    it('a choice stored by an older version is dropped and ignored', async () => {
+      localStorage.setItem(LEGACY_SAMPLE_DATA_KEY, '1')
+      vi.resetModules()
+      const fresh = await import('./sample')
+      expect(fresh.sampleModeOn()).toBe(false)
+      expect(localStorage.getItem(LEGACY_SAMPLE_DATA_KEY)).toBeNull()
     })
   })
 })

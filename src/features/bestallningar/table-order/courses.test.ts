@@ -56,6 +56,13 @@ describe('courses', () => {
     expect(defaultHold(['desserts'], tab([item({ course: 'mains', state: 'void' })])).desserts).toBe(false)
   })
 
+  it('sends desserts once the mains are ready, as mains follow starters', () => {
+    const served = tab([item({ course: 'mains' })], [{ round: 1, tickets: [{ stationId: 'kok', stationName: 'Kök', status: 'ready' }] }])
+    expect(defaultHold(['desserts'], served).desserts).toBe(false)
+    const cooking = tab([item({ course: 'mains' })], [{ round: 1, tickets: [{ stationId: 'kok', stationName: 'Kök', status: 'preparing' }] }])
+    expect(defaultHold(['desserts'], cooking).desserts).toBe(true)
+  })
+
   it('sums held items per course', () => {
     const t = tab([
       item({ itemId: 'a', course: 'mains', state: 'held', quantity: 2 }),

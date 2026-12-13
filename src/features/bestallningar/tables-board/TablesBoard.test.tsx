@@ -142,6 +142,22 @@ describe('TablesBoard', () => {
     expect(api.sendHeld).toHaveBeenCalledTimes(1)
   })
 
+  it('a write on one table never drops a tap on another', async () => {
+    const other = tab({ tabId: 'b'.repeat(32), tableId: 't7', tableLabel: '7' })
+    api.listTabs.mockResolvedValue(response([tab(), other], {
+      tables: TABLES.map((t) => (t.tableId === 't7' ? { ...t, tabId: other.tabId } : t)),
+    }))
+    const pending: ((v: unknown) => void)[] = []
+    api.sendHeld.mockImplementation(() => new Promise((r) => { pending.push(r) }))
+    renderBoard()
+    const buttons = await screen.findAllByRole('button', { name: /Skicka varmrätt/ })
+    expect(buttons).toHaveLength(2)
+    fireEvent.click(buttons[0])
+    fireEvent.click(buttons[1])
+    expect(api.sendHeld).toHaveBeenCalledTimes(2)
+    expect(api.sendHeld.mock.calls.map((c) => c[1])).toEqual(['a'.repeat(32), 'b'.repeat(32)])
+  })
+
   it('closes after the guest paid in the POS, and Ångra reopens it', async () => {
     const user = userEvent.setup()
     const noneHeld = tab({ items: [item({ itemId: 's1' })] })
@@ -214,6 +230,21 @@ describe('TablesBoard', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Flytta till bord 7' }))
     expect(api.moveTab).toHaveBeenCalledWith('loc-1', 'a'.repeat(32), { requestId: 'r'.repeat(32), expectedVersion: 3, tableId: 't7' })
     expect(await screen.findByText('Flyttad till Bord 7')).toBeInTheDocument()
+  })
+
+  it('never moves onto a table where another party is seated', async () => {
+    const user = userEvent.setup()
+    const seated = { reservationId: 'r9', name: 'Lisa Ek', partySize: 2, startTime: '18:00', endTime: '20:00', status: 'arrived' as const }
+    api.listTabs.mockResolvedValue(response([tab()], {
+      tables: [...TABLES, { tableId: 't9', label: '9', seats: 2, floorId: 'f', floorName: 'Matsal', tabId: null, guest: seated }],
+    }))
+    renderBoard()
+    await user.click(await screen.findByRole('button', { name: 'Visa Bord 3' }))
+    await user.click(screen.getByRole('button', { name: /^Mer/ }))
+    await user.click(screen.getByRole('button', { name: 'Flytta' }))
+    const dialog = screen.getByRole('dialog', { name: 'Flytta Bord 3' })
+    expect(within(dialog).getByRole('radio', { name: /9/ })).toBeDisabled()
+    expect(within(dialog).getByRole('radio', { name: /7/ })).toBeEnabled()
   })
 
   it('names both tables of a move round in the detail', async () => {

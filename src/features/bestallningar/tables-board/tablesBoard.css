@@ -709,6 +709,10 @@
   font: inherit;
 }
 
+.move-table:disabled {
+  opacity: 0.45;
+}
+
 .move-table.booked {
   background: color-mix(in srgb, var(--warning) 18%, var(--glass-surface));
 }

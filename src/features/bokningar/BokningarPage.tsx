@@ -11,8 +11,8 @@ import { currentLocation, hasFeature, useTenant } from '../../shared/tenant'
 import { useSupport } from '../../shared/support'
 import { canOpen } from '../../shared/access'
 import { DROP_IN_PATH } from '../bestallningar/table-order/links'
-import { listTabs, TAB_POLL_MS } from '../bestallningar/table-order/tableOrderApi'
-import type { TabsResponse } from '../bestallningar/table-order/types'
+import { listTabs, pollVersion, TAB_POLL_MS } from '../bestallningar/table-order/tableOrderApi'
+import type { Tab, TabsResponse } from '../bestallningar/table-order/types'
 import { orderActionFor, seatedNow } from './orderAction'
 import type { OrderAction } from './orderAction'
 import { matchesBooking } from './search'
@@ -233,11 +233,21 @@ export default function BokningarPage() {
   // Igår också: strax efter midnatt sitter kvällens gäster kvar.
   const wantTabs = Boolean(locationId) && takesOrders && (date === today || date === addDays(today, -1))
   const [tabs, setTabs] = useState<{ loc: string; data: TabsResponse } | null>(null)
-  const fetchTabs = useCallback(async () => {
+  /** Polls with sinceVersion (as the board): an unchanged list costs no reads. `full` asks for the whole list. */
+  const tabPoll = useRef<{ loc?: string; version?: number; at: number; tabs?: Tab[]; asked: number; applied: number }>({ at: 0, asked: 0, applied: 0 })
+  const fetchTabs = useCallback(async (full = false) => {
     if (!locationId) return
+    const p = tabPoll.current
+    if (full || p.loc !== locationId) Object.assign(p, { loc: locationId, version: undefined, tabs: undefined })
+    const mine = ++p.asked
     try {
-      const res = await listTabs(locationId)
-      if (!('unchanged' in res)) setTabs({ loc: locationId, data: res })
+      const res = await listTabs(locationId, pollVersion(p.version, p.tabs, p.at))
+      // An older reply landing after a newer one would bring back what is gone.
+      if (mine < p.applied || p.loc !== locationId) return
+      p.applied = mine
+      if ('unchanged' in res) return
+      Object.assign(p, { version: res.version, tabs: res.tabs, at: Date.now() })
+      setTabs({ loc: locationId, data: res })
     } catch {
       return false
     }
@@ -245,7 +255,7 @@ export default function BokningarPage() {
   useEffect(() => {
     if (wantTabs) void fetchTabs()
   }, [wantTabs, fetchTabs])
-  useLiveRefresh(fetchTabs, { enabled: wantTabs, everyMs: TAB_POLL_MS })
+  useLiveRefresh(() => fetchTabs(), { enabled: wantTabs, everyMs: TAB_POLL_MS })
   const tabData = tabs && tabs.loc === locationId ? tabs.data : null
   const orderFor = (r: Reservation): OrderAction | null =>
     takesOrders && r.status === 'arrived' && (r.date === today || seatedNow(r, tabData)) ? orderActionFor(r, tabData) : null
@@ -258,7 +268,7 @@ export default function BokningarPage() {
       replace(await changeStatus(locationId, r.reservationId, 'arrived'))
       setJustArrived(r.reservationId)
       setGuided(r.reservationId)
-      if (wantTabs) void fetchTabs()
+      if (wantTabs) void fetchTabs(true)
     } catch (err) {
       setRowError(`${r.customerName || 'Gäst'}: ${errorMessage(err, 'Anlänt sparades inte.')}`)
       void fetchList(true)

@@ -102,7 +102,11 @@ export interface ExtendOption {
  */
 export function extendOptions(guest: TableGuest, w: HoldWindow, now: number, nextStartsAt?: string | null): ExtendOption[] {
   const m = /^(\d{1,2}):(\d{2})/.exec(guest.endTime)
-  const endMin = m ? Number(m[1]) * 60 + Number(m[2]) : NaN
+  const s = /^(\d{1,2}):(\d{2})/.exec(guest.startTime)
+  const ended = m ? Number(m[1]) * 60 + Number(m[2]) : NaN
+  const startMin = s ? Number(s[1]) * 60 + Number(s[2]) : NaN
+  // An end at or before the start is after midnight (23:00-00:30): no later end exists on the server.
+  const endMin = ended <= startMin ? ended + 24 * 60 : ended
   const next = nextStartsAt ? Date.parse(nextStartsAt) : NaN
   return EXTEND_STEPS.map((minutes) => {
     const to = endMin + minutes

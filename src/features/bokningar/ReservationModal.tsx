@@ -665,7 +665,13 @@ export function ReservationModal({
 const canMoveTables = (r: Reservation) => r.status !== 'arrived' || r.source === 'walk_in'
 
 const toMinute = (clock: string) => Number(clock.slice(0, 2)) * 60 + Number(clock.slice(3, 5))
-const toClock = (m: number) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`
+const toClock = (m: number) => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`
+/** The booking's end in minutes from its start day's midnight: an end at or before the start is after midnight. */
+const endMinute = (startTime: string, endTime: string) => {
+  const start = toMinute(startTime)
+  const end = toMinute(endTime)
+  return end <= start ? end + 24 * 60 : end
+}
 
 /** "1 tim 30 min (Lunchbuffé) · kan förlängas 30 min" */
 function ruleText(r: Reservation): string {
@@ -692,16 +698,18 @@ function ExtendPanel({
   onSaved: (r: Reservation) => void
   onCancel: () => void
 }) {
-  const rule = r.bookingRule ?? { durationMinutes: toMinute(r.endTime) - toMinute(r.startTime), extensionAllowed: false, maxExtensionMinutes: 0 }
   const start = toMinute(r.startTime)
-  const current = toMinute(r.endTime)
+  // Past midnight counts on: 23:00-00:30 ends at 24:30, never before its start.
+  const current = endMinute(r.startTime, r.endTime)
+  const rule = r.bookingRule ?? { durationMinutes: current - start, extensionAllowed: false, maxExtensionMinutes: 0 }
   const allowedEnd = start + rule.durationMinutes + (rule.extensionAllowed ? rule.maxExtensionMinutes : 0)
   const last = Math.min(23 * 60 + 45, Math.max(current, allowedEnd) + 120)
   const options: number[] = []
   for (let m = start + 15; m <= last; m += 15) options.push(m)
   if (!options.includes(current)) options.push(current)
   options.sort((a, b) => a - b)
-  const [end, setEnd] = useState(() => Math.min(Math.max(current, allowedEnd), last))
+  // Never starts on a shorter end than booked (a booking ending after 23:45 has nothing later to offer).
+  const [end, setEnd] = useState(() => Math.max(current, Math.min(Math.max(current, allowedEnd), last)))
   const [override, setOverride] = useState(false)
   const [serverSaysOverride, setServerSaysOverride] = useState(false)
   const [busy, setBusy] = useState(false)

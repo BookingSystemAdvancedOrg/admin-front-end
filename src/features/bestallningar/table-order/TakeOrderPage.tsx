@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { serverNow } from './serverClock'
 import type { CSSProperties, ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
@@ -120,6 +121,8 @@ export default function TakeOrderPage() {
   const { sub } = useAuth()
   const { locationId: realLocation, resolving } = useLocationId(sub)
   const locationId = realLocation ?? (isApiConfigured() ? null : MOCK_LOCATION)
+  // Unsent dishes are each waiter's own: a shared tablet never hands one person's cart to the next.
+  const draftAt = useCallback((loc: string) => (sub ? `${loc}:${sub}` : loc), [sub])
   const { tenant } = useTenant()
   const isOwner = tenant?.role === 'owner_user'
   // Without bookings nobody can be marked arrived: every table takes an order.
@@ -138,7 +141,7 @@ export default function TakeOrderPage() {
   const [floors, setFloors] = useState<Floor[] | null>(null)
   const [loadError, setLoadError] = useState(false)
   const [menuError, setMenuError] = useState(false)
-  const [now, setNow] = useState(() => Date.now())
+  const [now, setNow] = useState(() => serverNow())
 
   const [lines, setLines] = useState<CartLine[]>([])
   const [holdOverride, setHoldOverride] = useState<Partial<Record<Course, boolean>>>({})
@@ -195,10 +198,17 @@ export default function TakeOrderPage() {
 
   /* --- Data ---------------------------------------------------------------- */
 
+  /** Poll replies in order: the number of the last request sent, and of the last answer taken. */
+  const pollAsked = useRef(0)
+  const pollApplied = useRef(0)
   const refresh = useCallback(async () => {
     if (!locationId) return
     try {
+      const mine = ++pollAsked.current
       const res = await listTabs(locationId, pollVersion(version.current, lastFull.current.tabs, lastFull.current.at))
+      // An older reply landing after a newer one (or after a write) would bring back what is gone.
+      if (mine < pollApplied.current) return
+      pollApplied.current = mine
       if ('unchanged' in res) return
       version.current = res.version
       lastFull.current = { at: Date.now(), tabs: res.tabs }
@@ -223,8 +233,8 @@ export default function TakeOrderPage() {
     lastLocation.current = locationId
     version.current = undefined
     // Phones and tablets in portrait: the list (a whole floor plan is small there) unless the waiter chose the map.
-    setPickerView(loadPickerView(locationId, window.innerWidth < 900 ? 'lista' : 'karta'))
-    setDraft(loadDraft(locationId))
+    setPickerView(loadPickerView(draftAt(locationId), window.innerWidth < 900 ? 'lista' : 'karta'))
+    setDraft(loadDraft(draftAt(locationId)))
     void refresh()
     let cancelled = false
     getTabMenu(locationId).then(
@@ -238,7 +248,7 @@ export default function TakeOrderPage() {
     return () => {
       cancelled = true
     }
-  }, [locationId, refresh])
+  }, [locationId, refresh, draftAt])
 
   // The table picker and the open order follow other waiters live (5 s, visible tab only).
   useLiveRefresh(refresh, { enabled: Boolean(locationId), everyMs: TAB_POLL_MS })
@@ -249,7 +259,7 @@ export default function TakeOrderPage() {
   )
 
   useEffect(() => {
-    const id = window.setInterval(() => setNow(Date.now()), 30_000)
+    const id = window.setInterval(() => setNow(serverNow()), 30_000)
     return () => window.clearInterval(id)
   }, [])
 
@@ -386,7 +396,7 @@ export default function TakeOrderPage() {
     p.tabId && tabs.some((t) => t.tabId === p.tabId) ? addToTabPath(p.tabId) : newOrderPath(p.tableId, p.reservationId)
 
   function drop() {
-    if (locationId) clearDraft(locationId)
+    if (locationId) clearDraft(draftAt(locationId))
     dirty.current = false
     setDraft(null)
     setLines([])
@@ -446,7 +456,7 @@ export default function TakeOrderPage() {
 
   function changeView(v: PickerView) {
     setPickerView(v)
-    if (locationId) savePickerView(locationId, v)
+    if (locationId) savePickerView(draftAt(locationId), v)
   }
 
   /* --- Cart ---------------------------------------------------------------- */
@@ -458,7 +468,7 @@ export default function TakeOrderPage() {
 
   useEffect(() => {
     if (!locationId || !dirty.current) return
-    saveDraft(locationId, {
+    saveDraft(draftAt(locationId), {
       tableId: bound?.tableId ?? null,
       tabId: bound?.tabId ?? null,
       ...(bound ? { reservationId: bound.reservationId, who: bound.name, tableLabel: bound.tableLabel } : {}),
@@ -467,7 +477,7 @@ export default function TakeOrderPage() {
       lines,
       holds: holdOverride,
     })
-  }, [locationId, lines, holdOverride, covers, guestName, bound])
+  }, [locationId, lines, holdOverride, covers, guestName, bound, draftAt])
 
   // The cart follows Meny: new prices and stations, sold out or deleted dishes
   // leave with a notice. Not while a failed send waits for Försök igen: that
@@ -600,7 +610,7 @@ export default function TakeOrderPage() {
       setBound((b) => (b && rest.length > 0 ? { ...b, tabId: result.tab.tabId } : null))
       setHoldOverride({})
       if (rest.length === 0) {
-        clearDraft(locationId)
+        clearDraft(draftAt(locationId))
         dirty.current = false
       }
       setSheetOpen(false)
@@ -658,6 +668,7 @@ export default function TakeOrderPage() {
   }
 
   function mergeTab(next: Tab) {
+    pollApplied.current = ++pollAsked.current
     setData((d) => {
       if (!d) return d
       const others = d.tabs.filter((t) => t.tabId !== next.tabId)
@@ -665,7 +676,8 @@ export default function TakeOrderPage() {
         ...d,
         tabs: next.status === 'open' ? [...others, next] : others,
         tables: d.tables.map((t) =>
-          t.tableId === next.tableId ? { ...t, tabId: next.status === 'open' ? next.tabId : null }
+          // A parked (Ej betald) order has left its table: it never takes it back.
+          t.tableId === next.tableId && next.status === 'open' && !next.parkedAt ? { ...t, tabId: next.tabId }
             : t.tabId === next.tabId ? { ...t, tabId: null } : t),
       }
     })

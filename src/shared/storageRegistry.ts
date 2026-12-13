@@ -57,7 +57,7 @@ export const FLOOR_VIEW_KEY = 'booqy-floor-view'
 export const STATISTIK_OPEN_KEY_PREFIX = 'booqy-statistik-open:'
 export const UPDATED_FLAG_KEY = 'booqy-updated'
 export const CALL_TEXT_VIEW_KEY_PREFIX = 'booqy-samtal-sprak:'
-/** Bordsbeställningens osända rätter och vyn Karta/Lista, per plats. */
+/** Bordsbeställningens osända rätter och vyn Karta/Lista, per plats och person. */
 export const TABLE_ORDER_DRAFT_KEY_PREFIX = 'booqy-bordsbestallning:'
 /** En BankID-signering som restaurangen startade i den här fliken, så en omladdning fortsätter fråga (per förfrågan). */
 export const CATERING_BANKID_KEY_PREFIX = 'booqy-catering-bankid:'
@@ -212,7 +212,7 @@ export const STORAGE_REGISTRY: readonly StorageEntry[] = [
     category: 'nödvändig',
   },
   {
-    name: `${TABLE_ORDER_DRAFT_KEY_PREFIX}{plats}`,
+    name: `${TABLE_ORDER_DRAFT_KEY_PREFIX}{plats}:{person}`,
     kind: 'localStorage',
     setBy: 'Booqy (Beställningar, Ny bordsbeställning)',
     purpose: 'Rätter du har tryckt in men inte skickat än, bordet och gästens namn om du skrev ett, så att du kan fortsätta där du var. Och om bordsväljaren visar Karta eller Lista. Inga betalningsuppgifter.',

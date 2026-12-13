@@ -22,6 +22,7 @@ import {
   mockSend,
   mockVoid,
 } from './tableOrderMock'
+import { noteServerTime } from './serverClock'
 import type { Course, HeldEdit, NewItem, SendResult, Tab, TabMenu, TabsResponse, VoidReason } from './types'
 
 export { mockSentRounds } from './tableOrderMock'
@@ -104,7 +105,11 @@ export function listTabs(
 ): Promise<TabsResponse | { unchanged: true; version: number }> {
   if (!isApiConfigured()) return mockList(sinceVersion)
   const q = sinceVersion !== undefined ? `?version=${sinceVersion}` : ''
-  return apiFetch(`${base(locationId)}${q}`)
+  const sentAt = Date.now()
+  return apiFetch<TabsResponse | { unchanged: true; version: number }>(`${base(locationId)}${q}`).then((res) => {
+    if (!('unchanged' in res)) noteServerTime(res.serverTime, sentAt)
+    return res
+  })
 }
 
 export function getTab(locationId: string, tabId: string): Promise<Tab> {

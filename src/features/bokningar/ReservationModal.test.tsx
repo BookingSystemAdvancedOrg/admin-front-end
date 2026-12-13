@@ -793,6 +793,15 @@ describe('ReservationModal extend', () => {
     expect(updateReservation).toHaveBeenCalledWith('loc-1', 'r1', { endTime: '20:00' }, expect.anything())
   })
 
+  it('never starts on a shorter end for a booking past midnight', async () => {
+    const user = userEvent.setup()
+    render(<ReservationModal today={TODAY} reservation={ruled({ startTime: '23:00', endTime: '00:30' })} isOwner onChanged={() => {}} onClose={() => {}} />)
+    await user.click(screen.getByRole('button', { name: 'Förläng' }))
+    expect(screen.getByLabelText('Ny sluttid')).toHaveValue(String(24 * 60 + 30))
+    await user.click(screen.getByRole('button', { name: 'Förläng' }))
+    expect(updateReservation).not.toHaveBeenCalled()
+  })
+
   it('needs an explicit override beyond the rule', async () => {
     const user = userEvent.setup()
     updateReservation.mockResolvedValue(ruled({ endTime: '20:30' }))

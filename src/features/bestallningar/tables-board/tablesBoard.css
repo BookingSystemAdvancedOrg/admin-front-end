@@ -149,6 +149,30 @@
   color: var(--warning-ink);
 }
 
+/* The booking's time left: the order's blue going to red as it runs out. */
+.tab-card-hold {
+  --hold-from: color-mix(in srgb, var(--cta) 62%, var(--surface));
+  --hold-to: #e2574c;
+  background: color-mix(in srgb, var(--hold-to) calc(var(--late, 0) * 100%), var(--hold-from));
+  color: var(--ink);
+  font: 700 13px / 1.3 var(--mono);
+  font-variant-numeric: tabular-nums;
+  transition: background-color 1s linear;
+}
+
+:root[data-theme='dark'] .tab-card-hold {
+  --hold-to: #b3262e;
+}
+
+.tab-card-hold.over {
+  background: #9e1d26;
+  color: #fff;
+}
+
+:root[data-theme='dark'] .tab-card-hold.over {
+  background: #c4303a;
+}
+
 .tab-card-guest {
   display: flex;
   flex-wrap: wrap;
@@ -787,4 +811,36 @@
   .tab-card {
     transition: none;
   }
+}
+
+/* Orders freed from their tables when the stay ended, still to be paid. */
+.tables-parked {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-3);
+}
+
+.tables-parked-label {
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--tint-orange);
+  color: var(--warning-ink);
+  font: 600 13px / 1.3 var(--sans);
+}
+
+.tables-parked-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--glass-surface);
+  box-shadow: var(--shadow);
+  color: var(--ink);
+  font: 600 14px / 1.2 var(--sans);
+  font-variant-numeric: tabular-nums;
 }

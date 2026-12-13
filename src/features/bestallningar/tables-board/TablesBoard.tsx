@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
 import { Link, useNavigate } from 'react-router-dom'
-import type { Course, SendResult, Tab, TableState, TabsResponse, VoidReason } from '../table-order/types'
+import type { Course, SendResult, Tab, TableGuest, TableState, TabsResponse, VoidReason } from '../table-order/types'
 import {
   closeTab,
   getFloorPlan,
@@ -20,6 +20,9 @@ import {
 import { FloorMap } from '../table-order/FloorMap'
 import { DROP_IN_PATH, newOrderPath } from '../table-order/links'
 import { SeatConfirm } from '../table-order/SeatConfirm'
+import { StayExtend } from '../table-order/StayExtend'
+import { addDays, errorMessage, mockDayReservations, todayIn, updateReservation } from '../../bokningar/bookingsApi'
+import { isApiConfigured } from '../../../shared/api'
 import { canOrder, firstName, seatedGuest } from '../table-order/tableState'
 import { tableTitle } from '../../../shared/tables'
 import { useLiveRefresh } from '../../../shared/live'
@@ -324,6 +327,40 @@ export function TablesBoard({ locationId, isOwner, canDropIn = false, arrivals =
     void refresh()
   }
 
+  /** Förläng: a later end for the seated booking (mark-arrived, staff decide past the rule). */
+  async function extend(guest: TableGuest, endTime: string) {
+    const id = guest.reservationId
+    if (writing.current) return
+    writing.current = true
+    setBusy(id)
+    setProblem(null)
+    try {
+      // Without an API the example bookings take the change (as Bokningar does).
+      const current = isApiConfigured() ? undefined
+        : [...mockDayReservations(todayIn('Europe/Stockholm')), ...mockDayReservations(addDays(todayIn('Europe/Stockholm'), -1))]
+          .find((r) => r.reservationId === id)
+      await updateReservation(locationId, id, { endTime, overrideRule: true }, current)
+      setNotice(`Förlängt till ${endTime}`)
+      version.current = undefined
+      void refresh()
+    } catch (err) {
+      setProblem({ text: errorMessage(err, 'Förlängningen sparades inte.') })
+      void refresh()
+    } finally {
+      writing.current = false
+      setBusy(null)
+    }
+  }
+
+  function stayOf(table: TableState | null | undefined, reservationId: string | null | undefined) {
+    const guest = table?.guest
+    if (!table || !guest || guest.reservationId !== reservationId || guest.status !== 'arrived') return null
+    return (
+      <StayExtend guest={guest} nextStartsAt={table.nextStartsAt} now={now} busy={busy === guest.reservationId}
+        onExtend={(endTime) => void extend(guest, endTime)} />
+    )
+  }
+
   async function sendFirst(tab: Tab) {
     const res = await act(tab.tabId, () => sendHeld(locationId, tab.tabId, { requestId: newRequestId() }), true)
     if (res) afterSend(res)
@@ -411,6 +448,16 @@ export function TablesBoard({ locationId, isOwner, canDropIn = false, arrivals =
                 </Link>
               )}
             </div>
+            {tabs.some((t) => t.parkedAt) && (
+              <div className="tables-parked" role="group" aria-label="Bordet frigjort, ej betald">
+                <span className="tables-parked-label">Ej betald</span>
+                {tabs.filter((t) => t.parkedAt).map((t) => (
+                  <button key={t.tabId} type="button" className="tables-parked-tab" onClick={() => setSelected(t.tabId)}>
+                    <Icon name="receipt" size={16} /> {tabTitle(t)} · {kronor(t.referenceTotal)}
+                  </button>
+                ))}
+              </div>
+            )}
             {view === 'karta' ? (
               <div className="tables-map">
                 {mapError ? (
@@ -432,7 +479,7 @@ export function TablesBoard({ locationId, isOwner, canDropIn = false, arrivals =
             ) : (
               <div className="tab-grid">
                 {tabs.map((t) => (
-                  <TabCard key={t.tabId} tab={t} now={now} fresh={fresh.has(t.tabId)} busy={busy === t.tabId}
+                  <TabCard key={t.tabId} tab={t} now={now} guest={arrivals ? data.tables.find((x) => x.tabId === t.tabId)?.guest : null} fresh={fresh.has(t.tabId)} busy={busy === t.tabId}
                     selected={t.tabId === selected}
                     onOpen={(tab) => {
                       setSelected(tab.tabId)
@@ -484,7 +531,8 @@ export function TablesBoard({ locationId, isOwner, canDropIn = false, arrivals =
                 onVoid={() => setDialog({ kind: 'void', tabId: current.tabId })}
                 onMove={() => setDialog({ kind: 'move', tabId: current.tabId })}
                 onClose={() => setDialog({ kind: 'close', tabId: current.tabId })}
-                onRedispatch={(round) => void redispatch(current, round)} />
+                onRedispatch={(round) => void redispatch(current, round)}
+                stay={current.parkedAt ? null : stayOf(data?.tables.find((t) => t.tabId === current.tabId), current.reservationId)} />
             )
             if (wide) return detail
             // The sheet lives in <body>: the page's glass would otherwise make it fixed to the content area.
@@ -501,6 +549,7 @@ export function TablesBoard({ locationId, isOwner, canDropIn = false, arrivals =
 
       {seat && seatTable && seatGuest?.reservationId === seat.reservationId && (
         <SeatConfirm tableLabel={seatTable.label} guest={seatGuest} onCancel={() => setSeat(null)}
+          stay={stayOf(seatTable, seatGuest.reservationId)}
           onTake={() => navigate(newOrderPath(seatTable.tableId, seatGuest.reservationId))}
           onLeft={tabs.some((t) => t.reservationId === seatGuest.reservationId) ? undefined : () => {
             setSeat(null)

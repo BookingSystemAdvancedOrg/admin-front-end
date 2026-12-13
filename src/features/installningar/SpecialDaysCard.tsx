@@ -9,6 +9,9 @@ import type { BusinessHoursInterval, SpecialDay, SpecialDayKind } from './locati
 import {
   DAYS_AHEAD,
   KIND_OPTION,
+  MAX_SPECIAL_DAYS,
+  dateRange,
+  groupDays,
   NOTE_MAX,
   bookedText,
   closedToStore,
@@ -35,6 +38,8 @@ import { useDirtyForm } from '../../shared/dirtyForm'
  *   Andra öppettider     ersätter veckodagens tider (för alla)
  *   Ingen onlinebokning  vanliga tider, men bara personalen kan boka
  *
+ * Till och med (valfritt) lägger samma typ på varje dag i en period
+ * (24 dec - 2 jan); dagar i rad med samma typ visas som en rad.
  * En kort anteckning visas för gästerna på bokningssidan ("Julafton").
  * Bokningar som redan finns en dag som stängs avbokas inte automatiskt -
  * kortet visar hur många det är, och personalen avbokar dem under
@@ -134,8 +139,18 @@ export function SpecialDaysCard({
     if (!draft.date) return setError('Välj ett datum.')
     if (draft.date < today) return setError('Datumet har redan varit. Välj ett datum från idag och framåt.')
     if (draft.date > addDays(today, DAYS_AHEAD)) return setError('Datumet ligger för långt fram. Välj ett datum inom två år.')
-    if (days.some((d) => d.date === draft.date)) {
-      return setError('Det datumet finns redan i listan. Ta bort det först om du vill ändra det.')
+    if (draft.dateTo && draft.dateTo < draft.date) {
+      return setError('Till och med är före datumet. Välj en senare dag eller lämna fältet tomt.')
+    }
+    if (draft.dateTo > addDays(today, DAYS_AHEAD)) return setError('Till och med ligger för långt fram. Välj ett datum inom två år.')
+    const dates = dateRange(draft.date, draft.dateTo)
+    const taken = new Set(days.map((d) => d.date))
+    const clash = dates.find((d) => taken.has(d))
+    if (clash) {
+      return setError(`${dayLabel(clash)} finns redan i listan. Ta bort den först om du vill ändra den.`)
+    }
+    if (days.length + dates.length > MAX_SPECIAL_DAYS) {
+      return setError(`Högst ${MAX_SPECIAL_DAYS} avvikande dagar. Ta bort några eller välj en kortare period.`)
     }
     const note = draft.note.trim().replace(/\s+/g, ' ')
     if (note.length > NOTE_MAX) return setError(`Anteckningen får vara högst ${NOTE_MAX} tecken.`)
@@ -147,7 +162,7 @@ export function SpecialDaysCard({
       day.intervals = [...intervals].sort((a, b) => a.opensAt.localeCompare(b.opensAt))
     }
     if (note) day.note = note
-    change([...days, day])
+    change([...days, ...dates.map((date) => ({ ...day, date }))])
     setDraft(emptyDraft())
   }
 
@@ -210,13 +225,17 @@ export function SpecialDaysCard({
             <p className="cell-muted">Inga avvikande dagar.</p>
           ) : (
             <ul className="special-days">
-              {upcoming.map((d) => {
-                const count = counts[d.date] ?? 0
+              {groupDays(upcoming).map(({ first: d, dates }) => {
+                const count = dates.reduce((sum, date) => sum + (counts[date] ?? 0), 0)
+                const last = dates[dates.length - 1]
+                const label = (date: string) => (date === today ? 'Idag' : dayLabel(date))
+                const when = dates.length > 1 ? `${label(d.date)} - ${dayLabel(last)}` : label(d.date)
+                const named = dates.length > 1 ? `${dayLabel(d.date)} - ${dayLabel(last)}` : dayLabel(d.date)
                 return (
                   <li key={d.date}>
                     <div className="special-day-row">
                       <span>
-                        <span className="cell-strong">{d.date === today ? 'Idag' : dayLabel(d.date)}</span>
+                        <span className="cell-strong">{when}</span>
                         <span className="cell-muted">
                           {' '}
                           · {describe(d)}
@@ -228,8 +247,8 @@ export function SpecialDaysCard({
                           type="button"
                           className="link-btn"
                           disabled={disabled}
-                          aria-label={`Ta bort ${dayLabel(d.date)}`}
-                          onClick={() => change(days.filter((x) => x.date !== d.date))}
+                          aria-label={`Ta bort ${named}`}
+                          onClick={() => change(days.filter((x) => !dates.includes(x.date)))}
                         >
                           Ta bort
                         </button>
@@ -237,7 +256,7 @@ export function SpecialDaysCard({
                     </div>
                     {count > 0 && (
                       <p className={d.kind === 'closed_hours' ? 'field-hint' : 'form-error'}>
-                        {count} {count === 1 ? 'bokning finns' : 'bokningar finns'} den dagen -{' '}
+                        {count} {count === 1 ? 'bokning finns' : 'bokningar finns'} {dates.length > 1 ? 'de dagarna' : 'den dagen'} -{' '}
                         {d.kind === 'closed'
                           ? 'de avbokas inte automatiskt. Avboka dem under Bokningar (gästen får ett meddelande).'
                           : d.kind === 'closed_hours'
@@ -263,6 +282,16 @@ export function SpecialDaysCard({
                     max={addDays(today, DAYS_AHEAD)}
                     value={draft.date}
                     onChange={(e) => setDraft((d) => ({ ...d, date: e.target.value }))}
+                  />
+                </div>
+                <div className="form-field">
+                  <label htmlFor="special-date-to">Till och med (valfritt)</label>
+                  <DateInput
+                    id="special-date-to"
+                    min={draft.date || today}
+                    max={addDays(today, DAYS_AHEAD)}
+                    value={draft.dateTo}
+                    onChange={(e) => setDraft((d) => ({ ...d, dateTo: e.target.value }))}
                   />
                 </div>
                 <div className="form-field">

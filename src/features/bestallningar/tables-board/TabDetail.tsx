@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react'
+import type { ReactNode } from 'react'
 import type { Course, Tab, TabItem, TabRound } from '../table-order/types'
 import { COURSE_LABEL, COURSE_ORDER } from '../table-order/courses'
 import { Icon } from '../../../shared/Icon'
@@ -25,6 +26,7 @@ const HISTORY: Record<string, string> = {
   edit: 'Ändrade',
   move: 'Flyttade',
   close: 'Stängde',
+  parked: 'Bordet frigjordes, ej betald',
   reopen: 'Ångrade stäng',
   redispatch: 'Skickade igen',
 }
@@ -56,6 +58,7 @@ export function TabDetail({
   onMove,
   onClose,
   onRedispatch,
+  stay,
 }: {
   tab: Tab
   now: number
@@ -67,6 +70,8 @@ export function TabDetail({
   onMove: () => void
   onClose: () => void
   onRedispatch: (round: number) => void
+  /** The table's time and Förläng (StayExtend), while the guests are seated. */
+  stay?: ReactNode
 }) {
   const support = useSupport() !== null
   const ref = useRef<HTMLElement>(null)
@@ -96,8 +101,13 @@ export function TabDetail({
       </header>
       <p className="tab-detail-meta">
         <span>Öppnad {clock(tab.openedAt)} av {tab.openedByName}</span>
-        <span className={time.long ? 'tab-card-time long' : 'tab-card-time'}>{time.stale ? 'Öppen sedan igår' : time.text}</span>
+        {tab.parkedAt ? (
+          <span className="tab-card-time long">Bordet frigjort</span>
+        ) : (
+          <span className={time.long ? 'tab-card-time long' : 'tab-card-time'}>{time.stale ? 'Öppen sedan igår' : time.text}</span>
+        )}
       </p>
+      {stay}
       {tab.note && <p className="order-notes">”{tab.note}”</p>}
 
       <div className="tab-detail-actions">

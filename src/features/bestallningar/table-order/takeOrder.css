@@ -250,12 +250,17 @@
   --st-ready-line: #177a41;
   --st-open: color-mix(in srgb, var(--cta) 62%, var(--surface));
   --st-ring: var(--accent);
+  /* Where a booked table's colour ends when its time is up. */
+  --st-late: #e2574c;
+  --st-late-pill: #9e1d26;
 }
 
 :root[data-theme='dark'] .to-map,
 :root[data-theme='dark'] .to-table-list {
   --st-ready: #1f7a45;
   --st-ready-line: #6fe39a;
+  --st-late: #b3262e;
+  --st-late-pill: #c4303a;
 }
 
 .to-table-row {
@@ -456,6 +461,8 @@
    shrink its tables below a readable size (narrow phones). */
 .to-map-well {
   min-width: 0;
+  /* Room above the far tables for their standing signs. */
+  padding: 56px 0 18px;
   overflow-x: auto;
   overscroll-behavior-x: contain;
   border-radius: var(--r-lg);
@@ -465,9 +472,109 @@
   scrollbar-color: var(--wash-strong) transparent;
 }
 
+/* 3D: the floor plan lies tilted back about its near edge, seen with
+   perspective from there (FloorMap tiltView sets --tilt and --persp and pulls
+   the stage up by the height it no longer takes). Tables stand on it as
+   slabs with chairs around them; numbers, names and timers are signs that
+   always face the screen. A fixed view: nothing animates, nothing runs. */
 .to-map-stage {
   position: relative;
   margin-inline: auto;
+  --lift3d: 10px;
+  transform-origin: 50% 100%;
+  transform: perspective(var(--persp, 1400px)) rotateX(var(--tilt, 0deg));
+  transform-style: preserve-3d;
+  border-radius: var(--r-lg);
+  background:
+    linear-gradient(color-mix(in srgb, var(--ink) 5%, transparent) 1px, transparent 1px) 0 0 / 48px 48px,
+    linear-gradient(90deg, color-mix(in srgb, var(--ink) 5%, transparent) 1px, transparent 1px) 0 0 / 48px 48px,
+    color-mix(in srgb, var(--ink) 3%, transparent);
+}
+
+.to-map-table,
+.to-map-table.is-round {
+  transform-style: preserve-3d;
+}
+
+/* The floor under a table: its shadow and the chairs, flat on the plan. */
+.to-map-floor {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: var(--shape-w);
+  height: var(--shape-h);
+  border-radius: 14px;
+  box-shadow: 0 0 18px 4px color-mix(in srgb, var(--ink) 18%, transparent);
+  transform: translate(-50%, -50%) rotate(var(--rot));
+  pointer-events: none;
+}
+
+.to-map-table.is-round .to-map-floor,
+.to-map-table.is-round .to-map-edge {
+  border-radius: 50%;
+}
+
+.to-map-chair {
+  position: absolute;
+  width: var(--chair, 14px);
+  height: calc(var(--chair, 14px) * 0.8);
+  border-radius: 5px 5px 7px 7px;
+  background: color-mix(in srgb, var(--ink) 26%, var(--surface));
+  box-shadow: inset 0 -2px 0 color-mix(in srgb, var(--ink) 18%, transparent);
+  transform: translate(-50%, -50%) rotate(var(--chair-a, 0deg));
+}
+
+/* The slab's side: the same shape a little lower, darker. */
+.to-map-edge {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: var(--shape-w);
+  height: var(--shape-h);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--top-c, var(--st-free)) 62%, var(--ink));
+  transform: translate(-50%, -50%) rotate(var(--rot));
+  pointer-events: none;
+}
+
+.to-map-table.is-free .to-map-edge {
+  background: color-mix(in srgb, var(--ink) 16%, var(--surface));
+}
+
+.to-map-table.is-ready { --top-c: var(--st-ready); }
+.to-map-table.is-open { --top-c: var(--st-open); }
+.to-map-table.is-booked { --top-c: color-mix(in srgb, var(--warning) 30%, var(--surface)); }
+
+/* The sign: stands on the table, turned back to face the screen. */
+.to-map-sign {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  transform-origin: 50% 100%;
+  transform:
+    translate(-50%, -100%)
+    translateY(calc(var(--shape-h) * -0.3))
+    translateZ(calc(var(--lift3d) + 2px))
+    rotateX(calc(-1 * var(--tilt, 0deg)));
+  pointer-events: none;
+  user-select: none;
+}
+
+/* A wall from the layout, standing up from the floor. */
+.to-map-wall3d {
+  position: absolute;
+  height: 24px;
+  margin-top: -24px;
+  border-radius: 4px 4px 0 0;
+  background: linear-gradient(color-mix(in srgb, var(--ink) 30%, transparent), color-mix(in srgb, var(--ink) 16%, transparent));
+  opacity: 0.7;
+  transform-origin: 0 100%;
+  transform: rotate(var(--wall-turn, 0deg)) rotateX(-90deg);
+  pointer-events: none;
 }
 
 .to-map-plan {
@@ -518,7 +625,7 @@
   border-radius: 14px;
   background: var(--st-free);
   box-shadow: var(--liquid-edge);
-  transform: translate(-50%, -50%) rotate(var(--rot));
+  transform: translate(-50%, -50%) translateZ(var(--lift3d, 0px)) rotate(var(--rot));
   transition:
     transform var(--dur-fast) var(--ease-out),
     box-shadow var(--dur-fast) var(--ease-out),
@@ -561,7 +668,41 @@
 }
 
 .to-map-table.is-free .to-map-text {
-  opacity: 0.55;
+  opacity: 0.6;
+}
+
+/* A booked table's time: red laid over its state colour, from none at the
+   start of the booking (--late 0) to all red at its end (--late 1). */
+.to-map-table.is-timed .to-map-top::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--st-late);
+  opacity: var(--late, 0);
+  transition: opacity 1s linear;
+  pointer-events: none;
+}
+
+.to-map-table.is-timed.is-booked .to-map-text,
+.to-map-table.is-timed.is-over .to-map-text {
+  opacity: 1;
+}
+
+/* The countdown, a receipt-print pill on the table's lower edge. */
+.to-map-timer {
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--ink);
+  color: var(--surface);
+  font: 700 11px / 1.3 var(--mono, ui-monospace, monospace);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.to-map-table.is-over .to-map-timer {
+  background: var(--st-late-pill);
+  color: #fff;
 }
 
 .to-map-table.is-ready .to-map-sub,
@@ -572,8 +713,8 @@
 
 .to-map-badge {
   position: absolute;
-  top: -2px;
-  right: -2px;
+  top: -9px;
+  right: -12px;
   z-index: 1;
   display: grid;
   place-items: center;
@@ -622,34 +763,32 @@
 
 @media (hover: hover) {
   .to-map-table:not(.is-disabled):hover .to-map-top {
-    transform: translate(-50%, -50%) rotate(var(--rot));
+    transform: translate(-50%, -50%) translateZ(calc(var(--lift3d, 0px) + 3px)) rotate(var(--rot));
     box-shadow: var(--liquid-edge);
   }
 }
 
 .to-map-table:not(.is-disabled):active .to-map-top {
-  transform: translate(-50%, -50%) rotate(var(--rot)) scale(0.96);
+  transform: translate(-50%, -50%) translateZ(calc(var(--lift3d, 0px) - 3px)) rotate(var(--rot)) scale(0.96);
 }
 
 .to-map-text {
-  position: absolute;
-  top: 50%;
-  left: 50%;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 4px;
-  max-width: var(--text-w);
-  transform: translate(-50%, -50%);
-  pointer-events: none;
-  user-select: none;
+  gap: 3px;
+  max-width: calc(var(--text-w) + 40px);
+  padding: 5px 9px 6px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--surface) 86%, transparent);
+  box-shadow: var(--liquid-edge), 0 4px 10px color-mix(in srgb, var(--ink) 14%, transparent);
   text-align: center;
 }
 
 .to-map-label {
   max-width: 100%;
   overflow: hidden;
-  font: 700 var(--num) / 1 var(--display);
+  font: 700 calc(var(--num) * 1.15) / 1 var(--display);
   font-variant-numeric: tabular-nums lining-nums;
   letter-spacing: -0.02em;
   text-overflow: ellipsis;
@@ -1929,7 +2068,7 @@
   }
 
   .to-map-table:not(.is-disabled):active .to-map-top {
-    transform: translate(-50%, -50%) rotate(var(--rot));
+    transform: translate(-50%, -50%) translateZ(var(--lift3d, 0px)) rotate(var(--rot));
   }
 
   .to-tstep-btn:active,
@@ -2124,4 +2263,57 @@
    Hjälp button in the top bar. */
 body:has(.to-root) .help-launcher {
   display: none;
+}
+
+/* A seated table's time and Förläng (StayExtend): the countdown pill goes
+   from the order blue to red as the stay runs out, then +15/+30/+60. */
+.stay-extend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin: var(--space-2) 0;
+}
+
+.stay-extend-time {
+  --hold-from: color-mix(in srgb, var(--cta) 62%, var(--surface));
+  --hold-to: #e2574c;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--hold-to) calc(var(--late, 0) * 100%), var(--hold-from));
+  color: var(--ink);
+  font: 700 14px / 1.3 var(--mono);
+  font-variant-numeric: tabular-nums;
+  transition: background-color 1s linear;
+}
+
+:root[data-theme='dark'] .stay-extend-time {
+  --hold-to: #b3262e;
+}
+
+.stay-extend-time.over {
+  background: #9e1d26;
+  color: #fff;
+}
+
+:root[data-theme='dark'] .stay-extend-time.over {
+  background: #c4303a;
+}
+
+.stay-extend-label {
+  margin-left: var(--space-2);
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-strong);
+}
+
+.stay-extend .stay-extend-btn {
+  min-width: 52px;
+  min-height: 40px;
+  padding: 0 10px;
+  font-variant-numeric: tabular-nums;
+}
+
+.to-seat .stay-extend {
+  justify-content: center;
 }

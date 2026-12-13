@@ -3,6 +3,7 @@ import type { CSSProperties } from 'react'
 import type { Floor, TableElement } from '../../layout-editor/data'
 import { Icon } from '../../../shared/Icon'
 import { tableTitle } from '../../../shared/tables'
+import { holdProgress, holdSpoken, holdText, holdWindow, useLiveNow } from './holdTimer'
 import { canOrder, firstName, hhmm, legendStates, MAP_STATE_TEXT, seatedGuest, tableMapState } from './tableState'
 import type { Tab, TableState } from './types'
 import './takeOrder.css'
@@ -69,6 +70,8 @@ const MIN_RECT_H = 60
 const GAP = 8
 /** Height of the number + seats pair (number line, gap, seats line). */
 const BLOCK_H = 34
+/** Room for the chairs drawn around each table (3D view). */
+const CHAIR_ROOM = 14
 
 interface Drawn {
   /** Shape size on screen (before rotation). */
@@ -113,6 +116,47 @@ export function drawnSize(t: Pick<TableElement, 'w' | 'h' | 'shape' | 'rotation'
   return { w, h, boxW, boxH, textW: Math.floor(textW), numSize }
 }
 
+/**
+ * Chairs around a drawn table (px, relative to the shape's top left, before
+ * its rotation): evenly round a round table, split over the two long sides of
+ * a rectangle. Drawn on the floor of the 3D map, so staff see the room.
+ */
+export function chairSpots(shape: 'round' | 'rect', w: number, h: number, seats: number): { x: number; y: number; a: number }[] {
+  const n = Math.max(0, Math.min(16, Math.round(seats)))
+  if (!n) return []
+  const size = chairSize(w, h)
+  if (shape === 'round') {
+    const r = w / 2 + size * 0.75
+    return Array.from({ length: n }, (_, i) => {
+      const a = (i / n) * 2 * Math.PI - Math.PI / 2
+      return { x: w / 2 + r * Math.cos(a), y: h / 2 + r * Math.sin(a), a: (a * 180) / Math.PI + 90 }
+    })
+  }
+  const top = Math.ceil(n / 2)
+  const bottom = n - top
+  const row = (count: number, y: number, a: number) =>
+    Array.from({ length: count }, (_, i) => ({ x: ((i + 0.5) * w) / count, y, a }))
+  return [...row(top, -size * 0.75, 0), ...row(bottom, h + size * 0.75, 180)]
+}
+
+/**
+ * The 3D view: the plan tilted back about its near (bottom) edge, seen with
+ * perspective from there. A fixed angle (gentler on phones), so nothing moves
+ * and nothing runs: cheap on an older iPad. Returns the tilt, the perspective
+ * and how much of the plan's height it no longer takes on screen.
+ */
+export function tiltView(stageW: number, stageH: number): { tilt: number; persp: number; saved: number } {
+  const tilt = stageW < 560 ? 30 : 40
+  const persp = Math.max(1200, stageH * 3.2)
+  const t = (tilt * Math.PI) / 180
+  const shown = (stageH * Math.cos(t) * persp) / (persp + stageH * Math.sin(t))
+  return { tilt, persp, saved: Math.max(0, Math.floor(stageH - shown)) }
+}
+
+export function chairSize(w: number, h: number): number {
+  return Math.round(Math.min(18, Math.max(10, Math.min(w, h) * 0.2)))
+}
+
 /** The smallest scale at which no two drawn tables touch (GAP px apart). */
 export function minScale(tables: Pick<TableElement, 'x' | 'y' | 'w' | 'h' | 'shape' | 'rotation'>[]): number {
   let need = 0
@@ -124,8 +168,8 @@ export function minScale(tables: Pick<TableElement, 'x' | 'y' | 'w' | 'h' | 'sha
       for (let j = i + 1; j < tables.length; j++) {
         const dx = Math.abs(tables[i]!.x - tables[j]!.x)
         const dy = Math.abs(tables[i]!.y - tables[j]!.y)
-        const sx = dx > 0 ? ((d[i]!.boxW + d[j]!.boxW) / 2 + GAP) / dx : Infinity
-        const sy = dy > 0 ? ((d[i]!.boxH + d[j]!.boxH) / 2 + GAP) / dy : Infinity
+        const sx = dx > 0 ? ((d[i]!.boxW + d[j]!.boxW) / 2 + GAP + CHAIR_ROOM) / dx : Infinity
+        const sy = dy > 0 ? ((d[i]!.boxH + d[j]!.boxH) / 2 + GAP + CHAIR_ROOM) / dy : Infinity
         next = Math.max(next, Math.min(sx, sy))
       }
     }
@@ -163,6 +207,14 @@ export function FloorMap({ floors, tables, tabs, now, onPick, selectedId, disabl
   const floor = drawn.find((f) => f.id === floorId) ?? drawn[0]
   const view = floor ? bounds(floor) : null
   const floorMin = useMemo(() => (floor ? minScale(floor.tables) : 1), [floor])
+  // The guest whose booking holds the table: on an open order only the same booking.
+  const holder = (state: TableState) => {
+    if (!arrivals || !state.guest) return null
+    const tab = state.tabId ? tabById.get(state.tabId) : undefined
+    return !tab || state.guest.reservationId === tab.reservationId ? state.guest : null
+  }
+  const timed = tables.some((t) => holdWindow(holder(t), now) !== null || (t.guest && !t.guest.upcoming))
+  const clock = useLiveNow(now, timed)
   const wellRef = useRef<HTMLDivElement>(null)
   const [wellW, setWellW] = useState(0)
 
@@ -179,13 +231,15 @@ export function FloorMap({ floors, tables, tabs, now, onPick, selectedId, disabl
 
   if (!floor || !view) return null
 
-  // The plan fits the well's width and at most 64 % of the screen's height,
-  // but never below the scale where tables would touch (then the well
-  // scrolls sideways).
+  // The plan fits the well's width and, tilted, about 64 % of the screen's
+  // height, but never below the scale where tables would touch (then the
+  // well scrolls sideways).
   const vh = typeof window === 'undefined' ? 800 : window.innerHeight
-  const fit = Math.min(wellW || view.w, (vh * 0.64 * view.w) / view.h)
+  const fit = Math.min(wellW || view.w, (vh * 1.05 * view.w) / view.h)
   const stageW = Math.max(fit, view.w * floorMin)
   const scale = stageW / view.w
+  const stageH = (stageW * view.h) / view.w
+  const view3d = tiltView(stageW, stageH)
 
   const counts = (f: Floor) => f.tables.filter((t) => byId.has(t.id) && canOrder(byId.get(t.id)!, arrivals)).length
   // The guests waiting to order, by name, over every floor: no hunting on the map.
@@ -198,6 +252,8 @@ export function FloorMap({ floors, tables, tabs, now, onPick, selectedId, disabl
     const disabled = !canOrder(state, arrivals) || (disabledIds?.has(t.id) ?? false)
     const tab = state.tabId ? tabById.get(state.tabId) : undefined
     const d = drawnSize(t, scale)
+    const hold = holdWindow(holder(state), clock)
+    const late = hold ? holdProgress(hold, clock) : 0
     // On an open order the tab says who; the booking only when it is the same one.
     const guest = !tab ? state.guest : state.guest && state.guest.reservationId === tab.reservationId ? state.guest : null
     const who = tab ? tab.guestName ?? guest?.name : arrivals ? state.guest?.name : undefined
@@ -221,6 +277,7 @@ export function FloorMap({ floors, tables, tabs, now, onPick, selectedId, disabl
       pers ? `${pers} pers` : `${state.seats} platser`,
       kind === 'booked' ? hhmm(state.guest!.startTime) : '',
       tab ? `öppen ${elapsed(tab.openedAt, now)}` : '',
+      hold ? holdSpoken(hold, clock) : '',
     ].filter(Boolean).join(', ')
     const style = {
       left: `${((t.x - view!.x) / view!.w) * 100}%`,
@@ -232,12 +289,14 @@ export function FloorMap({ floors, tables, tabs, now, onPick, selectedId, disabl
       '--rot': `${t.rotation}deg`,
       '--text-w': `${d.textW}px`,
       '--num': `${d.numSize}px`,
+      '--chair': `${chairSize(d.w, d.h)}px`,
+      ...(hold ? { '--late': late.toFixed(3) } : {}),
     } as CSSProperties
     return (
       <button
         key={t.id}
         type="button"
-        className={`to-map-table is-${kind} is-${t.shape === 'round' ? 'round' : 'rect'}${t.id === selectedId ? ' is-selected' : ''}${disabled ? ' is-disabled' : ''}${highlightIds?.has(t.id) ? ' is-highlight' : ''}`}
+        className={`to-map-table is-${kind} is-${t.shape === 'round' ? 'round' : 'rect'}${t.id === selectedId ? ' is-selected' : ''}${disabled ? ' is-disabled' : ''}${highlightIds?.has(t.id) ? ' is-highlight' : ''}${hold ? ' is-timed' : ''}${hold && late >= 1 ? ' is-over' : ''}`}
         style={style}
         disabled={disabled}
         aria-pressed={t.id === selectedId}
@@ -245,15 +304,24 @@ export function FloorMap({ floors, tables, tabs, now, onPick, selectedId, disabl
         data-table={t.id}
         onClick={() => !disabled && onPick(state)}
       >
+        <span className="to-map-floor" aria-hidden="true">
+          {chairSpots(t.shape === 'round' ? 'round' : 'rect', d.w, d.h, state.seats).map((c, i) => (
+            <span key={i} className="to-map-chair" style={{ left: `${c.x}px`, top: `${c.y}px`, '--chair-a': `${c.a}deg` } as CSSProperties} />
+          ))}
+        </span>
+        <span className="to-map-edge" aria-hidden="true" />
         <span className="to-map-top" aria-hidden="true" />
-        {(kind === 'ready' || kind === 'open') && (
-          <span className="to-map-badge" aria-hidden="true">
-            <Icon name={kind === 'ready' ? 'plus' : 'receipt'} size={14} />
+        <span className="to-map-sign" aria-hidden="true">
+          {(kind === 'ready' || kind === 'open') && (
+            <span className="to-map-badge">
+              <Icon name={kind === 'ready' ? 'plus' : 'receipt'} size={14} />
+            </span>
+          )}
+          <span className="to-map-text">
+            <span className="to-map-label">{state.label}</span>
+            <span className="to-map-sub">{sub}</span>
           </span>
-        )}
-        <span className="to-map-text" aria-hidden="true">
-          <span className="to-map-label">{state.label}</span>
-          <span className="to-map-sub">{sub}</span>
+          {hold && <span className="to-map-timer">{holdText(hold, clock)}</span>}
         </span>
       </button>
     )
@@ -302,7 +370,13 @@ export function FloorMap({ floors, tables, tabs, now, onPick, selectedId, disabl
           className="to-map-stage"
           role="group"
           aria-label={`${label}, ${floor.name}`}
-          style={{ width: `${stageW}px`, aspectRatio: `${view.w} / ${view.h}` }}
+          style={{
+            width: `${stageW}px`,
+            aspectRatio: `${view.w} / ${view.h}`,
+            marginTop: `${-view3d.saved}px`,
+            '--tilt': `${view3d.tilt}deg`,
+            '--persp': `${Math.round(view3d.persp)}px`,
+          } as CSSProperties}
         >
           <svg
             className="to-map-plan"
@@ -325,6 +399,19 @@ export function FloorMap({ floors, tables, tabs, now, onPick, selectedId, disabl
               />
             ))}
           </svg>
+          {floor.walls.map((w) => (
+            <span
+              key={w.id}
+              className="to-map-wall3d"
+              aria-hidden="true"
+              style={{
+                left: `${((w.x - view.x) / view.w) * 100}%`,
+                top: `${((w.y - view.y) / view.h) * 100}%`,
+                width: `${w.length * scale}px`,
+                '--wall-turn': w.dir === 'v' ? '90deg' : '0deg',
+              } as CSSProperties}
+            />
+          ))}
           {floor.tables.map(cell)}
         </div>
       </div>

@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react'
+import type { ReactNode } from 'react'
 import { Icon } from '../../../shared/Icon'
 import ModalOverlay from '../../../shared/ModalOverlay'
 import { tableTitle } from '../../../shared/tables'
@@ -20,6 +21,7 @@ export function SeatConfirm({
   onTake,
   onLeft,
   onCancel,
+  stay,
 }: {
   tableLabel: string
   guest: { name: string; partySize: number | null; startTime?: string }
@@ -31,6 +33,8 @@ export function SeatConfirm({
   /** The guest has paid and gone without an open order: the table becomes free. */
   onLeft?: () => void
   onCancel: () => void
+  /** The table's time and Förläng (StayExtend). */
+  stay?: ReactNode
 }) {
   const ref = useRef<HTMLDivElement>(null)
   const cancel = useRef(onCancel)
@@ -67,6 +71,7 @@ export function SeatConfirm({
             <span><Icon name="calendar" size={18} /> {hhmm(guest.startTime)}</span>
           ) : null}
         </p>
+        {stay}
         <button type="button" className="btn primary square to-seat-go" onClick={onTake}>
           <Icon name="receipt" size={20} /> {openFor !== undefined ? 'Lägg till' : 'Ta beställning'}
         </button>

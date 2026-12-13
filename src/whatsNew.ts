@@ -174,6 +174,11 @@ export const WHATS_NEW: WhatsNewEntry[] = [
   { n: 168, text: 'Catering BankID efter appen' },
   { n: 169, text: 'Catering BankID starta om' },
   { n: 170, text: 'Översikt exempeldata' },
+  { n: 171, text: 'Bordskarta nedräkning' },
+  { n: 172, text: 'Bord förläng tid' },
+  { n: 173, text: 'Bord frigörs automatiskt' },
+  { n: 174, text: 'Bordskarta i 3D' },
+  { n: 175, text: 'Avvikande dagar period' },
 ]
 
 declare const __WHATS_NEW_N__: number | undefined

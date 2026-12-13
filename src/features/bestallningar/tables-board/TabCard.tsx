@@ -1,4 +1,6 @@
-import type { Course, Tab } from '../table-order/types'
+import type { CSSProperties } from 'react'
+import type { Course, Tab, TableGuest } from '../table-order/types'
+import { holdProgress, holdSpoken, holdText, holdWindow, useLiveNow } from '../table-order/holdTimer'
 import { Icon } from '../../../shared/Icon'
 import { Num } from '../../../shared/motion/Num'
 import { kronor } from '../ordersApi'
@@ -24,6 +26,7 @@ import {
 export function TabCard({
   tab,
   now,
+  guest = null,
   fresh = false,
   busy = false,
   selected = false,
@@ -34,6 +37,8 @@ export function TabCard({
 }: {
   tab: Tab
   now: number
+  /** The table's booking, when it is this tab's: the card counts down to its end. */
+  guest?: TableGuest | null
   fresh?: boolean
   busy?: boolean
   selected?: boolean
@@ -44,6 +49,10 @@ export function TabCard({
 }) {
   const support = useSupport() !== null
   const time = elapsed(tab.openedAt, now)
+  const own = guest && guest.reservationId === tab.reservationId ? guest : null
+  const clock = useLiveNow(now, Boolean(own && !own.upcoming))
+  const hold = holdWindow(own, clock)
+  const late = hold ? holdProgress(hold, clock) : 0
   const progress = courseProgress(tab)
   const next = nextHeldCourse(tab)
   const ready = fireReady(tab)
@@ -57,9 +66,21 @@ export function TabCard({
       <button type="button" className="tab-card-open" onClick={() => onOpen(tab)} aria-label={`Visa ${title}`}>
         <span className="tab-card-head">
           <span className="tab-card-table">{title}</span>
-          <span className={`tab-card-time${time.long ? ' long' : ''}`}>
-            {time.stale ? 'Öppen sedan igår' : time.text}
-          </span>
+          {tab.parkedAt ? (
+            <span className="tab-card-time long">Bordet frigjort</span>
+          ) : hold ? (
+            <span
+              className={`tab-card-time tab-card-hold${late >= 1 ? ' over' : ''}`}
+              style={{ '--late': late.toFixed(3) } as CSSProperties}
+              aria-label={holdSpoken(hold, clock)}
+            >
+              {holdText(hold, clock)}
+            </span>
+          ) : (
+            <span className={`tab-card-time${time.long ? ' long' : ''}`}>
+              {time.stale ? 'Öppen sedan igår' : time.text}
+            </span>
+          )}
         </span>
         <span className="tab-card-guest">
           {tab.guestName && <span className="tab-card-name">{tab.guestName}</span>}

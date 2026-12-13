@@ -1,0 +1,70 @@
+/* The visit's five steps (VisitSteps). Grey and brown only: the colour
+   belongs to the one button that does the next step. */
+.visit-steps {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.visit-steps li {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  color: var(--muted);
+  font: 500 12px / 1.2 var(--font);
+  text-align: center;
+}
+
+/* The line between two dots. */
+.visit-steps li + li::before {
+  content: '';
+  position: absolute;
+  top: 5px;
+  right: calc(50% + 9px);
+  left: calc(-50% + 9px);
+  height: 1px;
+  background: color-mix(in srgb, var(--ink) 18%, transparent);
+}
+
+.visit-steps li.is-done + li::before,
+.visit-steps li.is-done + li.is-now::before {
+  background: var(--ink);
+}
+
+.visit-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--ink) 18%, transparent);
+}
+
+.visit-steps .is-done .visit-dot {
+  background: var(--ink);
+}
+
+/* Now: the same ink, a size up, with paper around it on the line. */
+.visit-steps .is-now .visit-dot {
+  width: 14px;
+  height: 14px;
+  margin-top: -2px;
+  margin-bottom: -2px;
+  background: var(--accent-ink);
+}
+
+.visit-steps .is-now {
+  color: var(--ink);
+  font-weight: 700;
+}
+
+.visit-label {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

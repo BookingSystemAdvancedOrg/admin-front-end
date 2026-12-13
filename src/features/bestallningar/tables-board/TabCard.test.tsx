@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react'
+import { cleanup, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import { TabCard } from './TabCard'
@@ -89,17 +89,34 @@ describe('TabCard', () => {
     expect(within(card).getByText('Att slå in')).toBeInTheDocument()
   })
 
-  it('adds, sends the held course and closes', async () => {
+  it('adds and sends the held course: two buttons, the next step and Lägg till', async () => {
     const user = userEvent.setup()
     const p = setup()
+    expect(screen.queryByRole('button', { name: /^Stäng$|Betald/ })).toBeNull()
     await user.click(screen.getByRole('button', { name: /Lägg till/ }))
     expect(p.onAdd).toHaveBeenCalled()
     await user.click(screen.getByRole('button', { name: /Skicka varmrätt/ }))
     expect(p.onFire).toHaveBeenCalledWith(expect.objectContaining({ tableLabel: '5' }), 'mains')
-    await user.click(screen.getByRole('button', { name: /^Stäng$/ }))
-    expect(p.onClose).toHaveBeenCalled()
     await user.click(screen.getByRole('button', { name: 'Visa Bord 5' }))
     expect(p.onOpen).toHaveBeenCalled()
+  })
+
+  it('once everything is sent and nothing is cooking, the next step is Betald', async () => {
+    const user = userEvent.setup()
+    const sent = tab().items.map((i) => ({ ...i, state: 'sent' as const, round: 1 }))
+    setup(tab({ items: sent })).onClose.mockClear()
+    // Förrätt is still Tillagas: Lägg till, not Betald.
+    expect(screen.queryByRole('button', { name: /Betald/ })).toBeNull()
+    cleanup()
+    const p = setup(tab({ items: sent, rounds: [] }))
+    await user.click(screen.getByRole('button', { name: /Betald/ }))
+    expect(p.onClose).toHaveBeenCalled()
+  })
+
+  it('an unpaid tab off its table (Ej betald) only offers Betald', () => {
+    setup(tab({ parkedAt: '2026-11-19T19:00:00Z' }))
+    expect(screen.getByRole('button', { name: /Betald/ })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Lägg till|Skicka/ })).toBeNull()
   })
 
   it('says when a table has been open since yesterday', () => {

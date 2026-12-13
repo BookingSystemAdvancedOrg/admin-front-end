@@ -5,6 +5,7 @@ import ModalOverlay from '../../../shared/ModalOverlay'
 import { tableTitle } from '../../../shared/tables'
 import { firstName, hhmm, MAP_STATE_TEXT, partyText } from './tableState'
 import type { Party } from './tableState'
+import { VisitSteps } from '../tables-board/VisitSteps'
 import './takeOrder.css'
 
 /**
@@ -71,6 +72,7 @@ export function SeatConfirm({
             <span><Icon name="calendar" size={18} /> {hhmm(guest.startTime)}</span>
           ) : null}
         </p>
+        {openFor === undefined && <VisitSteps current="drinks" />}
         {stay}
         <button type="button" className="btn primary square to-seat-go" onClick={onTake}>
           <Icon name="receipt" size={20} /> {openFor !== undefined ? 'Lägg till' : 'Ta beställning'}

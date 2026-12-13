@@ -11,15 +11,6 @@ export const COURSE_LABEL: Record<Course, string> = {
   other: 'Övrigt',
 }
 
-/** The button that fires a held course ("Skicka varmrätt"). */
-export const FIRE_LABEL: Record<Course, string> = {
-  drinks: 'Skicka dryck',
-  starters: 'Skicka förrätt',
-  mains: 'Skicka varmrätt',
-  desserts: 'Skicka efterrätt',
-  other: 'Skicka övrigt',
-}
-
 function live(tab: Tab | null, course: Course): boolean {
   return Boolean(tab?.items.some((i) => i.course === course && i.state !== 'void'))
 }

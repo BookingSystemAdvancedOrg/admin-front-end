@@ -179,6 +179,10 @@ export const WHATS_NEW: WhatsNewEntry[] = [
   { n: 173, text: 'Bord frigörs automatiskt' },
   { n: 174, text: 'Bordskarta i 3D' },
   { n: 175, text: 'Avvikande dagar period' },
+  { n: 176, text: 'Bokningar i besöksordning' },
+  { n: 177, text: 'Bord nästa steg' },
+  { n: 178, text: 'Bokning fler val' },
+  { n: 179, text: 'Lugnare färger' },
 ]
 
 declare const __WHATS_NEW_N__: number | undefined

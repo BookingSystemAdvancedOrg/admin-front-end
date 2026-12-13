@@ -159,6 +159,22 @@ describe('ReservationModal', () => {
     expect(onChanged).toHaveBeenCalledWith(expect.objectContaining({ status: 'arrived' }))
   })
 
+  it('folds the rare actions under Fler val, the next step stays in front', async () => {
+    const user = userEvent.setup()
+    render(<ReservationModal today={TODAY} reservation={booking()} isOwner onChanged={() => {}} onClose={() => {}} />)
+    const more = screen.getByText('Fler val').closest('details')!
+    expect(more.open).toBe(false)
+    expect(more).toContainElement(screen.getByRole('button', { name: 'Avboka' }))
+    expect(more).not.toContainElement(screen.getByRole('button', { name: 'Anlänt' }))
+    await user.click(screen.getByText('Fler val'))
+    expect(more.open).toBe(true)
+  })
+
+  it('has no Fler val when there is nothing rare to do', () => {
+    render(<ReservationModal today={TODAY} reservation={booking({ status: 'cancelled_by_restaurant' })} isOwner onChanged={() => {}} onClose={() => {}} />)
+    expect(screen.queryByText('Fler val')).toBeNull()
+  })
+
   it('no-show charges the fee by default and can waive it', async () => {
     const user = userEvent.setup()
     changeStatus.mockResolvedValue(booking({ status: 'no_show_charged' }))

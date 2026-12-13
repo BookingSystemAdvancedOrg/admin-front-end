@@ -184,7 +184,7 @@ export function TablesBoard({ locationId, isOwner, canDropIn = false, arrivals =
     }
     const ready = new Set(next.tabs.filter(fireReady).map((t) => t.tabId))
     for (const t of next.tabs) {
-      if (ready.has(t.tabId) && !readyBefore.current.has(t.tabId) && seen.current) said.push(`${tabTitle(t)}: dags att skicka`)
+      if (ready.has(t.tabId) && !t.parkedAt && !readyBefore.current.has(t.tabId) && seen.current) said.push(`${tabTitle(t)}: dags att skicka`)
     }
     readyBefore.current = ready
     seen.current = ids
@@ -387,7 +387,9 @@ export function TablesBoard({ locationId, isOwner, canDropIn = false, arrivals =
   const seatGuest = seatTable ? seatedGuest(seatTable) : null
 
   const tabs = [...(data?.tabs ?? [])].sort((a, b) => a.openedAt.localeCompare(b.openedAt))
-  const totals = boardTotals(tabs)
+  // Ej betald tabs have left their table: they are not part of the room now.
+  const seatedTabs = tabs.filter((t) => !t.parkedAt)
+  const totals = boardTotals(seatedTabs)
   const current = tabs.find((t) => t.tabId === selected) ?? null
   const dialogTab = dialog ? tabs.find((t) => t.tabId === dialog.tabId) ?? null : null
   const closed = data?.closedToday ?? []
@@ -443,7 +445,7 @@ export function TablesBoard({ locationId, isOwner, canDropIn = false, arrivals =
                 </button>
               </div>
               {canDropIn && (
-                <Link to={DROP_IN_PATH} className="btn primary square tables-dropin">
+                <Link to={DROP_IN_PATH} className="btn outline square tables-dropin">
                   <Icon name="plus" size={18} /> Drop-in
                 </Link>
               )}
@@ -467,7 +469,7 @@ export function TablesBoard({ locationId, isOwner, canDropIn = false, arrivals =
                 ) : (
                   <FloorMap floors={floors.floors} tables={data.tables} tabs={tabs} now={now} onPick={pickTable} arrivals={arrivals}
                     selectedId={current?.tableId ?? null} label="Bord"
-                    highlightIds={new Set(tabs.filter((t) => fresh.has(t.tabId) || fireReady(t)).map((t) => t.tableId))} />
+                    highlightIds={new Set(seatedTabs.filter((t) => fresh.has(t.tabId) || fireReady(t)).map((t) => t.tableId))} />
                 )}
               </div>
             ) : tabs.length === 0 ? (

@@ -270,6 +270,12 @@ export function ReservationModal({
     }, 'Drop-in togs inte bort.')
 
   const p = r.payment
+  // Debitera igen is the next step only when nothing else is (not on a guest who may still come).
+  const primaryRetry = !actions.arrive && !actions.resend
+  const hasMore = Boolean(
+    (!support && canSendCardLink(r)) || (actions.comeBack && canComeBack(r)) || actions.undoArrive || actions.noShow
+      || (!support && actions.retryCharge && !primaryRetry) || (!support && actions.refund) || actions.cancel || removable,
+  )
 
   return (
     <ModalOverlay onPointerDown={(e) => e.target === e.currentTarget && onClose()}>
@@ -427,6 +433,7 @@ export function ReservationModal({
 
             {panel === null && (
               <div className="booking-actions">
+                {/* Besökets nästa steg först (en färgad knapp), sedan det vanliga, resten under Fler val. */}
                 {order && r.status === 'arrived' && (
                   <button type="button" className="btn primary square bk-modal-order" disabled={busy} onClick={order.go}>
                     <Icon name="receipt" size={18} /> {order.label}
@@ -442,30 +449,25 @@ export function ReservationModal({
                     {busy ? 'Skickar…' : 'Skicka länken igen'}
                   </button>
                 )}
-                {!support && canSendCardLink(r) && (
-                  <button type="button" className="btn outline square" disabled={busy} onClick={() => void sendLink()}>
-                    {sending ? 'Skickar…' : cardLink?.sends ? 'Skicka kortlänken igen' : 'Skicka kortlänk'}
-                  </button>
-                )}
                 {actions.arrive && (
                   <button type="button" className="btn primary square" disabled={busy} onClick={() => status('arrived')}>
                     {r.status === 'no_show' ? 'Gästen kom ändå' : 'Anlänt'}
+                  </button>
+                )}
+                {!support && actions.retryCharge && primaryRetry && (
+                  <button
+                    type="button"
+                    className={`btn ${primaryRetry ? 'primary' : 'outline'} square`}
+                    disabled={busy}
+                    onClick={() => run(() => paymentAction(r.locationId, r.reservationId, 'charge'))}
+                  >
+                    {busy ? 'Debiterar…' : 'Debitera avgiften igen'}
                   </button>
                 )}
                 {/* Med en öppen nota går gästen när den stängs i Beställningar. */}
                 {actions.leave && leaveVia && order?.label !== 'Lägg till' && stillSeated(r) && (
                   <button type="button" className="btn outline square" disabled={busy} onClick={leave}>
                     Har gått
-                  </button>
-                )}
-                {actions.comeBack && canComeBack(r) && (
-                  <button type="button" className="btn outline square" disabled={busy} onClick={() => status('arrived')}>
-                    Ångra, gästen är kvar
-                  </button>
-                )}
-                {actions.undoArrive && (
-                  <button type="button" className="btn outline square" disabled={busy} onClick={() => status('reserved')}>
-                    Ångra anlänt
                   </button>
                 )}
                 {actions.edit && (
@@ -478,35 +480,57 @@ export function ReservationModal({
                     Förläng
                   </button>
                 )}
-                {actions.noShow && (
-                  <button type="button" className="btn outline square" disabled={busy} onClick={() => open('no_show')}>
-                    Uteblev
-                  </button>
-                )}
-                {!support && actions.retryCharge && (
-                  <button
-                    type="button"
-                    className={`btn ${actions.arrive ? 'outline' : 'primary'} square`}
-                    disabled={busy}
-                    onClick={() => run(() => paymentAction(r.locationId, r.reservationId, 'charge'))}
-                  >
-                    {busy ? 'Debiterar…' : 'Debitera avgiften igen'}
-                  </button>
-                )}
-                {!support && actions.refund && (
-                  <button type="button" className="btn outline square" disabled={busy} onClick={() => setRefunding(true)}>
-                    Återbetala
-                  </button>
-                )}
-                {actions.cancel && (
-                  <button type="button" className="btn danger-outline square" disabled={busy} onClick={() => open('cancel')}>
-                    Avboka
-                  </button>
-                )}
-                {removable && (
-                  <button type="button" className="btn danger-outline square" disabled={busy} onClick={() => open('remove')}>
-                    Ta bort drop-in
-                  </button>
+                {hasMore && (
+                  <details className="booking-more">
+                    <summary className="btn outline square">Fler val <Icon name="chevron-down" size={16} className="booking-more-chev" /></summary>
+                    <div className="booking-more-list">
+                    {!support && canSendCardLink(r) && (
+                      <button type="button" className="btn outline square" disabled={busy} onClick={() => void sendLink()}>
+                        {sending ? 'Skickar…' : cardLink?.sends ? 'Skicka kortlänken igen' : 'Skicka kortlänk'}
+                      </button>
+                    )}
+                    {actions.comeBack && canComeBack(r) && (
+                      <button type="button" className="btn outline square" disabled={busy} onClick={() => status('arrived')}>
+                        Ångra, gästen är kvar
+                      </button>
+                    )}
+                    {actions.undoArrive && (
+                      <button type="button" className="btn outline square" disabled={busy} onClick={() => status('reserved')}>
+                        Ångra anlänt
+                      </button>
+                    )}
+                    {actions.noShow && (
+                      <button type="button" className="btn outline square" disabled={busy} onClick={() => open('no_show')}>
+                        Uteblev
+                      </button>
+                    )}
+                    {!support && actions.retryCharge && !primaryRetry && (
+                      <button
+                        type="button"
+                        className={`btn ${primaryRetry ? 'primary' : 'outline'} square`}
+                        disabled={busy}
+                        onClick={() => run(() => paymentAction(r.locationId, r.reservationId, 'charge'))}
+                      >
+                        {busy ? 'Debiterar…' : 'Debitera avgiften igen'}
+                      </button>
+                    )}
+                    {!support && actions.refund && (
+                      <button type="button" className="btn outline square" disabled={busy} onClick={() => setRefunding(true)}>
+                        Återbetala
+                      </button>
+                    )}
+                    {actions.cancel && (
+                      <button type="button" className="btn danger-outline square" disabled={busy} onClick={() => open('cancel')}>
+                        Avboka
+                      </button>
+                    )}
+                    {removable && (
+                      <button type="button" className="btn danger-outline square" disabled={busy} onClick={() => open('remove')}>
+                        Ta bort drop-in
+                      </button>
+                    )}
+                    </div>
+                  </details>
                 )}
               </div>
             )}

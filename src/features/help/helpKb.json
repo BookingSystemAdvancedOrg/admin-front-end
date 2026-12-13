@@ -1278,7 +1278,7 @@
       "answer": "En rätt som redan har skickats men inte ska lagas makulerar du. Köket får en bong med MAKULERAD och summan att slå in blir lägre.",
       "steps": [
         "Öppna Beställningar och fliken Bord.",
-        "Tryck på bordets kort och sedan Makulera.",
+        "Tryck på bordets kort, sedan Mer och Makulera.",
         "Välj rätten och hur många, välj varför och tryck Makulera."
       ],
       "actions": [
@@ -1308,7 +1308,7 @@
       "answer": "Byter gästerna bord flyttar du beställningen. Köket och baren får det nya bordet på sina bongar.",
       "steps": [
         "Öppna Beställningar och fliken Bord.",
-        "Tryck på bordets kort och sedan Flytta.",
+        "Tryck på bordets kort, sedan Mer och Flytta.",
         "Välj ett ledigt bord och tryck Flytta till bord."
       ],
       "actions": [
@@ -1337,12 +1337,13 @@
         "betala",
         "kassan",
         "att slå in",
-        "avsluta bord"
+        "avsluta bord",
+        "betald"
       ],
       "answer": "Booqy tar inte betalt för bordsbeställningar. Gästen betalar i er egen kassa. Under Att slå in står det du ska slå in där. När gästen har betalat stänger du bordet i Booqy.",
       "steps": [
         "Öppna Beställningar och fliken Bord.",
-        "Tryck Stäng på bordets kort.",
+        "Tryck Betald på bordets kort. Är inte all mat beställd än finns Stäng under Mer.",
         "Slå in raderna under Att slå in i er kassa.",
         "Tryck Betald i kassan, stäng. Gästen försvinner från bordet och tiden går att boka igen. Ångra går i 15 minuter."
       ],

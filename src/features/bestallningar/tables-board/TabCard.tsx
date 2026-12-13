@@ -9,19 +9,19 @@ import {
   COURSE_STATE_TEXT,
   courseProgress,
   elapsed,
-  fireLabel,
   fireReady,
-  nextHeldCourse,
   tabTitle,
   undispatched,
 } from './tabState'
+import { nextAction } from './visit'
 
 /**
  * One open table on the Bord view: the table big, the guest, covers, how
  * long it has been open, a chip per course (Väntar, Skickad, Tillagas,
- * Klar) and the actions a waiter needs at the table: Lägg till, the next
- * held course ("Skicka varmrätt", lit up when the course before is ready)
- * and Stäng. Tapping the card opens the details.
+ * Klar) and two buttons: Lägg till and the visit's next step (Skicka
+ * varmrätt, Beställ mat, Betald). The next step is coloured only when the
+ * kitchen is ready for it, so a full board stays calm. Tapping the card
+ * opens the details, where the rest is.
  */
 export function TabCard({
   tab,
@@ -54,8 +54,11 @@ export function TabCard({
   const hold = holdWindow(own, clock)
   const late = hold ? holdProgress(hold, clock) : 0
   const progress = courseProgress(tab)
-  const next = nextHeldCourse(tab)
-  const ready = fireReady(tab)
+  const next = nextAction(tab)
+  const ready = next.kind === 'fire' && fireReady(tab)
+  // Lägg till already is the next step, or the table is already free (Ej betald).
+  const showAdd = next.kind !== 'add' && !tab.parkedAt
+  const showNext = !(support && next.kind === 'pay')
   const stuck = undispatched(tab).length > 0
   const title = tabTitle(tab)
   return (
@@ -108,22 +111,19 @@ export function TabCard({
         )}
       </button>
       <div className="tab-card-actions">
-        <button type="button" className="btn outline square" disabled={busy} onClick={() => onAdd(tab)}>
-          <Icon name="plus" size={16} /> Lägg till
-        </button>
-        {next && (
-          <button
-            type="button"
-            className={`btn ${ready ? 'primary' : 'outline'} square tab-fire${ready ? ' ready' : ''}`}
-            disabled={busy}
-            onClick={() => onFire(tab, next)}
-          >
-            <Icon name="send" size={16} /> {fireLabel(next)}
+        {showAdd && (
+          <button type="button" className="btn outline square" disabled={busy} onClick={() => onAdd(tab)}>
+            <Icon name="plus" size={16} /> Lägg till
           </button>
         )}
-        {!support && (
-          <button type="button" className="btn outline square tab-card-close" disabled={busy} onClick={() => onClose(tab)}>
-            <Icon name="check" size={16} /> Stäng
+        {showNext && (
+          <button
+            type="button"
+            className={`btn ${ready ? 'primary' : 'outline'} square tab-next-step${ready ? ' tab-fire ready' : ''}`}
+            disabled={busy}
+            onClick={() => (next.kind === 'fire' ? onFire(tab, next.course) : next.kind === 'pay' ? onClose(tab) : onAdd(tab))}
+          >
+            <Icon name={next.kind === 'fire' ? 'send' : next.kind === 'pay' ? 'check' : next.label === 'Lägg till' ? 'plus' : 'receipt'} size={16} /> {next.label}
           </button>
         )}
       </div>

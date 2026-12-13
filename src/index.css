@@ -99,20 +99,23 @@
   --focus: rgba(63, 127, 196, 0.7);
   --danger: #9e1d26;
   --danger-ink: #9e1d26;
-  --success: #2c6a3f;
-  --success-ink: #2c6a3f;
+  /* Lugn palett: bruna toner, babyblått för handlingen och tegelrött för fel.
+     Klart/ok skrivs i brunt (ingen grön), lila finns inte; varning är en
+     mörk bärnsten som bara används för det som väntar på någon. */
+  --success: #6b4a2e;
+  --success-ink: #6b4a2e;
   /* Hur det går (shared/trend): bättre eller sämre än jämförelsen. */
   --trend-good: var(--success-ink);
   --trend-bad: var(--danger-ink);
   --warning: #8a5a00;
   --warning-ink: #8a5a00;
-  --purple: #5b3f7a;
-  --purple-ink: #5b3f7a;
+  --purple: #6b4a2e;
+  --purple-ink: #6b4a2e;
   --tint-blue: rgba(239, 230, 218, 0.72);
-  --tint-green: rgba(232, 239, 230, 0.74);
+  --tint-green: var(--tint-blue);
   --tint-orange: rgba(243, 234, 217, 0.74);
   --tint-red: rgba(247, 228, 220, 0.76);
-  --tint-purple: rgba(236, 230, 240, 0.74);
+  --tint-purple: var(--tint-blue);
   --scrim: rgba(59, 36, 24, 0.42);
   --shadow: 0 1px 1px rgba(58, 36, 24, 0.05), 0 14px 30px -20px rgba(58, 36, 24, 0.4);
   --shadow-lg: 0 2px 8px -3px rgba(58, 36, 24, 0.12), 0 30px 70px -40px rgba(58, 36, 24, 0.5);
@@ -183,20 +186,20 @@
   /* Fel: en varm tegelröd i stället för den gamla rosa (7:1 mot sot). */
   --danger: #f0806a;
   --danger-ink: #f0806a;
-  --success: #7cc695;
-  --success-ink: #7cc695;
+  --success: #d5c4ae;
+  --success-ink: #d5c4ae;
   /* Ljusare än success/danger: minst 5:1 även på vätskan i rutorna. */
-  --trend-good: #a3dcb4;
+  --trend-good: #e8dccb;
   --trend-bad: #f4a48f;
   --warning: #e0b35a;
   --warning-ink: #e0b35a;
-  --purple: #c9b3e0;
-  --purple-ink: #c9b3e0;
+  --purple: #d5c4ae;
+  --purple-ink: #d5c4ae;
   --tint-blue: rgba(58, 36, 24, 0.66);
-  --tint-green: rgba(34, 58, 42, 0.7);
+  --tint-green: var(--tint-blue);
   --tint-orange: rgba(58, 42, 22, 0.7);
   --tint-red: rgba(70, 36, 28, 0.72);
-  --tint-purple: rgba(53, 42, 64, 0.7);
+  --tint-purple: var(--tint-blue);
   --scrim: rgba(0, 0, 0, 0.62);
   --shadow: 0 1px 1px rgba(0, 0, 0, 0.3), 0 14px 30px -20px rgba(0, 0, 0, 0.6);
   --shadow-lg: 0 2px 8px -3px rgba(0, 0, 0, 0.4), 0 40px 80px -40px rgba(0, 0, 0, 0.7);
@@ -383,17 +386,17 @@ a {
   }
   :root:not([data-theme='dark']) {
     --tint-blue: #efe6da !important;
-    --tint-green: #e8efe6 !important;
+    --tint-green: #efe6da !important;
     --tint-orange: #f3ead9 !important;
     --tint-red: #f7e4dc !important;
-    --tint-purple: #ece6f0 !important;
+    --tint-purple: #efe6da !important;
   }
   :root[data-theme='dark'] {
     --tint-blue: #3a2418 !important;
-    --tint-green: #223a2a !important;
+    --tint-green: #3a2418 !important;
     --tint-orange: #3a2a16 !important;
     --tint-red: #46241c !important;
-    --tint-purple: #352a40 !important;
+    --tint-purple: #3a2418 !important;
   }
 }
 

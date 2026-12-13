@@ -16,8 +16,12 @@ export interface OrderAction {
  */
 export function orderActionFor(r: Reservation, tabs: TabsResponse | null): OrderAction | null {
   if (r.leftAt) return null
-  const open = tabs?.tabs.filter((t) => t.status === 'open') ?? []
-  const own = open.find((t) => t.reservationId === r.reservationId)
+  const all = tabs?.tabs.filter((t) => t.status === 'open') ?? []
+  const own = all.find((t) => t.reservationId === r.reservationId)
+  // An unpaid tab parked off its table (Ej betald) no longer holds the table.
+  const open = all.filter((t) => !t.parkedAt)
+  // Their own order already left the table unpaid (Ej betald): nothing to add here.
+  if (own?.parkedAt) return null
   if (own) return { label: 'Lägg till', to: addToTabPath(own.tabId) }
   const free = r.tableIds.find((id) => !open.some((t) => t.tableId === id))
   if (free) return { label: 'Ta beställning', to: newOrderPath(free, r.reservationId) }

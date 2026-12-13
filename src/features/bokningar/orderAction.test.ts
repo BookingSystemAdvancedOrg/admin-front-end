@@ -35,3 +35,17 @@ describe('an open order without a guest at the table', () => {
     expect(orderActionFor(today, { ...seated, tabs: [tab] })).toEqual({ label: 'Annan nota öppen', to: expect.stringContaining('x1') })
   })
 })
+
+describe('an unpaid order parked off the table (Ej betald)', () => {
+  it('no longer holds the table: the next party takes a new order there', () => {
+    const today: Reservation = { ...yesterday, date: '2026-10-13' }
+    const parked = { tabId: 'p1', tableId: 't4', status: 'open', reservationId: 'other', parkedAt: '2026-10-13T18:00:00Z' } as unknown as TabsResponse['tabs'][number]
+    expect(orderActionFor(today, { ...seated, tabs: [parked] })).toEqual({ label: 'Ta beställning', to: '/bestallningar/bord/ny?bord=t4&bokning=r1' })
+  })
+
+  it('their own parked order is not added to from Bokningar', () => {
+    const today: Reservation = { ...yesterday, date: '2026-10-13' }
+    const own = { tabId: 'p2', tableId: 't4', status: 'open', reservationId: 'r1', parkedAt: '2026-10-13T18:00:00Z' } as unknown as TabsResponse['tabs'][number]
+    expect(orderActionFor(today, { ...seated, tabs: [own] })).toBeNull()
+  })
+})

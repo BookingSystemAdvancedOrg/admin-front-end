@@ -149,11 +149,12 @@
   color: var(--warning-ink);
 }
 
-/* The booking's time left: the order's blue going to red as it runs out. */
+/* The booking's time left: paper brown for most of the stay, running into
+   red over the last 40 % (red only ever means time). */
 .tab-card-hold {
-  --hold-from: color-mix(in srgb, var(--cta) 62%, var(--surface));
+  --hold-from: color-mix(in srgb, var(--ink) 9%, var(--surface));
   --hold-to: #e2574c;
-  background: color-mix(in srgb, var(--hold-to) calc(var(--late, 0) * 100%), var(--hold-from));
+  background: color-mix(in srgb, var(--hold-to) clamp(0%, (var(--late, 0) - 0.6) * 250%, 100%), var(--hold-from));
   color: var(--ink);
   font: 700 13px / 1.3 var(--mono);
   font-variant-numeric: tabular-nums;
@@ -350,6 +351,37 @@
 }
 
 .tab-detail-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* The next step: the only coloured button in the panel, full width. */
+.tab-detail-actions .btn.tab-next {
+  width: 100%;
+  min-height: 52px;
+  font-size: 16px;
+}
+
+/* Lägg till left, Mer right. */
+.tab-detail-more-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.tab-more-btn {
+  margin-left: auto;
+}
+
+.tab-detail-actions .btn.tab-more-btn.is-open {
+  background: var(--ink);
+  color: var(--surface);
+}
+
+.tab-more-list {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
   gap: 8px;
@@ -791,9 +823,6 @@
     padding-bottom: env(safe-area-inset-bottom, 0px);
   }
 
-  .tab-detail-actions {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
 }
 
 @media (pointer: coarse) {
@@ -843,4 +872,17 @@
   color: var(--ink);
   font: 600 14px / 1.2 var(--sans);
   font-variant-numeric: tabular-nums;
+}
+
+.tab-more-chev {
+  transition: rotate 180ms var(--ease);
+}
+
+.tab-more-btn.is-open .tab-more-chev {
+  rotate: 180deg;
+}
+
+/* One button on the card (new tab, Ej betald, support): the full width. */
+.tab-card-actions > .btn:only-child {
+  grid-column: 1 / -1;
 }

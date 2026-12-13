@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import type { Course, Tab, TabItem, TabRound } from '../table-order/types'
 import { COURSE_LABEL, COURSE_ORDER } from '../table-order/courses'
@@ -10,6 +10,8 @@ import { clock, kronor } from '../ordersApi'
 import { useSupport } from '../../../shared/support'
 import { TICKET_TEXT } from '../printApi'
 import { elapsed, fireLabel, heldByCourse, itemTicket, PAY_TIP, tabTitle, VOID_REASONS } from './tabState'
+import { nextAction, visitStep } from './visit'
+import { VisitSteps } from './VisitSteps'
 
 const ROUND_KIND: Record<TabRound['kind'], string> = {
   order: 'Beställning',
@@ -43,9 +45,12 @@ function itemState(tab: Tab, item: TabItem): { text: string; tone: string } {
 }
 
 /**
- * Everything about one open table: dishes per course with their state,
- * each round's tickets per station, the history (who did what, when) and
- * the actions. A side panel on wide screens, a bottom sheet below.
+ * Everything about one open table, in the order of the visit: where it
+ * stands (VisitSteps), the one next step as the only coloured button, Lägg
+ * till beside it, the table's time, then the dishes per course, the total,
+ * the tickets and the history. Rare actions (Makulera, Flytta, the other
+ * held courses, Stäng before the food) wait under Mer. A side panel on wide
+ * screens, a bottom sheet below.
  */
 export function TabDetail({
   tab,
@@ -78,9 +83,15 @@ export function TabDetail({
   const title = tabTitle(tab)
   const time = elapsed(tab.openedAt, now)
   const held = heldByCourse(tab)
+  const next = nextAction(tab)
+  // Support never closes a tab: Betald is not their step.
+  const primary = support && next.kind === 'pay' ? null : next
   const hasSent = tab.items.some((i) => i.state === 'sent')
   const groups = COURSE_ORDER.map((c) => ({ course: c, items: tab.items.filter((i) => i.course === c) })).filter((g) => g.items.length)
 
+  // Mer folds shut again for the next table.
+  const [moreFor, setMoreFor] = useState<string | null>(null)
+  const more = moreFor === tab.tabId
   useEffect(() => {
     ref.current?.focus()
   }, [tab.tabId])
@@ -107,26 +118,46 @@ export function TabDetail({
           <span className={time.long ? 'tab-card-time long' : 'tab-card-time'}>{time.stale ? 'Öppen sedan igår' : time.text}</span>
         )}
       </p>
-      {stay}
       {tab.note && <p className="order-notes">”{tab.note}”</p>}
 
+      <VisitSteps current={visitStep({ arrived: true, tab })} />
+
       <div className="tab-detail-actions">
-        <button type="button" className="btn primary square" disabled={busy} onClick={onAdd}>
-          <Icon name="plus" size={16} /> Lägg till
-        </button>
-        {held.map((h) => (
-          <button key={h.course} type="button" className="btn outline square" disabled={busy} onClick={() => onFire(h.course)}>
-            <Icon name="send" size={16} /> {fireLabel(h.course)}
-          </button>
-        ))}
-        <button type="button" className="btn outline square" disabled={busy || !hasSent} onClick={onVoid}>Makulera</button>
-        <button type="button" className="btn outline square" disabled={busy} onClick={onMove}>Flytta</button>
-        {!support && (
-          <button type="button" className="btn outline square" disabled={busy} onClick={onClose}>
-            <Icon name="check" size={16} /> Stäng
+        {primary && (
+          <button type="button" className="btn primary square tab-next" disabled={busy}
+            onClick={() => (primary.kind === 'fire' ? onFire(primary.course) : primary.kind === 'pay' ? onClose() : onAdd())}>
+            <Icon name={primary.kind === 'fire' ? 'send' : primary.kind === 'pay' ? 'check' : primary.label === 'Lägg till' ? 'plus' : 'receipt'} size={18} /> {primary.label}
           </button>
         )}
+        <div className="tab-detail-more-row">
+          {primary?.kind !== 'add' && !tab.parkedAt && (
+            <button type="button" className="btn outline square" disabled={busy} onClick={onAdd}>
+              <Icon name="plus" size={16} /> Lägg till
+            </button>
+          )}
+          <button type="button" className={`btn outline square tab-more-btn${more ? ' is-open' : ''}`} aria-expanded={more}
+            onClick={() => setMoreFor(more ? null : tab.tabId)}>
+            Mer <Icon name="chevron-down" size={16} className="tab-more-chev" />
+          </button>
+        </div>
+        {more && (
+            <div className="tab-more-list">
+              {!tab.parkedAt && held.filter((h) => primary?.kind !== 'fire' || h.course !== primary.course).map((h) => (
+                <button key={h.course} type="button" className="btn outline square" disabled={busy} onClick={() => onFire(h.course)}>
+                  <Icon name="send" size={16} /> {fireLabel(h.course)}
+                </button>
+              ))}
+              <button type="button" className="btn outline square" disabled={busy || !hasSent} onClick={onVoid}>Makulera</button>
+              <button type="button" className="btn outline square" disabled={busy} onClick={onMove}>Flytta</button>
+              {!support && primary?.kind !== 'pay' && (
+                <button type="button" className="btn outline square" disabled={busy} onClick={onClose}>
+                  <Icon name="check" size={16} /> Stäng
+                </button>
+              )}
+            </div>
+        )}
       </div>
+      {stay}
 
       <section className="tab-detail-section" aria-label="Rätter">
         {groups.map((g) => (

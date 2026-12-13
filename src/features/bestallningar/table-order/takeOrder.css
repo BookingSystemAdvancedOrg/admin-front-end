@@ -230,25 +230,20 @@
   list-style: none;
 }
 
-/* Table states, shared by the map shapes, the list rows and the legend. Four
-   states that differ by more than colour (the app has no borders, so they are
-   fills and outlines): ready to order = solid green with a ring and a plus,
-   has ordered = solid blue with a receipt, booked but not here = amber stripes
-   with a dashed outline, free = nearly nothing. Only the first two can be
-   tapped. */
+/* Table states, shared by the map shapes, the list rows and the legend. One
+   colour means "your turn": the action blue, on a table whose guests are
+   here and waiting to order. Everything else is brown on paper: has ordered
+   = a solid brown top with a receipt, booked but not here = a dashed
+   outline, free = nearly nothing. Red only ever means time: the countdown
+   runs into it. Only the first two can be tapped. */
 .to-map,
 .to-table-list {
   --st-free: color-mix(in srgb, var(--ink) 4%, var(--surface));
-  --st-booked: repeating-linear-gradient(
-      135deg,
-      color-mix(in srgb, var(--warning) 38%, transparent) 0 4px,
-      transparent 4px 10px
-    ),
-    color-mix(in srgb, var(--warning) 8%, var(--surface));
-  --st-booked-line: var(--warning);
-  --st-ready: #96e2ac;
-  --st-ready-line: #177a41;
-  --st-open: color-mix(in srgb, var(--cta) 62%, var(--surface));
+  --st-booked: color-mix(in srgb, var(--ink) 3%, var(--surface));
+  --st-booked-line: color-mix(in srgb, var(--ink) 45%, transparent);
+  --st-ready: var(--cta);
+  --st-ready-line: var(--cta-ink);
+  --st-open: color-mix(in srgb, var(--accent-ink) 30%, var(--surface));
   --st-ring: var(--accent);
   /* Where a booked table's colour ends when its time is up. */
   --st-late: #e2574c;
@@ -257,8 +252,9 @@
 
 :root[data-theme='dark'] .to-map,
 :root[data-theme='dark'] .to-table-list {
-  --st-ready: #1f7a45;
-  --st-ready-line: #6fe39a;
+  --st-ready: color-mix(in srgb, var(--cta) 72%, var(--surface));
+  --st-ready-line: var(--cta);
+  --st-open: color-mix(in srgb, var(--accent-ink) 26%, var(--surface));
   --st-late: #b3262e;
   --st-late-pill: #c4303a;
 }
@@ -342,6 +338,8 @@
 
 .to-table-row .to-chip--booked {
   background: var(--st-booked);
+  outline: 1.5px dashed var(--st-booked-line);
+  outline-offset: -1.5px;
 }
 
 .to-table-row .to-chip--open {
@@ -543,7 +541,7 @@
 
 .to-map-table.is-ready { --top-c: var(--st-ready); }
 .to-map-table.is-open { --top-c: var(--st-open); }
-.to-map-table.is-booked { --top-c: color-mix(in srgb, var(--warning) 30%, var(--surface)); }
+.to-map-table.is-booked { --top-c: var(--st-booked); }
 
 /* The sign: stands on the table, turned back to face the screen. */
 .to-map-sign {
@@ -643,14 +641,8 @@
   background: var(--st-ready);
   outline: 3px solid var(--st-ready-line);
   outline-offset: 3px;
-  animation: to-map-ready 1.8s var(--ease-out) infinite;
 }
 
-@keyframes to-map-ready {
-  50% {
-    outline-offset: 6px;
-  }
-}
 
 .to-map-table.is-booked .to-map-top {
   background: var(--st-booked);
@@ -671,15 +663,15 @@
   opacity: 0.6;
 }
 
-/* A booked table's time: red laid over its state colour, from none at the
-   start of the booking (--late 0) to all red at its end (--late 1). */
+/* A booked table's time: red laid over its state colour, none for the first
+   60 % of the stay, then rising to all red at its end (--late 1). */
 .to-map-table.is-timed .to-map-top::after {
   content: '';
   position: absolute;
   inset: 0;
   border-radius: inherit;
   background: var(--st-late);
-  opacity: var(--late, 0);
+  opacity: clamp(0, (var(--late, 0) - 0.6) * 2.5, 1);
   transition: opacity 1s linear;
   pointer-events: none;
 }
@@ -743,15 +735,15 @@
 }
 
 .to-map-table.is-highlight .to-map-top {
-  outline-color: var(--warning);
+  outline: 3px solid var(--st-ready-line);
   outline-offset: 3px;
-  animation: to-map-pulse 1.8s var(--ease-out) infinite;
+  animation: to-map-pulse 0.9s var(--ease-out) 2;
 }
 
+/* Twice when it lights up, then still: the badge and ring keep saying it. */
 @keyframes to-map-pulse {
   50% {
     outline-offset: 7px;
-    outline-color: color-mix(in srgb, var(--warning) 25%, transparent);
   }
 }
 
@@ -2062,7 +2054,6 @@
 
   .to-tstep,
   .to-tile.is-nudge .to-tstep,
-  .to-map-table.is-ready .to-map-top,
   .to-map-table.is-highlight .to-map-top {
     animation: none;
   }
@@ -2276,11 +2267,11 @@ body:has(.to-root) .help-launcher {
 }
 
 .stay-extend-time {
-  --hold-from: color-mix(in srgb, var(--cta) 62%, var(--surface));
+  --hold-from: color-mix(in srgb, var(--ink) 9%, var(--surface));
   --hold-to: #e2574c;
   padding: 4px 10px;
   border-radius: 999px;
-  background: color-mix(in srgb, var(--hold-to) calc(var(--late, 0) * 100%), var(--hold-from));
+  background: color-mix(in srgb, var(--hold-to) clamp(0%, (var(--late, 0) - 0.6) * 250%, 100%), var(--hold-from));
   color: var(--ink);
   font: 700 14px / 1.3 var(--mono);
   font-variant-numeric: tabular-nums;

@@ -1,4 +1,4 @@
-import { act, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import BestallningarPage from './BestallningarPage'
@@ -87,12 +87,15 @@ describe('Bord och beställning som Booqy-support', () => {
   it('hides prices, totals and closing on the table board', () => {
     const noop = () => {}
     const { unmount } = render(<TabCard tab={tab()} now={Date.parse('2026-11-19T18:40:00Z')} onOpen={noop} onAdd={noop} onFire={noop} onClose={noop} />)
-    expect(screen.queryByRole('button', { name: /Stäng/ })).not.toBeInTheDocument()
+    // Everything is sent: for staff the next step would be Betald.
+    expect(screen.queryByRole('button', { name: /Stäng|Betald/ })).not.toBeInTheDocument()
     expect(screen.queryByText('Att slå in')).not.toBeInTheDocument()
     expect(document.body.textContent).not.toMatch(/NaN|undefined|\bkr\b/)
     unmount()
     render(<TabDetail tab={tab()} now={Date.parse('2026-11-19T18:40:00Z')} onDismiss={noop} onAdd={noop} onFire={noop} onVoid={noop} onMove={noop} onClose={noop} onRedispatch={noop} />)
-    expect(screen.queryByRole('button', { name: 'Stäng' })).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /^Mer/ }))
+    expect(screen.getByRole('button', { name: 'Flytta' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^Stäng$|Betald/ })).not.toBeInTheDocument()
     expect(screen.queryByText('Att slå in')).not.toBeInTheDocument()
     expect(document.body.textContent).not.toMatch(/NaN|undefined|\bkr\b/)
   })

@@ -56,11 +56,26 @@ function landedText(r: Reservation): string {
   return 'Bokningen är sparad'
 }
 
+/** Var i besöket en bokning står idag: på väg, vid bordet eller klar. */
+type Stage = 'coming' | 'here' | 'done'
+const STAGES: { id: Stage; label: string }[] = [
+  { id: 'coming', label: 'Kommer' },
+  { id: 'here', label: 'Här nu' },
+  { id: 'done', label: 'Klara' },
+]
+function stageOf(r: Reservation): Stage {
+  if (r.status === 'arrived') return r.leftAt ? 'done' : 'here'
+  if (r.status === 'reserved' || r.status === 'pending') return 'coming'
+  return 'done'
+}
+
 /**
  * Bokningar för vald plats och dag (GET /locations/{id}/reservations).
- * Idag har raderna egna stora knappar: Anlänt, sedan Ta beställning (eller
- * Lägg till) rakt till just den gästens bord. Sök filtrerar utan att ändra
- * tidsordningen.
+ * Idag följer listan besöket: Kommer (nästa ankomst överst), Här nu och
+ * Klara. Varje rad har en knapp, nästa steg: Anlänt, sedan Ta beställning
+ * (eller Lägg till) rakt till just den gästens bord. Efter Anlänt visar en
+ * remsa vilket bord gästen ska till och leder vidare. Sök filtrerar utan att
+ * ändra ordningen.
  * Klick på en rad öppnar bokningen: anlänt/ångra, ändra/flytta, uteblev
  * (med eller utan no-show-avgift), avboka, debitera igen och återbetala.
  * Listan är levande (shared/live.ts): nya onlinebokningar och ändringar från
@@ -90,6 +105,26 @@ export default function BokningarPage() {
   useEffect(() => {
     if (justMade) navigate('.', { replace: true, state: null })
   }, [justMade, navigate])
+  /** Just marked arrived: the strip that leads on to the table and the order. */
+  const [guided, setGuided] = useState<string | null>(null)
+  // Vägvisaren efter Anlänt står kvar tills personalen trycker någon annanstans.
+  useEffect(() => {
+    if (!guided) return
+    const clear = (e: Event) => {
+      if (e instanceof KeyboardEvent && e.key !== 'Escape') return
+      if (e.target instanceof Element && e.target.closest('.bk-guide, .bk-row-btn')) return
+      setGuided(null)
+    }
+    const id = window.setTimeout(() => {
+      document.addEventListener('click', clear)
+      document.addEventListener('keydown', clear)
+    }, 600)
+    return () => {
+      window.clearTimeout(id)
+      document.removeEventListener('click', clear)
+      document.removeEventListener('keydown', clear)
+    }
+  }, [guided])
   // Raden går bort vid nästa tryck eller tangent, inte på en timer: då flyttar
   // sig listan bara när personalen själv gör något (ingen layoutförskjutning).
   // Vid click, inte pointerdown: raden under fingret får inte flytta sig mitt i trycket.
@@ -117,6 +152,16 @@ export default function BokningarPage() {
   )
   const [showCancelled, setShowCancelled] = useState(false)
   const [openId, setOpenId] = useState<string | null>(null)
+  // Öppen över natten: den som stod på "Idag" följer med till den nya dagen,
+  // men först 05:00 (kvällens gäster sitter kvar efter midnatt) och aldrig
+  // mitt i en öppen bokning.
+  const shownToday = useRef(today)
+  const hour = Number(new Intl.DateTimeFormat('sv-SE', { hour: '2-digit', hourCycle: 'h23', timeZone: location?.timezone || 'Europe/Stockholm' }).format(new Date()))
+  useEffect(() => {
+    if (shownToday.current === today || openId || hour < 5) return
+    if (date === shownToday.current) setDate(today)
+    shownToday.current = today
+  }, [today, date, openId, hour])
   const [query, setQuery] = useState('')
   const [arriving, setArriving] = useState<string | null>(null)
   /** Just marked arrived: its next button waits a moment, so a double tap never goes on. */
@@ -212,6 +257,7 @@ export default function BokningarPage() {
     try {
       replace(await changeStatus(locationId, r.reservationId, 'arrived'))
       setJustArrived(r.reservationId)
+      setGuided(r.reservationId)
       if (wantTabs) void fetchTabs()
     } catch (err) {
       setRowError(`${r.customerName || 'Gäst'}: ${errorMessage(err, 'Anlänt sparades inte.')}`)
@@ -251,13 +297,23 @@ export default function BokningarPage() {
   const arrived = items.filter((r) => r.status === 'arrived').length
   const open = items.find((r) => r.reservationId === openId) ?? null
   const openOrder = open ? orderFor(open) : null
+  const guidedRow = guided ? items.find((r) => r.reservationId === guided && r.status === 'arrived' && !r.leftAt) ?? null : null
+  const guidedOrder = guidedRow ? orderFor(guidedRow) : null
+  // Idag i besökets ordning; andra dagar en lista i tidsordning.
+  const staged = date === today
+  const groups = staged
+    // The row just marked arrived stays where it was tapped until the next
+    // tap elsewhere: the list never moves under the finger.
+    ? STAGES.map((s) => ({ ...s, rows: visible.filter((r) => (r.reservationId === guided ? 'coming' : stageOf(r)) === s.id) }))
+        .filter((g) => g.rows.length > 0)
+    : [{ id: 'all' as const, label: '', rows: visible }]
   const landedOrder = landed?.source === 'walk_in' ? orderFor(items.find((r) => r.reservationId === landed.reservationId) ?? landed) : null
 
   function rowButton(r: Reservation) {
     const name = r.customerName || 'Gäst'
     if (r.status === 'reserved' && r.date === today) {
       return (
-        <button type="button" className="btn square bk-row-btn bk-arrive" disabled={arriving !== null}
+        <button type="button" className="btn outline square bk-row-btn" disabled={arriving !== null || justArrived !== null}
           aria-label={`Anlänt: ${name} ${r.startTime}`}
           onClick={(e) => {
             e.stopPropagation()
@@ -271,7 +327,7 @@ export default function BokningarPage() {
     if (!order) return null
     return (
       <button type="button"
-        className={`btn square bk-row-btn ${order.label === 'Ta beställning' ? 'bk-take' : order.label === 'Lägg till' ? 'bk-more' : 'outline'}`}
+        className="btn outline square bk-row-btn"
         disabled={justArrived === r.reservationId}
         aria-label={`${order.label}: ${name} ${r.startTime}`}
         onClick={(e) => {
@@ -282,12 +338,21 @@ export default function BokningarPage() {
       </button>
     )
   }
-  const tiles = [
-    { label: 'Bokningar', value: String(active.length) },
-    { label: 'Gäster', value: String(guests) },
-    { label: 'Anlända', value: String(arrived) },
-    { label: 'Avbokade', value: String(cancelledCount) },
-  ]
+  const coming = items.filter((r) => stageOf(r) === 'coming').length
+  const here = items.filter((r) => stageOf(r) === 'here').length
+  const tiles = staged
+    ? [
+        { label: 'Kommer', value: String(coming) },
+        { label: 'Här nu', value: String(here) },
+        { label: 'Gäster', value: String(guests) },
+        { label: 'Avbokade', value: String(cancelledCount) },
+      ]
+    : [
+        { label: 'Bokningar', value: String(active.length) },
+        { label: 'Gäster', value: String(guests) },
+        { label: 'Anlända', value: String(arrived) },
+        { label: 'Avbokade', value: String(cancelledCount) },
+      ]
 
   return (
     <>
@@ -364,9 +429,9 @@ export default function BokningarPage() {
 
               <label className="field-shell bk-search">
                 <Icon name="search" size={18} />
-                <span className="sr-only">Sök namn, telefon eller bord</span>
+                <span className="sr-only">Sök namn, telefon, tid eller bord</span>
                 <input type="search" value={query} onChange={(e) => setQuery(e.target.value)}
-                  placeholder="Sök namn, telefon eller bord" autoComplete="off" enterKeyHint="search" />
+                  placeholder="Sök namn, telefon, tid eller bord" autoComplete="off" enterKeyHint="search" />
               </label>
 
               {error && (
@@ -385,7 +450,7 @@ export default function BokningarPage() {
                     }`}
                   />
                   {landedOrder && (
-                    <button type="button" className="btn square bk-row-btn bk-take" onClick={() => navigate(landedOrder.to)}>
+                    <button type="button" className="btn primary square bk-row-btn bk-guide-go" onClick={() => navigate(landedOrder.to)}>
                       <Icon name="receipt" size={18} /> {landedOrder.label}: {landed.customerName || 'Gäst'}
                     </button>
                   )}
@@ -404,7 +469,7 @@ export default function BokningarPage() {
                       {rowButtons && <th />}
                     </tr>
                   </thead>
-                  <tbody>
+                  {(loading || visible.length === 0) && <tbody>
                     {loading && <SkelTableRows n={5} cols={rowButtons ? 6 : 5} />}
                     {!loading && visible.length === 0 && (
                       <tr>
@@ -413,10 +478,20 @@ export default function BokningarPage() {
                         </td>
                       </tr>
                     )}
-                    {visible.map((r) => (
+                  </tbody>}
+                    {groups.map((g) => (
+                      <tbody key={g.id}>
+                      {g.id !== 'all' && (
+                        <tr className="bk-stage">
+                          <th colSpan={rowButtons ? 6 : 5} scope="rowgroup">
+                            {g.label} <span className="bk-stage-n"><Num>{String(g.rows.length)}</Num></span>
+                          </th>
+                        </tr>
+                      )}
+                      {g.rows.map((r) => [
                       <tr
                         key={r.reservationId}
-                        className={`booking-row${isCancelled(r.status) ? ' muted' : ''}${landed?.reservationId === r.reservationId ? ' m-landed' : ''}`}
+                        className={`booking-row${isCancelled(r.status) || g.id === 'done' ? ' muted' : ''}${landed?.reservationId === r.reservationId ? ' m-landed' : ''}`}
                         tabIndex={0}
                         onClick={() => setOpenId(r.reservationId)}
                         onKeyDown={(e) => {
@@ -467,10 +542,35 @@ export default function BokningarPage() {
                           )}
                           {!support && feeSummary(r) && <div className="cell-muted">{feeSummary(r)}</div>}
                         </td>
-                        {rowButtons && <td className="bk-action">{rowButton(r)}</td>}
-                      </tr>
+                        {rowButtons && <td className="bk-action">{guidedRow?.reservationId === r.reservationId && guidedOrder ? null : rowButton(r)}</td>}
+                      </tr>,
+                      guidedRow?.reservationId === r.reservationId && (
+                        <tr key={`guide-${r.reservationId}`} className="bk-guide-row">
+                          <td colSpan={rowButtons ? 6 : 5}>
+                            <div className="bk-guide" role="status">
+                              <p className="bk-guide-text">
+                                <span className="bk-guide-name">{guidedRow.customerName || 'Gäst'}</span>
+                                {guidedRow.tableIds.length > 0 && (
+                                  <>
+                                    {' '}<Icon name="arrow-right" size={16} />{' '}
+                                    <TableLinks ids={guidedRow.tableIds} labels={labelsFor(guidedRow)} date={guidedRow.date} />
+                                  </>
+                                )}
+                              </p>
+                              {guidedOrder && (
+                                <button type="button" className="btn primary square bk-guide-go" disabled={justArrived === guidedRow.reservationId}
+                                  aria-label={`${guidedOrder.label}: ${guidedRow.customerName || 'Gäst'} ${guidedRow.startTime}`}
+                                  onClick={() => navigate(guidedOrder.to)}>
+                                  <Icon name={guidedOrder.label === 'Lägg till' ? 'plus' : 'receipt'} size={18} /> {guidedOrder.label}
+                                </button>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      ),
+                      ])}
+                      </tbody>
                     ))}
-                  </tbody>
                 </table>
               </div>
               {cancelledCount > 0 && (

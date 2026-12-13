@@ -183,7 +183,7 @@ describe('BokningarPage', () => {
       .mockResolvedValue([booking({ status: 'arrived' })])
     changeStatus.mockResolvedValue(booking({ status: 'arrived' }))
     const { container } = render(<MemoryRouter><BokningarPage /></MemoryRouter>)
-    const row = () => container.querySelector('.bookings-table tbody tr') as HTMLElement
+    const row = () => container.querySelector('.bookings-table tbody tr.booking-row') as HTMLElement
 
     expect(await screen.findByText('Lamo')).toBeInTheDocument()
     await act(async () => {
@@ -304,9 +304,9 @@ describe('BokningarPage', () => {
     ])
     render(<MemoryRouter><BokningarPage /></MemoryRouter>)
     await screen.findByText('Bo Ek')
-    const names = () => screen.getAllByRole('row').slice(1).map((r) => r.querySelector('.bk-guest .cell-strong')?.textContent ?? r.textContent)
+    const names = () => screen.getAllByRole('row').filter((r) => r.classList.contains('booking-row')).map((r) => r.querySelector('.bk-guest .cell-strong')?.textContent ?? r.textContent)
     expect(names()).toEqual(['Åsa Öberg', 'Bo Ek'])
-    const search = screen.getByRole('searchbox', { name: 'Sök namn, telefon eller bord' })
+    const search = screen.getByRole('searchbox', { name: 'Sök namn, telefon, tid eller bord' })
     await user.type(search, 'asa ob')
     expect(names()).toEqual(['Åsa Öberg'])
     await user.clear(search)

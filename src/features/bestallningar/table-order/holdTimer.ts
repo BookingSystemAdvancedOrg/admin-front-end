@@ -83,3 +83,33 @@ export function useLiveNow(now: number, active: boolean): number {
   }, [now, active])
   return active && tick.base === now ? Math.max(tick.live, now) : now
 }
+
+/** Air kept before the next booking on the table when extending. */
+export const EXTEND_BUFFER_MIN = 15
+export const EXTEND_STEPS = [15, 30, 60] as const
+
+export interface ExtendOption {
+  minutes: number
+  /** The new local end ("21:15") for mark-arrived's endTime. */
+  endTime: string
+  ok: boolean
+}
+
+/**
+ * The extensions a seated table may get: each adds to the booked end, never
+ * past midnight, never into the past and never within EXTEND_BUFFER_MIN of the
+ * next booking on the table.
+ */
+export function extendOptions(guest: TableGuest, w: HoldWindow, now: number, nextStartsAt?: string | null): ExtendOption[] {
+  const m = /^(\d{1,2}):(\d{2})/.exec(guest.endTime)
+  const endMin = m ? Number(m[1]) * 60 + Number(m[2]) : NaN
+  const next = nextStartsAt ? Date.parse(nextStartsAt) : NaN
+  return EXTEND_STEPS.map((minutes) => {
+    const to = endMin + minutes
+    const at = w.end + minutes * 60_000
+    const ok = Number.isFinite(endMin) && to < 24 * 60 && at > now
+      && (Number.isNaN(next) || at + EXTEND_BUFFER_MIN * 60_000 <= next)
+    const endTime = Number.isFinite(endMin) ? `${String(Math.floor(to / 60) % 24).padStart(2, '0')}:${String(to % 60).padStart(2, '0')}` : ''
+    return { minutes, endTime, ok }
+  })
+}

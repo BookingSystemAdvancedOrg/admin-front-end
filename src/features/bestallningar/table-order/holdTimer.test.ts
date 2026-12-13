@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { holdProgress, holdSpoken, holdText, holdWindow } from './holdTimer'
+import { extendOptions, holdProgress, holdSpoken, holdText, holdWindow } from './holdTimer'
 import type { TableGuest } from './types'
 
 const START = Date.parse('2026-12-12T17:00:00Z')
@@ -45,5 +45,22 @@ describe('countdown', () => {
     expect(holdText(w, w.end + 5 * min + 12_000)).toBe('+5:12')
     expect(holdSpoken(w, START + 86 * min)).toBe('34 min kvar')
     expect(holdSpoken(w, w.end + 5 * min)).toBe('5 min över tiden')
+  })
+})
+
+describe('extendOptions', () => {
+  const w = { start: START, end: START + 120 * min }
+
+  it('adds to the booked end and stops 15 minutes before the next booking', () => {
+    const opts = extendOptions(guest(), w, START + 60 * min, '2026-12-12T19:45:00Z')
+    expect(opts.map((o) => [o.minutes, o.endTime, o.ok])).toEqual([
+      [15, '20:15', true], [30, '20:30', true], [60, '21:00', false],
+    ])
+    expect(extendOptions(guest(), w, START, null).every((o) => o.ok)).toBe(true)
+  })
+
+  it('never into the past or past midnight', () => {
+    expect(extendOptions(guest(), w, w.end + 20 * min).map((o) => o.ok)).toEqual([false, true, true])
+    expect(extendOptions(guest({ endTime: '23:30' }), w, START).map((o) => o.ok)).toEqual([true, false, false])
   })
 })

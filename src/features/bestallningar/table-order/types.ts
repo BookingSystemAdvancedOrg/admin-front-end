@@ -65,6 +65,8 @@ export interface Tab {
   referenceTotal: number
   openedAt: string
   openedByName: string
+  /** The stay ended with something left to pay: the table is free, the order stays open until Stäng. */
+  parkedAt?: string
   closedAt?: string
   closedByName?: string
   version: number
@@ -93,6 +95,8 @@ export interface TableState {
   floorName: string
   tabId: string | null
   guest: TableGuest | null
+  /** UTC start of the next booking on the table after its guest: extensions stop 15 min before it. */
+  nextStartsAt?: string
 }
 
 export interface TabsResponse {

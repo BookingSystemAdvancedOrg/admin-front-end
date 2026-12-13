@@ -66,7 +66,9 @@ export function TabCard({
       <button type="button" className="tab-card-open" onClick={() => onOpen(tab)} aria-label={`Visa ${title}`}>
         <span className="tab-card-head">
           <span className="tab-card-table">{title}</span>
-          {hold ? (
+          {tab.parkedAt ? (
+            <span className="tab-card-time long">Bordet frigjort</span>
+          ) : hold ? (
             <span
               className={`tab-card-time tab-card-hold${late >= 1 ? ' over' : ''}`}
               style={{ '--late': late.toFixed(3) } as CSSProperties}

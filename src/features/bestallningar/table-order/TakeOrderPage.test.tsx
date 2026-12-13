@@ -2,7 +2,7 @@ import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { NetworkError } from '../../../shared/api'
+import { ApiError, NetworkError } from '../../../shared/api'
 import TakeOrderPage from './TakeOrderPage'
 import { listTabs } from './tableOrderApi'
 import type * as Api from './tableOrderApi'
@@ -189,6 +189,18 @@ describe('TakeOrderPage', () => {
     await user.click(within(summary()).getByRole('button', { name: /^Skicka/ }))
     expect(addItems).toHaveBeenCalledTimes(1)
     expect(addItems.mock.calls[0][2].items).toEqual([expect.objectContaining({ menuItemId: 'm-cola', quantity: 1 })])
+  })
+
+  it('a tab parked as Ej betald meanwhile keeps the cart for a new order', async () => {
+    const user = userEvent.setup()
+    renderAt('/bestallningar/bord/ny?bord=mock-t3')
+    await user.click(within(await screen.findByRole('dialog', { name: 'Åsa Öberg' })).getByRole('button', { name: 'Lägg till' }))
+    await user.click(await screen.findByRole('button', { name: /^Chokladfondant, / }))
+    addItems.mockRejectedValueOnce(new ApiError(409, 'tab_parked'))
+    await user.click(within(summary()).getByRole('button', { name: /^Skicka/ }))
+    expect(await screen.findByText(/parkerad som Ej betald/)).toBeInTheDocument()
+    await waitFor(() => expect(screen.getByTestId('where').textContent).toMatch(/\/ny\?/))
+    expect(within(summary()).getByText('Chokladfondant')).toBeInTheDocument()
   })
 
   it('adds to an open tab and shows what was already sent', async () => {

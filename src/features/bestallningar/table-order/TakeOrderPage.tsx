@@ -122,7 +122,7 @@ export default function TakeOrderPage() {
   const { locationId: realLocation, resolving } = useLocationId(sub)
   const locationId = realLocation ?? (isApiConfigured() ? null : MOCK_LOCATION)
   // Unsent dishes are each waiter's own: a shared tablet never hands one person's cart to the next.
-  const draftAt = useCallback((loc: string) => (sub ? `${loc}:${sub}` : loc), [sub])
+  const draftAt = useCallback((loc: string) => `${loc}:${sub ?? ''}`, [sub])
   const { tenant } = useTenant()
   const isOwner = tenant?.role === 'owner_user'
   // Without bookings nobody can be marked arrived: every table takes an order.
@@ -234,7 +234,10 @@ export default function TakeOrderPage() {
     version.current = undefined
     // Phones and tablets in portrait: the list (a whole floor plan is small there) unless the waiter chose the map.
     setPickerView(loadPickerView(draftAt(locationId), window.innerWidth < 900 ? 'lista' : 'karta'))
-    setDraft(loadDraft(draftAt(locationId)))
+    // Drafts kept per location before they were per person: taken over once, then gone.
+    const legacy = loadDraft(locationId)
+    if (legacy) clearDraft(locationId)
+    setDraft(loadDraft(draftAt(locationId)) ?? legacy)
     void refresh()
     let cancelled = false
     getTabMenu(locationId).then(
@@ -635,13 +638,16 @@ export default function TakeOrderPage() {
         mergeTab(info.tab)
         navigate(addToTabPath(info.tab.tabId), { replace: true })
         setNotice(`${tableTitle(info.tab.tableLabel)} har redan en öppen beställning. Tryck Skicka så läggs rätterna till på den.`)
-      } else if (code === 'tab_closed') {
+      } else if (code === 'tab_closed' || code === 'tab_parked') {
+        // Closed, or parked as Ej betald by someone else: the cart stays, a new order takes it.
         inflight.current = null
         setRetry(false)
         if (info.tab) mergeTab(info.tab)
         setBound((b) => (b ? { ...b, tabId: null } : b))
         navigate(newOrderPath(job.tableId, job.reservationId), { replace: true })
-        setNotice('Beställningen på bordet är stängd. Tryck Skicka så öppnas en ny.')
+        setNotice(code === 'tab_parked'
+          ? 'Notan är parkerad som Ej betald. Tryck Skicka så öppnas en ny beställning på bordet.'
+          : 'Beställningen på bordet är stängd. Tryck Skicka så öppnas en ny.')
       } else if (ambiguous(err)) {
         // It may have arrived: Försök igen sends the very same request (same requestId).
         setRetry(true)

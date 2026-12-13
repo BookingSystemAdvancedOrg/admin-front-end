@@ -432,7 +432,7 @@ export function TablesBoard({ locationId, isOwner, canDropIn = false, arrivals =
             ) : (
               <div className="tab-grid">
                 {tabs.map((t) => (
-                  <TabCard key={t.tabId} tab={t} now={now} fresh={fresh.has(t.tabId)} busy={busy === t.tabId}
+                  <TabCard key={t.tabId} tab={t} now={now} guest={arrivals ? data.tables.find((x) => x.tabId === t.tabId)?.guest : null} fresh={fresh.has(t.tabId)} busy={busy === t.tabId}
                     selected={t.tabId === selected}
                     onOpen={(tab) => {
                       setSelected(tab.tabId)

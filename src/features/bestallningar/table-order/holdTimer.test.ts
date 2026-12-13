@@ -1,0 +1,49 @@
+import { describe, expect, it } from 'vitest'
+import { holdProgress, holdSpoken, holdText, holdWindow } from './holdTimer'
+import type { TableGuest } from './types'
+
+const START = Date.parse('2026-12-12T17:00:00Z')
+const guest = (over: Partial<TableGuest> = {}): TableGuest => ({
+  reservationId: 'r1', name: 'Anna', partySize: 2, startTime: '18:00', endTime: '20:00',
+  startsAt: '2026-12-12T17:00:00Z', endsAt: '2026-12-12T19:00:00Z', status: 'arrived', ...over,
+})
+const min = 60_000
+
+describe('holdWindow', () => {
+  it('runs from the booked start to the booked end', () => {
+    expect(holdWindow(guest(), START + 30 * min)).toEqual({ start: START, end: START + 120 * min })
+  })
+
+  it('waits for the start unless the guest is seated', () => {
+    expect(holdWindow(guest({ status: 'reserved' }), START - 10 * min)).toBeNull()
+    expect(holdWindow(guest(), START - 10 * min)).not.toBeNull()
+    expect(holdWindow(guest({ upcoming: true, status: 'reserved' }), START + min)).toBeNull()
+    expect(holdWindow(null, START)).toBeNull()
+  })
+
+  it('reads the local times when the server sends no UTC', () => {
+    const now = new Date(2026, 11, 12, 19, 0).getTime()
+    const w = holdWindow(guest({ startsAt: undefined, endsAt: undefined, startTime: '18:30', endTime: '00:30' }), now)!
+    expect(w.start).toBe(new Date(2026, 11, 12, 18, 30).getTime())
+    expect(w.end).toBe(new Date(2026, 11, 13, 0, 30).getTime())
+  })
+})
+
+describe('countdown', () => {
+  const w = { start: START, end: START + 120 * min }
+
+  it('goes from 0 to 1 and stays red after the end', () => {
+    expect(holdProgress(w, START)).toBe(0)
+    expect(holdProgress(w, START + 60 * min)).toBe(0.5)
+    expect(holdProgress(w, START + 200 * min)).toBe(1)
+  })
+
+  it('shows mm:ss, h:mm h and the overrun', () => {
+    expect(holdText(w, START + 74 * min + 48_000)).toBe('45:12')
+    expect(holdText(w, START + 30 * min)).toBe('1:30 h')
+    expect(holdText(w, w.end)).toBe('0:00')
+    expect(holdText(w, w.end + 5 * min + 12_000)).toBe('+5:12')
+    expect(holdSpoken(w, START + 86 * min)).toBe('34 min kvar')
+    expect(holdSpoken(w, w.end + 5 * min)).toBe('5 min över tiden')
+  })
+})

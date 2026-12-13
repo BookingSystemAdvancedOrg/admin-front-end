@@ -3,6 +3,7 @@ import type { CSSProperties } from 'react'
 import type { Floor, TableElement } from '../../layout-editor/data'
 import { Icon } from '../../../shared/Icon'
 import { tableTitle } from '../../../shared/tables'
+import { holdProgress, holdSpoken, holdText, holdWindow, useLiveNow } from './holdTimer'
 import { canOrder, firstName, hhmm, legendStates, MAP_STATE_TEXT, seatedGuest, tableMapState } from './tableState'
 import type { Tab, TableState } from './types'
 import './takeOrder.css'
@@ -69,6 +70,8 @@ const MIN_RECT_H = 60
 const GAP = 8
 /** Height of the number + seats pair (number line, gap, seats line). */
 const BLOCK_H = 34
+/** The countdown pill hangs this far below a table: extra air between rows. */
+const TIMER_DROP = 12
 
 interface Drawn {
   /** Shape size on screen (before rotation). */
@@ -125,7 +128,7 @@ export function minScale(tables: Pick<TableElement, 'x' | 'y' | 'w' | 'h' | 'sha
         const dx = Math.abs(tables[i]!.x - tables[j]!.x)
         const dy = Math.abs(tables[i]!.y - tables[j]!.y)
         const sx = dx > 0 ? ((d[i]!.boxW + d[j]!.boxW) / 2 + GAP) / dx : Infinity
-        const sy = dy > 0 ? ((d[i]!.boxH + d[j]!.boxH) / 2 + GAP) / dy : Infinity
+        const sy = dy > 0 ? ((d[i]!.boxH + d[j]!.boxH) / 2 + GAP + TIMER_DROP) / dy : Infinity
         next = Math.max(next, Math.min(sx, sy))
       }
     }
@@ -163,6 +166,14 @@ export function FloorMap({ floors, tables, tabs, now, onPick, selectedId, disabl
   const floor = drawn.find((f) => f.id === floorId) ?? drawn[0]
   const view = floor ? bounds(floor) : null
   const floorMin = useMemo(() => (floor ? minScale(floor.tables) : 1), [floor])
+  // The guest whose booking holds the table: on an open order only the same booking.
+  const holder = (state: TableState) => {
+    if (!arrivals || !state.guest) return null
+    const tab = state.tabId ? tabById.get(state.tabId) : undefined
+    return !tab || state.guest.reservationId === tab.reservationId ? state.guest : null
+  }
+  const timed = tables.some((t) => holdWindow(holder(t), now) !== null || (t.guest && !t.guest.upcoming))
+  const clock = useLiveNow(now, timed)
   const wellRef = useRef<HTMLDivElement>(null)
   const [wellW, setWellW] = useState(0)
 
@@ -198,6 +209,8 @@ export function FloorMap({ floors, tables, tabs, now, onPick, selectedId, disabl
     const disabled = !canOrder(state, arrivals) || (disabledIds?.has(t.id) ?? false)
     const tab = state.tabId ? tabById.get(state.tabId) : undefined
     const d = drawnSize(t, scale)
+    const hold = holdWindow(holder(state), clock)
+    const late = hold ? holdProgress(hold, clock) : 0
     // On an open order the tab says who; the booking only when it is the same one.
     const guest = !tab ? state.guest : state.guest && state.guest.reservationId === tab.reservationId ? state.guest : null
     const who = tab ? tab.guestName ?? guest?.name : arrivals ? state.guest?.name : undefined
@@ -221,6 +234,7 @@ export function FloorMap({ floors, tables, tabs, now, onPick, selectedId, disabl
       pers ? `${pers} pers` : `${state.seats} platser`,
       kind === 'booked' ? hhmm(state.guest!.startTime) : '',
       tab ? `öppen ${elapsed(tab.openedAt, now)}` : '',
+      hold ? holdSpoken(hold, clock) : '',
     ].filter(Boolean).join(', ')
     const style = {
       left: `${((t.x - view!.x) / view!.w) * 100}%`,
@@ -232,12 +246,13 @@ export function FloorMap({ floors, tables, tabs, now, onPick, selectedId, disabl
       '--rot': `${t.rotation}deg`,
       '--text-w': `${d.textW}px`,
       '--num': `${d.numSize}px`,
+      ...(hold ? { '--late': late.toFixed(3) } : {}),
     } as CSSProperties
     return (
       <button
         key={t.id}
         type="button"
-        className={`to-map-table is-${kind} is-${t.shape === 'round' ? 'round' : 'rect'}${t.id === selectedId ? ' is-selected' : ''}${disabled ? ' is-disabled' : ''}${highlightIds?.has(t.id) ? ' is-highlight' : ''}`}
+        className={`to-map-table is-${kind} is-${t.shape === 'round' ? 'round' : 'rect'}${t.id === selectedId ? ' is-selected' : ''}${disabled ? ' is-disabled' : ''}${highlightIds?.has(t.id) ? ' is-highlight' : ''}${hold ? ' is-timed' : ''}${hold && late >= 1 ? ' is-over' : ''}`}
         style={style}
         disabled={disabled}
         aria-pressed={t.id === selectedId}
@@ -250,6 +265,9 @@ export function FloorMap({ floors, tables, tabs, now, onPick, selectedId, disabl
           <span className="to-map-badge" aria-hidden="true">
             <Icon name={kind === 'ready' ? 'plus' : 'receipt'} size={14} />
           </span>
+        )}
+        {hold && (
+          <span className="to-map-timer" aria-hidden="true">{holdText(hold, clock)}</span>
         )}
         <span className="to-map-text" aria-hidden="true">
           <span className="to-map-label">{state.label}</span>

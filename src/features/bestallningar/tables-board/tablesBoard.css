@@ -149,6 +149,30 @@
   color: var(--warning-ink);
 }
 
+/* The booking's time left: the order's blue going to red as it runs out. */
+.tab-card-hold {
+  --hold-from: color-mix(in srgb, var(--cta) 62%, var(--surface));
+  --hold-to: #e2574c;
+  background: color-mix(in srgb, var(--hold-to) calc(var(--late, 0) * 100%), var(--hold-from));
+  color: var(--ink);
+  font: 700 13px / 1.3 var(--mono);
+  font-variant-numeric: tabular-nums;
+  transition: background-color 1s linear;
+}
+
+:root[data-theme='dark'] .tab-card-hold {
+  --hold-to: #b3262e;
+}
+
+.tab-card-hold.over {
+  background: #9e1d26;
+  color: #fff;
+}
+
+:root[data-theme='dark'] .tab-card-hold.over {
+  background: #c4303a;
+}
+
 .tab-card-guest {
   display: flex;
   flex-wrap: wrap;

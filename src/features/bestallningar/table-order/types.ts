@@ -78,6 +78,9 @@ export interface TableGuest {
   partySize: number
   startTime: string
   endTime: string
+  /** UTC: the booked start and end (the restaurant's booking length plus any extension). */
+  startsAt?: string
+  endsAt?: string
   status: 'arrived' | 'reserved' | 'pending'
   upcoming?: boolean
 }

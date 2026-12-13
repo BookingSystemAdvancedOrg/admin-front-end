@@ -250,12 +250,17 @@
   --st-ready-line: #177a41;
   --st-open: color-mix(in srgb, var(--cta) 62%, var(--surface));
   --st-ring: var(--accent);
+  /* Where a booked table's colour ends when its time is up. */
+  --st-late: #e2574c;
+  --st-late-pill: #9e1d26;
 }
 
 :root[data-theme='dark'] .to-map,
 :root[data-theme='dark'] .to-table-list {
   --st-ready: #1f7a45;
   --st-ready-line: #6fe39a;
+  --st-late: #b3262e;
+  --st-late-pill: #c4303a;
 }
 
 .to-table-row {
@@ -562,6 +567,46 @@
 
 .to-map-table.is-free .to-map-text {
   opacity: 0.55;
+}
+
+/* A booked table's time: red laid over its state colour, from none at the
+   start of the booking (--late 0) to all red at its end (--late 1). */
+.to-map-table.is-timed .to-map-top::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--st-late);
+  opacity: var(--late, 0);
+  transition: opacity 1s linear;
+  pointer-events: none;
+}
+
+.to-map-table.is-timed.is-booked .to-map-text,
+.to-map-table.is-timed.is-over .to-map-text {
+  opacity: 1;
+}
+
+/* The countdown, a receipt-print pill on the table's lower edge. */
+.to-map-timer {
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  z-index: 1;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--ink);
+  color: var(--surface);
+  font: 700 11px / 1.3 var(--mono, ui-monospace, monospace);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  transform: translate(-50%, 45%);
+  pointer-events: none;
+}
+
+.to-map-table.is-over .to-map-timer {
+  background: var(--st-late-pill);
+  color: #fff;
 }
 
 .to-map-table.is-ready .to-map-sub,

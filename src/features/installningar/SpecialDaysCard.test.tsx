@@ -70,6 +70,38 @@ describe('SpecialDaysCard', () => {
     expect(await screen.findByText(/Sparat/)).toBeInTheDocument()
   })
 
+  it('closes a date range: every day saved, one row, one Ta bort', async () => {
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+    getLocation.mockResolvedValue({ locationId: 'loc-1' })
+    render(<SpecialDaysCard locationId="loc-1" isOwner />)
+    await screen.findByText('Inga avvikande dagar.')
+
+    await user.type(screen.getByLabelText('Datum'), '30/12/2026')
+    await user.type(screen.getByLabelText('Till och med (valfritt)'), '02/01/2027')
+    await user.click(screen.getByRole('button', { name: 'Lägg till' }))
+    expect(screen.getByText('Onsdag 30 december - Lördag 2 januari')).toBeInTheDocument()
+    expect(screen.getAllByRole('button', { name: /^Ta bort / })).toHaveLength(1)
+    await user.click(screen.getByRole('button', { name: 'Spara dagar' }))
+    expect(updateLocation).toHaveBeenCalledWith('loc-1', {
+      specialDays: ['2026-12-30', '2026-12-31', '2027-01-01', '2027-01-02'].map((date) => ({ date, kind: 'closed' })),
+    })
+
+    await user.click(screen.getByRole('button', { name: 'Ta bort Onsdag 30 december - Lördag 2 januari' }))
+    expect(screen.getByText('Inga avvikande dagar.')).toBeInTheDocument()
+  })
+
+  it('a range that would overwrite a saved day is refused', async () => {
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+    getLocation.mockResolvedValue({ locationId: 'loc-1', specialDays: [{ date: '2026-12-31', kind: 'no_online' }] })
+    render(<SpecialDaysCard locationId="loc-1" isOwner />)
+    await screen.findByText(/Ingen onlinebokning/)
+
+    await user.type(screen.getByLabelText('Datum'), '30/12/2026')
+    await user.type(screen.getByLabelText('Till och med (valfritt)'), '02/01/2027')
+    await user.click(screen.getByRole('button', { name: 'Lägg till' }))
+    expect(screen.getByText(/Torsdag 31 december finns redan i listan/)).toBeInTheDocument()
+  })
+
   it('special hours need valid times', async () => {
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
     getLocation.mockResolvedValue({ locationId: 'loc-1' })

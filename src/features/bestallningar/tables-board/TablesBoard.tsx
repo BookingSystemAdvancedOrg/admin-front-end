@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { serverNow } from '../table-order/serverClock'
 import { createPortal } from 'react-dom'
 import { Link, useNavigate } from 'react-router-dom'
 import type { Course, SendResult, Tab, TableGuest, TableState, TabsResponse, VoidReason } from '../table-order/types'
@@ -85,10 +86,12 @@ function sentText(result: SendResult): string | null {
  * the order once the guest has paid in the restaurant's own POS. Booqy
  * takes no payment here. Polls a cheap version every 5 seconds.
  */
-export function TablesBoard({ locationId, isOwner, canDropIn = false, arrivals = true }: {
+export function TablesBoard({ locationId, isOwner, canDropIn = false, arrivals = true, canExtend = true }: {
   locationId: string
   isOwner: boolean
   canDropIn?: boolean
+  /** Förläng changes the booking: only with Bokningar access (the server checks the same). */
+  canExtend?: boolean
   /** False: a restaurant without bookings, where every free table takes an order. */
   arrivals?: boolean
 }) {
@@ -108,7 +111,8 @@ export function TablesBoard({ locationId, isOwner, canDropIn = false, arrivals =
   const [problem, setProblem] = useState<Problem | null>(null)
   const [dialogProblem, setDialogProblem] = useState<Problem | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
-  const [busy, setBusy] = useState<string | null>(null)
+  /** Tabs and bookings with a write in flight: each table has its own, so a tap on another table is never dropped. */
+  const [busy, setBusy] = useState<ReadonlySet<string>>(() => new Set())
   // Back from the order flow (?markera=<tabId>): that table lights up once.
   const [fresh, setFresh] = useState<Set<string>>(() => {
     const mark = typeof window === 'undefined' ? null : new URLSearchParams(window.location.search).get('markera')
@@ -118,7 +122,7 @@ export function TablesBoard({ locationId, isOwner, canDropIn = false, arrivals =
   const [undo, setUndo] = useState<Tab | null>(null)
   /** "Har gått" without an order: its own undo. */
   const [gone, setGone] = useState<{ reservationId: string; text: string } | null>(null)
-  const [now, setNow] = useState(() => Date.now())
+  const [now, setNow] = useState(() => serverNow())
   const wide = useSyncExternalStore(subscribeWide, wideNow, () => true)
   /** The published plan's geometry for Karta (loaded the first time the map is shown). */
   const [floors, setFloors] = useState<{ key: string; floors: Floor[] } | null>(null)
@@ -150,7 +154,7 @@ export function TablesBoard({ locationId, isOwner, canDropIn = false, arrivals =
   }, [])
 
   useEffect(() => {
-    const t = window.setInterval(() => setNow(Date.now()), 30_000)
+    const t = window.setInterval(() => setNow(serverNow()), 30_000)
     return () => window.clearInterval(t)
   }, [])
 
@@ -192,12 +196,19 @@ export function TablesBoard({ locationId, isOwner, canDropIn = false, arrivals =
     version.current = next.version
     lastFull.current = { at: Date.now(), tabs: next.tabs }
     setData(next)
-    setNow(Date.now())
+    setNow(serverNow())
   }, [])
 
+  /** Poll replies in order: the number of the last request sent, and of the last answer taken. */
+  const asked = useRef(0)
+  const applied = useRef(0)
   const refresh = useCallback(async () => {
     try {
+      const mine = ++asked.current
       const res = await listTabs(locationId, pollVersion(version.current, lastFull.current.tabs, lastFull.current.at))
+      // An older reply landing after a newer one (or after a write) would bring back what is gone.
+      if (mine < applied.current) return
+      applied.current = mine
       if (!('unchanged' in res)) take(res)
       setLoadError(false)
     } catch {
@@ -215,6 +226,8 @@ export function TablesBoard({ locationId, isOwner, canDropIn = false, arrivals =
 
   /** Puts a fresh copy of one tab into the board (after a write or a 409 with the tab). */
   function put(tab: Tab) {
+    // A poll asked before this write answers with the older tab: it is dropped.
+    applied.current = ++asked.current
     setData((prev) => {
       if (!prev) return prev
       const open = tab.status === 'open'
@@ -228,22 +241,32 @@ export function TablesBoard({ locationId, isOwner, canDropIn = false, arrivals =
         : [tab, ...prev.closedToday.filter((t) => t.tabId !== tab.tabId)]
       // Paid and closed: the guest leaves every table, unless the party has another order open.
       const leaves = !open && tab.reservationId && !tabs.some((t) => t.reservationId === tab.reservationId)
+      // A parked (Ej betald) order has left its table: it never takes it back.
+      const seated = open && !tab.parkedAt
       const tables = prev.tables.map((t) => {
-        if (open && t.tableId === tab.tableId) return { ...t, tabId: tab.tabId }
+        if (seated && t.tableId === tab.tableId) return { ...t, tabId: tab.tabId }
         const guest = leaves && t.guest?.reservationId === tab.reservationId ? null : t.guest
-        if (t.tabId === tab.tabId && (!open || t.tableId !== tab.tableId)) return { ...t, tabId: null, guest }
+        if (t.tabId === tab.tabId && (!seated || t.tableId !== tab.tableId)) return { ...t, tabId: null, guest }
         return guest === t.guest ? t : { ...t, guest }
       })
       return { ...prev, tabs, closedToday, tables }
     })
   }
 
-  /** One write at a time: a second tap before React re-renders must not send twice. */
-  const writing = useRef(false)
+  /** One write per table at a time: a second tap on it before React re-renders must not send twice. */
+  const writing = useRef(new Set<string>())
+  function lock(id: string): boolean {
+    if (writing.current.has(id)) return false
+    writing.current.add(id)
+    setBusy(new Set(writing.current))
+    return true
+  }
+  function unlock(id: string) {
+    writing.current.delete(id)
+    setBusy(new Set(writing.current))
+  }
   async function act<T>(tabId: string, work: () => Promise<T>, inDialog = false): Promise<T | null> {
-    if (writing.current) return null
-    writing.current = true
-    setBusy(tabId)
+    if (!lock(tabId)) return null
     setProblem(null)
     setDialogProblem(null)
     try {
@@ -256,8 +279,7 @@ export function TablesBoard({ locationId, isOwner, canDropIn = false, arrivals =
       void refresh()
       return null
     } finally {
-      writing.current = false
-      setBusy(null)
+      unlock(tabId)
     }
   }
 
@@ -330,9 +352,7 @@ export function TablesBoard({ locationId, isOwner, canDropIn = false, arrivals =
   /** Förläng: a later end for the seated booking (mark-arrived, staff decide past the rule). */
   async function extend(guest: TableGuest, endTime: string) {
     const id = guest.reservationId
-    if (writing.current) return
-    writing.current = true
-    setBusy(id)
+    if (!lock(id)) return
     setProblem(null)
     try {
       // Without an API the example bookings take the change (as Bokningar does).
@@ -347,8 +367,7 @@ export function TablesBoard({ locationId, isOwner, canDropIn = false, arrivals =
       setProblem({ text: errorMessage(err, 'Förlängningen sparades inte.') })
       void refresh()
     } finally {
-      writing.current = false
-      setBusy(null)
+      unlock(id)
     }
   }
 
@@ -356,8 +375,8 @@ export function TablesBoard({ locationId, isOwner, canDropIn = false, arrivals =
     const guest = table?.guest
     if (!table || !guest || guest.reservationId !== reservationId || guest.status !== 'arrived') return null
     return (
-      <StayExtend guest={guest} nextStartsAt={table.nextStartsAt} now={now} busy={busy === guest.reservationId}
-        onExtend={(endTime) => void extend(guest, endTime)} />
+      <StayExtend guest={guest} nextStartsAt={table.nextStartsAt} now={now} busy={busy.has(guest.reservationId)}
+        onExtend={canExtend ? (endTime) => void extend(guest, endTime) : undefined} />
     )
   }
 
@@ -481,7 +500,7 @@ export function TablesBoard({ locationId, isOwner, canDropIn = false, arrivals =
             ) : (
               <div className="tab-grid">
                 {tabs.map((t) => (
-                  <TabCard key={t.tabId} tab={t} now={now} guest={arrivals ? data.tables.find((x) => x.tabId === t.tabId)?.guest : null} fresh={fresh.has(t.tabId)} busy={busy === t.tabId}
+                  <TabCard key={t.tabId} tab={t} now={now} guest={arrivals ? data.tables.find((x) => x.tabId === t.tabId)?.guest : null} fresh={fresh.has(t.tabId)} busy={busy.has(t.tabId)}
                     selected={t.tabId === selected}
                     onOpen={(tab) => {
                       setSelected(tab.tabId)
@@ -512,7 +531,7 @@ export function TablesBoard({ locationId, isOwner, canDropIn = false, arrivals =
                         {t.closedByName ? ` · ${t.closedByName}` : ''} · <Num>{kronor(t.referenceTotal)}</Num>
                       </span>
                       {canReopen(t, now) && !data.tables.find((x) => x.tableId === t.tableId)?.tabId && (
-                        <button type="button" className="btn outline square orders-done-refund" disabled={busy === t.tabId}
+                        <button type="button" className="btn outline square orders-done-refund" disabled={busy.has(t.tabId)}
                           aria-label={`Ångra stäng ${tabTitle(t)}`} onClick={() => void reopen(t)}>
                           <Icon name="undo" size={14} /> Ångra
                         </button>
@@ -526,7 +545,7 @@ export function TablesBoard({ locationId, isOwner, canDropIn = false, arrivals =
 
           {current && (() => {
             const detail = (
-              <TabDetail tab={current} now={now} busy={busy === current.tabId}
+              <TabDetail tab={current} now={now} busy={busy.has(current.tabId)}
                 onDismiss={() => setSelected(null)}
                 onAdd={() => navigate(addPath(current.tabId))}
                 onFire={(course) => void fire(current, course)}
@@ -577,7 +596,7 @@ export function TablesBoard({ locationId, isOwner, canDropIn = false, arrivals =
       {gone && (
         <div className="tables-undo" role="status">
           <span>{gone.text}</span>
-          <button type="button" className="btn outline square" disabled={busy === gone.reservationId}
+          <button type="button" className="btn outline square" disabled={busy.has(gone.reservationId)}
             onClick={() => void guestLeft(gone.reservationId, false, '')}>
             <Icon name="undo" size={16} /> Ångra
           </button>
@@ -587,7 +606,7 @@ export function TablesBoard({ locationId, isOwner, canDropIn = false, arrivals =
       {undo && (
         <div className="tables-undo" role="status">
           <span>{tabTitle(undo)} stängd</span>
-          <button type="button" className="btn outline square" disabled={busy === undo.tabId} onClick={() => void reopen(undo)}>
+          <button type="button" className="btn outline square" disabled={busy.has(undo.tabId)} onClick={() => void reopen(undo)}>
             <Icon name="undo" size={16} /> Ångra
           </button>
         </div>

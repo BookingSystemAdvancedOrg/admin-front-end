@@ -546,7 +546,8 @@ export default function BestallningarPage() {
             {bord ? (
               <TablesBoard key={locationId} locationId={locationId} isOwner={isOwner}
                 arrivals={!tenant?.entitlements || hasFeature(tenant, 'reservations')}
-                canDropIn={inRouter && Boolean(tenant) && (!tenant?.entitlements || hasFeature(tenant, 'reservations')) && canOpen(tenant, 'bokningar')} />
+                canDropIn={inRouter && Boolean(tenant) && (!tenant?.entitlements || hasFeature(tenant, 'reservations')) && canOpen(tenant, 'bokningar')}
+                canExtend={canOpen(tenant, 'bokningar')} />
             ) : kds ? (
               <KitchenDisplay locationId={locationId} station={params.get('station')}
                 onStation={(station) => view({ station })} labels={labels} tableIds={ticketTables}

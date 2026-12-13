@@ -21,7 +21,8 @@ export function StayExtend({
   nextStartsAt?: string | null
   now: number
   busy?: boolean
-  onExtend: (endTime: string, minutes: number) => void
+  /** Without it (no Bokningar access): the time only, no Förläng. */
+  onExtend?: (endTime: string, minutes: number) => void
 }) {
   const live = useLiveNow(now, true)
   const hold = holdWindow(guest, live)
@@ -35,8 +36,8 @@ export function StayExtend({
         aria-label={holdSpoken(hold, live)}>
         {holdText(hold, live)}
       </span>
-      <span className="stay-extend-label">Förläng</span>
-      {options.map((o) => (
+      {onExtend && <span className="stay-extend-label">Förläng</span>}
+      {onExtend && options.map((o) => (
         <button key={o.minutes} type="button" className="btn outline square stay-extend-btn"
           disabled={busy || !o.ok} aria-label={`Förläng ${o.minutes} minuter, till ${o.endTime}`}
           onClick={() => onExtend(o.endTime, o.minutes)}>
@@ -44,7 +45,7 @@ export function StayExtend({
         </button>
       ))}
       <InfoTooltip label="Bordstid">
-        {blocked && nextStartsAt
+        {!onExtend ? 'Bordet blir ledigt av sig självt när tiden är slut.' : blocked && nextStartsAt
           ? `Nästa bokning ${clock(nextStartsAt)}. Förlängningen måste sluta ${EXTEND_BUFFER_MIN} minuter före.`
           : 'Bordet blir ledigt av sig självt när tiden är slut. Förläng om gästerna stannar.'}
       </InfoTooltip>

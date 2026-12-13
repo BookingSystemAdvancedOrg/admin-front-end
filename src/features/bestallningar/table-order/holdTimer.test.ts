@@ -63,4 +63,10 @@ describe('extendOptions', () => {
     expect(extendOptions(guest(), w, w.end + 20 * min).map((o) => o.ok)).toEqual([false, true, true])
     expect(extendOptions(guest({ endTime: '23:30' }), w, START).map((o) => o.ok)).toEqual([true, false, false])
   })
+
+  it('a booking that already ends after midnight gets no later end', () => {
+    const late = guest({ startTime: '23:00', endTime: '00:30' })
+    expect(extendOptions(late, w, START).map((o) => o.ok)).toEqual([false, false, false])
+    expect(extendOptions(guest({ startTime: '22:00', endTime: '24:00' }), w, START).every((o) => !o.ok)).toBe(true)
+  })
 })

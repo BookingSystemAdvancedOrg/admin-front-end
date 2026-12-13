@@ -83,13 +83,15 @@ const TIME = /^(?:[01]\d|2[0-3]):[0-5]\d$/
 
 export interface Draft {
   date: string
+  /** Sista dagen (YYYY-MM-DD) när samma typ gäller flera dagar i rad; '' = bara date. */
+  dateTo: string
   kind: SpecialDayKind
   intervals: BusinessHoursInterval[]
   note: string
 }
 
 export function emptyDraft(): Draft {
-  return { date: '', kind: 'closed', intervals: [{ opensAt: '17:00', closesAt: '22:00' }], note: '' }
+  return { date: '', dateTo: '', kind: 'closed', intervals: [{ opensAt: '17:00', closesAt: '22:00' }], note: '' }
 }
 
 /** `booked`: tiderna är fullbokade tider (kind 'closed_hours'), samma regler. */
@@ -135,5 +137,38 @@ export function describe(day: SpecialDay): string {
 
 export function sortDays(days: SpecialDay[]): SpecialDay[] {
   return [...days].sort((a, b) => a.date.localeCompare(b.date))
+}
+
+/** Backendens tak (shared/booking_rules.py MAX_SPECIAL_DAYS). */
+export const MAX_SPECIAL_DAYS = 366
+
+function nextDate(date: string): string {
+  const [y, m, d] = date.split('-').map(Number)
+  return new Date(Date.UTC(y, m - 1, d + 1)).toISOString().slice(0, 10)
+}
+
+/** Datumen från och med `from` till och med `to` ('' eller samma dag: bara `from`). */
+export function dateRange(from: string, to: string): string[] {
+  if (!to || to <= from) return [from]
+  const dates: string[] = []
+  for (let d = from; d <= to && dates.length <= MAX_SPECIAL_DAYS; d = nextDate(d)) dates.push(d)
+  return dates
+}
+
+const sameRule = (a: SpecialDay, b: SpecialDay) =>
+  a.kind === b.kind && (a.note ?? '') === (b.note ?? '') && JSON.stringify(a.intervals ?? []) === JSON.stringify(b.intervals ?? [])
+
+/** Dagar i rad med samma typ, tider och anteckning blir en rad i listan (24 dec - 2 jan · Stängt). */
+export function groupDays(days: SpecialDay[]): { first: SpecialDay; dates: string[] }[] {
+  const groups: { first: SpecialDay; dates: string[] }[] = []
+  for (const day of sortDays(days)) {
+    const last = groups[groups.length - 1]
+    if (last && nextDate(last.dates[last.dates.length - 1]) === day.date && sameRule(last.first, day)) {
+      last.dates.push(day.date)
+    } else {
+      groups.push({ first: day, dates: [day.date] })
+    }
+  }
+  return groups
 }
 

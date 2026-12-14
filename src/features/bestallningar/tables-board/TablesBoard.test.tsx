@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -94,9 +94,26 @@ beforeEach(() => {
   api.listTabs.mockResolvedValue(response([tab()]))
   // Nothing drawn: the board shows the cards.
   api.getFloorPlan.mockResolvedValue([])
+  window.localStorage.clear()
 })
 
 describe('TablesBoard', () => {
+  it('keeps Kort or Karta as staff left it, back from an order and after a reload', async () => {
+    const user = userEvent.setup()
+    api.getFloorPlan.mockResolvedValue([{ id: 'f', name: 'Matsal', grounds: [], walls: [], tables: [{ id: 't3' }] }])
+    const first = renderBoard()
+    await user.click(await screen.findByRole('tab', { name: /Kort/ }))
+    expect(screen.getByRole('tab', { name: /Kort/ })).toHaveAttribute('aria-selected', 'true')
+    first.unmount()
+    // Back from Lägg till: the board mounts again.
+    renderBoard()
+    expect(await screen.findByRole('tab', { name: /Kort/ })).toHaveAttribute('aria-selected', 'true')
+    await user.click(screen.getByRole('tab', { name: /Karta/ }))
+    cleanup()
+    renderBoard()
+    expect(await screen.findByRole('tab', { name: /Karta/ })).toHaveAttribute('aria-selected', 'true')
+  })
+
   it('without bookings a free table on the map starts an order at once', async () => {
     api.getFloorPlan.mockResolvedValue([{ id: 'f', name: 'Matsal', grounds: [], walls: [], tables: [{ id: 't7' }] }])
     render(

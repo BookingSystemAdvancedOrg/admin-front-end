@@ -26,6 +26,21 @@ function pending(tab: Tab | null, course: Course): boolean {
   })
 }
 
+/**
+ * Items of a course that clearly have not reached the guest: held, or on the
+ * kitchen screen as Tillagas. A printed ticket nobody marks (no kitchen
+ * screen) says nothing, so a dessert ordered later goes straight away.
+ */
+function stillToCome(tab: Tab | null, course: Course): boolean {
+  if (!tab) return false
+  return tab.items.some((i) => {
+    if (i.course !== course || i.state === 'void') return false
+    if (i.state === 'held') return true
+    const round = tab.rounds.find((r) => r.round === i.round)
+    return (round?.tickets ?? []).some((t) => t.status === 'preparing')
+  })
+}
+
 /** Starters on the tab that are not on the pass yet. */
 export function startersPending(tab: Tab | null): boolean {
   return pending(tab, 'starters')
@@ -35,7 +50,8 @@ export function startersPending(tab: Tab | null): boolean {
  * Default "Skicka nu" (false) or "Vänta" (true) per course (spec 4.3):
  * drinks, starters and other go now; mains wait when this send or the tab
  * has starters that are not ready; desserts wait when this send has starters
- * or mains, or the tab has some that are not ready (as mains follow starters).
+ * or mains, or the tab has some held or cooking (Tillagas). A dessert ordered
+ * later, after the mains went out, goes now.
  */
 export function defaultHold(cart: readonly Course[], tab: Tab | null): Record<Course, boolean> {
   const inCart = (c: Course) => cart.includes(c)
@@ -44,7 +60,7 @@ export function defaultHold(cart: readonly Course[], tab: Tab | null): Record<Co
     starters: false,
     other: false,
     mains: inCart('starters') || startersPending(tab),
-    desserts: inCart('starters') || inCart('mains') || pending(tab, 'starters') || pending(tab, 'mains'),
+    desserts: inCart('starters') || inCart('mains') || stillToCome(tab, 'starters') || stillToCome(tab, 'mains'),
   }
 }
 

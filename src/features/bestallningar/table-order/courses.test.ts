@@ -49,10 +49,10 @@ describe('courses', () => {
     expect(startersPending(null)).toBe(false)
   })
 
-  it('holds desserts when starters or mains are in the send or on the tab', () => {
+  it('holds desserts when starters or mains are in the send or held on the tab', () => {
     expect(defaultHold(['desserts'], null).desserts).toBe(false)
     expect(defaultHold(['mains', 'desserts'], null).desserts).toBe(true)
-    expect(defaultHold(['desserts'], tab([item({ course: 'mains' })])).desserts).toBe(true)
+    expect(defaultHold(['desserts'], tab([item({ course: 'mains', state: 'held', round: undefined })])).desserts).toBe(true)
     expect(defaultHold(['desserts'], tab([item({ course: 'mains', state: 'void' })])).desserts).toBe(false)
   })
 
@@ -61,6 +61,15 @@ describe('courses', () => {
     expect(defaultHold(['desserts'], served).desserts).toBe(false)
     const cooking = tab([item({ course: 'mains' })], [{ round: 1, tickets: [{ stationId: 'kok', stationName: 'Kök', status: 'preparing' }] }])
     expect(defaultHold(['desserts'], cooking).desserts).toBe(true)
+  })
+
+  it('a dessert ordered later goes straight to the kitchen, also without a kitchen screen', () => {
+    // Mains printed earlier; nobody marks tickets on a printer-only kitchen.
+    const printed = tab([item({ course: 'mains' })], [{ round: 1, tickets: [{ stationId: 'kok', stationName: 'Kök', status: 'sent' }] }])
+    expect(defaultHold(['desserts'], printed).desserts).toBe(false)
+    const noTickets = tab([item({ course: 'starters' }), item({ itemId: 'i2', course: 'mains', round: 2 })], [{ round: 1 }, { round: 2 }])
+    expect(defaultHold(['desserts'], noTickets).desserts).toBe(false)
+    expect(defaultHold(['desserts'], null).desserts).toBe(false)
   })
 
   it('sums held items per course', () => {

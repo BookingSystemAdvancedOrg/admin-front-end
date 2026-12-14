@@ -14,14 +14,79 @@
   gap: 16px;
   padding: 16px 20px;
   background: var(--tint-orange) var(--liquid-sheen);
-  border-left: 4px solid var(--warning);
   border-radius: var(--r-lg);
   box-shadow: var(--liquid-edge), var(--liquid-depth);
 }
 
 .dpa-banner--blocking {
-  border-left-color: var(--danger);
   background: var(--tint-red);
+}
+
+/* Läget som en prick före rubriken (ingen tjock kant till vänster). */
+.dpa-banner-title::before {
+  content: '';
+  display: inline-block;
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin-right: 8px;
+  border-radius: 50%;
+  background: var(--warning);
+  vertical-align: 0.1em;
+}
+.dpa-banner--blocking .dpa-banner-title::before {
+  background: var(--danger);
+}
+
+/* Telefonen: en 48 px remsa med rubriken och en pil; texten och knapparna
+   (Senare, Läs och godkänn) bara när den är utfälld. */
+.dpa-banner--strip {
+  gap: 0;
+  padding: 0 4px 0 16px;
+}
+.dpa-banner--strip .dpa-banner-text {
+  flex-basis: 100%;
+}
+.dpa-banner-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 48px;
+  margin: 0;
+  padding: 0 8px 0 0;
+  border: 0;
+  background: none;
+  text-align: left;
+}
+.dpa-banner-toggle > span {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dpa-banner-chevron {
+  flex: none;
+  color: var(--muted);
+  transition: rotate 200ms var(--e-out);
+}
+.dpa-banner--strip.is-open .dpa-banner-chevron {
+  rotate: 180deg;
+}
+.dpa-banner--strip:not(.is-open) .dpa-banner-body,
+.dpa-banner--strip:not(.is-open) .dpa-banner-actions {
+  display: none;
+}
+.dpa-banner--strip.is-open {
+  padding-bottom: 16px;
+}
+.dpa-banner--strip.is-open .dpa-banner-toggle > span {
+  white-space: normal;
+}
+.dpa-banner--strip.is-open .dpa-banner-actions {
+  margin-top: 12px;
+  padding-right: 12px;
 }
 
 .dpa-banner-text {

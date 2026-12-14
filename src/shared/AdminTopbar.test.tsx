@@ -1,6 +1,8 @@
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import { AdminTopbar } from './AdminTopbar'
 
@@ -52,4 +54,43 @@ describe('AdminTopbar tools', () => {
     expect(screen.getByText('Demo · Storgatan 1')).toBeInTheDocument()
     summary.value = null
   })
+
+  it('marks an explicit subtitle to stay on phones; the default location line does not', () => {
+    summary.value = { name: 'Demo', address: 'Storgatan 1' }
+    const { unmount } = render(
+      <MemoryRouter>
+        <AdminTopbar title="Catering" subtitle="2 väntar på dig" />
+      </MemoryRouter>,
+    )
+    expect(screen.getByText('2 väntar på dig')).toHaveClass('admin-topbar-sub--keep')
+    unmount()
+    render(
+      <MemoryRouter>
+        <AdminTopbar title="Översikt" />
+      </MemoryRouter>,
+    )
+    expect(screen.getByText('Demo · Storgatan 1')).not.toHaveClass('admin-topbar-sub--keep')
+    summary.value = null
+  })
 })
+
+describe('phone header CSS (ds.css)', () => {
+  const css = readFileSync(resolve(__dirname, 'ds.css'), 'utf8')
+  const phone = css.slice(css.indexOf('/* --- Telefonens huvud'), css.indexOf('/* --- Etiketter i meningsform'))
+
+  it('makes only outline buttons with an icon icon-only (a text-only button keeps its label)', () => {
+    const rules = phone.split('}').filter((r) => /font-size:\s*0\b/.test(r))
+    expect(rules.length).toBeGreaterThan(0)
+    for (const r of rules) expect(r).toMatch(/\.btn\.outline:has\(svg\)/)
+  })
+
+  it('never hides an explicit subtitle or the date, and never truncates the page name to one line', () => {
+    expect(phone).toMatch(/p:not\(\.admin-topbar-sub--keep\)/)
+    const hidden = phone.split('}').filter((r) => /display:\s*none/.test(r)).join('}')
+    expect(hidden).not.toMatch(/admin-topbar-date/)
+    const h1 = phone.split('}').find((r) => /admin-topbar-titles h1\s*\{/.test(r)) ?? ''
+    expect(h1).not.toMatch(/white-space:\s*nowrap/)
+    expect(h1).toMatch(/line-clamp:\s*2/)
+  })
+})
+

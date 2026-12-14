@@ -1496,3 +1496,252 @@ html .help-chip {
 html .help-chip:hover {
   background: var(--dock-pill, var(--wash));
 }
+
+/* --- Telefonens huvud (2026-12-14): innehållet börjar högt upp ----------------
+   Märkesraden (52 px) bär sök, hjälp, ljud och tema som 44 px ikonknappar;
+   sidans huvud har rubriken (24 px, högst två rader) och huvudknappen till höger. Andra
+   knappar med ikon blir ikonknappar (namnet finns kvar för skärmläsare). */
+@media (max-width: 600px), (pointer: coarse) and (max-height: 500px) {
+  .admin-mobilebar {
+    justify-content: flex-start;
+    min-height: 52px;
+    padding: 4px 4px 4px var(--space-4);
+  }
+  .admin-mobilebar-name {
+    flex: 1 1 auto;
+  }
+  .mobilebar-tools {
+    display: inline-flex;
+    align-items: center;
+    gap: 0;
+    margin-left: auto;
+    flex: none;
+  }
+  .mobilebar-tools .topbar-tools {
+    padding: 0;
+    gap: 0;
+    background: none;
+  }
+  .mobilebar-tools .topbar-tool,
+  .mobilebar-tools .palette-trigger {
+    width: 44px;
+    min-width: 44px;
+    height: 44px;
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-pill);
+    background: none;
+    box-shadow: none;
+    color: var(--ink);
+  }
+  .mobilebar-tools .palette-trigger-text,
+  .mobilebar-tools .palette-trigger-kbd,
+  .mobilebar-tools .topbar-tool-text {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  /* Sidans huvud: rubrik och huvudknapp på en rad. */
+  .admin-right > .admin-topbar {
+    flex-wrap: nowrap;
+    align-items: center;
+    padding: var(--space-3) var(--space-3) var(--space-3) var(--space-4);
+  }
+  /* Sidans namn ska alltid gå att läsa: rubriken går aldrig under sitt
+     längsta ord (min-content) och får två rader; knapparna krymper först. */
+  .admin-right > .admin-topbar .admin-topbar-titles {
+    flex: 1 1 auto;
+    min-width: min-content;
+  }
+  .admin-right > .admin-topbar .admin-topbar-titles h1 {
+    font-size: 24px;
+    line-height: 1.15;
+    white-space: normal;
+    overflow-wrap: normal;
+    hyphens: manual;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    overflow: hidden;
+  }
+  /* Platsraden (standard) göms; en underrubrik sidan själv skickar (t.ex.
+     "2 väntar på dig") och dagens datum står kvar, på egen rad. */
+  .admin-right > .admin-topbar .admin-topbar-titles p:not(.admin-topbar-sub--keep),
+  .admin-right > .admin-topbar .palette-trigger,
+  .admin-right > .admin-topbar .topbar-tools {
+    display: none;
+  }
+  .admin-right > .admin-topbar .admin-topbar-titles p.admin-topbar-sub--keep {
+    margin-top: 2px;
+    font-size: 13px;
+    line-height: 1.4;
+  }
+  .admin-right > .admin-topbar:has(.admin-topbar-date) {
+    flex-wrap: wrap;
+    row-gap: 2px;
+  }
+  .admin-right > .admin-topbar .admin-topbar-side:has(.admin-topbar-date) {
+    flex-basis: 100%;
+    justify-content: flex-start;
+  }
+  .admin-right > .admin-topbar .admin-topbar-date {
+    font-size: 13px;
+    line-height: 1.4;
+  }
+  .admin-right > .admin-topbar .admin-topbar-side {
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: 50%;
+  }
+  .admin-right > .admin-topbar .admin-topbar-side:has(.admin-topbar-date) {
+    max-width: none;
+  }
+  .admin-right > .admin-topbar .admin-topbar-actions {
+    flex: 0 1 auto;
+    width: auto;
+    min-width: 0;
+    max-width: 100%;
+    flex-wrap: nowrap;
+    gap: var(--space-2);
+  }
+  /* Huvudknappen krymper före rubriken: texten slutar med ... (hela namnet
+     finns kvar för skärmläsare). */
+  .admin-right > .admin-topbar .admin-topbar-actions > .btn.primary.cta {
+    min-width: 0;
+    flex: 0 1 auto;
+  }
+  .admin-right > .admin-topbar .btn.primary.cta .cta-label {
+    min-width: 0;
+  }
+  .admin-right > .admin-topbar .btn.primary.cta .cta-text {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  /* Bara knappar med en ikon blir runda ikonknappar; en knapp med bara
+     text (Kategorier, Inställningar och rabatter) behåller sin text. */
+  .admin-right > .admin-topbar .admin-topbar-actions > .btn.outline:not(:has(svg)) {
+    min-width: 0;
+    flex: 0 1 auto;
+    min-height: 40px;
+    padding-inline: 14px;
+    border-radius: var(--radius-pill);
+    font-size: 14px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    display: inline-block;
+    line-height: 40px;
+  }
+  .admin-right > .admin-topbar .admin-topbar-actions > .btn.outline:has(svg) {
+    width: 40px;
+    min-width: 40px;
+    height: 40px;
+    min-height: 40px;
+    padding: 0;
+    gap: 0;
+    font-size: 0;
+    border-radius: var(--radius-pill);
+  }
+  .admin-right > .admin-topbar .admin-topbar-actions > .btn.outline:has(svg) svg {
+    width: 20px;
+    height: 20px;
+  }
+  .admin-right > .admin-topbar .btn.primary.cta {
+    min-height: 40px;
+    height: 40px;
+    padding-inline: 14px;
+    border-radius: var(--radius-pill);
+    font-size: 15px;
+  }
+}
+
+/* --- Etiketter i meningsform (2026-12-14) ------------------------------------
+   Versaler i mono med stor spärrning bara på kvittona (nyckeltalen,
+   laddningslappen, PeakSuccess, köksbiljetterna). Allt annat: meningsform,
+   13 px, vikt 500, ingen spärrning, dämpad färg. */
+:root .admin-nav-heading,
+:root .admin-nav-toggle,
+:root .palette-group-label,
+:root .admin-location-picker label,
+:root .data-table th,
+:root .month-kpi dt,
+:root .sk-legend {
+  font: 500 13px/1.3 var(--font);
+  font-stretch: 100%;
+  letter-spacing: 0;
+  text-transform: none;
+}
+:root .palette-group-label,
+:root .data-table th,
+:root .month-kpi dt,
+:root .sk-legend {
+  color: var(--muted);
+}
+
+/* Status: en prick på 8 px och ett ord ("Anlänt", "Bokad", "Väntar på kort"). */
+:root .status-badge[class] {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  font: 500 13px/1.3 var(--font);
+  font-stretch: 100%;
+  letter-spacing: 0;
+  text-transform: none;
+}
+:root .status-badge[class]::before {
+  content: '';
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+/* --- En typskala (2026-12-14) -----------------------------------------------
+   Sidrubrik 32/1.1 rubriktypsnitt 700 (24 i telefonen), avsnittsrubrik
+   20/1.25 600, kortrubrik 17/1.3 600, brödtext 15/1.45, metatext 13/1.4.
+   Tider, priser och antal har tabellsiffror. */
+:root .admin-topbar-titles h1 {
+  font: 700 32px/1.1 var(--display);
+  letter-spacing: -0.02em;
+}
+:root .ds-section-title {
+  font: 600 20px/1.25 var(--display);
+  letter-spacing: -0.01em;
+}
+:root .card-title {
+  font-size: 17px;
+  font-weight: 600;
+  font-stretch: 100%;
+  line-height: 1.3;
+}
+:root .cell-muted {
+  font-size: 13px;
+  line-height: 1.4;
+}
+:root .data-table td,
+.bk-time,
+.bk-pers,
+.cell-price,
+.order-time,
+.count-num {
+  font-variant-numeric: tabular-nums;
+}
+.bookings-table .bk-time {
+  font-family: var(--mono);
+}
+@media (max-width: 600px) {
+  :root .admin-topbar-titles h1 {
+    font-size: 24px;
+  }
+}

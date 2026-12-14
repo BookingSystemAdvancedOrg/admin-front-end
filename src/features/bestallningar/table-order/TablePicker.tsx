@@ -7,6 +7,7 @@ import { canOrder, hhmm, MAP_STATE_ORDER, MAP_STATE_TEXT, tableMapState } from '
 import { TableKeypad } from './TableKeypad'
 import type { PickerView } from './draft'
 import type { Tab, TableState } from './types'
+import { Segmented } from '../../../shared/Segmented'
 
 /**
  * Step one of Ny bordsbeställning: which table the guests sit at, so the
@@ -65,14 +66,16 @@ export function TablePicker({
         <h2 id="to-picker-title" className="to-title">Välj bord</h2>
         <div className="to-picker-tools">
           {hasMap && (
-            <div className="to-seg" role="tablist" aria-label="Visa bord som">
-              {(['karta', 'lista'] as const).map((v) => (
-                <button key={v} type="button" role="tab" aria-selected={shown === v} className={shown === v ? 'active' : ''}
-                  onClick={() => onView(v)}>
-                  {v === 'karta' ? 'Karta' : 'Lista'}
-                </button>
-              ))}
-            </div>
+            <Segmented
+              className="to-seg"
+              label="Visa bord som"
+              value={shown}
+              onChange={onView}
+              options={[
+                { value: 'karta', label: 'Karta' },
+                { value: 'lista', label: 'Lista' },
+              ]}
+            />
           )}
           <button type="button" className="btn outline to-icon-btn" onClick={() => setKeypad(true)} aria-label="Skriv bordsnummer">
             <Icon name="keypad" size={20} />

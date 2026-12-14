@@ -63,6 +63,8 @@ export function resetMotion(): void {
   revealStart = null
   visitKey = null
   visitStart = null
+  staggerVisit = null
+  staggered.clear()
   try {
     localStorage.removeItem(MOTION_SEEN_KEY)
   } catch {
@@ -95,6 +97,26 @@ export function claimNumberReveal(): boolean {
   const now = typeof performance !== 'undefined' ? performance.now() : Date.now()
   if (visitStart === null) visitStart = now
   return now - visitStart < REVEAL_WINDOW_MS
+}
+
+/** Listor som redan kommit in en rad i taget under det här sidbesöket. */
+const staggered = new Set<string>()
+let staggerVisit: string | null = null
+
+/**
+ * En lista (id) får komma in en rad i taget en gång per sidbesök: första
+ * gången den har data efter att man öppnat sidan, inom samma fönster som
+ * talen. Därefter (omhämtning, levande uppdatering) står den bara där.
+ */
+export function claimListStagger(id: string): boolean {
+  if (staggerVisit !== visitKey) {
+    staggerVisit = visitKey
+    staggered.clear()
+  }
+  if (staggered.has(id)) return false
+  staggered.add(id)
+  const now = typeof performance !== 'undefined' ? performance.now() : Date.now()
+  return visitStart === null || now - visitStart < REVEAL_WINDOW_MS
 }
 
 /** Sidomenyn fylls bara på den första sidan efter inloggningen. Svaret hålls

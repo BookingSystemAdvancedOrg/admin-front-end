@@ -149,3 +149,18 @@
   background: var(--accent-ink);
   vertical-align: middle;
 }
+
+/* Nästa steg (bordet valt): formuläret ersätter tipset och reser sig 6 px
+   (240 ms, --e-out); tipset tonar in när man går tillbaka. */
+@media (prefers-reduced-motion: no-preference) {
+  .floor-booking-panel > .booking-form,
+  .floor-booking-panel > .floor-booking-hint {
+    animation: fb-step 240ms var(--e-out) both;
+  }
+}
+@keyframes fb-step {
+  from {
+    opacity: 0;
+    translate: 0 6px;
+  }
+}

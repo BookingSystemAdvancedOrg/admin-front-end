@@ -742,7 +742,6 @@
 .sk-note {
   margin: 0;
   padding: 10px 14px;
-  border-left: 3px solid var(--accent-ink);
   background: var(--glass-surface);
   border-radius: var(--r-md);
   font-size: 14px;
@@ -1590,4 +1589,18 @@
   .sk-filterbar {
     position: static;
   }
+}
+
+/* Statistikens nyckeltal är samma kvitton som på de andra sidorna (brand.css
+   .stat-tile): vitt papper och svart tryck i båda lägena. */
+.admin-card.sk-kpi,
+:root[data-theme='dark'] .admin-card.sk-kpi {
+  --ink: #3b2418;
+  --muted: #5b4638;
+  --accent-ink: #6b4a2e;
+  --trend-good: #6b4a2e;
+  --trend-bad: #9e1d26;
+  background: var(--bq-paper, #fbf8f3);
+  color: var(--ink);
+  color-scheme: light;
 }

@@ -1191,9 +1191,19 @@ dialog.modal-layer::backdrop {
   font: 400 14px/1.45 var(--font);
   color: var(--ink);
   background: var(--tint-orange) var(--liquid-sheen);
-  border-left: 4px solid var(--warning);
   border-radius: var(--r-lg);
   box-shadow: var(--liquid-edge), var(--liquid-depth);
+}
+
+.role-notice::before {
+  content: '';
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 8px;
+  border-radius: 50%;
+  background: var(--warning);
+  vertical-align: 0.1em;
 }
 
 @media (max-width: 900px) {
@@ -1869,5 +1879,63 @@ dialog.modal-layer::backdrop {
 @media (prefers-reduced-transparency: reduce) {
   .admin-main .bq-card--paper:not(.bq-card .bq-card) {
     background: var(--glass-surface);
+  }
+}
+
+/* --- Den valda sidans märke i sidomenyn (AdminLayout, nav-pill) -------------
+   Ett märke som glider till den valda raden (280 ms, --e-move) i stället för
+   att bakgrunden hoppar. Raden får sin ljusa text strax efter att märket
+   kommit fram; den förra släpper sin direkt. */
+.admin-sidebar-scroll {
+  position: relative;
+}
+.nav-pill {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 0;
+  width: 0;
+  height: 0;
+  border-radius: var(--radius-inner, 12px);
+  background: var(--slip);
+  opacity: 0;
+  pointer-events: none;
+  will-change: transform;
+  /* Bara transform och opacity glider; bredd och höjd sätts i vila. */
+  transition:
+    transform 280ms var(--e-move),
+    opacity 120ms var(--e-out);
+}
+.admin-sidebar:not(.has-pill) .nav-pill,
+.nav-pill.nav-pill--snap {
+  transition: opacity 120ms var(--e-out);
+}
+.admin-sidebar:not(.has-pill) .nav-pill {
+  display: none;
+}
+.admin-sidebar.has-pill .admin-nav-item {
+  position: relative;
+  z-index: 1;
+  transition:
+    background-color var(--m-fast, 140ms) var(--e-out),
+    color 120ms var(--e-out);
+}
+.admin-sidebar.has-pill .admin-nav-item.active,
+.admin-sidebar.has-pill .admin-nav-item.active:hover {
+  background: transparent;
+  transition-delay: 0s, 200ms;
+}
+.admin-sidebar.has-pill .admin-nav-item .admin-nav-icon {
+  transition: color 120ms var(--e-out);
+}
+.admin-sidebar.has-pill .admin-nav-item.active .admin-nav-icon {
+  transition-delay: 200ms;
+}
+@media (prefers-reduced-motion: reduce) {
+  .nav-pill {
+    transition: opacity 120ms linear;
+  }
+  .admin-sidebar.has-pill .admin-nav-item.active {
+    transition-delay: 0s;
   }
 }

@@ -102,7 +102,10 @@ describe('BottomNav on phones', () => {
   it('has no menu button at the top', () => {
     renderAt()
     expect(screen.queryByRole('button', { name: 'Meny' })).toBeNull()
-    expect(document.querySelector('.admin-mobilebar button')).toBeNull()
+    // The top row carries only the tools (Sök, ljud, tema; Hjälp is a link), never a menu button.
+    const top = [...document.querySelectorAll('.admin-mobilebar button')].map((b) => b.getAttribute('aria-label') ?? '')
+    expect(top.every((name) => /^(Sök|Klickljud|Ljud|.*läge)/.test(name))).toBe(true)
+    expect(document.querySelector('.admin-mobilebar [aria-controls="admin-sidebar"]')).toBeNull()
   })
 
   it('is icons only: every slot has an aria-label and no visible text', () => {

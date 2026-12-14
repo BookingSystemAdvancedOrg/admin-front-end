@@ -12,6 +12,7 @@ import { STATISTIK_OPEN_KEY_PREFIX } from '../../shared/storageRegistry'
 import { canSeeInsights, currentLocation, useTenant } from '../../shared/tenant'
 import { planAllows } from '../../shared/plan'
 import { Slot } from '../../shared/slots'
+import { TornSlot } from '../../shared/TornSlot'
 import { todayIn } from '../bokningar/bookingsApi'
 import { channelLabel } from '../marknadsforing/marketingApi'
 import { sampleModeOn, setSampleMode } from '../oversikt/sample'
@@ -507,10 +508,12 @@ export default function StatistikPage() {
               <SkelBlock w={160} h={22} />
               <div className="sk-kpis">
                 {[0, 1, 2, 3, 4, 5].map((i) => (
-                  <SkelBox key={i} className="admin-card sk-kpi">
-                    <SkelBlock w="44%" h={12} />
-                    <SkelBlock w="36%" h={36} style={{ borderRadius: 'var(--r-md)' }} />
-                  </SkelBox>
+                  <TornSlot key={i}>
+                    <SkelBox className="admin-card sk-kpi">
+                      <SkelBlock w="44%" h={12} />
+                      <SkelBlock w="36%" h={36} style={{ borderRadius: 'var(--r-md)' }} />
+                    </SkelBox>
+                  </TornSlot>
                 ))}
               </div>
             </section>

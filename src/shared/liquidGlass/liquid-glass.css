@@ -11,7 +11,9 @@
      wide bezel, a big shift at the rim and a clear RGB fringe. */
   --lg-bezel: 30px;          /* width of the curved rim that bends the backdrop */
   --lg-refract: 12px;        /* max shift at the rim, px (capped at 0.42 x bezel) */
-  --lg-chroma: 0.16;         /* R/B scale offset: RGB fringes at the rim */
+  /* R/B scale offset. Kept within 2 % of G (2026-12-14, "the pass"):
+     refraction carries the effect, the rim is lit, not a rainbow. */
+  --lg-chroma: 0.02;
   --lg-sat: 1.3;             /* saturation of what is seen through the glass */
   --lg-veil: #fdfaf6;        /* centre tint colour (behind text) */
   --lg-veil-center: 0.5;     /* centre tint alpha */
@@ -25,9 +27,8 @@
     inset 0 0 0 1px rgb(255 255 255 / 0.5),
     inset 0 1.5px 0 0 rgb(255 255 255 / 0.95),
     inset 0 -1px 0 0 rgb(255 255 255 / 0.3);
-  --lg-chroma-rim:
-    inset 2px 0 0 -1px rgb(255 70 70 / 0.26),
-    inset -2px 0 0 -1px rgb(70 150 255 / 0.28);
+  /* The lit top edge (was a red and blue fringe on the sides). */
+  --lg-chroma-rim: inset 0 1px 0 0 rgb(255 255 255 / 0.55);
   --lg-shadow: 0 18px 40px -18px rgb(26 18 14 / 0.45), 0 3px 10px -4px rgb(26 18 14 / 0.22);
   --lg-ink: var(--ink, #3b2418);
   /* Same tint as the app's scrims (.modal-overlay, .tab-detail-scrim). */
@@ -50,6 +51,7 @@
     inset 0 0 0 1px rgb(255 240 225 / 0.2),
     inset 0 1.5px 0 0 rgb(255 240 225 / 0.5),
     inset 0 -1px 0 0 rgb(255 240 225 / 0.1);
+  --lg-chroma-rim: inset 0 1px 0 0 rgb(255 255 255 / 0.14);
   --lg-shadow: 0 18px 44px -16px rgb(0 0 0 / 0.7), 0 3px 10px -4px rgb(0 0 0 / 0.45);
   --wallpaper: url('../../assets/backdrop-dark.svg') center / cover no-repeat, #1d1410;
 }
@@ -106,15 +108,19 @@ body::before {
 /* Variants: how much the glass bends and how much tint sits behind text. */
 [data-glass='panel'] { --lg-bezel: 46px; --lg-refract: 19px; --lg-veil-center: 0.6; --lg-veil-rim: 0.28; }
 [data-glass='bar'] { --lg-bezel: 30px; --lg-refract: 12px; --lg-veil-center: 0.8; --lg-veil-rim: 0.42; }
-[data-glass='pop'] { --lg-bezel: 22px; --lg-refract: 9px; --lg-veil-center: 0.9; --lg-veil-rim: 0.4; --lg-chroma: 0.14; }
+[data-glass='pop'] { --lg-bezel: 22px; --lg-refract: 9px; --lg-veil-center: 0.9; --lg-veil-rim: 0.4; --lg-chroma: 0.02; }
 /* control carries labels: centre veil .58 keeps 4.5:1 over busy stripes. */
-[data-glass='control'] { --lg-bezel: 14px; --lg-refract: 5.8px; --lg-veil-center: 0.64; --lg-veil-rim: 0.3; }
+[data-glass='control'] { --lg-bezel: 14px; --lg-refract: 5.8px; --lg-veil-center: 0.72; --lg-veil-rim: 0.3; }
 /* clear: decorative surfaces only, never text or numbers. */
 [data-glass='clear'] { --lg-bezel: 48px; --lg-refract: 20px; --lg-veil-center: 0.06; --lg-veil-rim: 0; }
 :root[data-theme='dark'] [data-glass='pop'] { --lg-veil-center: 0.9; --lg-veil-rim: 0.44; }
 :root[data-theme='dark'] [data-glass='panel'] { --lg-veil-center: 0.66; }
 :root[data-theme='dark'] [data-glass='bar'] { --lg-veil-center: 0.76; }
-:root[data-theme='dark'] [data-glass='control'] { --lg-veil-center: 0.66; }
+:root[data-theme='dark'] [data-glass='control'] { --lg-veil-center: 0.74; }
+/* The main content panel carries dense tables over the moving stripes: a
+   denser centre veil keeps them legible (text on glass never under 0.72). */
+.admin-main[data-glass='panel'] { --lg-veil-center: 0.8; }
+:root[data-theme='dark'] .admin-main[data-glass='panel'] { --lg-veil-center: 0.74; }
 /* Controls (buttons) cast no shadow: flat, no light underneath (owner 2026-11-30). */
 [data-glass='control'] { --lg-shadow: 0 0 0 0 transparent; }
 :root[data-theme='dark'] [data-glass='control'] { --lg-shadow: 0 0 0 0 transparent; }

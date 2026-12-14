@@ -9,6 +9,7 @@ import { WORKSPACE } from './data'
 import './layout-editor.css'
 import './floor-map.css'
 import './layout-scene.css'
+import { Segmented } from '../../shared/Segmented'
 
 /**
  * 2D eller 3D som den här enheten senast valde. Utan val: 3D som i Layout,
@@ -112,14 +113,17 @@ export function LayoutScene({
   return (
     <div className="scene-ro-wrap">
       <div className="scene-bar">
-        <div className="view-toggle" role="group" aria-label="Vy">
-          <button type="button" className={is3d ? '' : 'active'} aria-pressed={!is3d} onClick={() => choose(false)}>
-            2D
-          </button>
-          <button type="button" className={is3d ? 'active' : ''} aria-pressed={is3d} onClick={() => choose(true)}>
-            3D
-          </button>
-        </div>
+        <Segmented
+          kind="pressed"
+          className="view-toggle"
+          label="Vy"
+          value={is3d ? '3d' : '2d'}
+          onChange={(v) => choose(v === '3d')}
+          options={[
+            { value: '2d', label: '2D' },
+            { value: '3d', label: '3D' },
+          ]}
+        />
       </div>
       <div
         className={`floor-scene scene-ro${className ? ` ${className}` : ''}`}

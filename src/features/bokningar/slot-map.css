@@ -158,3 +158,56 @@
     padding-bottom: 16px;
   }
 }
+
+/* --- Rummet i Ny bokning och bokningens karta (2026-12-14) -------------------
+   I Booqys bruna i stället för grått: väggarna i bläck (88 %), golvet papper
+   med ett rutnät i 6 % bläck. Ett ledigt bord man trycker på lyfter 3 px och
+   får en 2 px kant i blått (160 ms). Mörkt läge: mörkbrunt golv, ljusa väggar. */
+.floor-scene.scene-ro .ground {
+  background-color: var(--bq-paper, #fbf8f3);
+  border-color: color-mix(in srgb, var(--ink) 12%, transparent);
+  background-image:
+    linear-gradient(color-mix(in srgb, var(--ink) 6%, transparent) 1px, transparent 1px),
+    linear-gradient(90deg, color-mix(in srgb, var(--ink) 6%, transparent) 1px, transparent 1px);
+}
+.floor-scene.scene-ro .seg.wall .seg-face {
+  background: color-mix(in srgb, #3b2418 88%, transparent);
+}
+.floor-scene.scene-ro .seg.wall .seg-cap {
+  background: color-mix(in srgb, #3b2418 70%, #fbf8f3);
+}
+.floor-scene.scene-ro .seg.lowered.wall .seg-face {
+  background: color-mix(in srgb, #3b2418 70%, #fbf8f3);
+}
+.floor-scene.scene-ro .seg.lowered .seg-cap {
+  background: color-mix(in srgb, #3b2418 55%, #fbf8f3);
+}
+:root[data-theme='dark'] .floor-scene.scene-ro .ground {
+  background-color: #2a1a12;
+  border-color: rgb(213 196 174 / 0.14);
+  background-image:
+    linear-gradient(rgb(213 196 174 / 0.07) 1px, transparent 1px),
+    linear-gradient(90deg, rgb(213 196 174 / 0.07) 1px, transparent 1px);
+}
+:root[data-theme='dark'] .floor-scene.scene-ro .seg.wall .seg-face {
+  background: #d5c4ae;
+}
+:root[data-theme='dark'] .floor-scene.scene-ro .seg.wall .seg-cap,
+:root[data-theme='dark'] .floor-scene.scene-ro .seg.lowered.wall .seg-face {
+  background: #e4d6c4;
+}
+:root[data-theme='dark'] .floor-scene.scene-ro .seg.lowered .seg-cap {
+  background: #efe5d8;
+}
+.floor-scene.scene-ro .scene-table.selected .table-top {
+  outline: 2px solid var(--cta, var(--accent));
+  outline-offset: 2px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .floor-scene.scene-ro .scene-table .table-top {
+    transition: background 160ms var(--e-out), box-shadow 160ms var(--e-out), outline-color 160ms var(--e-out), translate 160ms var(--e-out);
+  }
+  .floor-scene.scene-ro .scene-table.selected .table-top {
+    translate: 0 -3px;
+  }
+}

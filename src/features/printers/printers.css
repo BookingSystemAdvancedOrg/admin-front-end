@@ -84,7 +84,6 @@
   min-width: 0;
   padding: 16px;
   border: 1px solid var(--border);
-  border-top: 4px solid var(--k);
   border-radius: var(--r-lg);
   background: var(--glass-surface, var(--surface));
   box-shadow: var(--shadow);

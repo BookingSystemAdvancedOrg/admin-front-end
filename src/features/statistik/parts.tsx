@@ -6,6 +6,7 @@ import { toneClass } from '../../shared/trend'
 import type { Trend } from '../../shared/trend'
 import { TrendBadge } from '../../shared/TrendBadge'
 import { helpSlug } from '../../shared/helpId'
+import { TornSlot } from '../../shared/TornSlot'
 
 /**
  * Byggstenarna på Statistik: nyckeltalsrutan, kortet med rubrik och
@@ -39,17 +40,19 @@ export function Tile({
   const tip = [info, detail && !/[.!?]$/.test(detail) ? `${detail}.` : detail].filter(Boolean).join(' ')
   // Rutan visar bara rubrik och siffra; förändringen är ett litet chip (pil och procent).
   return (
-    <div className={`admin-card sk-kpi${tone ? ` sk-kpi--${tone}` : ''}`} data-help={`kpi:${helpSlug(label)}`}>
-      <span className="sk-kpi-head">
-        <span className="sk-kpi-label">{label}</span>
-        {trend && <TrendBadge trend={trend} chip className="sk-kpi-delta" />}
-        {tip && <InfoTooltip label={label}>{tip}</InfoTooltip>}
-      </span>
-      {/* --sk-len: the type shrinks for long values (1 234 567 kr) so the number stays inside the tile */}
-      <strong ref={valueRef} className={`sk-kpi-value${toneClass(trendTone)}`} style={{ '--sk-len': Math.max(value.length, 5) } as CSSProperties}>
-        <Num>{value}</Num>
-      </strong>
-    </div>
+    <TornSlot>
+      <div className={`admin-card sk-kpi${tone ? ` sk-kpi--${tone}` : ''}`} data-help={`kpi:${helpSlug(label)}`}>
+        <span className="sk-kpi-head">
+          <span className="sk-kpi-label">{label}</span>
+          {trend && <TrendBadge trend={trend} chip className="sk-kpi-delta" />}
+          {tip && <InfoTooltip label={label}>{tip}</InfoTooltip>}
+        </span>
+        {/* --sk-len: the type shrinks for long values (1 234 567 kr) so the number stays inside the tile */}
+        <strong ref={valueRef} className={`sk-kpi-value${toneClass(trendTone)}`} style={{ '--sk-len': Math.max(value.length, 5) } as CSSProperties}>
+          <Num>{value}</Num>
+        </strong>
+      </div>
+    </TornSlot>
   )
 }
 

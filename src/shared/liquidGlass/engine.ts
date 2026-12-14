@@ -2,8 +2,8 @@
  * Booqy liquid glass (engine v2, port of the prototype that becomes
  * @booqy/brand effects/liquidGlass). Real glass instead of CSS blur:
  * what lies behind stays sharp and is bent by a thick convex lens, strongly
- * at the rounded rim, almost not at all in the middle, with RGB fringes at
- * the rim. No blur anywhere (no blur filter, no Gaussian primitive).
+ * at the rounded rim, almost not at all in the middle, with a lit edge
+ * (R and B within 2 % of G, so almost no colour split). No blur anywhere (no blur filter, no Gaussian primitive).
  *
  * A lens per element: a rounded-rect bezel displacement map (canvas -> PNG
  * data URL) feeds an SVG filter with three displacement passes (R, G, B at
@@ -466,7 +466,7 @@ function readConfig(el: Element): LensConfig {
     radius: parseFloat(cs.borderTopLeftRadius) || 0,
     bezel: num(cs, '--lg-bezel', 20),
     refract: num(cs, '--lg-refract', 18),
-    chroma: num(cs, '--lg-chroma', 0.08),
+    chroma: num(cs, '--lg-chroma', 0.02),
     sat: num(cs, '--lg-sat', 1.2),
     veil: (cs.getPropertyValue('--lg-veil') || '#FDFAF6').trim(),
     veilCenter: num(cs, '--lg-veil-center', 0.5),
@@ -594,10 +594,9 @@ function buildSliced(item: Item, w: number, h: number, cfg0: LensConfig): void {
   const pieces: PieceRef[] = []
   // Sliced lenses skip saturation (the centre has no filter at all, the real
   // backdrop shows through its veil, so a saturated rim would leave a seam).
-  // The RGB fringe stays (Booqy 2026-11-29: the rim must show the fringe on
-  // the big panels too); it is zero at the inner end of the bezel, so it
-  // leaves no seam either, and the pieces are small.
-  const cfg: LensConfig = { ...cfg0, sat: 1, chroma: Math.min(cfg0.chroma, 0.2) }
+  // The colour split is capped at 2 % (2026-12-14: lit edge, no rainbow); it
+  // is zero at the inner end of the bezel, so it leaves no seam either.
+  const cfg: LensConfig = { ...cfg0, sat: 1, chroma: Math.min(cfg0.chroma, 0.02) }
   const mix = (a: number) => withAlpha(cfg.veil, a)
   const veilCss = mix(cfg.veilCenter)
   for (const name of PIECES) {

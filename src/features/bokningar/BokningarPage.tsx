@@ -48,6 +48,8 @@ import { SkelCard, SkelPage, SkelTableRows, SkelTiles } from '../../shared/Skele
 import { NoLocation } from '../../shared/NoLocation'
 import { ErrorNote } from '../../shared/ErrorNote'
 import { PeakSuccess } from '../../shared/motion/PeakSuccess'
+import { useFlipList } from '../../shared/motion/flip'
+import { staggerItem, useListStagger } from '../../shared/motion/stagger'
 
 /** Rubriken efter en ny bokning: väntar den på kort har kortlänken gått iväg. */
 function landedText(r: Reservation): string {
@@ -317,6 +319,12 @@ export default function BokningarPage() {
     ? STAGES.map((s) => ({ ...s, rows: visible.filter((r) => (r.reservationId === guided ? 'coming' : stageOf(r)) === s.id) }))
         .filter((g) => g.rows.length > 0)
     : [{ id: 'all' as const, label: '', rows: visible }]
+  // Rörelsen i listan: första ritningen kommer in rad för rad, en rad som byter
+  // grupp (Anlänt) glider dit, och en ny bokning matas ut där den landar.
+  const listRef = useRef<HTMLDivElement>(null)
+  useFlipList(listRef, { reset: key, enabled: !loading })
+  const stagger = useListStagger('bokningar', !loading && visible.length > 0)
+  let rowIndex = 0
   const landedOrder = landed?.source === 'walk_in' ? orderFor(items.find((r) => r.reservationId === landed.reservationId) ?? landed) : null
 
   function rowButton(r: Reservation) {
@@ -467,7 +475,7 @@ export default function BokningarPage() {
                 </div>
               )}
 
-              <div className="table-scroll" tabIndex={0} data-tour="booking-list">
+              <div className="table-scroll" tabIndex={0} data-tour="booking-list" ref={listRef}>
                 <table className={`data-table bookings-table${rowButtons ? ' has-actions' : ''}`}>
                   <thead>
                     <tr>
@@ -492,16 +500,20 @@ export default function BokningarPage() {
                     {groups.map((g) => (
                       <tbody key={g.id}>
                       {g.id !== 'all' && (
-                        <tr className="bk-stage">
+                        <tr className="bk-stage" data-flip={`stage-${g.id}`}>
                           <th colSpan={rowButtons ? 6 : 5} scope="rowgroup">
                             {g.label} <span className="bk-stage-n"><Num>{String(g.rows.length)}</Num></span>
                           </th>
                         </tr>
                       )}
-                      {g.rows.map((r) => [
+                      {g.rows.map((r) => {
+                      const st = staggerItem(stagger, rowIndex++)
+                      return [
                       <tr
                         key={r.reservationId}
-                        className={`booking-row${isCancelled(r.status) || g.id === 'done' ? ' muted' : ''}${landed?.reservationId === r.reservationId ? ' m-landed' : ''}`}
+                        data-flip={r.reservationId}
+                        style={st.style}
+                        className={`booking-row${isCancelled(r.status) || g.id === 'done' ? ' muted' : ''}${landed?.reservationId === r.reservationId ? ' m-landed' : ''}${st.className}`}
                         tabIndex={0}
                         onClick={() => setOpenId(r.reservationId)}
                         onKeyDown={(e) => {
@@ -535,7 +547,7 @@ export default function BokningarPage() {
                         <td className="bk-pers" data-label="Pers"><Num>{r.partySize}</Num></td>
                         <td className="bk-tables"><TableLinks ids={r.tableIds} labels={labelsFor(r)} date={r.date} /></td>
                         <td className="bk-status">
-                          <span className={`status-badge ${statusClass(r)}`}>
+                          <span className={`status-badge ${statusClass(r)}${r.status === 'arrived' && (justArrived === r.reservationId || guided === r.reservationId) ? ' m-stamp' : ''}`}>
                             {statusLabel(r)}
                           </span>
                           {!support && r.cardOnFile && r.status === 'reserved' && (
@@ -555,7 +567,7 @@ export default function BokningarPage() {
                         {rowButtons && <td className="bk-action">{guidedRow?.reservationId === r.reservationId && guidedOrder ? null : rowButton(r)}</td>}
                       </tr>,
                       guidedRow?.reservationId === r.reservationId && (
-                        <tr key={`guide-${r.reservationId}`} className="bk-guide-row">
+                        <tr key={`guide-${r.reservationId}`} className="bk-guide-row" data-flip={`guide-${r.reservationId}`}>
                           <td colSpan={rowButtons ? 6 : 5}>
                             <div className="bk-guide" role="status">
                               <p className="bk-guide-text">
@@ -578,7 +590,8 @@ export default function BokningarPage() {
                           </td>
                         </tr>
                       ),
-                      ])}
+                      ]
+                      })}
                       </tbody>
                     ))}
                 </table>

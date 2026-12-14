@@ -9,6 +9,7 @@ import { useMotionAllowed } from './MotionScope'
 import { TrendBadge } from '../TrendBadge'
 import { useTrendPop } from './useTrendPop'
 import { toneClass } from '../trend'
+import { TornSlot } from '../TornSlot'
 import type { Trend } from '../trend'
 
 /** Vätskan (en gång per inloggning) får ta sin tid; talen (varje besök) inte. */
@@ -72,7 +73,9 @@ export function StatTile({
     onPointerLeave: (e: PointerEvent<HTMLElement>) => touch(e, -2),
   }
   const help = { 'data-help': `kpi:${helpSlug(label)}` }
-  const classes = `admin-card stat-tile${to || onClick ? ' stat-tile--link' : ''}${tone ? ` stat-tile--${tone}` : ''} ${className}`
+  // "Att hantera" är blå bara när det finns något att hantera; vid 0 är den papper.
+  const shownTone = tone === 'attention' && !loading && /^\D*0(?![\d,])/.test(value.trim()) ? undefined : tone
+  const classes = `admin-card stat-tile${to || onClick ? ' stat-tile--link' : ''}${shownTone ? ` stat-tile--${shownTone}` : ''} ${className}`
   const body = (
     <>
       <canvas ref={canvasRef} className="stat-tile-liquid" aria-hidden="true" />
@@ -92,21 +95,27 @@ export function StatTile({
 
   if (to) {
     return (
-      <Link ref={tileRef as React.RefObject<HTMLAnchorElement>} to={to} className={classes} {...help} {...handlers}>
-        {body}
-      </Link>
+      <TornSlot>
+        <Link ref={tileRef as React.RefObject<HTMLAnchorElement>} to={to} className={classes} {...help} {...handlers}>
+          {body}
+        </Link>
+      </TornSlot>
     )
   }
   if (onClick) {
     return (
-      <button ref={tileRef as React.RefObject<HTMLButtonElement>} type="button" className={classes} onClick={onClick} {...help} {...handlers}>
-        {body}
-      </button>
+      <TornSlot>
+        <button ref={tileRef as React.RefObject<HTMLButtonElement>} type="button" className={classes} onClick={onClick} {...help} {...handlers}>
+          {body}
+        </button>
+      </TornSlot>
     )
   }
   return (
-    <div ref={tileRef as React.RefObject<HTMLDivElement>} className={classes} {...help} {...handlers}>
-      {body}
-    </div>
+    <TornSlot>
+      <div ref={tileRef as React.RefObject<HTMLDivElement>} className={classes} {...help} {...handlers}>
+        {body}
+      </div>
+    </TornSlot>
   )
 }

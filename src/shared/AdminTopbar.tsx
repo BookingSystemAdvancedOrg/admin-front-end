@@ -38,7 +38,8 @@ export function AdminTopbar({
     <header className="admin-topbar">
       <div className="admin-topbar-titles">
         <h1>{title}</h1>
-        {text && <p>{text}</p>}
+        {/* En egen underrubrik (t.ex. "2 väntar på dig") står kvar på telefonen; platsraden göms där (ds.css). */}
+        {text && <p className={subtitle ? 'admin-topbar-sub--keep' : undefined}>{text}</p>}
       </div>
       {/* Datum och knappar hålls ihop till höger på datorn. På surfplatta och
           telefon (ds.css) står datumet på egen rad och knappraden radbryts
@@ -56,11 +57,24 @@ export function AdminTopbar({
 }
 
 /**
+ * Telefonen: sök, hjälp, ljud och tema ligger i den översta raden med märket
+ * (AdminLayout), så att sidans huvud bara har rubriken och huvudknappen.
+ */
+export function MobilebarTools() {
+  return (
+    <span className="mobilebar-tools">
+      <PaletteTrigger />
+      <TopbarTools />
+    </span>
+  )
+}
+
+/**
  * Hjälp, klickljud och ljust/mörkt läge: alltid uppe till höger, på varje
  * sida och i telefonen. Samma lagring som i Inställningar (booqy-theme och
  * ljudvalet i press.ts); varje knapp har ett verktygstips som säger vad den gör.
  */
-function TopbarTools() {
+export function TopbarTools() {
   return (
     <span className="topbar-tools" role="group" aria-label="Hjälp, ljud och utseende">
       <NavLink to="/hjalp" className="topbar-tool topbar-help" title="Hjälp och guider">

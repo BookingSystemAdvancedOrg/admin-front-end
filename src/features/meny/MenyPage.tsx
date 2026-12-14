@@ -46,6 +46,8 @@ import { effectiveServing } from './serving'
 import { isCentre } from './imageFocus'
 import { SkelBlock, SkelTableRows } from '../../shared/Skeleton'
 import { ErrorNote } from '../../shared/ErrorNote'
+import { EmptyReceipt } from '../../shared/EmptyReceipt'
+import { isApiConfigured } from '../../shared/api'
 import { Select } from '../../shared/Select'
 import { NoLocation } from '../../shared/NoLocation'
 import { useConfirm } from '../../shared/ConfirmDialog'
@@ -153,6 +155,11 @@ export default function MenyPage() {
       })
       .catch(async (err) => {
         if (cancelled) return
+        // Utan API (mockläget): en tom meny, aldrig ett konfigurationsfel för restaurangen.
+        if (!isApiConfigured()) {
+          setDishes([])
+          return
+        }
         if (isMenuRoutesMissing(err)) {
           // Adminlistan finns inte än - publika menyn är deployad och ger
           // åtminstone de aktiva rätterna, i skrivskyddat läge.
@@ -537,6 +544,11 @@ export default function MenyPage() {
           {(loadError ?? rowError) && (
             <ErrorNote text={loadError ?? rowError} />
           )}
+          {Boolean(locationId) && !fetching && dishes.length === 0 && !loadError ? (
+            <EmptyReceipt label="Inga rätter än" action={canEdit ? 'Lägg till rätt' : undefined} onAction={() => setModal({ mode: 'add' })} />
+          ) : Boolean(locationId) && !fetching && dishes.length > 0 && filteredDishes.length === 0 && !loadError ? (
+            <p className="cell-muted meny-nomatch">Inga rätter matchar filtret.</p>
+          ) : !fetching && filteredDishes.length === 0 ? null : (
           <div className="table-scroll meny-scroll" tabIndex={0}>
             <table className="data-table meny-table">
               <thead>
@@ -551,25 +563,7 @@ export default function MenyPage() {
               </thead>
               <tbody>
                 {fetching && <SkelTableRows n={5} cols={6} />}
-                {Boolean(locationId) && !fetching && dishes.length === 0 && !loadError && (
-                  <tr>
-                    <td colSpan={6} className="cell-muted">
-                      Inga rätter än.
-                    </td>
-                  </tr>
-                )}
-                {Boolean(locationId) &&
-                  !fetching &&
-                  dishes.length > 0 &&
-                  filteredDishes.length === 0 &&
-                  !loadError && (
-                    <tr>
-                      <td colSpan={6} className="cell-muted">
-                        Inga rätter matchar filtret.
-                      </td>
-                    </tr>
-                  )}
-                {filteredDishes.map((d, index) => (
+                {!fetching && filteredDishes.map((d, index) => (
                   <DishRow
                     key={d.id}
                     dish={d}
@@ -592,6 +586,7 @@ export default function MenyPage() {
               </tbody>
             </table>
           </div>
+          )}
         </section>
         </>
         )}

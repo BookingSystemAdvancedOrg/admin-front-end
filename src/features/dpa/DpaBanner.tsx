@@ -1,4 +1,6 @@
 import { useState } from 'react'
+import { usePhoneNav } from '../../shared/dock'
+import { Icon } from '../../shared/Icon'
 import { Link, useLocation } from 'react-router-dom'
 import { useTenant } from '../../shared/tenant'
 import { dpaBlocksSite, dpaPending } from './dpaApi'
@@ -18,12 +20,17 @@ export function DpaBanner() {
   const { tenant } = useTenant()
   const { pathname } = useLocation()
   const [later, setLater] = useState(false)
+  // Telefonen: en remsa med rubriken; texten och knapparna fälls ut vid tryck.
+  // När webbplatsen är blockerad börjar den utfälld (det är den ägaren måste göra något åt).
+  const phone = usePhoneNav()
+  const [toggled, setOpen] = useState<boolean | null>(null)
 
   if (!dpaPending(tenant) || pathname === '/avtal') return null
   const isOwner = tenant.role === 'owner_user'
   const blocking = dpaBlocksSite(tenant)
   if (!isOwner && !blocking) return null
   if (later && !blocking) return null
+  const open = toggled ?? blocking
 
   const title = blocking
     ? 'Webbplatsen är inte publicerad än'
@@ -38,10 +45,17 @@ export function DpaBanner() {
 
   return (
     <div className="dpa-banner-wrap">
-      <section className={`dpa-banner${blocking ? ' dpa-banner--blocking' : ''}`} role="status">
+      <section className={`dpa-banner${blocking ? ' dpa-banner--blocking' : ''}${phone ? ` dpa-banner--strip${open ? ' is-open' : ''}` : ''}`} role="status">
         <div className="dpa-banner-text">
-          <p className="dpa-banner-title">{title}</p>
-          <p>{text}</p>
+          {phone ? (
+            <button type="button" className="dpa-banner-title dpa-banner-toggle" aria-expanded={open} onClick={() => setOpen(!open)}>
+              <span>{title}</span>
+              <Icon name="chevron-down" size={18} className="dpa-banner-chevron" />
+            </button>
+          ) : (
+            <p className="dpa-banner-title">{title}</p>
+          )}
+          <p className="dpa-banner-body">{text}</p>
         </div>
         <div className="dpa-banner-actions">
           {!blocking && (

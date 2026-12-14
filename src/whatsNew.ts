@@ -188,6 +188,16 @@ export const WHATS_NEW: WhatsNewEntry[] = [
   { n: 182, text: 'Utkast per person' },
   { n: 183, text: 'Bordsvyn sparas' },
   { n: 184, text: 'Efterrätt direkt till köket' },
+  { n: 185, text: 'Mjuka sidbyten' },
+  { n: 186, text: 'Glidande flikar' },
+  { n: 187, text: 'Anlänt stämpel' },
+  { n: 188, text: 'Kvittonotiser' },
+  { n: 189, text: 'Tom meny' },
+  { n: 190, text: 'Lugnare glaskanter' },
+  { n: 191, text: 'Bokningsdetaljer i sidopanel' },
+  { n: 192, text: 'Kompakt mobilhuvud' },
+  { n: 193, text: 'Sidnamn läsbart i mobilen' },
+  { n: 194, text: 'Avtalsremsan öppen' },
 ]
 
 declare const __WHATS_NEW_N__: number | undefined

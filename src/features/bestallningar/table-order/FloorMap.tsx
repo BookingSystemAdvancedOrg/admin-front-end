@@ -7,6 +7,9 @@ import { holdProgress, holdSpoken, holdText, holdWindow, useLiveNow } from './ho
 import { canOrder, firstName, hhmm, legendStates, MAP_STATE_TEXT, seatedGuest, tableMapState } from './tableState'
 import type { Tab, TableState } from './types'
 import './takeOrder.css'
+import { Segmented } from '../../../shared/Segmented'
+import { RollText } from '../../../shared/motion/RollText'
+import { useTicketFlight } from '../../../shared/motion/flight'
 
 /**
  * The published floor plan with every table showing whether an order can go
@@ -217,6 +220,9 @@ export function FloorMap({ floors, tables, tabs, now, onPick, selectedId, disabl
   const clock = useLiveNow(now, timed)
   const wellRef = useRef<HTMLDivElement>(null)
   const [wellW, setWellW] = useState(0)
+  // En väntande gäst som sätts vid bordet: lappen flyger dit.
+  const mainRef = useRef<HTMLDivElement>(null)
+  useTicketFlight(mainRef)
 
   useLayoutEffect(() => {
     const el = wellRef.current
@@ -296,7 +302,8 @@ export function FloorMap({ floors, tables, tabs, now, onPick, selectedId, disabl
       <button
         key={t.id}
         type="button"
-        className={`to-map-table is-${kind} is-${t.shape === 'round' ? 'round' : 'rect'}${t.id === selectedId ? ' is-selected' : ''}${disabled ? ' is-disabled' : ''}${highlightIds?.has(t.id) ? ' is-highlight' : ''}${hold ? ' is-timed' : ''}${hold && late >= 1 ? ' is-over' : ''}`}
+        data-ticket-target={t.id}
+        className={`to-map-table is-${kind} is-${t.shape === 'round' ? 'round' : 'rect'}${t.id === selectedId ? ' is-selected' : ''}${disabled ? ' is-disabled' : ''}${highlightIds?.has(t.id) ? ' is-highlight' : ''}${hold ? ' is-timed' : ''}${hold && late >= 1 ? ' is-over' : ''}${hold && hold.end - clock >= 0 && hold.end - clock < 10 * 60_000 ? ' is-soon' : ''}`}
         style={style}
         disabled={disabled}
         aria-pressed={t.id === selectedId}
@@ -321,7 +328,7 @@ export function FloorMap({ floors, tables, tabs, now, onPick, selectedId, disabl
             <span className="to-map-label">{state.label}</span>
             <span className="to-map-sub">{sub}</span>
           </span>
-          {hold && <span className="to-map-timer">{holdText(hold, clock)}</span>}
+          {hold && <RollText className="to-map-timer">{holdText(hold, clock)}</RollText>}
         </span>
       </button>
     )
@@ -337,11 +344,11 @@ export function FloorMap({ floors, tables, tabs, now, onPick, selectedId, disabl
           </li>
         ))}
       </ul>
-      <div className="to-map-main">
+      <div className="to-map-main" ref={mainRef}>
       {waiting.length > 0 && (
         <div className="to-waiting" role="group" aria-label="Redo att beställa">
           {waiting.map((t) => (
-            <button key={t.tableId} type="button" className="to-waiting-guest" onClick={() => onPick(t)}>
+            <button key={t.tableId} type="button" className="to-waiting-guest" data-ticket={t.tableId} onClick={() => onPick(t)}>
               <span className="to-waiting-name">{seatedGuest(t)!.name || 'Gäst'}</span>
               <span className="to-waiting-table">{tableTitle(t.label)}</span>
             </button>
@@ -349,21 +356,21 @@ export function FloorMap({ floors, tables, tabs, now, onPick, selectedId, disabl
         </div>
       )}
       {drawn.length > 1 && (
-        <div className="to-seg to-map-floors" role="tablist" aria-label="Våning">
-          {drawn.map((f) => (
-            <button
-              key={f.id}
-              type="button"
-              role="tab"
-              aria-selected={f.id === floor.id}
-              className={f.id === floor.id ? 'active' : ''}
-              onClick={() => setFloorId(f.id)}
-            >
-              {f.name}
-              {counts(f) > 0 && <span className="to-count">{counts(f)}</span>}
-            </button>
-          ))}
-        </div>
+        <Segmented
+          className="to-seg to-map-floors"
+          label="Våning"
+          value={floor.id}
+          onChange={setFloorId}
+          options={drawn.map((f) => ({
+            value: f.id,
+            label: (
+              <>
+                {f.name}
+                {counts(f) > 0 && <span className="to-count">{counts(f)}</span>}
+              </>
+            ),
+          }))}
+        />
       )}
       <div className="to-map-well" ref={wellRef}>
         <div

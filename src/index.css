@@ -218,6 +218,14 @@
   color-scheme: dark;
 }
 
+/* Sidans botten i mörkt läge är heltäckande sot: den genomskinliga hinnan
+   (--glass-well) låg annars på en vit duk i hjälpmedel och kontrastmätare
+   (axe), som läste glasraderna som ljus text på grått. Tapeten
+   (body::before) ligger ovanpå som förut; bilden är densamma. */
+:root[data-theme='dark'] {
+  background: var(--bg);
+}
+
 /* @booqy/brand-komponenterna (Button, Field, Bar, Card) läser --bq-*:
    samma palett där, så märkets knappar och fält följer appen. */
 :root {

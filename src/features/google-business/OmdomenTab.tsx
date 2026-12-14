@@ -1,7 +1,7 @@
 import { sameData, useLiveRefresh } from '../../shared/live'
 import { useCallback, useEffect, useState } from 'react'
 import { Bar, Card, Field, Input, StatTile, toast } from '@booqy/brand'
-import { errorText } from '../../shared/errors'
+import { errorText, focusErrorField } from '../../shared/errors'
 import { currentLocation, useTenant } from '../../shared/tenant'
 import {
   ERRORS,
@@ -106,6 +106,7 @@ export default function OmdomenTab() {
     } catch (err) {
       setFailed(true)
       toast(errorText(err, 'Inställningarna för omdömen sparades inte.', ERRORS), { tone: 'danger' })
+      focusErrorField(err, { delayMinutes: 'omdomen-delay', minDaysBetween: 'omdomen-days' }, { invalid_delay: 'omdomen-delay', invalid_days: 'omdomen-days' })
     } finally {
       setSaving(false)
     }
@@ -161,11 +162,11 @@ export default function OmdomenTab() {
             ))}
           </fieldset>
           <Field label="Fördröjning (timmar)" hint="1-72" required>
-            <Input type="number" min={1} max={72} value={String(hours)} required
+            <Input id="omdomen-delay" type="number" min={1} max={72} value={String(hours)} required
               onChange={(e) => setDraft({ ...draft, delayMinutes: Math.max(30, Number(e.target.value) * 60) })} />
           </Field>
           <Field label="Högst en gång per (dagar)" hint="30-365" required>
-            <Input type="number" min={30} max={365} value={String(draft.minDaysBetween)} required
+            <Input id="omdomen-days" type="number" min={30} max={365} value={String(draft.minDaysBetween)} required
               onChange={(e) => setDraft({ ...draft, minDaysBetween: Number(e.target.value) })} />
           </Field>
           <SaveBar dirty={dirty} busy={saving} notice={notice} failed={failed} disabled={!draft.channels.length}

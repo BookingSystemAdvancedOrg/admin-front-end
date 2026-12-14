@@ -20,7 +20,7 @@ function links(ids: string[]) {
 describe('TableLinks', () => {
   it('says the word Bord once before the numbers', () => {
     links(['t-3', 't-4'])
-    expect(screen.getByRole('link', { name: 'Bord 3 och 4, visa i bordskartan' })).toHaveTextContent('Bord 3 + 4')
+    expect(screen.getByRole('link', { name: 'Bord 3 + 4, visa i bordskartan' })).toHaveTextContent('Bord 3 + 4')
   })
 
   it("shows a table's own name as it is, never Bord Bar", () => {
@@ -31,6 +31,6 @@ describe('TableLinks', () => {
 
   it('puts own names after the numbers', () => {
     links(['t-bar', 't-3'])
-    expect(screen.getByRole('link', { name: 'Bord 3 och Bar, visa i bordskartan' })).toHaveTextContent('Bord 3 + Bar')
+    expect(screen.getByRole('link', { name: 'Bord 3 + Bar, visa i bordskartan' })).toHaveTextContent('Bord 3 + Bar')
   })
 })

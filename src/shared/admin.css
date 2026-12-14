@@ -1885,7 +1885,9 @@ dialog.modal-layer::backdrop {
 /* --- Den valda sidans märke i sidomenyn (AdminLayout, nav-pill) -------------
    Ett märke som glider till den valda raden (280 ms, --e-move) i stället för
    att bakgrunden hoppar. Raden får sin ljusa text strax efter att märket
-   kommit fram; den förra släpper sin direkt. */
+   kommit fram; den förra släpper sin när märket lämnat den (100 ms), annars
+   blev texten mörk på det mörka märket en stund (sågs i bildrutorna av
+   sidbytet). Hover svarar direkt. */
 .admin-sidebar-scroll {
   position: relative;
 }
@@ -1931,11 +1933,26 @@ dialog.modal-layer::backdrop {
 .admin-sidebar.has-pill .admin-nav-item.active .admin-nav-icon {
   transition-delay: 200ms;
 }
+/* Fokusringen syns även på den valda raden: `.admin-nav-item.active` (ds.css,
+   brand.css) satte box-shadow: none, och det tog bort ringen för tangentbordet. */
+.admin-nav-item.active:focus-visible,
+.admin-sidebar .admin-nav-item.active:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px var(--focus);
+}
+.admin-sidebar.has-pill .admin-nav-item:not(.active):not(:hover) {
+  transition-delay: 0s, 100ms;
+}
+.admin-sidebar.has-pill .admin-nav-item:not(.active):not(:hover) .admin-nav-icon {
+  transition-delay: 100ms;
+}
 @media (prefers-reduced-motion: reduce) {
   .nav-pill {
     transition: opacity 120ms linear;
   }
-  .admin-sidebar.has-pill .admin-nav-item.active {
+  .admin-sidebar.has-pill .admin-nav-item.active,
+  .admin-sidebar.has-pill .admin-nav-item:not(.active):not(:hover),
+  .admin-sidebar.has-pill .admin-nav-item:not(.active):not(:hover) .admin-nav-icon {
     transition-delay: 0s;
   }
 }

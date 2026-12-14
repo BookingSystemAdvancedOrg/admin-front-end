@@ -4,7 +4,7 @@ import { useNavigate } from 'react-router-dom'
 import { Bar, Button, Card, Field, Input, Modal, toast } from '@booqy/brand'
 import { BrandSelect as Select } from '../../shared/Select'
 import { AdminTopbar } from '../../shared/AdminTopbar'
-import { booqyFaultText, errorText } from '../../shared/errors'
+import { booqyFaultText, errorText, focusErrorField } from '../../shared/errors'
 import { currentLocation, useTenant } from '../../shared/tenant'
 import { NoLocation } from '../../shared/NoLocation'
 import { PlanLocked } from '../../shared/PlanLocked'
@@ -595,6 +595,7 @@ function Corrections({ locationId, persons }: { locationId: string; persons: Per
     } catch (err) {
       setFailed(true)
       toast(errorText(err, 'Rättelsen sparades inte.', ERRORS), { tone: 'danger' })
+      focusErrorField(err, { reason: 'pl-fix-reason', eventTime: 'pl-fix-time' }, { reason_required: 'pl-fix-reason', invalid_event_time: 'pl-fix-time' })
     } finally {
       setSaving(false)
     }
@@ -621,10 +622,10 @@ function Corrections({ locationId, persons }: { locationId: string; persons: Per
             </Select>
           </Field>
           <Field label="Rätt tid" required>
-            <TimeInput inputClassName="bq-input" value={time} onChange={(e) => setTime(e.target.value)} />
+            <TimeInput id="pl-fix-time" inputClassName="bq-input" value={time} onChange={(e) => setTime(e.target.value)} />
           </Field>
           <Field label="Orsak" hint="5-300 tecken. Sparas i liggaren." required>
-            <Input value={reason} maxLength={300} onChange={(e) => setReason(e.target.value)} />
+            <Input id="pl-fix-reason" value={reason} maxLength={300} onChange={(e) => setReason(e.target.value)} />
           </Field>
           <Bar variant="action" label="Spara rättelse" sticky={dirty}
             status={target ? `Rättar ${KIND_LABEL[target.kind as Kind] ?? target.kind} ${clock(target.eventTime)} för ${target.name}` : 'Efterregistrering'}>

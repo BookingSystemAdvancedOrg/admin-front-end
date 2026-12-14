@@ -1,6 +1,6 @@
 import { createEvent, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { SHEET_BACK_MS, SHEET_CLOSE_MS, rubberBand, useSheetDrag } from './sheet'
+import { SHEET_BACK_MS, rubberBand, transitionMs, useSheetDrag } from './sheet'
 import { mockReducedMotion } from '../../test/motion'
 
 function Sheet({ onClose }: { onClose: () => void }) {
@@ -65,22 +65,19 @@ describe('useSheetDrag', () => {
     expect(sheet.style.translate).toBe(`0 ${-rubberBand(100, 400)}px`)
   })
 
-  it('closes past 30 % of the height', () => {
+  it('closes past 30 % of the height and leaves the slide to the exit (from where it was let go)', () => {
     restore = mockReducedMotion(false)
     const { onClose, sheet, handle } = setup()
     drag(handle, 130, 2000)
-    expect(sheet.style.translate).toBe('0 400px')
-    expect(sheet.style.transition).toContain(`translate ${SHEET_CLOSE_MS}ms`)
-    expect(onClose).not.toHaveBeenCalled()
-    vi.advanceTimersByTime(SHEET_CLOSE_MS)
     expect(onClose).toHaveBeenCalledTimes(1)
+    expect(sheet.style.transition).toBe('')
+    expect(sheet.style.translate).toBe('0 130px')
   })
 
   it('closes on a fast flick even when short (over 0.5 px/ms)', () => {
     restore = mockReducedMotion(false)
     const { onClose, handle } = setup()
     drag(handle, 60, 100)
-    vi.advanceTimersByTime(SHEET_CLOSE_MS)
     expect(onClose).toHaveBeenCalledTimes(1)
   })
 
@@ -94,16 +91,32 @@ describe('useSheetDrag', () => {
     expect(onClose).not.toHaveBeenCalled()
   })
 
-  it('with reduced motion it fades out instead of sliding, and returns without motion', () => {
+  it('with reduced motion it returns without motion and closes where it stands', () => {
     restore = mockReducedMotion(true)
     const { onClose, sheet, handle } = setup()
     drag(handle, 100, 2000)
     expect(sheet.style.transition).toBe('none')
+    expect(onClose).not.toHaveBeenCalled()
     drag(handle, 200, 2000)
-    expect(sheet.style.opacity).toBe('0')
-    expect(sheet.style.transition).toContain('opacity')
-    expect(sheet.style.transition).not.toContain('translate')
-    vi.advanceTimersByTime(150)
     expect(onClose).toHaveBeenCalledTimes(1)
+    expect(sheet.style.translate).toBe('0 200px')
+  })
+})
+
+describe('transitionMs', () => {
+  it('takes the longest duration plus delay, in ms', () => {
+    const el = document.createElement('div')
+    el.style.transitionDuration = '0.2s, 120ms'
+    el.style.transitionDelay = '0s, 100ms'
+    document.body.append(el)
+    expect(transitionMs(el)).toBe(220)
+    el.remove()
+  })
+
+  it('is 0 without any transition', () => {
+    const el = document.createElement('div')
+    document.body.append(el)
+    expect(transitionMs(el)).toBe(0)
+    el.remove()
   })
 })

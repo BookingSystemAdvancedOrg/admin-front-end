@@ -48,12 +48,12 @@ export function TableLinks({
   // Ordet Bord en gång före numren; ett eget namn ("Bar") står som det heter.
   const names = known.map((id) => labels.get(id)!)
   const text = tablesText(names, (p) => joined(p))
-  const spoken = tablesText(names, (p) => joined(p, ' och '))
+  // Namnet börjar med den synliga texten (WCAG 2.5.3): röststyrning säger "Bord 3 + 4".
   return (
     <Link
       className="table-chip-link"
       to={tableHref(known, date)}
-      aria-label={`${spoken}, visa i bordskartan`}
+      aria-label={`${text}, visa i bordskartan`}
       title="Visa i bordskartan"
       onClick={(e) => e.stopPropagation()}
     >

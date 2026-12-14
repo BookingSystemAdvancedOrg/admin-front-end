@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { ApiError, NetworkError } from './api'
 import { BOOQY_FAULT, booqyFaultText, describeError, errorCode, errorInfo, errorText, focusErrorField } from './errors'
 
@@ -114,6 +114,19 @@ describe('focusErrorField', () => {
     expect(box).toHaveAttribute('aria-invalid', 'true')
     box.dispatchEvent(new Event('input', { bubbles: true }))
     expect(box).not.toHaveAttribute('aria-invalid')
+  })
+
+  it('hittar fältet från felkoden när servern inte namnger något, och rullar dit', () => {
+    document.body.innerHTML = '<input id="walkin-name"><input id="walkin-phone" value="123">'
+    const phone = document.getElementById('walkin-phone') as HTMLInputElement
+    const scroll = vi.fn()
+    phone.scrollIntoView = scroll
+    const err = new ApiError(400, 'bad phone', { fromServer: true, code: 'invalid_phone' })
+    expect(focusErrorField(err, { name: 'walkin-name' }, { invalid_phone: 'walkin-phone' })).toBe(true)
+    expect(document.activeElement).toBe(phone)
+    expect(phone).toHaveAttribute('aria-invalid', 'true')
+    expect(scroll).toHaveBeenCalledWith(expect.objectContaining({ block: 'center' }))
+    expect(focusErrorField(new ApiError(500, 'x', { code: 'internal_error' }), {}, { invalid_phone: 'walkin-phone' })).toBe(false)
   })
 
   it('tar inte en vanlig knapp som fält', () => {

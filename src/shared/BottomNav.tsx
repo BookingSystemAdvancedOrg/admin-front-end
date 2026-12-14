@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties } from 'react'
 import { createPortal } from 'react-dom'
 import { Link, useLocation } from 'react-router-dom'
+import { usePageTransition } from './motion/viewTransition'
 import { useGuardedNavigate } from './LeaveGuard'
 import { Icon } from './Icon'
 import { MORE_SHEET_ID, MoreSheet } from './MoreSheet'
@@ -42,6 +43,7 @@ export function BottomNav({
 }) {
   const { pathname } = useLocation()
   const navigate = useGuardedNavigate()
+  const go = usePageTransition()
   const guide = useGuide()
   const moreRef = useRef<HTMLButtonElement>(null)
   const [open, setOpen] = useState(false)
@@ -119,6 +121,8 @@ export function BottomNav({
               className={active ? 'bq-dock__item is-active' : 'bq-dock__item'}
               aria-label={slot.item.label}
               aria-current={active ? 'page' : undefined}
+              onClick={go(slot.item.to)}
+              data-vt="page"
               data-tour={slot.item.tour}
               data-help={`nav:${slot.item.to}`}
             >

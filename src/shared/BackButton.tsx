@@ -1,6 +1,7 @@
 import type { MouseEvent, ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { Icon } from './Icon'
+import { usePageTransition } from './motion/viewTransition'
 import './backButton.css'
 
 /**
@@ -34,13 +35,32 @@ export function BackButton({
   )
   if (to !== undefined)
     return (
-      <Link className={cls} to={to} state={state} onClick={onClick}>
+      <BackLink className={cls} to={to} state={state} onClick={onClick}>
         {inner}
-      </Link>
+      </BackLink>
     )
   return (
     <button type="button" className={cls} onClick={onClick} disabled={disabled}>
       {inner}
     </button>
+  )
+}
+
+/** Tillbaka till en sida: samma vy-övergång som sidomenyn (motion/viewTransition). */
+function BackLink({ to, state, onClick, className, children }: { to: string; state?: unknown; onClick?: (e: MouseEvent) => void; className: string; children: ReactNode }) {
+  const go = usePageTransition()
+  return (
+    <Link
+      className={className}
+      to={to}
+      state={state}
+      data-vt="page"
+      onClick={(e) => {
+        onClick?.(e)
+        go(to, { state })(e)
+      }}
+    >
+      {children}
+    </Link>
   )
 }

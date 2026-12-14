@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { easeOutExpo, formatStatValue, parseStatValue, reducedMotion } from './countUp'
 import { claimNumberReveal } from './MotionScope'
+import { rollDigits } from './roll'
 
 /** Första uppräkningen när sidan visas: syns, men läses direkt (iPad hela dagen). */
 export const REVEAL_MS = 650
@@ -12,6 +13,8 @@ export const CHANGE_MS = 400
  * exponentiellt ju närmare det riktiga värdet det kommer. Varje gång en sida
  * visas (MotionScope.claimNumberReveal), som i Booqy Console; ändras värdet
  * senare (ny period, en rätt till på notan) räknar det vidare därifrån det stod.
+ * Ändras ett heltal bara ett steg (Kommer 4 till 3) rullar siffran i stället
+ * (roll.ts): bara den siffra som ändrats byts, och skärmläsaren får slutvärdet.
  *
  * Medan talet räknas upp första gången sätts `--count` (0 till 1, hur långt det kommit)
  * på elementet, så att ett grönt eller rött tal (shared/trend.css) börjar
@@ -63,6 +66,13 @@ export function Num({ children, className, delayMs = 0 }: { children: string | n
       shown.current = to
       grown.current = true
       return
+    }
+    // Ett steg upp eller ner (Kommer 4 till 3): siffran rullar i stället för att
+    // räknas, så det läses som en ändring och inte som en omladdning.
+    if (!first && parsed.decimals === 0 && Math.abs(to - from) === 1 && Number.isInteger(from)) {
+      const prevText = formatStatValue(parsed, from)
+      shown.current = to
+      return rollDigits(el, prevText, text)
     }
     // Färgen växer bara fram första gången; senare uppräkningar behåller den.
     const colour = first

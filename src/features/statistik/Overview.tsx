@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { SkelBlock, SkelBox, SkelCard, SkelPage } from '../../shared/Skeleton'
+import { TornSlot } from '../../shared/TornSlot'
 import { ColumnChart } from './charts'
 import { WEEKDAY_LABELS } from './insights'
 import type { DayPoint, InsightsResponse } from './insights'
@@ -79,10 +80,12 @@ export function Overview({ locationId, today, money, sample, sampleName }: {
           <SkelBlock w={120} h={22} />
           <div className="sk-kpis sk-kpis--four">
             {[0, 1, 2, 3].map((i) => (
-              <SkelBox key={i} className="admin-card sk-kpi">
-                <SkelBlock w="44%" h={12} />
-                <SkelBlock w="36%" h={36} style={{ borderRadius: 'var(--r-md)' }} />
-              </SkelBox>
+              <TornSlot key={i}>
+                <SkelBox className="admin-card sk-kpi">
+                  <SkelBlock w="44%" h={12} />
+                  <SkelBlock w="36%" h={36} style={{ borderRadius: 'var(--r-md)' }} />
+                </SkelBox>
+              </TornSlot>
             ))}
           </div>
           <SkelCard chart aside={false} />

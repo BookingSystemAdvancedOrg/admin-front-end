@@ -1,5 +1,6 @@
 import type { CSSProperties, ReactNode } from 'react'
 import './skeleton.css'
+import { TornSlot } from './TornSlot'
 
 /**
  * Medan en sida hämtar sin data: sidan står redan på plats, byggd av samma
@@ -21,11 +22,6 @@ export function SkelBlock({ w = '100%', h = 14, round, className = '', style }: 
   style?: CSSProperties
 }) {
   return <span className={`skel-block${round ? ' skel-round' : ''}${className ? ` ${className}` : ''}`} style={{ width: w, height: h, ...style }} />
-}
-
-/** Skimret som drar över ett kort. */
-function Sheen() {
-  return <i className="skel-sheen" aria-hidden="true" />
 }
 
 /** Ytterst: talar om för skärmläsare att sidan hämtas. */
@@ -120,7 +116,6 @@ export function SkelCard({ rows = 4, cols = 3, head = true, aside = true, chart,
 }) {
   return (
     <section className={`admin-card table-card skel-card${className ? ` ${className}` : ''}`} aria-hidden="true">
-      <Sheen />
       {head && <SkelHead aside={aside} />}
       {children ?? (chart ? <SkelChart /> : lines ? <SkelLines n={lines} /> : <SkelRows n={rows} cols={cols} />)}
     </section>
@@ -132,11 +127,12 @@ export function SkelTiles({ n = 4 }: { n?: number }) {
   return (
     <section className="stats-row" aria-hidden="true" style={{ '--stat-cols': n } as CSSProperties}>
       {Array.from({ length: n }, (_, i) => (
-        <div key={i} className="admin-card stat-tile skel-tile">
-          <Sheen />
-          <SkelBlock w="46%" h={12} />
-          <SkelBlock w="34%" h={36} style={{ borderRadius: 'var(--r-md)' }} />
-        </div>
+        <TornSlot key={i}>
+          <div className="admin-card stat-tile skel-tile">
+            <SkelBlock w="46%" h={12} />
+            <SkelBlock w="34%" h={36} style={{ borderRadius: 'var(--r-md)' }} />
+          </div>
+        </TornSlot>
       ))}
     </section>
   )
@@ -146,7 +142,6 @@ export function SkelTiles({ n = 4 }: { n?: number }) {
 export function SkelBox({ className = '', h, children }: { className?: string; h?: Size; children?: ReactNode }) {
   return (
     <div className={`skel-box${className ? ` ${className}` : ''}`} aria-hidden="true" style={h !== undefined ? { minHeight: h } : undefined}>
-      <Sheen />
       {children}
     </div>
   )

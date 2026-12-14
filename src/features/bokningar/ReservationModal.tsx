@@ -51,6 +51,7 @@ import { PhoneInput } from '../../shared/PhoneInput'
 import { ApiError } from '../../shared/api'
 import { minutesLabel } from '../installningar/bookingTime'
 import ModalOverlay from '../../shared/ModalOverlay'
+import { useSheetDrag } from '../../shared/motion/sheet'
 import { ErrorNote } from '../../shared/ErrorNote'
 import { paidWithLabel } from '../../shared/paidWith'
 import { Select } from '../../shared/Select'
@@ -269,6 +270,7 @@ export function ReservationModal({
       return changeStatus(r.locationId, r.reservationId, 'cancelled', { notifyGuest: false })
     }, 'Drop-in togs inte bort.')
 
+  const sheetDrag = useSheetDrag(onClose)
   const p = r.payment
   // Debitera igen is the next step only when nothing else is (not on a guest who may still come).
   const primaryRetry = !actions.arrive && !actions.resend
@@ -278,14 +280,16 @@ export function ReservationModal({
   )
 
   return (
-    <ModalOverlay onPointerDown={(e) => e.target === e.currentTarget && onClose()}>
-      {/* En bokning som går att flytta har bordskartan under Ändra: samma bredd från början. */}
+    <ModalOverlay className="modal-overlay--drawer" onPointerDown={(e) => e.target === e.currentTarget && onClose()}>
+      {/* En bokning som går att flytta har bordskartan under Ändra: samma bredd från början.
+          Datorn: en låda från höger, listan syns bredvid. Telefonen: ett ark som går att dra ned. */}
       <div
         className={`modal booking-modal${actions.edit && canMoveTables(r) ? ' has-map' : ''}`}
         role="dialog"
         aria-modal="true"
         aria-label="Bokning"
       >
+        <span className="sheet-handle" aria-hidden="true" {...sheetDrag} />
         <div className="booking-modal-head">
           <div>
             <h2>{r.customerName || 'Gäst'}</h2>

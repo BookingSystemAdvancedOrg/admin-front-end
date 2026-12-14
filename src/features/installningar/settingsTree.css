@@ -250,7 +250,9 @@
   flex: 1;
   min-width: 0;
   margin: 0;
-  font: 400 21px/1.2 var(--serif-face);
+  /* Samma typskala som resten: avsnittsrubrik 20/600 i rubriktypsnittet. */
+  font: 600 20px/1.25 var(--display);
+  letter-spacing: -0.01em;
   color: var(--ink);
 }
 .stree-card-go {
@@ -405,7 +407,8 @@
   margin: 2px 0 0;
   border-radius: var(--r-md);
   outline: none;
-  font: 400 28px/1.15 var(--serif-face);
+  font: 700 28px/1.15 var(--display);
+  letter-spacing: -0.02em;
   color: var(--ink);
 }
 

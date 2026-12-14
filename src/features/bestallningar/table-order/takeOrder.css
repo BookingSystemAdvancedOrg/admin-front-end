@@ -2308,3 +2308,66 @@ body:has(.to-root) .help-launcher {
 .to-seat .stay-extend {
   justify-content: center;
 }
+
+/* --- Bordskartan, finputs (2026-12-14) -----------------------------------
+   Väntande gäster är papperslappar: papper, bläck, en blå prick på 6 px och
+   ingen ram (inte en tung blå fyllning). Borden lyfter 2 px när pekaren
+   eller fokus är på dem och trycks ned 1 px (inga skuggor på kontroller).
+   Nedräkningen blir vinröd under 10 minuter (ingen puls). */
+.to-waiting .to-waiting-guest {
+  position: relative;
+  padding-left: calc(var(--space-4) + 10px);
+  background: var(--bq-paper, #fbf8f3);
+  color: #1a120e;
+  outline: 0;
+  box-shadow: none;
+  transition: translate 140ms var(--e-out);
+}
+.to-waiting .to-waiting-guest::before {
+  content: '';
+  position: absolute;
+  left: var(--space-3);
+  top: 50%;
+  width: 6px;
+  height: 6px;
+  margin-top: -3px;
+  border-radius: 50%;
+  background: var(--accent, #7fb8f0);
+}
+.to-waiting .to-waiting-guest .to-waiting-table {
+  color: #6b4a2e;
+}
+.to-waiting .to-waiting-guest:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+@media (hover: hover) {
+  .to-waiting .to-waiting-guest:hover {
+    translate: 0 -1px;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .to-map-table .to-map-top {
+    transition:
+      transform 140ms var(--e-out),
+      box-shadow 140ms var(--e-out),
+      outline-color var(--dur-fast) var(--ease-out),
+      outline-offset var(--dur-fast) var(--ease-out);
+  }
+  .to-map-table:not(.is-disabled):is(:hover, :focus-visible) .to-map-top {
+    transform: translate(-50%, -50%) translateZ(var(--lift3d, 0px)) translateY(-2px) rotate(var(--rot));
+  }
+  .to-map-table:not(.is-disabled):active .to-map-top {
+    transform: translate(-50%, -50%) translateZ(var(--lift3d, 0px)) translateY(1px) rotate(var(--rot));
+    transition-duration: 100ms;
+  }
+}
+.to-map-table.is-soon .to-map-timer {
+  background: #350001;
+  color: #fff;
+}
+:root[data-theme='dark'] .to-map-table.is-soon .to-map-timer {
+  background: #e8c9c9;
+  color: #350001;
+}

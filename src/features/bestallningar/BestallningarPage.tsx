@@ -41,6 +41,9 @@ import { hasFeature, useTenant } from '../../shared/tenant'
 import { useInRouterContext, useLocation, useNavigate } from 'react-router-dom'
 import { canOpen } from '../../shared/access'
 import { CtaButton } from '../../shared/CtaButton'
+import { Segmented } from '../../shared/Segmented'
+import { useFlipList } from '../../shared/motion/flip'
+import { staggerItem, useListStagger } from '../../shared/motion/stagger'
 import { TablesBoard } from './tables-board/TablesBoard'
 import { NEW_ORDER_PATH } from './tables-board/tabState'
 
@@ -100,6 +103,12 @@ export default function BestallningarPage() {
   const tableOrders = !tenant?.entitlements || hasFeature(tenant, 'ordering')
   const inRouter = useInRouterContext()
   const [fresh, setFresh] = useState<Set<string>>(new Set())
+  // Tavlan: första ritningen kommer in kort för kort, ett kort som byter
+  // kolumn glider dit och en ny beställning matas ut där den landar.
+  const boardRef = useRef<HTMLDivElement>(null)
+  useFlipList(boardRef, { reset: locationId, enabled: orders !== null })
+  const stagger = useListStagger('bestallningar', orders !== null && orders.length > 0)
+  let cardIndex = 0
   const seen = useRef<Set<string> | null>(null)
   const [print, setPrint] = useState<PrintStatus | null>(null)
   /** Listans datum (platsens dag) och samma veckodag förra veckan, för omsättningens jämförelse. */
@@ -130,7 +139,6 @@ export default function BestallningarPage() {
   const kds = params.get('vy') === 'kok'
   const vy = params.get('vy')
   const bord = tableOrders && (!vy || vy === 'bord')
-  const list = !kds && !bord
   const ordersVy = tableOrders ? 'ordrar' : null
   function view(next: { vy?: string | null; station?: string | null; kalla?: string | null }) {
     const p = new URLSearchParams(params)
@@ -355,6 +363,7 @@ export default function BestallningarPage() {
   )
 
   function card(order: Order) {
+    const st = staggerItem(stagger, cardIndex++)
     const isBusy = busy === order.orderId
     const confirming = confirmCancel === order.orderId
     const stations = print?.tickets?.[order.orderId] ?? []
@@ -363,7 +372,9 @@ export default function BestallningarPage() {
         key={order.orderId}
         id={`order-${order.orderId}`}
         tabIndex={-1}
-        className={`order-card${fresh.has(order.orderId) ? ' fresh' : ''}${flashId === order.orderId ? ' is-focus' : ''}`}
+        data-flip={order.orderId}
+        style={st.style}
+        className={`order-card${fresh.has(order.orderId) ? ' fresh' : ''}${flashId === order.orderId ? ' is-focus' : ''}${st.className}`}
         aria-label={`Beställning ${order.number ?? ''}, ${where(order, labels)}`}
       >
         <header className="order-card-head">
@@ -526,23 +537,25 @@ export default function BestallningarPage() {
               </div>
             )}
             <p className="sr-only" aria-live="polite">{announce}</p>
-            <div className="orders-views" role="tablist" aria-label="Vy">
-              {tableOrders && (
-                <button type="button" role="tab" aria-selected={bord} className={bord ? 'active' : ''}
-                  onClick={() => view({ vy: 'bord' })}>
-                  Bord
-                </button>
-              )}
-              <button type="button" role="tab" aria-selected={list} className={list ? 'active' : ''}
-                onClick={() => view({ vy: ordersVy })}>
-                Beställningar
-                {tableOrders && newCount > 0 && <span className="orders-tab-count" aria-label={`${newCount} nya`}>{newCount}</span>}
-              </button>
-              <button type="button" role="tab" aria-selected={kds} className={kds ? 'active' : ''}
-                onClick={() => view({ vy: 'kok' })}>
-                Köksskärm
-              </button>
-            </div>
+            <Segmented
+              className="orders-views"
+              label="Vy"
+              value={bord ? 'bord' : kds ? 'kok' : 'lista'}
+              onChange={(v) => view({ vy: v === 'bord' ? 'bord' : v === 'kok' ? 'kok' : ordersVy })}
+              options={[
+                ...(tableOrders ? [{ value: 'bord' as const, label: 'Bord' }] : []),
+                {
+                  value: 'lista' as const,
+                  label: (
+                    <>
+                      Beställningar
+                      {tableOrders && newCount > 0 && <span className="orders-tab-count" aria-label={`${newCount} nya`}>{newCount}</span>}
+                    </>
+                  ),
+                },
+                { value: 'kok' as const, label: 'Köksskärm' },
+              ]}
+            />
             {bord ? (
               <TablesBoard key={locationId} locationId={locationId} isOwner={isOwner}
                 arrivals={!tenant?.entitlements || hasFeature(tenant, 'reservations')}
@@ -577,7 +590,7 @@ export default function BestallningarPage() {
                 <OrdersBoardSkeleton />
               </SkelPage>
             ) : (
-              <div className="orders-board" data-tour="orders-board">
+              <div className="orders-board" data-tour="orders-board" ref={boardRef}>
                 {COLUMNS.map((column) => {
                   const items = active.filter((o) => o.status === column.status)
                   return (

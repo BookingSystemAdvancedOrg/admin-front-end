@@ -1,0 +1,98 @@
+/* Segmenterat reglage (Segmented.tsx): samma utseende överallt. Reglaget är
+   en svag tvättyta med 4 px luft; den valda fliken har ett mörkt märke
+   (tummen) som glider dit. Tredubblad klass: vinner över sidornas gamla
+   regler för .orders-views, .to-seg, .slot-map-tabs och .booking-floor-tabs. */
+.segctl.segctl.segctl {
+  position: relative;
+  isolation: isolate;
+  display: inline-flex;
+  flex-wrap: nowrap;
+  align-items: stretch;
+  gap: 2px;
+  max-width: 100%;
+  padding: 4px;
+  border: 0;
+  border-radius: var(--r-pill, 999px);
+  background: color-mix(in srgb, var(--ink) 7%, transparent);
+  overflow-x: auto;
+  scrollbar-width: none;
+  overscroll-behavior-x: contain;
+}
+.segctl.segctl.segctl::-webkit-scrollbar {
+  display: none;
+}
+.segctl.segctl.segctl > button {
+  position: relative;
+  z-index: 1;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: calc(var(--r-pill, 999px) - 4px);
+  background: transparent;
+  color: var(--ink);
+  font: 600 14px/1 var(--font, var(--sans));
+  letter-spacing: 0;
+  text-transform: none;
+  white-space: nowrap;
+  box-shadow: none;
+  transition: color 140ms var(--e-out), background-color 140ms var(--e-out);
+}
+.segctl.segctl.segctl > button:hover:not(.active) {
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+}
+.segctl.segctl.segctl > button.active {
+  background: var(--slip);
+  color: var(--on-slip);
+}
+/* Med tummen bär den färgen, inte knappen. */
+.segctl.segctl.segctl.segctl--thumb > button.active {
+  background: transparent;
+}
+.segctl.segctl.segctl > button:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+.segctl-thumb {
+  position: absolute;
+  z-index: 0;
+  top: 0;
+  left: 0;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+.segctl-thumb > i {
+  position: absolute;
+  top: 0;
+  left: 0;
+  height: var(--seg-h, 40px);
+  background: var(--slip);
+  transform-origin: 0 0;
+  backface-visibility: hidden;
+}
+.segctl-thumb > .segctl-thumb-cap {
+  width: var(--seg-h, 40px);
+  border-radius: 50%;
+}
+.segctl-thumb > .segctl-thumb-mid {
+  width: 1px;
+}
+/* Bara transform glider; storleken sätts i vila. */
+.segctl--ready > .segctl-thumb > i {
+  transition: transform 240ms var(--e-move);
+}
+@media (pointer: coarse) {
+  .segctl.segctl.segctl > button {
+    min-height: 44px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .segctl--ready > .segctl-thumb > i {
+    transition: none;
+  }
+}

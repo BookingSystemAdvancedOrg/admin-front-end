@@ -3,6 +3,7 @@ import { serverNow } from '../table-order/serverClock'
 import { TABLES_BOARD_VIEW_KEY_PREFIX } from '../../../shared/storageRegistry'
 import { createPortal } from 'react-dom'
 import { Link, useNavigate } from 'react-router-dom'
+import { Segmented } from '../../../shared/Segmented'
 import type { Course, SendResult, Tab, TableGuest, TableState, TabsResponse, VoidReason } from '../table-order/types'
 import {
   closeTab,
@@ -477,16 +478,16 @@ export function TablesBoard({ locationId, isOwner, canDropIn = false, arrivals =
         <div className={`tables-layout${current ? ' has-detail' : ''}`}>
           <div className="tables-main">
             <div className="tables-toolbar">
-              <div className="orders-views tables-view" role="tablist" aria-label="Visa som">
-                <button type="button" role="tab" aria-selected={view === 'karta'} className={view === 'karta' ? 'active' : ''}
-                  onClick={() => setView('karta')}>
-                  <Icon name="tool-floor" size={16} /> Karta
-                </button>
-                <button type="button" role="tab" aria-selected={view === 'kort'} className={view === 'kort' ? 'active' : ''}
-                  onClick={() => setView('kort')}>
-                  <Icon name="grid" size={16} /> Kort
-                </button>
-              </div>
+              <Segmented
+                className="orders-views tables-view"
+                label="Visa som"
+                value={view}
+                onChange={setView}
+                options={[
+                  { value: 'karta', label: <><Icon name="tool-floor" size={16} /> Karta</> },
+                  { value: 'kort', label: <><Icon name="grid" size={16} /> Kort</> },
+                ]}
+              />
               {canDropIn && (
                 <Link to={DROP_IN_PATH} className="btn outline square tables-dropin">
                   <Icon name="plus" size={18} /> Drop-in

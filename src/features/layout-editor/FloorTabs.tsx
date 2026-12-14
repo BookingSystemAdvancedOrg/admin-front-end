@@ -1,3 +1,4 @@
+import { Segmented } from '../../shared/Segmented'
 import type { Floor } from './data'
 
 /** Hur ett bord ritas och vad ett tryck (eller Enter/mellanslag) gör. */
@@ -38,23 +39,24 @@ export function FloorTabs({
   markText?: string
 }) {
   return (
-    <div className={className} role="tablist" aria-label="Våning">
-      {floors.map((f) => {
+    <Segmented
+      className={className}
+      label="Våning"
+      value={activeId}
+      onChange={onPick}
+      options={floors.map((f) => {
         const marked = f.tables.some((t) => markIds.includes(t.id))
-        return (
-          <button
-            key={f.id}
-            type="button"
-            role="tab"
-            aria-selected={f.id === activeId}
-            className={`${f.id === activeId ? 'active' : ''}${marked ? ` ${markClass}` : ''}`}
-            onClick={() => onPick(f.id)}
-          >
-            {f.name}
-            {marked && markText && <span className="sr-only">{`, ${markText}`}</span>}
-          </button>
-        )
+        return {
+          value: f.id,
+          className: marked ? markClass : undefined,
+          label: (
+            <>
+              {f.name}
+              {marked && markText && <span className="sr-only">{`, ${markText}`}</span>}
+            </>
+          ),
+        }
       })}
-    </div>
+    />
   )
 }

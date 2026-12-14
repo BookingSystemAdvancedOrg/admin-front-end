@@ -17,33 +17,21 @@
   border-radius: var(--r-md);
   background: color-mix(in srgb, var(--ink) 9%, transparent);
   box-shadow: var(--lg-rim);
-  animation: skel-breathe 1.8s ease-in-out infinite;
+  opacity: 0.55;
+  animation: skel-breathe 1.8s ease-in-out 400ms infinite;
 }
 
 .skel-round {
   border-radius: var(--r-pill);
 }
 
-/* Glasskimret: ett ljusstråk som långsamt drar över kortet. */
+/* Inget skimmer (2026-12-14): laddning är kvittoskrivaren; skelettet andas
+   bara, och först när det syns längre än 400 ms. */
 .skel-card,
 .skel-tile,
 .skel-box {
   position: relative;
   overflow: hidden;
-}
-
-.skel-sheen {
-  position: absolute;
-  inset: 0;
-  z-index: 1;
-  pointer-events: none;
-  background: linear-gradient(100deg, transparent 30%, rgb(var(--bq-snow-rgb) / 0.5) 50%, transparent 70%);
-  translate: -100% 0;
-  animation: skel-sheen 2.6s ease-in-out infinite;
-}
-
-:root[data-theme='dark'] .skel-sheen {
-  background: linear-gradient(100deg, transparent 30%, rgb(var(--bq-snow-rgb) / 0.06) 50%, transparent 70%);
 }
 
 /* Lika hög som den färdiga rutan (bara rubrik och siffra), så att inget hoppar. */
@@ -105,18 +93,7 @@
   }
 
   50% {
-    opacity: 1;
-  }
-}
-
-@keyframes skel-sheen {
-  0% {
-    translate: -100% 0;
-  }
-
-  60%,
-  100% {
-    translate: 100% 0;
+    opacity: 0.8;
   }
 }
 
@@ -129,11 +106,7 @@
 @media (prefers-reduced-motion: reduce) {
   .skel-block {
     animation: none;
-    opacity: 0.8;
-  }
-
-  .skel-sheen {
-    display: none;
+    opacity: 0.65;
   }
 }
 

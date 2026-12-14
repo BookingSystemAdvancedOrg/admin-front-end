@@ -2014,3 +2014,64 @@ a.email-line {
     background-clip: content-box;
   }
 }
+
+/* Kvittonas rivna nederkant (2026-12-14), som biljetterna på booqy.se:
+   tänder med 8 px mellanrum på de nedersta 6 px. Skuggan följer tänderna
+   men är ett eget, stilla lager bakom kvittot (TornSlot): en kopia av
+   kvittots form (bakgrund, ingen mask) med drop-shadow, i eget lager
+   (translateZ). Kvittot täcker kopian exakt, så bara skuggan syns. Talen som
+   räknas upp, vätskan och krusningarna ritar aldrig om den, och raden får
+   inget filter. */
+.torn-slot {
+  position: relative;
+  display: grid;
+  min-width: 0;
+}
+.torn-slot > :not(.torn-shadow) {
+  grid-area: 1 / 1;
+  min-width: 0;
+  z-index: 1;
+}
+.torn-shadow {
+  --torn-c: var(--bq-paper, #fbf8f3);
+  grid-area: 1 / 1;
+  position: relative;
+  z-index: 0;
+  background:
+    linear-gradient(var(--torn-c) 0 0) top / 100% calc(100% - 6px) no-repeat,
+    conic-gradient(from -45deg at bottom, #0000, var(--torn-c) 1deg 89deg, #0000 90deg) bottom / 8px 6px repeat-x;
+  border-radius: var(--r-lg, 16px) var(--r-lg, 16px) 0 0;
+  filter: drop-shadow(0 1px 1px rgb(58 36 24 / 0.1)) drop-shadow(0 12px 14px rgb(58 36 24 / 0.16));
+  transform: translateZ(0);
+  backface-visibility: hidden;
+  pointer-events: none;
+  transition: transform 160ms var(--ease, ease-out);
+}
+:root[data-theme='dark'] .torn-shadow {
+  filter: drop-shadow(0 1px 1px rgb(0 0 0 / 0.3)) drop-shadow(0 12px 16px rgb(0 0 0 / 0.35));
+}
+/* Lyftet med musen (brand.css .stat-tile--link:hover): skuggan följer med. */
+@media (hover: hover) and (pointer: fine) {
+  .torn-slot:has(> .stat-tile--link:hover) .torn-shadow {
+    transform: translate3d(0, -3px, 0);
+  }
+  .torn-slot:has(> .stat-tile--link:active) .torn-shadow {
+    transform: translate3d(0, -1px, 0);
+    transition-duration: 90ms;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .torn-shadow {
+    transition: none;
+  }
+}
+.admin-card.stat-tile,
+.admin-card.sk-kpi {
+  box-shadow: none;
+  -webkit-mask:
+    linear-gradient(#000 0 0) top / 100% calc(100% - 6px) no-repeat,
+    conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) bottom / 8px 6px repeat-x;
+  mask:
+    linear-gradient(#000 0 0) top / 100% calc(100% - 6px) no-repeat,
+    conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) bottom / 8px 6px repeat-x;
+}

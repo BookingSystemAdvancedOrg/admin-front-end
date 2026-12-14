@@ -77,7 +77,7 @@ function subscribe(listener: () => void) {
 
 /**
  * Byter läge med ett svep: de nya färgerna växer ut i en cirkel från
- * klickpunkten (View Transitions, 480 ms). Under bytet är alla övergångar av
+ * klickpunkten (View Transitions, 360 ms, --e-out). Under bytet är alla övergångar av
  * (.theme-switching), så att ingen yta tonar genom grått.
  * "Minska rörelse" eller ingen View Transitions: direkt byte.
  */
@@ -92,18 +92,21 @@ export function switchTheme(theme: Theme, origin?: { x: number; y: number }) {
     return
   }
   root.classList.add('theme-switching')
+  // Inga andra namn (sidpanelen, rubriken) under bytet: hela sidan byts i cirkeln.
+  root.dataset.vt = 'theme'
   const x = origin?.x ?? window.innerWidth / 2
   const y = origin?.y ?? window.innerHeight / 2
   const radius = Math.hypot(Math.max(x, window.innerWidth - x), Math.max(y, window.innerHeight - y))
   const transition = doc.startViewTransition(() => setTheme(theme))
   const done = () => {
+    if (root.dataset.vt === 'theme') delete root.dataset.vt
     requestAnimationFrame(() => requestAnimationFrame(() => root.classList.remove('theme-switching')))
   }
   transition.finished.then(done, done)
   transition.ready.then(() => {
     root.animate(
       { clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${radius}px at ${x}px ${y}px)`] },
-      { duration: 480, easing: 'cubic-bezier(0.65, 0, 0.35, 1)', pseudoElement: '::view-transition-new(root)' },
+      { duration: 360, easing: 'cubic-bezier(0.16, 1, 0.3, 1)', pseudoElement: '::view-transition-new(root)' },
     )
   }, () => {})
 }

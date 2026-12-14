@@ -84,3 +84,40 @@ describe('Num', () => {
     expect(container.firstChild!.textContent).toBe('6,9 %')
   })
 })
+
+describe('Num digit roll', () => {
+  afterEach(() => {
+    vi.useRealTimers()
+    window.matchMedia = reduced
+  })
+
+  it('a one-step change rolls only the changed digit, and ends on the plain value', () => {
+    vi.useFakeTimers()
+    allowMotion()
+    resetMotionForTests()
+    const { container, rerender } = render(<Num>14</Num>)
+    const el = container.firstChild as HTMLElement
+    act(() => vi.advanceTimersByTime(REVEAL_WINDOW_MS + 1000))
+    // Fönstret för uppräkningen är över: värdet står.
+    rerender(<Num>13</Num>)
+    const cells = el.querySelectorAll('.roll-cell')
+    expect(cells).toHaveLength(1)
+    expect(cells[0].querySelector('.roll-old')!.textContent).toBe('4')
+    expect(cells[0].querySelector('.roll-new')!.textContent).toBe('3')
+    // Skärmläsare får slutvärdet, rullningen är dold för dem.
+    expect(el.querySelector('.sr-only')!.textContent).toBe('13')
+    expect(el.querySelector('.roll')!.getAttribute('aria-hidden')).toBe('true')
+    act(() => vi.advanceTimersByTime(300))
+    expect(el.textContent).toBe('13')
+    expect(el.querySelector('.roll')).toBeNull()
+  })
+
+  it('with reduced motion the new value just stands there (no roll, no transform)', () => {
+    const { container, rerender } = render(<Num>4</Num>)
+    rerender(<Num>3</Num>)
+    const el = container.firstChild as HTMLElement
+    expect(el.textContent).toBe('3')
+    expect(el.querySelector('.roll')).toBeNull()
+    expect(el.style.transform).toBe('')
+  })
+})

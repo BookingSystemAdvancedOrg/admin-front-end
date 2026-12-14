@@ -847,3 +847,62 @@
   min-height: 44px;
   white-space: nowrap;
 }
+
+/* --- Dator (1101 px och uppåt): fasta kolumner och jämn radhöjd ---------------
+   Tid 96 (med luft), gäst 200 till 320, pers 56 högerställd, bord 160, status det som
+   blir över, knappen 152. Raderna är 64 px (72 med en underrad), knapparna
+   40 px höga (träffytan 44 px via tapTargets). */
+@media (min-width: 1101px) {
+  .bookings-table {
+    table-layout: fixed;
+  }
+  .bookings-table th:nth-child(1),
+  .bookings-table .bk-time {
+    box-sizing: border-box;
+    width: 96px;
+  }
+  .bookings-table th:nth-child(2),
+  .bookings-table .bk-guest {
+    width: clamp(200px, 24%, 320px);
+    min-width: 0;
+  }
+  .bookings-table th:nth-child(3),
+  .bookings-table .bk-pers {
+    width: 56px;
+    padding-right: 20px;
+    text-align: right;
+  }
+  .bookings-table th:nth-child(4),
+  .bookings-table .bk-tables {
+    width: 160px;
+  }
+  .bookings-table.has-actions th:nth-child(6),
+  .bookings-table .bk-action {
+    width: 168px;
+  }
+  .bookings-table .booking-row > td {
+    height: 64px;
+    padding-top: 12px;
+    padding-bottom: 12px;
+    vertical-align: middle;
+  }
+  .bookings-table .booking-row:has(.cell-muted) > td {
+    height: 72px;
+  }
+  .bookings-table .bk-guest .guest-line {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+  }
+  .bookings-table .bk-guest .guest-line > .cell-strong {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .bookings-table .btn.bk-row-btn {
+    min-width: 152px;
+    min-height: 40px;
+    height: 40px;
+    padding-block: 0;
+  }
+}

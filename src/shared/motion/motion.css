@@ -16,7 +16,9 @@
   --e-out: cubic-bezier(0.16, 1, 0.3, 1); /* in på skärmen */
   --e-in: cubic-bezier(0.7, 0, 0.84, 0); /* ut från skärmen */
   --e-move: cubic-bezier(0.65, 0, 0.35, 1); /* från en plats till en annan */
-  --e-spring: cubic-bezier(0.34, 1.4, 0.64, 1); /* liten översväng, dämpning ca 0,75 */
+  /* Dämpad fjäder (dämpning ca 0,8): 3 % översväng, ingen studs. Bara för
+     stämplar, reglage, arket som fjädrar tillbaka och borden som landar. */
+  --e-spring: linear(0, 0.25 8%, 0.62 18%, 0.92 32%, 1.03 45%, 1.01 62%, 1);
 
   /* gamla namn följer de nya */
   --ease: var(--e-out);
@@ -334,6 +336,218 @@
   }
 }
 
+/* --- Sidbyten (motion/viewTransition.ts) -------------------------------------
+   Sidomenyn och toppraden står still. Innehållspanelen tonar ut (120 ms,
+   --e-in) och den nya tonar in och reser sig 8 px (220 ms, --e-out); sidans
+   rubrik glider som ett delat element. Namnen sätts bara under övergången
+   (data-vt på <html>): view-transition-name gör panelen till en egen
+   bakgrundsrot, och då skulle glaset inte längre se tapeten bakom sig. */
+html[data-vt='page'] .admin-right > .admin-main {
+  view-transition-name: main;
+}
+html[data-vt='page'] .admin-right > .admin-topbar h1 {
+  view-transition-name: page-title;
+}
+html[data-vt='page']::view-transition-old(root),
+html[data-vt='page']::view-transition-new(root) {
+  animation: none;
+}
+::view-transition-old(main) {
+  animation: vt-out 120ms var(--e-in) both;
+}
+::view-transition-new(main) {
+  animation: vt-in 220ms var(--e-out) both;
+}
+::view-transition-group(main) {
+  animation-duration: 220ms;
+  animation-timing-function: var(--e-out);
+}
+::view-transition-group(page-title) {
+  animation-duration: 240ms;
+  animation-timing-function: var(--e-move);
+}
+::view-transition-old(page-title) {
+  animation: vt-out 120ms var(--e-in) both;
+}
+::view-transition-new(page-title) {
+  animation: vt-fade 200ms var(--e-out) both;
+}
+@keyframes vt-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes vt-in {
+  from {
+    opacity: 0;
+    transform: translate(0, 8px);
+  }
+}
+@keyframes vt-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+/* Ljust/mörkt (ThemeToggle, theme.ts): cirkeln ur knappen animeras i JS
+   (360 ms, --e-out); här bara att inget annat namn rör sig under bytet. */
+html[data-vt='theme']::view-transition-group(*) {
+  animation: none;
+}
+
+/* --- Listor kommer in en rad i taget (stagger.ts, useListStagger) ---------
+   Bara första ritningen med data per sidbesök. 40 ms mellan raderna, högst
+   7 steg, varje rad 200 ms. */
+@media (prefers-reduced-motion: no-preference) {
+  .m-stagger {
+    animation: m-stagger 200ms var(--e-out) both;
+    animation-delay: calc(var(--i, 0) * 40ms);
+  }
+}
+@keyframes m-stagger {
+  from {
+    opacity: 0;
+    translate: 0 6px;
+  }
+}
+
+/* --- Anlänt: statusordet blir en stämpel --------------------------------
+   Vinröd stämpelfärg, trycks ned (1,18 till 1) och vrids från -6 till -2
+   grader på 220 ms med den dämpade fjädern. Står snett tills raden flyttar. */
+:root .status-badge.m-stamp.m-stamp {
+  padding: 3px 7px 2px;
+  border: 1.5px solid currentColor;
+  border-radius: var(--r-md, 8px);
+  rotate: -2deg;
+  color: #350001;
+  font: 700 11px/1.2 var(--mono);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+:root .status-badge.m-stamp.m-stamp::before {
+  display: none;
+}
+:root[data-theme='dark'] .status-badge.m-stamp.m-stamp {
+  color: #e8c9c9;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .m-stamp {
+    animation: m-stamp 220ms var(--e-spring) both;
+  }
+}
+@keyframes m-stamp {
+  from {
+    scale: 1.18;
+    rotate: -6deg;
+    opacity: 0.35;
+  }
+  to {
+    scale: 1;
+    rotate: -2deg;
+    opacity: 1;
+  }
+}
+
+/* --- Sifferrullning (roll.ts) ------------------------------------------------ */
+.roll {
+  display: inline-flex;
+  align-items: baseline;
+}
+.roll-cell {
+  display: inline-grid;
+  overflow: hidden;
+  vertical-align: bottom;
+}
+.roll-old,
+.roll-new {
+  grid-area: 1 / 1;
+}
+.roll-old {
+  animation: roll-out 120ms var(--e-in) both;
+}
+.roll-new {
+  animation: roll-in 220ms var(--e-out) both;
+}
+@keyframes roll-out {
+  to {
+    transform: translateY(-100%);
+  }
+}
+@keyframes roll-in {
+  from {
+    transform: translateY(100%);
+  }
+}
+
+/* --- Bokningen: låda på datorn, ark i telefonen (ReservationModal) ---------
+   Datorn (1024 px och bredare): en låda från höger, 440 px, listan syns
+   bredvid. Kommer in 24 px från höger på 280 ms (--e-out). Telefonen: ett
+   ark nedifrån med ett handtag (motion/sheet.ts). Transitions, inte
+   keyframes, så att en ny rörelse fortsätter därifrån den var. */
+.sheet-handle {
+  display: none;
+}
+@media (min-width: 1024px) {
+  .modal-overlay.modal-overlay--drawer {
+    justify-content: flex-end;
+    align-items: stretch;
+    padding: 12px;
+    background: rgb(59 36 24 / 0.14);
+  }
+  .modal-overlay.modal-overlay--drawer > .booking-modal {
+    width: 440px;
+    max-height: none;
+    height: 100%;
+    margin: 0;
+    transition:
+      opacity var(--m-panel) var(--e-out),
+      translate var(--m-panel) var(--e-out);
+  }
+  .modal-overlay.modal-overlay--drawer > .booking-modal.has-map:has(.slot-picker) {
+    width: min(720px, calc(100vw - 320px));
+  }
+  @starting-style {
+    .modal-overlay--drawer > .booking-modal {
+      opacity: 0;
+      scale: 1;
+      translate: 24px 0;
+    }
+  }
+}
+@media (max-width: 600px) {
+  .modal-overlay.modal-overlay--drawer {
+    align-items: flex-end;
+    padding: 0;
+  }
+  .modal-overlay--drawer > .booking-modal {
+    width: 100%;
+    max-height: 92svh;
+    padding-top: 8px;
+    border-radius: 20px 20px 0 0;
+    transition:
+      opacity var(--m-panel) var(--e-out),
+      translate var(--m-panel) var(--e-out);
+  }
+  .modal-overlay--drawer .sheet-handle {
+    display: block;
+    flex: none;
+    align-self: center;
+    width: 64px;
+    height: 24px;
+    margin: -4px 0 -8px;
+    touch-action: none;
+    background: linear-gradient(currentColor 0 0) center / 40px 5px no-repeat;
+    border-radius: 3px;
+    color: color-mix(in srgb, var(--ink) 28%, transparent);
+  }
+  @starting-style {
+    .modal-overlay--drawer > .booking-modal {
+      scale: 1;
+      translate: 0 32px;
+    }
+  }
+}
+
 /* --- Minska rörelse: allt stannar, även fördröjningar och slingor -------- */
 @media (prefers-reduced-motion: reduce) {
   *,
@@ -360,5 +574,43 @@
   }
   .m-landed {
     animation: none;
+  }
+  /* Det nya (2026-12-14): bara toningar. Sidbyten tonar på 120 ms utan att
+     resa sig, stämpeln tonar in, siffrorna byts direkt (roll.ts) och FLIP
+     mäter inte alls (flip.ts). Ark och lådor tonar på 150 ms. */
+  ::view-transition-group(*) {
+    animation-duration: 120ms;
+  }
+  ::view-transition-old(main),
+  ::view-transition-old(page-title) {
+    animation: vt-out 120ms linear both;
+  }
+  ::view-transition-new(main),
+  ::view-transition-new(page-title) {
+    animation: vt-fade 120ms linear both;
+  }
+  .m-stagger {
+    animation: vt-fade 120ms linear both;
+  }
+  .m-stamp {
+    animation: vt-fade 150ms linear both;
+  }
+  :root .status-badge.m-stamp.m-stamp {
+    rotate: none;
+  }
+  .roll-old,
+  .roll-new {
+    animation: none;
+  }
+  .roll-old {
+    display: none;
+  }
+  @starting-style {
+    .modal-overlay--drawer > .booking-modal {
+      translate: none;
+    }
+  }
+  .modal-overlay--drawer > .booking-modal {
+    transition: opacity 150ms linear;
   }
 }

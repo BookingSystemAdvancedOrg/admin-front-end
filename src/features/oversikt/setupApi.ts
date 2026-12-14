@@ -1,4 +1,4 @@
-import { apiFetch } from '../../shared/api'
+import { apiFetch, isApiConfigured } from '../../shared/api'
 
 /**
  * Kom igång kommer från servern (application functions/tenant-setup): samma
@@ -43,7 +43,25 @@ export interface SetupChecklist {
   steps: ServerSetupStep[]
 }
 
-export const getSetup = () => apiFetch<SetupChecklist>('/tenant/setup')
+/** Utan API (lokal utveckling, mockläget): ett exempel med några steg kvar, aldrig ett konfigurationsfel. */
+export function mockSetup(): SetupChecklist {
+  const step = (id: string, label: string, state: SetupState, scope: 'tenant' | 'location' = 'tenant'): ServerSetupStep => ({
+    id, label, labelEn: label, scope, skippable: id === 'printers' || id === 'google', state, known: true,
+  })
+  const steps = [
+    step('dpa', 'Godkänn personuppgiftsavtalet', 'done'),
+    step('hours', 'Öppettider', 'done'),
+    step('menu', 'Lägg in menyn', 'open'),
+    step('layout', 'Rita borden', 'done'),
+    step('stripe', 'Koppla betalningar', 'open'),
+    step('staff', 'Bjud in personal', 'open'),
+  ]
+  const done = steps.filter((s) => s.state === 'done').length
+  return { complete: false, total: steps.length, done, skipped: 0, open: steps.length - done, completedAt: null, steps }
+}
+
+export const getSetup = (): Promise<SetupChecklist> =>
+  isApiConfigured() ? apiFetch<SetupChecklist>('/tenant/setup') : Promise.resolve(mockSetup())
 
 /** "Hoppa över" (skipped = true) eller "Ångra" (false); svarar med hela listan. */
 export const skipSetupStep = (step: string, locationId: string | undefined, skipped: boolean) =>

@@ -117,3 +117,41 @@
     background-clip: padding-box;
   }
 }
+
+/* Alla storlekar (2026-12-14): Logga ut och kortens länkar (Visa alla) är
+   44 px höga träffytor även med mus; bilden är densamma, luften är padding. */
+html .admin-logout,
+html .card-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+html .card-link {
+  padding-inline: 4px;
+  margin-inline: -4px;
+}
+
+/* Bokningarnas radknapp på datorn är 40 px; träffytan växer till 44 px med
+   en osynlig kant runt knappen. */
+@media (min-width: 1101px) and (pointer: fine) {
+  .bookings-table .btn.bk-row-btn {
+    position: relative;
+  }
+  .bookings-table .btn.bk-row-btn::after {
+    content: '';
+    position: absolute;
+    inset: -2px;
+  }
+}
+
+/* Fokusringen på borden i 3D-kartorna: 2 px i fokusfärgen med 2 px luft,
+   som på alla andra kontroller. */
+html .scene-table:focus-visible .table-top {
+  box-shadow: none;
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+html .to-map-table:focus-visible .to-map-top {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}

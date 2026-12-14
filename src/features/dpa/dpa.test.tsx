@@ -1,7 +1,7 @@
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Tenant, TenantDpa } from '../../shared/tenant'
 import { ApiError } from '../../shared/api'
 import { DpaBanner } from './DpaBanner'
@@ -149,3 +149,52 @@ describe('AvtalPage', () => {
     expect(screen.queryByRole('checkbox')).toBeNull()
   })
 })
+
+describe('DpaBanner on a phone', () => {
+  let restore = () => {}
+  afterEach(() => restore())
+
+  it('a reminder is a strip: a tap expands it and shows the actions', async () => {
+    restore = mockPhone()
+    current = tenant({})
+    renderAt('/', <DpaBanner />)
+    const toggle = screen.getByRole('button', { name: 'Godkänn personuppgiftsbiträdesavtalet' })
+    expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    expect(toggle.closest('.dpa-banner')).not.toHaveClass('is-open')
+    await userEvent.setup().click(toggle)
+    expect(toggle).toHaveAttribute('aria-expanded', 'true')
+    expect(toggle.closest('.dpa-banner')).toHaveClass('is-open')
+    expect(screen.getByRole('link', { name: 'Läs och godkänn' })).toBeVisible()
+    await userEvent.setup().click(toggle)
+    expect(toggle).toHaveAttribute('aria-expanded', 'false')
+  })
+
+  it('starts expanded when the guest site is blocked', () => {
+    restore = mockPhone()
+    current = tenant({ required: true })
+    renderAt('/', <DpaBanner />)
+    const toggle = screen.getByRole('button', { name: 'Webbplatsen är inte publicerad än' })
+    expect(toggle).toHaveAttribute('aria-expanded', 'true')
+    expect(toggle.closest('.dpa-banner')).toHaveClass('is-open')
+    expect(screen.getByRole('link', { name: 'Läs och godkänn' })).toBeInTheDocument()
+  })
+})
+
+/** matchMedia som svarar som en telefon (dock.ts PHONE_NAV_QUERY). */
+function mockPhone(): () => void {
+  const before = window.matchMedia
+  window.matchMedia = (query: string) =>
+    ({
+      matches: query.includes('max-width: 600px'),
+      media: query,
+      onchange: null,
+      addListener: () => {},
+      removeListener: () => {},
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      dispatchEvent: () => false,
+    }) as MediaQueryList
+  return () => {
+    window.matchMedia = before
+  }
+}

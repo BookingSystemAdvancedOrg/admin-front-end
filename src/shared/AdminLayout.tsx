@@ -1,6 +1,6 @@
 import { isApiConfigured, PLAN_CHANGED_EVENT } from './api'
 import { useLiveRefresh } from './live'
-import { Suspense, useCallback, useEffect, useRef, useState } from 'react'
+import { Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router-dom'
 import { BrandMark, BrandWordmark } from './BrandMark'
 import { useAuth } from '../features/auth/useAuth'
@@ -18,6 +18,8 @@ import './select.css'
 import { useLiquidFill } from './motion/useLiquidFill'
 import { MotionScope, sidebarPourDone, sidebarShouldPour } from './motion/MotionScope'
 import { BusyBar } from './motion/BusyBar'
+import { usePageCommit, usePageTransition } from './motion/viewTransition'
+import { reducedMotion } from './motion/countUp'
 import { DpaBanner } from '../features/dpa/DpaBanner'
 import { SupportBar } from '../features/support/SupportBar'
 import { useSupport } from './support'
@@ -39,9 +41,11 @@ import { ErrorNote } from './ErrorNote'
 import { booqyFaultText } from './errors'
 import { Select } from './Select'
 import { BottomNav } from './BottomNav'
+import { MobilebarTools } from './AdminTopbar'
 import { LeaveGuard, useGuardedNavigate } from './LeaveGuard'
 import { usePhoneNav } from './dock'
 import { OrderAlert } from './orderAlert/OrderAlert'
+import { Toasts } from './Toast'
 
 /** Grupperna i sidomenyn som användaren har fällt ihop (sparas i webbläsaren). */
 function storedClosedGroups(): string[] {
@@ -207,11 +211,109 @@ export function AdminLayout() {
     }
   }, [status])
 
+  // Den valda sidans mörka märke: ett enda märke som glider till raden man
+  // valt (280 ms, --e-move) i stället för att bakgrunden hoppar mellan raderna.
+  // Först efter vinfyllningen (en gång per inloggning); i en hopfälld grupp
+  // tonar det bort. Minskad rörelse: hoppar direkt dit.
+  const pillRef = useRef<HTMLSpanElement>(null)
+  const [pill, setPill] = useState(false)
+  const pillGroups = useRef<string[] | null>(null)
+  useLayoutEffect(() => {
+    const aside = sidebarRef.current
+    const scroller = aside?.querySelector<HTMLElement>('.admin-sidebar-scroll')
+    const mark = pillRef.current
+    if (!poured || phone || status !== 'ready' || !scroller || !mark) {
+      setPill(false)
+      return
+    }
+    // Först alla mätningar, sedan alla skrivningar (ingen tvingad layout mitt
+    // i en bildruta). Bara transform och opacity glider; storleken (alla rader
+    // är lika breda och höga) sätts utan övergång och bara när den ändrats.
+    const place = () => {
+      const active = scroller.querySelector<HTMLElement>('.admin-nav-item.active')
+      const shown = !!active && active.offsetWidth > 0
+      let x = 0
+      let y = 0
+      let w = ''
+      let h = ''
+      let radius = ''
+      let hidden = true
+      if (active && shown) {
+        const sr = scroller.getBoundingClientRect()
+        const lr = active.getBoundingClientRect()
+        x = Math.round(lr.left - sr.left + scroller.scrollLeft)
+        y = Math.round(lr.top - sr.top + scroller.scrollTop)
+        w = `${Math.round(lr.width)}px`
+        h = `${Math.round(lr.height)}px`
+        radius = getComputedStyle(active).borderRadius
+        hidden = !!active.closest('.admin-nav-group.closed')
+      }
+      if (!shown) {
+        mark.style.opacity = '0'
+        return
+      }
+      const transform = `translate3d(${x}px, ${y}px, 0)`
+      if (mark.style.width !== w) mark.style.width = w
+      if (mark.style.height !== h) mark.style.height = h
+      if (mark.style.borderRadius !== radius) mark.style.borderRadius = radius
+      if (mark.style.transform !== transform) mark.style.transform = transform
+      mark.style.opacity = hidden ? '0' : '1'
+    }
+    const first = !pill
+    if (first || reducedMotion()) mark.classList.add('nav-pill--snap')
+    place()
+    setPill(true)
+    let raf = 0
+    let until = 0
+    // En grupp som fälls ut eller ihop flyttar raderna under en stund: märket följer med.
+    const follow = () => {
+      mark.classList.add('nav-pill--snap')
+      until = performance.now() + 420
+      if (!raf) {
+        const tick = () => {
+          place()
+          raf = performance.now() < until ? requestAnimationFrame(tick) : 0
+          if (!raf && !reducedMotion()) mark.classList.remove('nav-pill--snap')
+        }
+        raf = requestAnimationFrame(tick)
+      }
+    }
+    const unsnap = requestAnimationFrame(() => {
+      if (!reducedMotion() && !raf) mark.classList.remove('nav-pill--snap')
+    })
+    if (pillGroups.current !== closedGroups) {
+      if (pillGroups.current !== null) follow()
+      pillGroups.current = closedGroups
+    }
+    let seen = false
+    const ro = typeof ResizeObserver !== 'undefined'
+      ? new ResizeObserver(() => {
+          if (seen) follow()
+          seen = true
+        })
+      : null
+    ro?.observe(scroller)
+    window.addEventListener('resize', follow)
+    return () => {
+      cancelAnimationFrame(unsnap)
+      if (raf) cancelAnimationFrame(raf)
+      ro?.disconnect()
+      window.removeEventListener('resize', follow)
+    }
+    // `pill` bara för första placeringen; inte en anledning att mäta om.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pathname, closedGroups, poured, phone, status, tenant, sidebarFlow])
+
+  const go = usePageTransition()
+  // Sidövergången tar den nya bilden först när den nya sidan ritats.
+  usePageCommit()
   const link = (item: NavItem) => (
     <NavLink
       key={item.to}
       to={item.to}
       end={item.end}
+      onClick={go(item.to)}
+      data-vt="page"
       data-tour={item.tour}
       data-help={`nav:${item.to}`}
       // En länk till en del av en sida (#) markeras inte: sidan själv (Inställningar) är aktiv.
@@ -236,7 +338,7 @@ export function AdminLayout() {
       {support && <SupportBar support={support} onLogout={logout} />}
       <ShellPalette onLogout={() => setConfirmLogout(true)} />
       <HelpChat />
-      {/* Telefonens rad överst: bara märket och restaurangen, inga knappar (menyn är längst ner). */}
+      {/* Telefonens rad överst: märket, restaurangen och sök, hjälp, ljud och tema (menyn är längst ner). */}
       <header className="admin-mobilebar">
         <span className="admin-mobilebar-brand">
           <BrandWordmark height={18} />
@@ -248,6 +350,7 @@ export function AdminLayout() {
           {tenant?.name ?? ''}
           {locations.length > 1 && locationName && <span className="admin-mobilebar-place"> · {locationName}</span>}
         </span>
+        {phone && status === 'ready' && <MobilebarTools />}
       </header>
       {/* Även vid fel: Logga ut och resten av menyn finns kvar, som i sidomenyn. */}
       {phone && (status === 'ready' || status === 'error') && (
@@ -263,7 +366,7 @@ export function AdminLayout() {
       <aside
         id="admin-sidebar"
         ref={sidebarRef}
-        className={`admin-sidebar${poured ? ' admin-sidebar--full' : ' admin-sidebar--pouring'}${sidebarFlow ? ' admin-sidebar--flow' : ''}`}
+        className={`admin-sidebar${poured ? ' admin-sidebar--full' : ' admin-sidebar--pouring'}${sidebarFlow ? ' admin-sidebar--flow' : ''}${pill ? ' has-pill' : ''}`}
         onPointerMove={(e) => {
           if (poured || Math.random() > 0.2) return
           const rect = e.currentTarget.getBoundingClientRect()
@@ -274,6 +377,7 @@ export function AdminLayout() {
         {/* Allt i menyn ligger i en egen rullyta: glaset (linsen) stannar på
             panelen, och telefonens låda går att rulla till sista raden. */}
         <div className="admin-sidebar-scroll">
+        <span ref={pillRef} className="nav-pill" aria-hidden="true" />
         <div className="admin-logo">
           <span className="admin-logo-badge" aria-hidden="true">
             <BrandMark />
@@ -377,6 +481,7 @@ export function AdminLayout() {
       {confirmLogout && <LogoutConfirm onConfirm={logout} onCancel={cancelLogout} />}
       {/* Ny onlinebeställning: ljud och rutan, på varje sida (shared/orderAlert). */}
       <OrderAlert />
+      <Toasts />
 
       <div className="admin-right">
         <BusyBar />

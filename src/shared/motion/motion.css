@@ -337,11 +337,15 @@
 }
 
 /* --- Sidbyten (motion/viewTransition.ts) -------------------------------------
-   Sidomenyn och toppraden står still. Innehållspanelen tonar ut (120 ms,
-   --e-in) och den nya tonar in och reser sig 8 px (220 ms, --e-out); sidans
-   rubrik glider som ett delat element. Namnen sätts bara under övergången
-   (data-vt på <html>): view-transition-name gör panelen till en egen
-   bakgrundsrot, och då skulle glaset inte längre se tapeten bakom sig. */
+   Sidomenyn och toppraden står still. Innehållspanelen tonar ut (100 ms,
+   linjärt) och den nya tonar in och reser sig 8 px (220 ms, --e-out) efter
+   50 ms: de två sidorna syns aldrig fullt samtidigt (inga dubbla rader) och
+   ytan blir aldrig tom. Sidans rubrik byts på samma sätt på sin plats; bilden
+   av rubriken sträcks inte när den nya är bredare eller smalare (object-fit).
+   Namnen sätts bara under övergången (data-vt på <html>): view-transition-name
+   gör panelen till en egen bakgrundsrot, och då skulle glaset inte längre se
+   tapeten bakom sig. Uppmätt med bildrutor i headless Chromium (390, 820 och
+   1440 px, 2026-12-14). */
 html[data-vt='page'] .admin-right > .admin-main {
   view-transition-name: main;
 }
@@ -353,24 +357,53 @@ html[data-vt='page']::view-transition-new(root) {
   animation: none;
 }
 ::view-transition-old(main) {
-  animation: vt-out 120ms var(--e-in) both;
+  animation: vt-out 100ms linear both;
 }
 ::view-transition-new(main) {
-  animation: vt-in 220ms var(--e-out) both;
+  animation: vt-in 220ms var(--e-out) 50ms both;
 }
 ::view-transition-group(main) {
-  animation-duration: 220ms;
+  animation-duration: 270ms;
   animation-timing-function: var(--e-out);
 }
 ::view-transition-group(page-title) {
   animation-duration: 240ms;
   animation-timing-function: var(--e-move);
 }
+::view-transition-old(page-title),
+::view-transition-new(page-title) {
+  width: auto;
+  height: 100%;
+  object-fit: none;
+  object-position: left center;
+}
+/* Telefonens meny (bq-dock) och Fråga Booqy ligger fast ovanpå panelen. Utan
+   egna namn låg de i rotbilden under panelens bilder och tonade ut och in med
+   sidan; nu står de still ovanpå. */
+html[data-vt='page'] .bq-dock {
+  view-transition-name: dock;
+}
+html[data-vt='page'] .help-launcher {
+  view-transition-name: help-launcher;
+}
+::view-transition-group(dock),
+::view-transition-group(help-launcher) {
+  animation: none;
+}
+::view-transition-old(dock),
+::view-transition-old(help-launcher),
+::view-transition-new(dock),
+::view-transition-new(help-launcher) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+/* Rubriken: korta ord ovanpå varandra syns tydligare än panelen, så den nya
+   väntar tills den gamla nästan är borta. */
 ::view-transition-old(page-title) {
-  animation: vt-out 120ms var(--e-in) both;
+  animation: vt-out 80ms linear both;
 }
 ::view-transition-new(page-title) {
-  animation: vt-fade 200ms var(--e-out) both;
+  animation: vt-fade 180ms var(--e-out) 70ms both;
 }
 @keyframes vt-out {
   to {
@@ -545,6 +578,40 @@ html[data-vt='theme']::view-transition-group(*) {
       scale: 1;
       translate: 0 32px;
     }
+  }
+}
+
+/* Stänger (useSheetExit i motion/sheet.ts): lådan glider ut till höger och
+   arket ned på 200 ms (--e-out) medan slöjan tonar; mellanbredderna tonar.
+   Innehållet avmonteras när rörelsen är klar. Under stängningen går trycken
+   igenom till listan bakom. */
+.booking-modal:focus {
+  outline: none;
+}
+.modal-overlay.modal-overlay--drawer.is-closing {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--m-base) linear;
+}
+@media (min-width: 1024px) {
+  .modal-overlay.modal-overlay--drawer.is-closing > .booking-modal {
+    translate: calc(100% + 12px) 0;
+    transition: translate var(--m-base) var(--e-out);
+  }
+}
+@media (max-width: 600px) {
+  .modal-overlay.modal-overlay--drawer.is-closing > .booking-modal {
+    translate: 0 100%;
+    transition: translate var(--m-base) var(--e-out);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .modal-overlay.modal-overlay--drawer.is-closing {
+    transition: opacity 120ms linear;
+  }
+  .modal-overlay.modal-overlay--drawer.is-closing > .booking-modal {
+    translate: none;
+    transition: none;
   }
 }
 

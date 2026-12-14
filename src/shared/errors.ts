@@ -244,21 +244,30 @@ export function booqyFaultText(action: string, code = 'load_failed'): string {
 }
 
 /**
- * Ett valideringsfel från servern som gäller ett visst fält: flytta fokus
- * dit (och markera texten), så användaren rättar och trycker Spara igen.
- * `ids` mappar API:ts fältnamn till inputens id. Returnerar true om ett fält
- * fick fokus.
+ * Ett valideringsfel från servern som gäller ett visst fält: rulla dit, flytta
+ * fokus (och markera texten), så användaren rättar och trycker Spara igen.
+ * `ids` mappar API:ts fältnamn till inputens id; `codes` mappar en felkod
+ * utan fältnamn (invalid_phone ...) till inputens id. Används även när felet
+ * visas som notis (toast): fältet är det som lyser. Returnerar true om ett
+ * fält fick fokus.
  */
-export function focusErrorField(err: unknown, ids: Record<string, string>): boolean {
+export function focusErrorField(err: unknown, ids: Record<string, string>, codes: Record<string, string> = {}): boolean {
   const field = (err as { field?: unknown } | null)?.field
-  if (typeof field !== 'string') return false
-  const id = ids[field] ?? ids[field.split(/[.[]/)[0]]
+  const byField = typeof field === 'string' ? (ids[field] ?? ids[field.split(/[.[]/)[0]]) : undefined
+  const code = errorCode(err)
+  return focusFieldById(byField && document.getElementById(byField) ? byField : code ? codes[code] : undefined)
+}
+
+/** Rulla till fältet, markera det som fel och ge det fokus. */
+export function focusFieldById(id: string | undefined): boolean {
   const el = id ? document.getElementById(id) : null
   // Rullistan (shared/Select) är en knapp med role="combobox".
   const combobox = el instanceof HTMLButtonElement && el.getAttribute('role') === 'combobox'
   if (!(el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement || combobox)) return false
   el.setAttribute('aria-invalid', 'true')
-  el.focus()
+  const still = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  el.scrollIntoView?.({ block: 'center', behavior: still ? 'auto' : 'smooth' })
+  el.focus({ preventScroll: true })
   if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) el.select()
   el.addEventListener('input', () => el.removeAttribute('aria-invalid'), { once: true })
   return true

@@ -198,6 +198,9 @@ export const WHATS_NEW: WhatsNewEntry[] = [
   { n: 192, text: 'Kompakt mobilhuvud' },
   { n: 193, text: 'Sidnamn läsbart i mobilen' },
   { n: 194, text: 'Avtalsremsan öppen' },
+  { n: 195, text: 'Bokningslådan stänger mjukt' },
+  { n: 196, text: 'Fel tillbaka till fältet' },
+  { n: 197, text: 'Lugnare sidbyten' },
 ]
 
 declare const __WHATS_NEW_N__: number | undefined

@@ -51,7 +51,7 @@ import { PhoneInput } from '../../shared/PhoneInput'
 import { ApiError } from '../../shared/api'
 import { minutesLabel } from '../installningar/bookingTime'
 import ModalOverlay from '../../shared/ModalOverlay'
-import { useSheetDrag } from '../../shared/motion/sheet'
+import { useSheetDrag, useSheetExit } from '../../shared/motion/sheet'
 import { ErrorNote } from '../../shared/ErrorNote'
 import { paidWithLabel } from '../../shared/paidWith'
 import { Select } from '../../shared/Select'
@@ -270,7 +270,23 @@ export function ReservationModal({
       return changeStatus(r.locationId, r.reservationId, 'cancelled', { notifyGuest: false })
     }, 'Drop-in togs inte bort.')
 
-  const sheetDrag = useSheetDrag(onClose)
+  // Stäng, Escape, ett tryck utanför och handtaget stänger med en rörelse.
+  const exit = useSheetExit(onClose)
+  const close = exit.close
+  const sheetDrag = useSheetDrag(close)
+  // Escape: från bokningen stängs lådan; i en ruta (avboka, no-show ...) går
+  // den tillbaka till bokningen. Inte i Ändra (där kan det finnas inskrivet)
+  // och inte när återbetalningen är öppen (den stänger sig själv).
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented || refunding || panel === 'edit') return
+      e.preventDefault()
+      if (panel === null) close()
+      else open(null)
+    }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  })
   const p = r.payment
   // Debitera igen is the next step only when nothing else is (not on a guest who may still come).
   const primaryRetry = !actions.arrive && !actions.resend
@@ -280,10 +296,15 @@ export function ReservationModal({
   )
 
   return (
-    <ModalOverlay className="modal-overlay--drawer" onPointerDown={(e) => e.target === e.currentTarget && onClose()}>
+    <ModalOverlay
+      className={exit.closing ? 'modal-overlay--drawer is-closing' : 'modal-overlay--drawer'}
+      onPointerDown={(e) => e.target === e.currentTarget && close()}
+    >
       {/* En bokning som går att flytta har bordskartan under Ändra: samma bredd från början.
           Datorn: en låda från höger, listan syns bredvid. Telefonen: ett ark som går att dra ned. */}
       <div
+        ref={exit.panel}
+        tabIndex={-1}
         className={`modal booking-modal${actions.edit && canMoveTables(r) ? ' has-map' : ''}`}
         role="dialog"
         aria-modal="true"
@@ -654,7 +675,7 @@ export function ReservationModal({
             )}
 
             <div className="modal-actions">
-              <button type="button" className="btn outline square" onClick={onClose}>
+              <button type="button" className="btn outline square" onClick={close}>
                 Stäng
               </button>
             </div>

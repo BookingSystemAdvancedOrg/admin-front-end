@@ -74,6 +74,19 @@ describe('QueuePanel', () => {
 })
 
 describe('QueuePanel errors', () => {
+  it('a refused walk-in goes back to the field that is wrong, with Ställ i kö still there', async () => {
+    vi.mocked(api.addWalkIn).mockRejectedValue(new ApiError(400, 'bad phone', { fromServer: true, code: 'invalid_phone' }))
+    render(<MemoryRouter><QueuePanel locationId="loc-1" date="2026-11-04" /></MemoryRouter>)
+    fireEvent.click(await screen.findByRole('button', { name: 'Ställ i kö' }))
+    fireEvent.change(screen.getByLabelText(/Namn/), { target: { value: 'Ali' } })
+    fireEvent.change(screen.getByLabelText(/Mobilnummer/), { target: { value: '123' } })
+    fireEvent.click(screen.getAllByRole('button', { name: 'Ställ i kö' }).at(-1)!)
+    const phone = screen.getByLabelText(/Mobilnummer/)
+    await waitFor(() => expect(phone).toHaveFocus())
+    expect(phone).toHaveAttribute('aria-invalid', 'true')
+    expect(screen.getAllByRole('button', { name: 'Ställ i kö' }).at(-1)).toBeEnabled()
+  })
+
   it('never shows table ids while the table names are missing', async () => {
     labels = null
     vi.mocked(api.getQueue).mockResolvedValue({ settings, entries: [{ ...sara, status: 'offered', offer: { reservationId: 'r1', tableIds: ['t4'], startTime: '18:00', endTime: '20:00', expiresAt: '2026-11-04T16:10:00Z' } }],
@@ -125,7 +138,7 @@ describe('TableLinks chip', () => {
         <TableLinks ids={['u3', 'u4']} labels={new Map([['u3', '3'], ['u4', '4']])} date="2026-11-16" />
       </MemoryRouter>,
     )
-    const chip = screen.getByRole('link', { name: 'Bord 3 och 4, visa i bordskartan' })
+    const chip = screen.getByRole('link', { name: 'Bord 3 + 4, visa i bordskartan' })
     expect(chip.textContent).toBe('Bord 3 + 4')
     expect(chip).toHaveAttribute('href', tableHref(['u3', 'u4'], '2026-11-16'))
     expect(screen.getAllByRole('link')).toHaveLength(1)

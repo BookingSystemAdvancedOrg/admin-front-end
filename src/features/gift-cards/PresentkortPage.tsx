@@ -2,7 +2,7 @@ import { useLiveRefresh } from '../../shared/live'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Bar, Button, Card, Field, Input, Modal, StatTile, toast } from '@booqy/brand'
 import { AdminTopbar } from '../../shared/AdminTopbar'
-import { errorText } from '../../shared/errors'
+import { errorText, focusErrorField } from '../../shared/errors'
 import { useTenant } from '../../shared/tenant'
 import { canOpen } from '../../shared/access'
 import {
@@ -254,6 +254,9 @@ function CardModal({ cardId, owner, onClose, onChanged }: { cardId: string; owne
   )
 }
 
+/** Inställningarnas fält: API:ts namn till inputens id (fel går tillbaka hit). */
+const GC_FIELDS = { amountsSek: 'gc-amounts', customMinSek: 'gc-min', customMaxSek: 'gc-max', validityMonths: 'gc-validity' }
+
 function SettingsCard() {
   const [draft, setDraft] = useState<Settings | null>(null)
   const [amounts, setAmounts] = useState('')
@@ -298,6 +301,7 @@ function SettingsCard() {
     } catch (err) {
       setFailed(true)
       toast(errorText(err, 'Inställningarna för presentkort sparades inte.', ERRORS), { tone: 'danger' })
+      focusErrorField(err, GC_FIELDS, { invalid_validity: GC_FIELDS.validityMonths, invalid_amount: GC_FIELDS.amountsSek })
     } finally {
       setSaving(false)
     }
@@ -311,16 +315,16 @@ function SettingsCard() {
           Sälj presentkort på hemsidan
         </label>
         <Field label="Färdiga belopp (kr)" hint="Till exempel 250, 500, 1000" required>
-          <Input value={amounts} onChange={(e) => setAmounts(e.target.value)} />
+          <Input id={GC_FIELDS.amountsSek} value={amounts} onChange={(e) => setAmounts(e.target.value)} />
         </Field>
         <Field label="Eget belopp, lägst (kr)" required>
-          <Input type="number" min={100} max={5000} value={String(draft.customMinSek)} onChange={(e) => setDraft({ ...draft, customMinSek: Number(e.target.value) })} />
+          <Input id={GC_FIELDS.customMinSek} type="number" min={100} max={5000} value={String(draft.customMinSek)} onChange={(e) => setDraft({ ...draft, customMinSek: Number(e.target.value) })} />
         </Field>
         <Field label="Eget belopp, högst (kr)" required>
-          <Input type="number" min={100} max={5000} value={String(draft.customMaxSek)} onChange={(e) => setDraft({ ...draft, customMaxSek: Number(e.target.value) })} />
+          <Input id={GC_FIELDS.customMaxSek} type="number" min={100} max={5000} value={String(draft.customMaxSek)} onChange={(e) => setDraft({ ...draft, customMaxSek: Number(e.target.value) })} />
         </Field>
         <Field label="Giltighet (månader)" hint="Minst 12" required>
-          <Input type="number" min={12} max={60} value={String(draft.validityMonths)} onChange={(e) => setDraft({ ...draft, validityMonths: Number(e.target.value) })} />
+          <Input id={GC_FIELDS.validityMonths} type="number" min={12} max={60} value={String(draft.validityMonths)} onChange={(e) => setDraft({ ...draft, validityMonths: Number(e.target.value) })} />
         </Field>
         <SaveBar dirty={dirty} busy={saving} notice={notice} failed={failed}
           onDiscard={() => { if (saved) { setDraft(saved); setAmounts(saved.amountsSek.join(', ')) } setFailed(false) }} />

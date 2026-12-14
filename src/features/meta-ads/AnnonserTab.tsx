@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { Bar, Button, Card, Field, Input, toast } from '@booqy/brand'
 import { BrandSelect as Select } from '../../shared/Select'
-import { errorText } from '../../shared/errors'
+import { errorText, focusErrorField } from '../../shared/errors'
 import { currentLocation, useTenant } from '../../shared/tenant'
 import AdWizard from './AdWizard'
 import {
@@ -162,6 +162,7 @@ function ConnectionCard({ connection, onSaved, onDisconnected }: {
     } catch (err) {
       setFailed(true)
       toast(errorText(err, 'Annonsinställningarna sparades inte.', ERRORS, { dsa: 'annonsör och betalare', monthlyCapSek: 'månadstaket' }), { tone: 'danger' })
+      focusErrorField(err, { dsa: 'meta-beneficiary', 'dsa.beneficiary': 'meta-beneficiary', 'dsa.payor': 'meta-payor', monthlyCapSek: 'meta-cap' }, { invalid_cap: 'meta-cap' })
     } finally {
       setSaving(false)
     }
@@ -216,13 +217,13 @@ function ConnectionCard({ connection, onSaved, onDisconnected }: {
             </Select>
           </Field>
           <Field label="Annonsör" hint="Den som annonsen gör reklam för. Visas i annonsen enligt EU:s regler." required>
-            <Input value={beneficiary} maxLength={120} required onChange={(e) => setBeneficiary(e.target.value)} />
+            <Input id="meta-beneficiary" value={beneficiary} maxLength={120} required onChange={(e) => setBeneficiary(e.target.value)} />
           </Field>
           <Field label="Betalare"  required>
-            <Input value={payor} maxLength={120} required onChange={(e) => setPayor(e.target.value)} />
+            <Input id="meta-payor" value={payor} maxLength={120} required onChange={(e) => setPayor(e.target.value)} />
           </Field>
           <Field label="Månadstak (kr)" hint="Pausar allt vid taket" required>
-            <Input type="number" min={100} value={cap} required onChange={(e) => setCap(e.target.value)} />
+            <Input id="meta-cap" type="number" min={100} value={cap} required onChange={(e) => setCap(e.target.value)} />
           </Field>
           <Bar variant="action" label="Spara Meta-konton" sticky={dirty} status={dirty && !saving ? 'Osparade ändringar' : undefined}>
             <Button type="button" variant="danger" onClick={remove}>Koppla bort Meta</Button>

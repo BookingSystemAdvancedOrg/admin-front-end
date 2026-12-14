@@ -1454,3 +1454,78 @@ describe('ReservationModal, Har gått', () => {
     expect(screen.queryByRole('button', { name: 'Ångra, gästen är kvar' })).toBeNull()
   })
 })
+
+describe('ReservationModal closing', () => {
+  function Harness({ onClose = () => {} }: { onClose?: () => void }) {
+    const [open, setOpen] = useState(false)
+    return (
+      <MemoryRouter>
+        <button type="button" onClick={() => setOpen(true)}>Öppna</button>
+        {open && (
+          <ReservationModal
+            today={TODAY}
+            reservation={booking()}
+            isOwner
+            onChanged={() => {}}
+            onClose={() => {
+              onClose()
+              setOpen(false)
+            }}
+          />
+        )}
+      </MemoryRouter>
+    )
+  }
+
+  it('moves focus into the booking, closes on Stäng and gives focus back to the opener', async () => {
+    const user = userEvent.setup()
+    render(<Harness />)
+    const opener = screen.getByRole('button', { name: 'Öppna' })
+    await user.click(opener)
+    const dialog = screen.getByRole('dialog', { name: 'Bokning' })
+    expect(dialog).toHaveFocus()
+    await user.click(within(dialog).getByRole('button', { name: 'Stäng' }))
+    expect(screen.queryByRole('dialog', { name: 'Bokning' })).toBeNull()
+    expect(opener).toHaveFocus()
+  })
+
+  it('closes on Escape, but Escape in a panel only goes back to the booking', async () => {
+    const user = userEvent.setup()
+    render(<Harness />)
+    await user.click(screen.getByRole('button', { name: 'Öppna' }))
+    await user.click(screen.getByRole('button', { name: 'Avboka' }))
+    expect(screen.queryByRole('button', { name: 'Anlänt' })).toBeNull()
+    await user.keyboard('{Escape}')
+    expect(screen.getByRole('dialog', { name: 'Bokning' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Anlänt' })).toBeInTheDocument()
+    await user.keyboard('{Escape}')
+    expect(screen.queryByRole('dialog', { name: 'Bokning' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Öppna' })).toHaveFocus()
+  })
+
+  it('keeps the content until the exit animation is done', async () => {
+    const real = window.getComputedStyle
+    const spy = vi.spyOn(window, 'getComputedStyle').mockImplementation((el, pseudo) => {
+      const cs = real(el, pseudo)
+      if (!(el instanceof Element) || !el.classList.contains('booking-modal') || !el.closest('.is-closing')) return cs
+      return new Proxy(cs, { get: (t, k) => (k === 'transitionDuration' ? '0.2s' : k === 'transitionDelay' ? '0s' : Reflect.get(t, k)) })
+    })
+    try {
+      const onClose = vi.fn()
+      render(<Harness onClose={onClose} />)
+      await userEvent.click(screen.getByRole('button', { name: 'Öppna' }))
+      vi.useFakeTimers()
+      act(() => screen.getByRole('button', { name: 'Stäng' }).click())
+      expect(document.querySelector('.modal-overlay.is-closing')).not.toBeNull()
+      expect(onClose).not.toHaveBeenCalled()
+      act(() => {
+        vi.advanceTimersByTime(250)
+      })
+      expect(onClose).toHaveBeenCalledTimes(1)
+      expect(screen.queryByRole('dialog', { name: 'Bokning' })).toBeNull()
+    } finally {
+      vi.useRealTimers()
+      spy.mockRestore()
+    }
+  })
+})

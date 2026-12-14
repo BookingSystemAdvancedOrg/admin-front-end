@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test'
+import { test, expect, type Page } from '@playwright/test'
 import { VIEWPORTS, CROSS_BROWSER, VISUAL, fullAudit, axeIssues, focusIssues, assertNoIssues, record, setTheme, STABLE_CSS, type Issue } from '../lib/ui-audit'
 
 /**
@@ -29,6 +29,40 @@ export const PAGES: { name: string; path: string; heading?: RegExp }[] = [
 
 const THEMES = ['light', 'dark'] as const
 
+/**
+ * The targets tapTargets.css makes 44 px at every size (Logga ut, the cards'
+ * links, the bookings' row buttons). The hit area counts an absolutely placed
+ * ::after (the row button grows that way on desktop) and a transparent
+ * border (already inside the box). Hidden ones are skipped.
+ */
+export const TAP_TARGETS = '.admin-logout, .card-link, .bookings-table .bk-row-btn'
+
+export async function tapTargetIssues(page: Page): Promise<Issue[]> {
+  return page.evaluate((sel) => {
+    const out: { kind: string; severity: 'high'; message: string; selector: string }[] = []
+    for (const el of Array.from(document.querySelectorAll<HTMLElement>(sel))) {
+      const r = el.getBoundingClientRect()
+      if (r.width === 0 || r.height === 0 || getComputedStyle(el).visibility === 'hidden') continue
+      let { top, right, bottom, left } = r
+      const after = getComputedStyle(el, '::after')
+      if (after.content !== 'none' && after.position === 'absolute') {
+        const px = (v: string) => (v.endsWith('px') ? parseFloat(v) : 0)
+        top = Math.min(top, r.top + px(after.top))
+        left = Math.min(left, r.left + px(after.left))
+        bottom = Math.max(bottom, r.bottom - px(after.bottom))
+        right = Math.max(right, r.right - px(after.right))
+      }
+      const w = right - left
+      const h = bottom - top
+      if (Math.min(w, h) < 43.5) {
+        const name = el.className.toString().split(/\s+/).filter(Boolean).slice(0, 2).join('.')
+        out.push({ kind: 'tap-target-44', severity: 'high', message: `${(el.textContent ?? '').trim().slice(0, 30) || name} is ${Math.round(w)}x${Math.round(h)}px, under 44px`, selector: `.${name}` })
+      }
+    }
+    return out
+  }, TAP_TARGETS)
+}
+
 for (const pg of PAGES) {
   test.describe(pg.name, () => {
     for (const vp of VIEWPORTS) {
@@ -53,6 +87,7 @@ for (const pg of PAGES) {
           if (dataTheme && dataTheme !== theme) issues.push({ kind: 'theme', severity: 'high', message: `data-theme is ${dataTheme}, expected ${theme}` })
 
           issues.push(...(await fullAudit(page, { phone: vp.kind === 'phone', helpSelector: '.help-launcher, .bq-dock' })))
+          issues.push(...(await tapTargetIssues(page)))
           issues.push(...(await axeIssues(page)))
           if (info.project.name === 'chromium') issues.push(...(await focusIssues(page)))
 

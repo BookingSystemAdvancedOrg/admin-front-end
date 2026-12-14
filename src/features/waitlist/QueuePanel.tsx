@@ -1,7 +1,7 @@
 import { useLiveRefresh } from '../../shared/live'
 import { useCallback, useEffect, useState } from 'react'
 import { Bar, Button, Card, Field, Input, Modal, toast } from '@booqy/brand'
-import { errorText } from '../../shared/errors'
+import { errorText, focusErrorField } from '../../shared/errors'
 import { ErrorNote } from '../../shared/ErrorNote'
 import { SkelCard } from '../../shared/Skeleton'
 import { useTables } from '../../shared/tables'
@@ -161,6 +161,9 @@ function TablePickModal({ locationId, date, entry, mode, onClose, onPicked }: {
   )
 }
 
+const WALKIN_FIELDS = { name: 'walkin-name', partySize: 'walkin-party', phone: 'walkin-phone' }
+const WALKIN_CODES = { invalid_party_size: WALKIN_FIELDS.partySize, invalid_phone: WALKIN_FIELDS.phone, already_queued: WALKIN_FIELDS.phone }
+
 function WalkInModal({ locationId, onClose, onAdded }: { locationId: string; onClose: () => void; onAdded: () => void }) {
   const [entryId] = useState(newEntryId)
   const [name, setName] = useState('')
@@ -177,6 +180,8 @@ function WalkInModal({ locationId, onClose, onAdded }: { locationId: string; onC
       onAdded()
     } catch (err) {
       toast(errorText(err, 'Gästen ställdes inte i kö.', ERRORS), { tone: 'danger' })
+      // Tillbaka till fältet som är fel, med Ställ i kö kvar att trycka igen.
+      focusErrorField(err, WALKIN_FIELDS, WALKIN_CODES)
     } finally {
       setSaving(false)
     }
@@ -185,12 +190,12 @@ function WalkInModal({ locationId, onClose, onAdded }: { locationId: string; onC
   return (
     <Modal open title="Ställ i kö" onClose={onClose}>
       <form className="form-grid" onSubmit={save} aria-label="Ställ i kö">
-        <Field label="Namn" required><Input value={name} maxLength={80} required onChange={(e) => setName(e.target.value)} /></Field>
+        <Field label="Namn" required><Input id={WALKIN_FIELDS.name} value={name} maxLength={80} required onChange={(e) => setName(e.target.value)} /></Field>
         <Field label="Antal gäster" required>
-          <Input type="number" min={1} max={20} value={party} required onChange={(e) => setParty(e.target.value)} />
+          <Input id={WALKIN_FIELDS.partySize} type="number" min={1} max={20} value={party} required onChange={(e) => setParty(e.target.value)} />
         </Field>
         <Field label="Mobilnummer" hint="Sms när bordet är klart.">
-          <Input type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} />
+          <Input id={WALKIN_FIELDS.phone} type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} />
         </Field>
         <Bar variant="action" label="Ställ i kö">
           <Button type="button" variant="ghost" onClick={onClose}>Avbryt</Button>

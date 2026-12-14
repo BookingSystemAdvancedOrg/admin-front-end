@@ -3,7 +3,7 @@ import { useLiveRefresh } from '../../shared/live'
 import { isConflict, mergeEdits } from '../../shared/merge'
 import { Bar, Button, Card, Field, Input, toast } from '@booqy/brand'
 import { BrandSelect as Select } from '../../shared/Select'
-import { errorText } from '../../shared/errors'
+import { errorText, focusErrorField, focusFieldById } from '../../shared/errors'
 import { useTenant } from '../../shared/tenant'
 import { without } from '../../shared/support'
 import {
@@ -27,6 +27,15 @@ import { useDirtyForm } from '../../shared/dirtyForm'
 import { useUnsavedGuard } from '../../shared/unsaved'
 
 /** Målgrupper på Marknadsföring > Mottagare (ägare): sparade regler, antal och "Använd i kampanj". */
+/** Målgruppens fält: utkastets namn till inputens id (fel och krockar går tillbaka hit). */
+const SEG_FIELDS = {
+  name: 'seg-name',
+  lapsedDays: 'seg-lapsed',
+  birthdayWithinDays: 'seg-birthday',
+  minSpendSek: 'seg-spend',
+  minVisits: 'seg-visits',
+}
+
 export default function SegmentsPanel() {
   const { tenant } = useTenant()
   const locations = tenant?.locations ?? []
@@ -105,6 +114,9 @@ export default function SegmentsPanel() {
           setDraftState(next)
           setDraftBase(theirs)
           toast('Någon annan ändrade samma regel nyss. Dina värden står kvar. Spara igen för att använda dem.', { tone: 'danger' })
+          const first = conflicts.map((c) => SEG_FIELDS[String(c.field) as keyof typeof SEG_FIELDS]).find(Boolean)
+          // Efter omritningen: fältet med krocken.
+          window.setTimeout(() => focusFieldById(first), 0)
           return
         }
         saved = await send(next)
@@ -119,6 +131,7 @@ export default function SegmentsPanel() {
         invalid_rules: 'En regel ser fel ut. Kolla siffrorna, till exempel minst 7 dagar sedan senaste besöket.',
         changed_retry: 'Någon annan ändrade målgruppen samtidigt. Nu visas det senaste. Spara igen om det behövs.',
       }, { name: 'namnet' }), { tone: 'danger' })
+      focusErrorField(err, { ...SEG_FIELDS, rules: SEG_FIELDS.lapsedDays }, { invalid_rules: SEG_FIELDS.lapsedDays })
     } finally {
       setSaving(false)
     }
@@ -181,21 +194,21 @@ export default function SegmentsPanel() {
       {draft ? (
         <form className="form-grid" onSubmit={save} aria-label="Målgrupp">
           <Field label="Namn" required>
-            <Input value={draft.name} maxLength={60} required onChange={(e) => set({ name: e.target.value })} />
+            <Input id={SEG_FIELDS.name} value={draft.name} maxLength={60} required onChange={(e) => set({ name: e.target.value })} />
           </Field>
           <Field label="Inte varit här på (dagar)" hint="Tomt = ingen regel">
-            <Input type="number" min={7} max={3650} value={draft.lapsedDays} onChange={(e) => set({ lapsedDays: e.target.value })} />
+            <Input id={SEG_FIELDS.lapsedDays} type="number" min={7} max={3650} value={draft.lapsedDays} onChange={(e) => set({ lapsedDays: e.target.value })} />
           </Field>
           <Field label="Fyller år inom (dagar)">
-            <Input type="number" min={1} max={60} value={draft.birthdayWithinDays} onChange={(e) => set({ birthdayWithinDays: e.target.value })} />
+            <Input id={SEG_FIELDS.birthdayWithinDays} type="number" min={1} max={60} value={draft.birthdayWithinDays} onChange={(e) => set({ birthdayWithinDays: e.target.value })} />
           </Field>
           {!support && (
             <Field label="Handlat för minst (kr)">
-              <Input type="number" min={1} value={draft.minSpendSek} onChange={(e) => set({ minSpendSek: e.target.value })} />
+              <Input id={SEG_FIELDS.minSpendSek} type="number" min={1} value={draft.minSpendSek} onChange={(e) => set({ minSpendSek: e.target.value })} />
             </Field>
           )}
           <Field label="Minst antal besök">
-            <Input type="number" min={1} max={1000} value={draft.minVisits} onChange={(e) => set({ minVisits: e.target.value })} />
+            <Input id={SEG_FIELDS.minVisits} type="number" min={1} max={1000} value={draft.minVisits} onChange={(e) => set({ minVisits: e.target.value })} />
           </Field>
           {locations.length > 1 ? (
             <Field label="Restaurang">

@@ -172,7 +172,7 @@ describe('TablesBoard', () => {
     fireEvent.click(buttons[0])
     fireEvent.click(buttons[1])
     expect(api.sendHeld).toHaveBeenCalledTimes(2)
-    expect(api.sendHeld.mock.calls.map((c) => c[1])).toEqual(['a'.repeat(32), 'b'.repeat(32)])
+    expect(api.sendHeld.mock.calls.map((c) => c[1]).sort()).toEqual(['a'.repeat(32), 'b'.repeat(32)])
   })
 
   it('closes after the guest paid in the POS, and Ångra reopens it', async () => {

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { serverNow } from '../table-order/serverClock'
+import { TABLES_BOARD_VIEW_KEY_PREFIX } from '../../../shared/storageRegistry'
 import { createPortal } from 'react-dom'
 import { Link, useNavigate } from 'react-router-dom'
 import type { Course, SendResult, Tab, TableGuest, TableState, TabsResponse, VoidReason } from '../table-order/types'
@@ -86,6 +87,24 @@ function sentText(result: SendResult): string | null {
  * the order once the guest has paid in the restaurant's own POS. Booqy
  * takes no payment here. Polls a cheap version every 5 seconds.
  */
+type BoardView = 'kort' | 'karta'
+
+function loadBoardView(locationId: string): BoardView {
+  try {
+    return window.localStorage.getItem(`${TABLES_BOARD_VIEW_KEY_PREFIX}${locationId}`) === 'kort' ? 'kort' : 'karta'
+  } catch {
+    return 'karta'
+  }
+}
+
+function saveBoardView(locationId: string, view: BoardView): void {
+  try {
+    window.localStorage.setItem(`${TABLES_BOARD_VIEW_KEY_PREFIX}${locationId}`, view)
+  } catch {
+    /* private mode: the view is a convenience */
+  }
+}
+
 export function TablesBoard({ locationId, isOwner, canDropIn = false, arrivals = true, canExtend = true }: {
   locationId: string
   isOwner: boolean
@@ -103,7 +122,12 @@ export function TablesBoard({ locationId, isOwner, canDropIn = false, arrivals =
   const seen = useRef<Set<string> | null>(null)
   const readyBefore = useRef<Set<string>>(new Set())
   const [loadError, setLoadError] = useState(false)
-  const [chosen, setView] = useState<'kort' | 'karta'>('karta')
+  // Karta or Kort stays as staff left it: back from an order, and after a reload (per location, this device).
+  const [chosen, setChosen] = useState<BoardView>(() => loadBoardView(locationId))
+  const setView = (v: BoardView) => {
+    setChosen(v)
+    saveBoardView(locationId, v)
+  }
   /** The confirm card for a seated guest picked on the map. */
   const [seat, setSeat] = useState<{ tableId: string; reservationId: string } | null>(null)
   const [selected, setSelected] = useState<string | null>(null)

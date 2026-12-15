@@ -601,6 +601,28 @@ describe('Offer steps: 1 granska, 2 signera, 3 skicka', () => {
   })
 })
 
+describe('Ended requests show no due dates', () => {
+  const base = { currentOfferVersion: 1, validUntil: '2027-02-10', customerType: 'company' as const, companyName: 'Acme AB', invoiceDueDate: '2027-03-22' }
+
+  it.each(['declined', 'rejected', 'cancelled', 'expired'] as const)('%s: no sign-by, invoice or payment date in the customer facts', async (status) => {
+    getRequest.mockResolvedValue(request({ ...base, status }))
+    renderAt()
+    const facts = (await screen.findByRole('heading', { name: 'Kund' })).closest('section') as HTMLElement
+    expect(within(facts).getByText('Leverans')).toBeInTheDocument()
+    expect(within(facts).queryByText('Sista dag att signera')).toBeNull()
+    expect(within(facts).queryByText('Fakturan ska vara betald senast')).toBeNull()
+    expect(within(facts).queryByText('Betalning')).toBeNull()
+  })
+
+  it('an open offer still shows them', async () => {
+    getRequest.mockResolvedValue(request({ ...base, status: 'offer_sent' }))
+    renderAt()
+    const facts = (await screen.findByRole('heading', { name: 'Kund' })).closest('section') as HTMLElement
+    expect(within(facts).getByText('Sista dag att signera')).toBeInTheDocument()
+    expect(within(facts).getByText('Fakturan ska vara betald senast')).toBeInTheDocument()
+  })
+})
+
 describe('Datum: three dates that never mix', () => {
   it('shows Leverans first in the customer info and the three dates in the editor, each with its own explanation', async () => {
     getRequest.mockResolvedValue(request({ customerType: 'company', companyName: 'Acme AB', deliveryTime: '11:30' }))

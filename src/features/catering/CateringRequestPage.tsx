@@ -137,6 +137,11 @@ const CUSTOMER_FIRST_LABEL: Record<string, string> = {
 }
 
 /** Kunden har signerat den nuvarande versionen (då är kundens sista signeringsdag avklarad). */
+/** Nekad av restaurangen, avböjd av kunden, avbokad eller utgången: inga datum att passa längre. */
+export function offerEnded(r: Pick<CateringRequest, 'status'>): boolean {
+  return ['declined', 'rejected', 'cancelled', 'expired'].includes(r.status)
+}
+
 function customerHasSigned(r: CateringRequest): boolean {
   if (r.status === 'customer_signed') return true
   if (r.signing?.customer && r.signing.offerVersion === r.currentOfferVersion) return true
@@ -483,7 +488,7 @@ function OwnerCateringRequestPage() {
                   {request.fulfilment === 'pickup' ? ' · Avhämtning' : ''}
                 </dd>
               </div>
-              {request.validUntil && request.currentOfferVersion ? (
+              {request.validUntil && request.currentOfferVersion && !offerEnded(request) ? (
                 <div className="catering-fact-date">
                   <dt><Icon name="note" size={16} />Sista dag att signera</dt>
                   <dd>
@@ -492,7 +497,7 @@ function OwnerCateringRequestPage() {
                   </dd>
                 </div>
               ) : null}
-              {request.currentOfferVersion ? (
+              {request.currentOfferVersion && !offerEnded(request) ? (
                 company ? (
                   (request.invoiceDueDate ?? request.offer?.invoiceDueDate) && (
                     <div className="catering-fact-date">

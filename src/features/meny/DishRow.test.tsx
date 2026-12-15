@@ -48,6 +48,22 @@ function setup(over: Partial<Parameters<typeof DishRow>[0]> = {}) {
 }
 
 describe('DishRow', () => {
+  it('shows the switch off for an expired dish and opens the editor instead of toggling', async () => {
+    const expired = { ...dish, availableUntil: '2026-11-13T08:27:00Z' }
+    const { user, row, onOpen, onToggle } = setup({ dish: expired })
+    const toggle = within(row).getByRole('switch')
+    expect(toggle).toHaveAttribute('aria-checked', 'false')
+    expect(within(row).getByText(/Utgången/)).toBeInTheDocument()
+    await user.click(toggle)
+    expect(onToggle).not.toHaveBeenCalled()
+    expect(onOpen).toHaveBeenCalledWith(expired)
+  })
+
+  it('keeps the switch on for a dish whose end time is still ahead', () => {
+    const { row } = setup({ dish: { ...dish, availableUntil: '2026-11-14T08:27:00Z' } })
+    expect(within(row).getByRole('switch')).toHaveAttribute('aria-checked', 'true')
+  })
+
   it('opens the editor when any plain part of the row is clicked', async () => {
     const { user, row, onOpen } = setup()
     await user.click(within(row).getByText('Toast Skagen'))

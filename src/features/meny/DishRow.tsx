@@ -101,11 +101,13 @@ export function DishRow({
             role="switch"
             data-tour={index === 0 ? 'menu-row-toggle' : undefined}
             data-help="meny:status"
-            aria-checked={effectiveActive(dish, now)}
+            aria-checked={status !== 'expired' && effectiveActive(dish, now)}
             aria-label={`${dish.name} aktiv`}
             className="switch"
             disabled={!canEdit || busy}
-            onClick={() => onToggle(dish)}
+            // Utgången: rätten syns inte för gäster, så växeln är av. Den kan inte slås på
+            // förrän slutdatumet ändrats, så ett klick öppnar redigeringen.
+            onClick={() => (status === 'expired' ? onOpen(dish) : onToggle(dish))}
           />
           <span className={`status-badge ${STATUS_BADGE[status]}`}>
             {status === 'off' && canEdit && onPause ? (

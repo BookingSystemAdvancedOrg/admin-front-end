@@ -1,6 +1,7 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { BrowserRouter, Route, Routes } from 'react-router-dom'
+import { ScrollToTop } from './shared/ScrollToTop'
 import '@booqy/brand/styles.css'
 import './index.css'
 import { installPress } from './shared/press'
@@ -62,6 +63,7 @@ if (import.meta.env.PROD) installPwa()
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <BrowserRouter>
+      <ScrollToTop />
       <AuthProvider>
        <SupportEndedGate>
         <Routes>

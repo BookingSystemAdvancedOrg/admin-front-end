@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import type { KeyboardEvent as ReactKeyboardEvent } from 'react'
+import type { KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent } from 'react'
 import type { Floor } from './data'
 import type { TableView } from './FloorTabs'
-import { HALF_H, HALF_W, TILT_DEG, drawnPoints, fitProjected, wallIsLowered } from './sceneGeometry'
+import { HALF_H, HALF_W, TILT_DEG, TILT_MAX, TILT_MIN, drawnPoints, fitProjected, wallIsLowered } from './sceneGeometry'
 import { OpeningEl, SceneTable, WallEl } from './sceneParts'
 import { FLOOR_VIEW_KEY } from '../../shared/storageRegistry'
 import { WORKSPACE } from './data'
@@ -61,6 +61,11 @@ export function LayoutScene({
   // Fönstrets höjd: taket för kartans höjd (cirka 70 %) på stora skärmar.
   const [viewH, setViewH] = useState(() => (typeof window === 'undefined' ? 900 : window.innerHeight))
   const ref = useRef<HTMLDivElement>(null)
+  // Kameran i 3D: klicka och håll på kartan och dra för att se alla håll.
+  const [spin, setSpin] = useState(0)
+  const [tilt, setTilt] = useState(TILT_DEG)
+  const [orbiting, setOrbiting] = useState(false)
+  const orbit = useRef<{ x: number; y: number; spin: number; tilt: number; live: boolean } | null>(null)
 
   useEffect(() => {
     const el = ref.current
@@ -85,11 +90,12 @@ export function LayoutScene({
     }
   }, [])
 
-  const viewDir = { x: 0, y: 1 }
+  const spinRad = (spin * Math.PI) / 180
+  const viewDir = { x: Math.sin(spinRad), y: Math.cos(spinRad) }
   const lowered = useMemo(
     () => new Map(floor.walls.map((w) => [w.id, is3d && wallIsLowered(floor, w, viewDir)])),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [floor, is3d],
+    [floor, is3d, spin],
   )
   const pts = useMemo(() => drawnPoints(floor, lowered), [floor, lowered])
   // Rutans höjd följer rummets proportioner vid full bredd (inga tomma band),
@@ -100,10 +106,39 @@ export function LayoutScene({
     return Math.round(byWidth.h + FIT_MARGIN * 2)
   }, [pts, size.w, is3d])
   const boxH = Math.min(heightCap, Math.max(MIN_H, wanted))
-  const fit = useMemo(() => fitProjected(pts, { w: size.w, h: size.h }, is3d, FIT_MARGIN), [pts, size.w, size.h, is3d])
+  const fit = useMemo(
+    () => fitProjected(pts, { w: size.w, h: size.h }, is3d, FIT_MARGIN, 4, is3d ? spin : 0, tilt),
+    [pts, size.w, size.h, is3d, spin, tilt],
+  )
   const zoom = fit.zoom
   const tx = -fit.cx
   const ty = -fit.cy
+
+  function onOrbitDown(e: ReactPointerEvent) {
+    if (!is3d || e.button !== 0 || (e.target as Element).closest('[data-table]')) return
+    orbit.current = { x: e.clientX, y: e.clientY, spin, tilt, live: false }
+  }
+
+  function onOrbitMove(e: ReactPointerEvent) {
+    const o = orbit.current
+    if (!o) return
+    const dx = e.clientX - o.x
+    const dy = e.clientY - o.y
+    if (!o.live) {
+      if (Math.abs(dx) + Math.abs(dy) < 4) return
+      o.live = true
+      setOrbiting(true)
+      e.currentTarget.setPointerCapture?.(e.pointerId)
+    }
+    setSpin(o.spin - dx * 0.4)
+    // Pekare med touch lutar inte (lodrätt drag scrollar sidan).
+    if (e.pointerType !== 'touch') setTilt(Math.min(TILT_MAX, Math.max(TILT_MIN, o.tilt - dy * 0.3)))
+  }
+
+  function onOrbitUp() {
+    orbit.current = null
+    setOrbiting(false)
+  }
 
   function choose(next: boolean) {
     setIs3d(next)
@@ -126,17 +161,21 @@ export function LayoutScene({
         />
       </div>
       <div
-        className={`floor-scene scene-ro${className ? ` ${className}` : ''}`}
+        className={`floor-scene scene-ro${is3d ? ' is-orbitable' : ''}${className ? ` ${className}` : ''}`}
         ref={ref}
+        onPointerDown={onOrbitDown}
+        onPointerMove={onOrbitMove}
+        onPointerUp={onOrbitUp}
+        onPointerCancel={onOrbitUp}
         role="group"
         aria-label={`Bord på ${floor.name}`}
         style={{ height: boxH }}
       >
         <div
-          className={settled ? 'floor-world' : 'floor-world no-anim'}
+          className={settled && !orbiting ? 'floor-world' : 'floor-world no-anim'}
           style={{
-            ['--tilt' as string]: is3d ? `${TILT_DEG}deg` : '0deg',
-            ['--spin' as string]: '0deg',
+            ['--tilt' as string]: is3d ? `${tilt}deg` : '0deg',
+            ['--spin' as string]: is3d ? `${spin}deg` : '0deg',
             ['--zoom' as string]: zoom,
             ['--pan-x' as string]: `${fit.panX}px`,
             ['--pan-y' as string]: `${fit.panY}px`,

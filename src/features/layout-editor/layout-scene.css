@@ -214,3 +214,10 @@
 .scene-table.selected .table-top {
   background: var(--green);
 }
+
+/* 3D: klicka och håll och dra för att vrida och luta kartan. På pekskärm vrider
+   ett sidledes drag; lodrätt drag scrollar sidan som vanligt. */
+.floor-scene.is-orbitable {
+  touch-action: pan-y pinch-zoom;
+  user-select: none;
+}

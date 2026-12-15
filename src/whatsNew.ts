@@ -203,6 +203,7 @@ export const WHATS_NEW: WhatsNewEntry[] = [
   { n: 197, text: 'Lugnare sidbyten' },
   { n: 198, text: 'Meny utgångna rätter' },
   { n: 199, text: 'Sidor börjar överst' },
+  { n: 200, text: 'Dra för att vrida 3D' },
 ]
 
 declare const __WHATS_NEW_N__: number | undefined

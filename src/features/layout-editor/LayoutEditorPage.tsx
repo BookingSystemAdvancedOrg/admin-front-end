@@ -66,7 +66,7 @@ import {
 } from './editorTools'
 import type { Clip, EditorAction, Guide, History, ShortcutTool } from './editorTools'
 import './layout-editor.css'
-import { HALF_H, HALF_W, PERSPECTIVE, TILT_DEG, contentBounds, sceneFit, wallIsLowered } from './sceneGeometry'
+import { HALF_H, HALF_W, PERSPECTIVE, TILT_DEG, TILT_MAX, TILT_MIN, contentBounds, sceneFit, wallIsLowered } from './sceneGeometry'
 import { OpeningEl, SceneTable, WallEl } from './sceneParts'
 import { Icon, type IconName } from '../../shared/Icon'
 import { InfoTooltip } from '../../shared/InfoTooltip'
@@ -124,7 +124,7 @@ type DragState =
   | { kind: 'wall-end'; id: string; end: 'a' | 'b' }
   | { kind: 'op-move'; id: string; grab: number }
   | { kind: 'op-end'; id: string; end: 'a' | 'b' }
-  | { kind: 'rotate'; startX: number; startSpin: number }
+  | { kind: 'rotate'; startX: number; startY: number; startSpin: number; startTilt: number; deselect?: boolean; pick?: SelItem }
   | { kind: 'pan'; startX: number; startY: number; origX: number; origY: number }
   | {
       kind: 'group'
@@ -288,7 +288,10 @@ function LayoutEditor({ modeSwitch, active = true }: { modeSwitch?: ReactNode; a
   const [handMode, setHandMode] = useState(false)
   const [spaceDown, setSpaceDown] = useState(false)
   const [isRotating, setIsRotating] = useState(false)
+  const groundPick = useRef<string | null>(null)
   const [spin, setSpin] = useState(45)
+  // Kamerans lutning (0 = rakt ovanifrån, uppåt = mer från sidan). Dra i 3D vrider och lutar vyn.
+  const [tilt, setTilt] = useState(TILT_DEG)
   const [manualZoom, setManualZoom] = useState(1)
   // Panorering i skärmpixlar från scenens mitt. Vyn följer inte längre
   // innehållet automatiskt (då hoppade den medan man ritade) - den passas
@@ -618,7 +621,7 @@ function LayoutEditor({ modeSwitch, active = true }: { modeSwitch?: ReactNode; a
     const rect = scene.getBoundingClientRect()
     const mx = clientX - (rect.left + rect.width / 2 + pan.x)
     const my = clientY - (rect.top + rect.height / 2 + pan.y)
-    const T = is3d ? (TILT_DEG * Math.PI) / 180 : 0
+    const T = is3d ? (tilt * Math.PI) / 180 : 0
     const d = PERSPECTIVE
     const k = zoom
     const yr = (my * d) / (k * (d * Math.cos(T) + my * Math.sin(T)))
@@ -691,7 +694,7 @@ function LayoutEditor({ modeSwitch, active = true }: { modeSwitch?: ReactNode; a
     if (e.altKey) {
       // Alt+drag roterar vyn - var som helst, även ovanpå ett element.
       setIsRotating(true)
-      drag.current = { kind: 'rotate', startX: e.clientX, startSpin: spin }
+      drag.current = { kind: 'rotate', startX: e.clientX, startY: e.clientY, startSpin: spin, startTilt: tilt }
       ;(e.currentTarget as Element).setPointerCapture?.(e.pointerId)
       return
     }
@@ -740,6 +743,16 @@ function LayoutEditor({ modeSwitch, active = true }: { modeSwitch?: ReactNode; a
         offset: o0,
         length: 0,
       })
+      ;(e.currentTarget as Element).setPointerCapture?.(e.pointerId)
+      return
+    }
+    if (tool === 'select' && is3d && !e.shiftKey) {
+      // I 3D: klicka och håll på tom yta och dra = vrid och luta vyn, så att man ser
+      // alla håll. Skift+dra markerar med en ruta. Ett klick utan drag avmarkerar.
+      setIsRotating(true)
+      const pickedGround = groundPick.current
+      groundPick.current = null
+      drag.current = { kind: 'rotate', startX: e.clientX, startY: e.clientY, startSpin: spin, startTilt: tilt, deselect: true, pick: pickedGround ? ({ kind: 'ground', id: pickedGround } as SelItem) : undefined }
       ;(e.currentTarget as Element).setPointerCapture?.(e.pointerId)
       return
     }
@@ -832,6 +845,8 @@ function LayoutEditor({ modeSwitch, active = true }: { modeSwitch?: ReactNode; a
       // Minus: rotateZ(+) vrider medurs, så golvets närmaste kant flyttade
       // sig mot dragningen. Nu följer den musen - samma som kundsajten.
       setSpin(d.startSpin - (e.clientX - d.startX) * 0.4)
+      // Dra neråt = mer ovanifrån, uppåt = mer från sidan.
+      if (is3d) setTilt(clamp(d.startTilt - (e.clientY - d.startY) * 0.3, TILT_MIN, TILT_MAX))
       return
     }
 
@@ -950,7 +965,7 @@ function LayoutEditor({ modeSwitch, active = true }: { modeSwitch?: ReactNode; a
     const dx = (e.clientX - d.startX) / zoom
     const dy = (e.clientY - d.startY) / zoom
     const S = -spinRad
-    const unTiltY = is3d ? dy / Math.cos((TILT_DEG * Math.PI) / 180) : dy
+    const unTiltY = is3d ? dy / Math.cos((tilt * Math.PI) / 180) : dy
     const fx = dx * Math.cos(S) - unTiltY * Math.sin(S)
     const fy = dx * Math.sin(S) + unTiltY * Math.cos(S)
 
@@ -1035,7 +1050,11 @@ function LayoutEditor({ modeSwitch, active = true }: { modeSwitch?: ReactNode; a
     patchFloor((fl) => ({ tables: fl.tables.map((t) => (t.id === d.id ? { ...t, x: px, y: py } : t)) }))
   }
 
-  function onScenePointerUp() {
+  function onScenePointerUp(e?: ReactPointerEvent) {
+    if (drag.current?.kind === 'rotate' && drag.current.deselect && e) {
+      const moved = Math.abs(e.clientX - drag.current.startX) + Math.abs(e.clientY - drag.current.startY)
+      if (moved < 4) setSelected(drag.current.pick ? [drag.current.pick] : [])
+    }
     if (groundDraft) {
       if (groundDraft.w >= GRID && groundDraft.h >= GRID) {
         const g: GroundRect = {
@@ -1161,6 +1180,11 @@ function LayoutEditor({ modeSwitch, active = true }: { modeSwitch?: ReactNode; a
     // bubbla upp till scenens egen pointerdown-hanterare.
     if (isPanGesture(e) || e.altKey || e.button !== 0) return
     if (isDrawTool) return
+    if (kind === 'ground' && is3d && tool === 'select' && !(e.shiftKey || e.metaKey || e.ctrlKey)) {
+      // Golvet är det man oftast tar tag i: i 3D vrider ett drag på golvet vyn, ett klick markerar det.
+      groundPick.current = id
+      return
+    }
     e.stopPropagation()
     if (tool === 'erase' && !readOnly) {
       removeByKind(kind, id)
@@ -2167,7 +2191,7 @@ function LayoutEditor({ modeSwitch, active = true }: { modeSwitch?: ReactNode; a
         )}
         <div className="editor-row">
           <div className="editor-toolbar" role="toolbar" aria-label="Verktyg" data-tour="layout-tools">
-            <ToolButton icon="tool-select" caption="Välj" title="Välj, flytta och ändra storlek" shortcut={keyForTool('select')} active={tool === 'select' && !handMode} onClick={() => chooseTool('select')} />
+            <ToolButton icon="tool-select" caption="Välj" title="Välj, flytta och ändra storlek (3D: dra på tom yta för att vrida vyn)" shortcut={keyForTool('select')} active={tool === 'select' && !handMode} onClick={() => chooseTool('select')} />
             <ToolButton icon="tool-hand" caption="Hand" title="Hand - dra för att panorera (eller håll inne mellanslag)" shortcut={keyForTool('hand')} active={handMode} onClick={() => (handMode ? chooseTool('select') : chooseTool('hand'))} />
             <span className="tool-sep" aria-hidden="true" />
             <ToolButton icon="tool-floor" caption="Mark" title="Rita mark - väggar skapas runt om automatiskt" shortcut={keyForTool('ground')} active={tool === 'ground'} disabled={readOnly} onClick={() => chooseTool('ground')} />
@@ -2280,7 +2304,7 @@ function LayoutEditor({ modeSwitch, active = true }: { modeSwitch?: ReactNode; a
             <div
               className={isRotating ? 'floor-world no-anim' : 'floor-world'}
               style={{
-                ['--tilt' as string]: is3d ? `${TILT_DEG}deg` : '0deg',
+                ['--tilt' as string]: is3d ? `${tilt}deg` : '0deg',
                 ['--spin' as string]: `${spin}deg`,
                 ['--zoom' as string]: zoom,
                 ['--pan-x' as string]: `${pan.x}px`,
@@ -2929,6 +2953,8 @@ const SHORTCUTS: { group: string; rows: [string, string][] }[] = [
     rows: [
       ['Dra med mittenknappen · Shift + scroll', 'Panorera'],
       ['Cmd/Ctrl + scroll · nyp', 'Zooma mot pekaren'],
+      ['Dra (3D)', 'Vrid och luta vyn'],
+      ['Skift + dra (3D)', 'Markera med ruta'],
       ['Alt + dra', 'Rotera vyn'],
       ['Shift + 1', 'Zooma till allt'],
       ['Shift + 0', '100 %'],

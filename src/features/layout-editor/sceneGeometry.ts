@@ -4,6 +4,9 @@ import type { Floor, WallSegment } from './data'
 /** Mått och beräkningar för golvplanen i CSS-3D (delas av Layout och bordskartan). */
 
 export const TILT_DEG = 55
+/** Hur rakt ovanifrån och hur långt från sidan man får vrida kameran (3D). */
+export const TILT_MIN = 8
+export const TILT_MAX = 80
 export const PERSPECTIVE = 1600
 export const TABLE_HEIGHT = 22
 export const WALL_HEIGHT = 90
@@ -225,6 +228,9 @@ export function fitProjected(
   is3d: boolean,
   margin = 16,
   maxZoom = 4,
+  /** Kameran vriden (grader) och lutad: rummet passas in som det syns från den vinkeln. */
+  spinDeg = 0,
+  tiltDeg = TILT_DEG,
 ): SceneFit {
   if (pts.length === 0) return { zoom: 1, panX: 0, panY: 0, w: 0, h: 0, cx: 0, cy: 0 }
   let minX = Infinity,
@@ -239,9 +245,12 @@ export function fitProjected(
   }
   const cx = (minX + maxX) / 2
   const cy = (minY + maxY) / 2
-  const T = is3d ? (TILT_DEG * Math.PI) / 180 : 0
+  const T = is3d ? (tiltDeg * Math.PI) / 180 : 0
   const cos = Math.cos(T)
   const sin = Math.sin(T)
+  const S = (spinDeg * Math.PI) / 180
+  const sc = Math.cos(S)
+  const ss = Math.sin(S)
 
   const project = (z: number, panX: number, panY: number) => {
     let x0 = Infinity,
@@ -249,8 +258,11 @@ export function fitProjected(
       y0 = Infinity,
       y1 = -Infinity
     for (const [px, py, h] of pts) {
-      const x = px - cx
-      const y = py - cy
+      const dx = px - cx
+      const dy = py - cy
+      // Samma vridning som unproject i Layout: golvet vrids kring sin mitt före lutningen.
+      const x = dx * sc - dy * ss
+      const y = dx * ss + dy * sc
       const X = panX + z * x
       const Y = panY + z * (y * cos - h * sin)
       // scale(z) skalar bara x och y (inte djupet).

@@ -139,4 +139,61 @@ describe('LayoutScene', () => {
     render(<LayoutScene floor={{ id: 'f', name: 'Tom', grounds: [], walls: [], openings: [], tables: [] }} view={view(() => {})} />)
     expect(screen.getByRole('group', { name: 'Bord på Tom' })).toBeInTheDocument()
   })
+
+  describe('orbit', () => {
+    function world(container: HTMLElement) {
+      return container.querySelector('.floor-world') as HTMLElement
+    }
+    function setup() {
+      window.localStorage.setItem('booqy-floor-view', '3d')
+      const onPick = vi.fn()
+      const r = render(<LayoutScene floor={FLOOR} view={view(onPick)} />)
+      return { ...r, onPick, scene: screen.getByRole('group', { name: 'Bord på Entréplan' }) }
+    }
+
+    it('turns and tilts the 3D view when the empty map is dragged', () => {
+      const { container, scene } = setup()
+      expect(world(container).style.getPropertyValue('--spin')).toBe('0deg')
+      expect(world(container).style.getPropertyValue('--tilt')).toBe('55deg')
+      fireEvent.pointerDown(scene, { button: 0, clientX: 200, clientY: 200, pointerId: 1 })
+      fireEvent.pointerMove(scene, { clientX: 100, clientY: 260, pointerId: 1 })
+      expect(world(container).style.getPropertyValue('--spin')).toBe('40deg')
+      // dragged 60 px down: more from above
+      expect(world(container).style.getPropertyValue('--tilt')).toBe('37deg')
+      fireEvent.pointerUp(scene, { pointerId: 1 })
+    })
+
+    it('keeps the tilt between top-down and the side', () => {
+      const { container, scene } = setup()
+      fireEvent.pointerDown(scene, { button: 0, clientX: 0, clientY: 0, pointerId: 1 })
+      fireEvent.pointerMove(scene, { clientX: 0, clientY: 2000, pointerId: 1 })
+      expect(world(container).style.getPropertyValue('--tilt')).toBe('8deg')
+      fireEvent.pointerMove(scene, { clientX: 0, clientY: -2000, pointerId: 1 })
+      expect(world(container).style.getPropertyValue('--tilt')).toBe('80deg')
+    })
+
+    it('does not orbit from a table, and a small movement stays a click', () => {
+      const { container, scene, onPick } = setup()
+      const t1 = container.querySelector('[data-table="1"]') as HTMLElement
+      fireEvent.pointerDown(t1, { button: 0, clientX: 10, clientY: 10, pointerId: 1 })
+      fireEvent.pointerMove(scene, { clientX: 300, clientY: 10, pointerId: 1 })
+      expect(world(container).style.getPropertyValue('--spin')).toBe('0deg')
+      fireEvent.pointerDown(scene, { button: 0, clientX: 10, clientY: 10, pointerId: 2 })
+      fireEvent.pointerMove(scene, { clientX: 12, clientY: 11, pointerId: 2 })
+      expect(world(container).style.getPropertyValue('--spin')).toBe('0deg')
+      fireEvent.pointerUp(scene, { pointerId: 2 })
+      fireEvent.click(t1)
+      expect(onPick).toHaveBeenCalledWith('1')
+    })
+
+    it('does nothing in 2D', () => {
+      window.localStorage.setItem('booqy-floor-view', '2d')
+      const { container } = render(<LayoutScene floor={FLOOR} view={view(() => {})} />)
+      const scene = screen.getByRole('group', { name: 'Bord på Entréplan' })
+      fireEvent.pointerDown(scene, { button: 0, clientX: 200, clientY: 200, pointerId: 1 })
+      fireEvent.pointerMove(scene, { clientX: 100, clientY: 260, pointerId: 1 })
+      expect(world(container).style.getPropertyValue('--spin')).toBe('0deg')
+      expect(world(container).style.getPropertyValue('--tilt')).toBe('0deg')
+    })
+  })
 })

@@ -1,4 +1,4 @@
-import type { ApiFetchOptions } from '../../shared/api'
+import { ApiError, type ApiFetchOptions } from '../../shared/api'
 import type { Campaign, CampaignInput, Template } from './marketingApi'
 
 /**
@@ -84,7 +84,8 @@ export function mockMarketing(path: string, options: ApiFetchOptions = {}): Prom
     return undefined
   }
   const found = campaigns.find((c) => c.campaignId === parts[1])
-  if (!found) return Promise.reject(new Error('not found'))
+  if (!found) return Promise.reject(new ApiError(404, 'not_found'))
+  if (parts.length === 2 && method === 'GET') return done(found)
   if (parts.length === 2 && method === 'PUT') {
     Object.assign(found, fromInput(body()))
     return done(found)

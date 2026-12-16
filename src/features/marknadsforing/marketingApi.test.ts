@@ -135,4 +135,16 @@ describe('campaign discount', () => {
     expect(templateTexts(' ', t)).toEqual(['Mallens ämne', 'Rubrik', 'Boka'])
     expect(templateTexts('Eget', t)[0]).toBe('Eget')
   })
+
+  it('also reads the preheader and image alt text, so a wrong percent there is caught', () => {
+    const t = { subject: 'Hej', preheader: '20 % i helgen', blocks: [{ type: 'image' as const, url: 'x', alt: '30 % rabatt' }] }
+    expect(templateTexts('', t)).toEqual(['Hej', '20 % i helgen', '30 % rabatt'])
+    const d = { percent: 10, minOrderOre: 0, validDays: 30 }
+    expect(discountErrors(d, templateTexts('', t))).toHaveLength(2)
+  })
+
+  it('tells the owner what to do when the server finds a wrong percent at send', () => {
+    const text = errorText(new ApiError(400, 'discount_claim_mismatch', { fromServer: true }), 'Kampanjen skickades inte.')
+    expect(text).toMatch(/^Mejlet nämner en annan procentsats/)
+  })
 })

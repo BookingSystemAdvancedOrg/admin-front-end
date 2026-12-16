@@ -265,7 +265,7 @@ function toLocalInput(d: Date): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
 }
 
-function SendDialog({ campaign, onDone, onClose }: { campaign: Campaign; onDone: (msg: string, later: boolean) => void; onClose: () => void }) {
+function SendDialog({ campaign, templates, onDone, onClose }: { campaign: Campaign; templates: Template[]; onDone: (msg: string, later: boolean) => void; onClose: () => void }) {
   const [when, setWhen] = useState<'now' | 'later'>('now')
   const [at, setAt] = useState(() => {
     const d = new Date(Date.now() + 24 * 3600 * 1000)
@@ -291,6 +291,15 @@ function SendDialog({ campaign, onDone, onClose }: { campaign: Campaign; onDone:
     if (later && (Number.isNaN(later.getTime()) || later.getTime() < Date.now() - 60_000)) {
       setError('Välj ett datum och en tid framåt i tiden.')
       return
+    }
+    if (campaign.discount) {
+      // Mallen kan ha ändrats sedan kampanjen sparades: kontrollera igen innan något skickas.
+      const tpl = templates.find((t) => t.templateId === campaign.templateId)
+      const problems = discountErrors(campaign.discount, templateTexts(campaign.subject ?? '', tpl))
+      if (problems.length > 0) {
+        setError(problems[0])
+        return
+      }
     }
     setBusy(true)
     setError(null)
@@ -575,6 +584,7 @@ export function CampaignsTab({ onOpen, support = false }: { onOpen: (tab: TabId)
       {sending && (
         <SendDialog
           campaign={sending}
+          templates={templates ?? []}
           onClose={() => setSending(null)}
           onDone={(msg, later) => {
             setPeak({ text: later ? 'Kampanjen är schemalagd' : 'Kampanjen är på väg', sub: sending.name })

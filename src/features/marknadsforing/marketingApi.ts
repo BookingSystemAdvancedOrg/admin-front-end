@@ -392,10 +392,11 @@ export function discountErrors(d: CampaignDiscount, texts: string[]): string[] {
   return out
 }
 
-/** Texterna en gäst läser i en mall: ämnesrad, rubriker, texter och knappar. */
-export function templateTexts(subject: string, t: Pick<TemplateInput, 'subject' | 'blocks'> | undefined): string[] {
-  const blocks = (t?.blocks ?? []).flatMap((b) => (b.type === 'heading' || b.type === 'text' ? [b.text] : b.type === 'button' ? [b.label] : []))
-  return [subject.trim() || (t?.subject ?? ''), ...blocks]
+/** Texterna en gäst läser i en mall: ämnesrad, förhandstext, rubriker, texter, knappar och bildtexter. */
+export function templateTexts(subject: string, t: Pick<TemplateInput, 'subject' | 'blocks'> & { preheader?: string } | undefined): string[] {
+  const blocks = (t?.blocks ?? []).flatMap((b) =>
+    b.type === 'heading' || b.type === 'text' ? [b.text] : b.type === 'button' ? [b.label] : b.type === 'image' && b.alt ? [b.alt] : [])
+  return [subject.trim() || (t?.subject ?? ''), ...(t?.preheader ? [t.preheader] : []), ...blocks]
 }
 
 export interface CampaignInput {
@@ -635,6 +636,7 @@ export function formatDateTime(iso: string | null | undefined): string {
 }
 
 export const ERROR_TEXT: Record<string, string> = {
+  discount_claim_mismatch: 'Mejlet nämner en annan procentsats än rabattkoden. Ändra mallen eller rabatten.',
   campaign_not_draft: 'Kampanjen är redan skickad eller planerad, så den kan inte ändras.',
   campaign_not_cancellable: 'Kampanjen har redan börjat skickas, så den kan inte avbrytas.',
   campaign_not_paused: 'Kampanjen är inte pausad, så den behöver inte startas igen.',

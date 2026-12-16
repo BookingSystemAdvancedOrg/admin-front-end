@@ -92,7 +92,6 @@
   --cta-ink: #1f5c99;
   --brand: #3b2418;
   --ox: rgb(var(--bq-snow-rgb) / 0.62);
-  --ox-deep: #f2e8da;
   --on-ox: #3b2418;
   --on-ox-2: #5b4638;
   --on-ox-3: #6b4a2e;
@@ -109,7 +108,6 @@
   --trend-bad: var(--danger-ink);
   --warning: #8a5a00;
   --warning-ink: #8a5a00;
-  --purple: #6b4a2e;
   --purple-ink: #6b4a2e;
   --tint-blue: rgba(239, 230, 218, 0.72);
   --tint-green: var(--tint-blue);
@@ -138,11 +136,9 @@
   --r-lg: 22px;
   --r-pill: 9999px;
   --ease: cubic-bezier(0.16, 1, 0.3, 1);
-  --spring: cubic-bezier(0.16, 1, 0.3, 1);
 
-  /* Äldre namn */
+  /* Äldre namn: används ännu i andra funktioners CSS, byts mot --accent, --font och --tint-blue där. */
   --green: var(--accent);
-  --green-soft: var(--accent-hover);
   --serif: var(--font);
   --sans: var(--font);
 
@@ -193,7 +189,6 @@
   --trend-bad: #f4a48f;
   --warning: #e0b35a;
   --warning-ink: #e0b35a;
-  --purple: #d5c4ae;
   --purple-ink: #d5c4ae;
   --tint-blue: rgba(58, 36, 24, 0.66);
   --tint-green: var(--tint-blue);
@@ -205,7 +200,6 @@
   --shadow-lg: 0 2px 8px -3px rgba(0, 0, 0, 0.4), 0 40px 80px -40px rgba(0, 0, 0, 0.7);
   --slip: #f2e8da;
   --ox: rgba(26, 18, 14, 0.72);
-  --ox-deep: #1a120e;
   --on-ox: #f2e8da;
   --on-ox-2: #d5c4ae;
   --on-ox-3: #a88462;

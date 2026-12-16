@@ -203,9 +203,6 @@
 .admin-nav-toggle {
   min-height: 28px;
   padding: 0 var(--space-3);
-  font: var(--fw-strong) var(--fs-xs) / 1 var(--mono);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
   color: var(--on-ox-3);
 }
 

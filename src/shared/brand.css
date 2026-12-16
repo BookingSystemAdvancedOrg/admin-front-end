@@ -61,11 +61,11 @@
 .admin-logo-tag {
   padding: 3px 6px 2px;
   border: 1.5px solid currentColor;
-  border-radius: var(--r-md);
+  border-radius: var(--r-pill);
   background: transparent;
   font: 700 9.5px/1.2 var(--mono);
   letter-spacing: 0.1em;
-  color: var(--on-ox-2);
+  color: var(--on-ox-3);
 }
 
 .admin-logo-name {
@@ -163,7 +163,6 @@
 }
 
 .admin-topbar-date {
-  font: 500 11.5px/1 var(--mono);
   letter-spacing: 0.04em;
   font-variant-numeric: tabular-nums;
 }
@@ -324,19 +323,7 @@ button.stat-tile {
 
 /* --- Statusstämplar ------------------------------------------------------ */
 
-.status-badge[class] {
-  /* The frame is gone (edges.css), so the text starts at the column edge. */
-  padding: 3px 0 2px;
-  border-inline-width: 0;
-  border: 1.5px solid currentColor;
-  border-radius: var(--r-md);
-  background: transparent;
-  font: 700 10.5px/1.2 var(--mono);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-}
-
-/* "Ankommen" är klar, inte varning: tryckt svart. */
+/* "Ankommen" är klar, inte varning: tryckt svart. Stämpelns form (prick och ord) står i ds.css. */
 .status-badge.arrived {
   color: var(--ink);
 }
@@ -549,14 +536,6 @@ html.is-saving .btn:disabled {
   margin-top: 14px;
 }
 
-.admin-nav-heading {
-  padding: 0 12px 6px;
-  font: 600 10px/1 var(--mono);
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: var(--on-ox-3);
-}
-
 @media (max-width: 600px), (pointer: coarse) and (max-height: 500px) {
   .admin-nav-group {
     display: contents;
@@ -636,10 +615,6 @@ html.is-saving .btn:disabled {
   --liquid: 26, 18, 14;
   --liquid-alpha: 0.6;
 }
-.admin-logo-tag {
-  border-radius: var(--r-pill);
-  color: var(--on-ox-3);
-}
 .admin-location-picker .b-select {
   border-radius: var(--r-md);
   background-color: var(--wall-tint);
@@ -648,12 +623,6 @@ html.is-saving .btn:disabled {
 }
 :root[data-theme='dark'] .admin-location-picker .b-select {
   color-scheme: dark;
-}
-.admin-nav-heading {
-  font: 400 15px/1.2 var(--serif-face);
-  letter-spacing: 0;
-  text-transform: none;
-  color: var(--on-ox-3);
 }
 .admin-nav-item {
   border-radius: var(--r-pill);
@@ -1381,7 +1350,7 @@ html.is-saving .btn:disabled {
   border-radius: var(--r-pill);
   background: transparent;
   color: var(--ink);
-  font: 600 14px/1 var(--sans);
+  font: 600 14px/1 var(--font);
   transition: background-color 160ms var(--ease), color 160ms var(--ease);
 }
 .backdrop-segment button[aria-pressed='true'] {
@@ -1425,7 +1394,7 @@ html.is-saving .btn:disabled {
 }
 .backdrop-swatch--custom {
   background: var(--glass-fill);
-  font: 600 18px/1 var(--sans);
+  font: 600 18px/1 var(--font);
 }
 .backdrop-swatch--custom input {
   position: absolute;
@@ -1570,7 +1539,7 @@ html.is-saving .btn:disabled {
   background: var(--glass-pop);
   color: var(--ink);
   box-shadow: var(--liquid-edge);
-  font: 600 15px/1 var(--sans);
+  font: 600 15px/1 var(--font);
   pointer-events: auto;
 }
 .bg-tile-more:focus-visible {
@@ -1625,7 +1594,7 @@ html.is-saving .btn:disabled {
   display: grid;
   gap: var(--space-1);
   padding: var(--space-2);
-  font: 600 13px/1.25 var(--sans);
+  font: 600 13px/1.25 var(--font);
 }
 .bg-upload-plus {
   font-size: 22px;
@@ -1635,7 +1604,7 @@ html.is-saving .btn:disabled {
   display: grid;
   gap: var(--space-1);
   inline-size: 80%;
-  font: 600 12px/1 var(--sans);
+  font: 600 12px/1 var(--font);
 }
 .bg-upload-progress::before {
   content: '';
@@ -1725,7 +1694,7 @@ html.is-saving .btn:disabled {
   background: var(--glass-pop);
   color: var(--ink);
   box-shadow: var(--liquid-edge);
-  font: 500 24px/1 var(--sans);
+  font: 500 24px/1 var(--font);
 }
 .bg-preview-nav--prev {
   inset-inline-start: var(--space-2);
@@ -1796,7 +1765,7 @@ html.is-saving .btn:disabled {
   background: var(--glass-fill) var(--liquid-sheen);
   box-shadow: var(--liquid-edge), inset 0 0 0 1px transparent;
   color: var(--ink);
-  font: 700 0.8125rem/1 var(--sans);
+  font: 700 0.8125rem/1 var(--font);
   letter-spacing: 0.02em;
 }
 .avatar--sm {
@@ -1873,7 +1842,7 @@ html.is-saving .btn:disabled {
   text-align: center;
 }
 .avatar-lightbox-name {
-  font: 700 1.125rem/1.3 var(--sans);
+  font: 700 1.125rem/1.3 var(--font);
   color: var(--ink);
   overflow-wrap: anywhere;
 }

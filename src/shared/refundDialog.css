@@ -7,7 +7,7 @@
 
 .refund-left {
   margin-top: 6px;
-  font: 400 13px/1.4 var(--sans);
+  font: 400 13px/1.4 var(--font);
   color: var(--muted);
 }
 
@@ -18,7 +18,7 @@
 }
 
 .refund-note {
-  font: 400 13px/1.45 var(--sans);
+  font: 400 13px/1.45 var(--font);
   color: var(--muted);
 }
 
@@ -29,7 +29,7 @@
   padding: 10px 12px;
   border-radius: var(--r-md);
   background: var(--glass-well, var(--glass-fill));
-  font: 500 14px/1.4 var(--sans);
+  font: 500 14px/1.4 var(--font);
   color: var(--ink);
   font-variant-numeric: tabular-nums;
 }

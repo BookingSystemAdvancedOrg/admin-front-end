@@ -214,22 +214,18 @@ export default function LayoutEditorPage() {
 }
 
 /**
- * Figma: admin-live-layout-editor-page (26:2), byggd som riktig 3D-scen i
- * CSS. Origo ligger i canvasens mitt. Marken ritas fritt och får
- * automatiskt väggar runt om. Väggar som vetter mot kameran sänks till en
- * låg sockel så att borden alltid syns (och reser sig igen när vyn
- * roteras). Öppningar - fönster, entré, kökets ingång - sitter PÅ
- * väggarna: väggen förblir hel, öppningen glider längs den när den
- * flyttas eller förlängs, och följer med om väggen flyttas.
+ * Layouteditorn: en 3D-scen byggd i CSS med origo i canvasens mitt. Marken
+ * ritas fritt och får automatiskt väggar runt om. Väggar som vetter mot
+ * kameran sänks till en låg sockel så att borden alltid syns. Öppningar
+ * (fönster, entré, kökets ingång) sitter PÅ väggarna och följer med när
+ * väggen flyttas eller förlängs.
  *
- * Våningar, väggar, öppningar och bord synkas mot det riktiga layout-API:t
+ * Våningar, väggar, öppningar och bord synkas mot layout-API:t
  * (layoutApi.ts): de läses in vid sidladdning och skrivs vid "Spara
- * utkast"/"Publicera layout". Markytor sparas som `floorArea` - se
- * kommentaren i layoutApi.ts.
+ * utkast"/"Publicera layout". Markytor sparas som `floorArea` (se
+ * layoutApi.ts).
  */
-function LayoutEditor({ modeSwitch, active = true }: { modeSwitch?: ReactNode; active?: boolean }) {
-  const activeRef = useRef(active)
-  activeRef.current = active
+function LayoutEditor() {
   // Den faktiskt inloggade användaren - statusraden visade tidigare ett
   // påhittat namn ("Anna") oavsett vem som satt vid tangentbordet.
   const { email: editorEmail, sub: editorSub, groups } = useAuth()
@@ -1848,10 +1844,10 @@ function LayoutEditor({ modeSwitch, active = true }: { modeSwitch?: ReactNode; a
   }
   useEffect(() => {
     const down = (e: KeyboardEvent) => {
-      if (activeRef.current) onKey.current(e)
+      onKey.current(e)
     }
     const up = (e: KeyboardEvent) => {
-      if (activeRef.current && e.code === 'Space') {
+      if (e.code === 'Space') {
         e.preventDefault()
         setSpaceDown(false)
       }
@@ -1954,9 +1950,7 @@ function LayoutEditor({ modeSwitch, active = true }: { modeSwitch?: ReactNode; a
       // riktiga elementId, vilket nästa sparning behöver för att se dem som
       // befintliga istället för att skapa dubbletter.
       const reloaded = toFloors(result.elements)
-      // I platt reservläge finns bara första våningen på servern - de andra
-      // behålls lokalt så att inget ritat försvinner.
-      const next = result.flat ? [reloaded[0], ...floors.slice(1)] : reloaded
+      const next = reloaded
       baseElements.current = result.elements
       savedFloors.current = next
       setChangedThere(false)
@@ -1970,10 +1964,7 @@ function LayoutEditor({ modeSwitch, active = true }: { modeSwitch?: ReactNode; a
       setSelection(null)
       setStatusText(
         `Utkast sparat - ${result.created} nya, ${result.updated} ändrade, ` +
-          `${result.deleted} borttagna.` +
-          (result.flat && floors.length > 1
-            ? ` Bara ${floors[0].name} sparades, för fler våningar går inte att spara än.`
-            : ''),
+          `${result.deleted} borttagna.`,
       )
       return true
     } catch (err) {
@@ -2098,7 +2089,6 @@ function LayoutEditor({ modeSwitch, active = true }: { modeSwitch?: ReactNode; a
         title="Layout"
         actions={
           <span className="row-actions layout-actions">
-            {modeSwitch}
             <span className="cell-muted">{versionLabel}</span>
             <button
               type="button"

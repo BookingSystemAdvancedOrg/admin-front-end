@@ -143,6 +143,15 @@ describe('useLiveRefresh', () => {
     await tick(15_000)
     expect(refetch).toHaveBeenCalledTimes(3)
   })
+
+  it('runs a slower pace of its own when asked, not the 15 s pulse', async () => {
+    const refetch = vi.fn().mockResolvedValue(undefined)
+    renderHook(() => useLiveRefresh(refetch, { everyMs: 60_000 }))
+    await tick(45_000)
+    expect(refetch).not.toHaveBeenCalled()
+    await tick(15_000)
+    expect(refetch).toHaveBeenCalledTimes(1)
+  })
 })
 
 describe('useLiveQuery', () => {

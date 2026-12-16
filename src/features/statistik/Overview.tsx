@@ -3,13 +3,13 @@ import { Link } from 'react-router-dom'
 import { SkelBlock, SkelBox, SkelCard, SkelPage } from '../../shared/Skeleton'
 import { TornSlot } from '../../shared/TornSlot'
 import { ColumnChart } from './charts'
-import { WEEKDAY_LABELS } from './insights'
+import { STATS_REFRESH_MS, WEEKDAY_LABELS } from './insights'
 import type { DayPoint, InsightsResponse } from './insights'
 import { fetchInsights, insightsQuery } from './insightsApi'
 import type { InsightsQuery } from './insightsApi'
 import { sampleInsights } from './insightsSample'
 import { Card, Tile, Tip } from './parts'
-import { useLiveRefresh } from './live'
+import { useLiveRefresh } from '../../shared/live'
 import { addDays, datesIn, fmtDecimal, fmtInt, fmtPct, shortDate, weekdayOf } from './stats'
 import { WEEKS, byWeek } from './weeks'
 import { ErrorNote } from '../../shared/ErrorNote'
@@ -46,7 +46,7 @@ export function Overview({ locationId, today, money, sample, sampleName }: {
   const [loaded, setLoaded] = useState<{ key: string; data: InsightsResponse } | null>(null)
   const [errorKey, setErrorKey] = useState<string | null>(null)
   const [tick, setTick] = useState(0)
-  useLiveRefresh(() => setTick((n) => n + 1), !sample)
+  useLiveRefresh(() => setTick((n) => n + 1), { enabled: !sample, everyMs: STATS_REFRESH_MS })
 
   useEffect(() => {
     if (sample) return

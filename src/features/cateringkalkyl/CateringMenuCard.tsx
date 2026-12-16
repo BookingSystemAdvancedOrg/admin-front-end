@@ -2,7 +2,7 @@ import { useLiveRefresh } from '../../shared/live'
 import { RowActions } from '../../shared/RowActions'
 import { useCallback, useEffect, useState } from 'react'
 import { isApiConfigured } from '../../shared/api'
-import { getPublicMenu, listMenuItems } from '../meny/menuApi'
+import { listMenuItems } from '../meny/menuApi'
 import { effectiveActive } from '../meny/schedule'
 import {
   deleteCateringDish,
@@ -15,6 +15,7 @@ import {
   saveCateringPackage,
 } from '../catering/cateringApi'
 import type {
+  Allergen,
   CateringDish,
   CateringDishInput,
   CateringPackage,
@@ -438,16 +439,17 @@ interface MenuChoice {
   name: string
   description: string
   price: number
+  allergens: Allergen[]
   imageKey: string | null
   imageFocus: ImageFocus | null
 }
 
 // Utan API: några rätter att prova "Hämta från menyn" med.
 const MOCK_MENU: MenuChoice[] = [
-  { id: 'm1', name: 'Köttbullar med potatismos', description: 'Lingon och pressgurka', price: 135,
+  { id: 'm1', name: 'Köttbullar med potatismos', description: 'Lingon och pressgurka', price: 135, allergens: ['gluten', 'milk'],
     imageKey: 'mock/kottbullar', imageFocus: { x: 55, y: 50 } },
-  { id: 'm2', name: 'Caesarsallad', description: 'Kyckling, krutonger, parmesan', price: 125, imageKey: null, imageFocus: null },
-  { id: 'm3', name: 'Vegetarisk lasagne', description: 'Spenat och ricotta', price: 120, imageKey: null, imageFocus: null },
+  { id: 'm2', name: 'Caesarsallad', description: 'Kyckling, krutonger, parmesan', price: 125, allergens: ['gluten', 'eggs', 'milk'], imageKey: null, imageFocus: null },
+  { id: 'm3', name: 'Vegetarisk lasagne', description: 'Spenat och ricotta', price: 120, allergens: ['milk'], imageKey: null, imageFocus: null },
 ]
 
 function ImportModal({ locationId, dishes, onImport, onCancel }: {
@@ -457,6 +459,8 @@ function ImportModal({ locationId, dishes, onImport, onCancel }: {
   onCancel: () => void
 }) {
   const [menu, setMenu] = useState<MenuChoice[] | null>(null)
+  const [loadError, setLoadError] = useState<string | null>(null)
+  const [attempt, setAttempt] = useState(0)
   const [picked, setPicked] = useState<string[]>([])
   const [saving, setSaving] = useState(false)
   const copied = new Set(dishes.map((d) => d.sourceMenuItemId).filter(Boolean))
@@ -465,28 +469,24 @@ function ImportModal({ locationId, dishes, onImport, onCancel }: {
     let cancelled = false
     async function load(): Promise<MenuChoice[]> {
       if (!isApiConfigured()) return MOCK_MENU
-      try {
-        // Alkohol hör inte till catering.
-        return (await listMenuItems(locationId)).filter((m) => effectiveActive(m, new Date()) && !m.alcohol)
-          .map((m) => ({ id: m.menuItemId, name: m.name, description: m.description, price: Number(m.price),
-            imageKey: m.imageKey || null, imageFocus: m.imageFocus ?? null }))
-      } catch {
-        return (await getPublicMenu(locationId, { includeUnavailable: true })).filter((m) => !m.alcohol)
-          .map((m) => ({ id: m.menuItemId, name: m.name, description: m.description ?? '', price: Number(m.price),
-            imageKey: m.imageKey || null, imageFocus: m.imageFocus ?? null }))
-      }
+      // Alkohol hör inte till catering.
+      return (await listMenuItems(locationId)).filter((m) => effectiveActive(m, new Date()) && !m.alcohol)
+        .map((m) => ({ id: m.menuItemId, name: m.name, description: m.description, price: Number(m.price),
+          allergens: m.allergens ?? [], imageKey: m.imageKey || null, imageFocus: m.imageFocus ?? null }))
     }
-    load().then((m) => !cancelled && setMenu(m)).catch(() => !cancelled && setMenu([]))
+    setLoadError(null)
+    load().then((m) => !cancelled && setMenu(m))
+      .catch((err) => !cancelled && setLoadError(errorText(err, 'Menyn kunde inte hämtas.')))
     return () => {
       cancelled = true
     }
-  }, [locationId])
+  }, [locationId, attempt])
 
   async function save() {
     const chosen = (menu ?? []).filter((m) => picked.includes(m.id))
     setSaving(true)
     await onImport(chosen.map((m) => ({ name: m.name.slice(0, 120), description: m.description.slice(0, 500),
-      pricePerPortion: m.price, allergens: [], dietary: [], active: true, sort: 0, sourceMenuItemId: m.id,
+      pricePerPortion: m.price, allergens: m.allergens, dietary: [], active: true, sort: 0, sourceMenuItemId: m.id,
       // Bilden följer med (samma menybild); en egen bild går att välja efteråt.
       imageKey: m.imageKey, ...(m.imageKey && m.imageFocus && !isCentre(m.imageFocus) ? { imageFocus: m.imageFocus } : {}) })))
     setSaving(false)
@@ -495,9 +495,11 @@ function ImportModal({ locationId, dishes, onImport, onCancel }: {
   return (
     <ModalShell title="Hämta från menyn" onCancel={onCancel}>
       <p className="modal-subtitle">
-        Kopieras med bild, namn, beskrivning och pris. Allergener lägger du till efteråt.
+        Kopieras med bild, namn, beskrivning, pris och allergener.
       </p>
-      {menu === null ? (
+      {loadError ? (
+        <ErrorNote text={loadError} onRetry={() => { setMenu(null); setAttempt((n) => n + 1) }} />
+      ) : menu === null ? (
         <Loading variant="inline" label="Hämtar menyn" />
       ) : menu.length === 0 ? (
         <p className="cm-empty">Inga aktiva rätter.</p>

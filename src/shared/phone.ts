@@ -196,3 +196,6 @@ export function editPhone(
   }
   return { value, display, caret: pos }
 }
+
+/** The one wording for a rejected phone number; PhoneInput takes 070... and shows spaces. */
+export const PHONE_INVALID = 'Numret ser fel ut. Skriv det så här: 070 123 45 67.'

@@ -29,7 +29,7 @@ import {
 import type { Audience, AudienceType, Campaign, CampaignAudience, CampaignInput, SegmentAudience, Template } from './marketingApi'
 import { Slot } from '../../shared/slots'
 import type { TabId } from './MarknadsforingPage'
-import { useEscape } from './useEscape'
+import { useEscape } from '../../shared/useEscape'
 import { DateTimeInput } from '../../shared/DateInput'
 import { SkelRows } from '../../shared/Skeleton'
 import ModalOverlay from '../../shared/ModalOverlay'

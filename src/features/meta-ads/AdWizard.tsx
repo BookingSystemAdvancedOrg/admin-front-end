@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Bar, Button, Field, Input, Modal } from '@booqy/brand'
 import { BrandSelect as Select } from '../../shared/Select'
 import { errorText } from '../../shared/errors'
@@ -6,7 +6,7 @@ import { listMenuItems, menuImageUrl, type MenuItem } from '../meny/menuApi'
 import { effectiveActive } from '../meny/schedule'
 import { ERRORS, GOALS, createCampaign, newCampaignId, suggestCopy, type Goal } from './api'
 import './annonser.css'
-import { ErrorActions } from '../../shared/ErrorNote'
+import { ErrorActions, ErrorNote } from '../../shared/ErrorNote'
 import { BackButton } from '../../shared/BackButton'
 
 const STEPS = ['Mål', 'Bild och text', 'Budget', 'Område', 'Förhandsvisning', 'Skapa'] as const
@@ -35,11 +35,16 @@ export default function AdWizard({ locationId, onClose, onCreated }: {
   // One id for the whole wizard: pressing Skapa twice makes one campaign.
   const [campaignId] = useState(newCampaignId)
 
-  useEffect(() => {
+  const [dishesError, setDishesError] = useState<string | null>(null)
+
+  const loadDishes = useCallback(() => {
+    setDishesError(null)
     listMenuItems(locationId)
       .then((items) => setDishes(items.filter((i) => effectiveActive(i, new Date()) && i.imageKey && !i.alcohol)))
-      .catch(() => setDishes([]))
+      .catch((err) => setDishesError(errorText(err, 'Rätterna kunde inte visas.', ERRORS)))
   }, [locationId])
+
+  useEffect(() => { loadDishes() }, [loadDishes])
 
   const dish = useMemo(() => dishes.find((d) => d.menuItemId === menuItemId) ?? null, [dishes, menuItemId])
   const image = dish ? menuImageUrl(dish.imageKey) : null
@@ -96,6 +101,7 @@ export default function AdWizard({ locationId, onClose, onCreated }: {
     }>
       <Bar variant="progress" value={(step + 1) / STEPS.length} label="Steg" valueText={`${step + 1} av ${STEPS.length}: ${STEPS[step]}`} />
       {error ? <Bar variant="banner" tone="danger" action={<ErrorActions text={error} />}>{error}</Bar> : null}
+      <ErrorNote text={dishesError} onRetry={loadDishes} alwaysRetry />
 
       {step === 0 ? (
         <fieldset className="annons-choices">
@@ -111,7 +117,7 @@ export default function AdWizard({ locationId, onClose, onCreated }: {
 
       {step === 1 ? (
         <div className="form-grid">
-          <Field label="Rätt" hint={dishes.length === 0 ? 'Lägg till en bild på en rätt under Meny först. Rätter med alkohol kan inte annonseras.' : undefined} required>
+          <Field label="Rätt" hint={dishes.length === 0 && !dishesError ? 'Lägg till en bild på en rätt under Meny först. Rätter med alkohol kan inte annonseras.' : undefined} required>
             <Select value={menuItemId} onChange={(e) => { setMenuItemId(e.target.value); setSuggestions([]) }}>
               <option value="">Välj rätt</option>
               {dishes.map((d) => <option key={d.menuItemId} value={d.menuItemId}>{d.name}</option>)}

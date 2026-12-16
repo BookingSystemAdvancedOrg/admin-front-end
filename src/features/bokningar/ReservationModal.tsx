@@ -13,7 +13,6 @@ import {
   EMAIL_MAX,
   EMAIL_REQUIRED_ONLINE,
   PARTY_INVALID,
-  PHONE_INVALID,
   PHONE_REQUIRED_ONLINE,
   partySizeOk,
   NAME_MAX,
@@ -50,6 +49,7 @@ import {
   paymentFailureLabel,
 } from './bookingsApi'
 import type { HistoryEntry, PartyChange, Reservation, ReservationEdit } from './bookingsApi'
+import { PHONE_INVALID } from '../../shared/phone'
 import type { GuaranteePolicy } from '../installningar/locationApi'
 import { useBookingLabels } from '../../shared/bookingTables'
 import { TableLinks } from '../../shared/TableLinks'

@@ -5,13 +5,15 @@ import { errorText, focusErrorField } from '../../shared/errors'
 import { ErrorNote } from '../../shared/ErrorNote'
 import { SkelCard } from '../../shared/Skeleton'
 import { useTables } from '../../shared/tables'
+import { currentLocation, useTenant } from '../../shared/tenant'
 import { TableLinks } from '../../shared/TableLinks'
 import { SlotTablePicker, type SlotValue } from '../bokningar/SlotTablePicker'
+import { clockLabel } from '../bokningar/bookingsApi'
 import {
   ERRORS,
   STATUS_LABEL,
   addWalkIn,
-  clock,
+  QUEUE_MAX_PARTY,
   getQueue,
   newEntryId,
   offerTable,
@@ -25,6 +27,7 @@ import './waitlist.css'
 
 /** Bokningar > Kö: dagens kö, förslag när ett bord är ledigt, erbjud, placera och ta bort. */
 export default function QueuePanel({ locationId, date }: { locationId: string; date: string }) {
+  const timezone = currentLocation(useTenant())?.timezone
   const [queue, setQueue] = useState<Queue | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
   const [picking, setPicking] = useState<{ entry: Entry; mode: 'offer' | 'seat' } | null>(null)
@@ -87,7 +90,7 @@ export default function QueuePanel({ locationId, date }: { locationId: string; d
             Erbjud bord
           </Button>
         }>
-          {where(first.tableIds)} är ledigt för {firstEntry.name}, {firstEntry.partySize} pers.
+          {where(first.tableIds)} är ledigt för {firstEntry.name}, {firstEntry.partySize} pers
         </Bar>
       ) : null}
       {open.length === 0 ? <p className="admin-empty">Ingen i kö.</p> : (
@@ -96,11 +99,11 @@ export default function QueuePanel({ locationId, date }: { locationId: string; d
             <li key={e.entryId} className="queue-row">
               <div className="queue-who">
                 <strong>{e.position ? `${e.position}. ` : ''}{e.name}</strong>
-                <span className="cell-muted">{e.partySize} pers. · i kö sedan {clock(e.joinedAt)}{e.source === 'site' ? ' · från hemsidan' : ''}</span>
+                <span className="cell-muted">{e.partySize} pers · i kö sedan {clockLabel(e.joinedAt, timezone)}{e.source === 'site' ? ' · från hemsidan' : ''}</span>
                 {e.note ? <span className="cell-muted">{e.note}</span> : null}
                 <span className="queue-status">
                   <span className="status-badge">{STATUS_LABEL[e.status]}</span>
-                  {e.offer && e.status === 'offered' ? <span className="cell-muted"> {where(e.offer.tableIds)} kl. {e.offer.startTime}, svar senast {clock(e.offer.expiresAt)}</span> : null}
+                  {e.offer && e.status === 'offered' ? <span className="cell-muted"> {where(e.offer.tableIds)} kl. {e.offer.startTime}, svar senast {clockLabel(e.offer.expiresAt, timezone)}</span> : null}
                   {e.notice && !e.notice.sentAt ? <span className="queue-warn"> Sms ej skickat</span> : null}
                   {!e.phone ? <span className="cell-muted"> Inget nummer</span> : null}
                 </span>
@@ -191,8 +194,8 @@ function WalkInModal({ locationId, onClose, onAdded }: { locationId: string; onC
     <Modal open title="Ställ i kö" onClose={onClose}>
       <form className="form-grid" onSubmit={save} aria-label="Ställ i kö">
         <Field label="Namn" required><Input id={WALKIN_FIELDS.name} value={name} maxLength={80} required onChange={(e) => setName(e.target.value)} /></Field>
-        <Field label="Antal gäster" required>
-          <Input id={WALKIN_FIELDS.partySize} type="number" min={1} max={20} value={party} required onChange={(e) => setParty(e.target.value)} />
+        <Field label="Antal personer" required>
+          <Input id={WALKIN_FIELDS.partySize} type="number" min={1} max={QUEUE_MAX_PARTY} value={party} required onChange={(e) => setParty(e.target.value)} />
         </Field>
         <Field label="Mobilnummer" hint="Sms när bordet är klart.">
           <Input id={WALKIN_FIELDS.phone} type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} />

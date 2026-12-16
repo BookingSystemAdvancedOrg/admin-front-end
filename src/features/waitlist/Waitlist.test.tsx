@@ -14,7 +14,7 @@ vi.mock('../bokningar/SlotTablePicker', () => ({
 }))
 let role = 'owner_user'
 let labels: Map<string, string> | null = new Map([['t4', '4'], ['t9', '9']])
-vi.mock('../../shared/tenant', () => ({ useTenant: () => ({ tenant: { role } }) }))
+vi.mock('../../shared/tenant', async (orig) => ({ ...(await orig<typeof import('../../shared/tenant')>()), useTenant: () => ({ tenant: { role, locations: [] }, locationId: 'loc-1' }) }))
 vi.mock('../../shared/tables', async (orig) => ({
   ...(await orig<typeof import('../../shared/tables')>()),
   useTables: () => ({ tables: null, labels, error: false }),
@@ -44,7 +44,7 @@ describe('QueuePanel', () => {
     render(<MemoryRouter><QueuePanel locationId="loc-1" date="2026-11-04" /></MemoryRouter>)
     const link = await screen.findByRole('link', { name: 'Bord 4, visa i bordskartan' })
     expect(link).toHaveAttribute('href', tableHref('t4', '2026-11-04'))
-    expect(document.body.textContent).toContain('Bord 4 är ledigt för Sara, 2 pers.')
+    expect(document.body.textContent).toContain('Bord 4 är ledigt för Sara, 2 pers')
     expect(screen.getByText('Sms ej skickat')).toBeInTheDocument()
     fireEvent.click(screen.getAllByRole('button', { name: 'Erbjud bord' })[0])
     await waitFor(() => expect(api.offerTable).toHaveBeenCalledWith('loc-1', sara, ['t4'], '18:00'))
@@ -92,7 +92,7 @@ describe('QueuePanel errors', () => {
     vi.mocked(api.getQueue).mockResolvedValue({ settings, entries: [{ ...sara, status: 'offered', offer: { reservationId: 'r1', tableIds: ['t4'], startTime: '18:00', endTime: '20:00', expiresAt: '2026-11-04T16:10:00Z' } }],
       suggestions: [{ entryId: 'e1', tableIds: ['t4'], startTime: '18:00' }] })
     const { container } = render(<MemoryRouter><QueuePanel locationId="loc-1" date="2026-11-04" /></MemoryRouter>)
-    expect(await screen.findByText('Ett bord är ledigt för Sara, 2 pers.')).toBeInTheDocument()
+    expect(await screen.findByText('Ett bord är ledigt för Sara, 2 pers')).toBeInTheDocument()
     expect(container.textContent).not.toContain('t4')
   })
 
@@ -102,7 +102,7 @@ describe('QueuePanel errors', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Försök igen' }))
     const link = await screen.findByRole('link', { name: 'Bord 4, visa i bordskartan' })
     expect(link).toHaveAttribute('href', tableHref('t4', '2026-11-04'))
-    expect(document.body.textContent).toContain('Bord 4 är ledigt för Sara, 2 pers.')
+    expect(document.body.textContent).toContain('Bord 4 är ledigt för Sara, 2 pers')
   })
 })
 

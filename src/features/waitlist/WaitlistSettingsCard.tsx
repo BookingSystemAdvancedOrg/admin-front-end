@@ -3,15 +3,12 @@ import { Card, Field, Input } from '@booqy/brand'
 import { errorText } from '../../shared/errors'
 import { ErrorNote } from '../../shared/ErrorNote'
 import { SkelCard } from '../../shared/Skeleton'
-import { useTenant } from '../../shared/tenant'
+import { currentLocation, useTenant } from '../../shared/tenant'
+import { todayIn } from '../bokningar/bookingsApi'
 import { SaveBar } from '../../shared/SaveBar'
 import { useDirtyForm } from '../../shared/dirtyForm'
 import { ERRORS, getQueue, saveSettings, type Settings } from './api'
 import './waitlist.css'
-
-function today(): string {
-  return new Date().toLocaleDateString('sv-SE')
-}
 
 /** Inställningar, Restaurangen, Bokning: kön på/av, hålltid, max antal och kö från hemsidan (ägaren). */
 export default function WaitlistSettingsCard({ locationId }: { locationId: string }) {
@@ -22,6 +19,7 @@ export default function WaitlistSettingsCard({ locationId }: { locationId: strin
 }
 
 function SettingsForm({ locationId }: { locationId: string }) {
+  const timezone = currentLocation(useTenant())?.timezone
   const [saved, setSaved] = useState<Settings | null>(null)
   const [draft, setDraft] = useState<Settings | null>(null)
   const [saving, setSaving] = useState(false)
@@ -33,10 +31,10 @@ function SettingsForm({ locationId }: { locationId: string }) {
   const load = useCallback(() => {
     let live = true
     setLoadError(null)
-    getQueue(locationId, today()).then((q) => { if (live) { setSaved(q.settings); setDraft(q.settings) } })
+    getQueue(locationId, todayIn(timezone)).then((q) => { if (live) { setSaved(q.settings); setDraft(q.settings) } })
       .catch((err) => { if (live) setLoadError(errorText(err, 'Köinställningarna kunde inte visas.', ERRORS)) })
     return () => { live = false }
-  }, [locationId])
+  }, [locationId, timezone])
 
   useEffect(() => load(), [load])
 

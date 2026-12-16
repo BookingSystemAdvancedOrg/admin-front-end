@@ -44,13 +44,16 @@ export const removeEntry = (locationId: string, e: Entry) =>
 export const saveSettings = (locationId: string, s: Settings) =>
   apiFetch<Settings>(`${base(locationId)}/settings`, { method: 'PUT', body: JSON.stringify(s) })
 
+/** Största sällskap i kön (servern: shared/features/waitlist). */
+export const QUEUE_MAX_PARTY = 20
+
 export const ERRORS: Record<string, string> = {
   queue_full: 'Kön är full. Ta bort någon ur kön, eller höj max antal under Inställningar > Restaurangen > Bokning.',
   already_queued: 'Det numret står redan i kön i dag. Leta upp gästen i listan.',
   table_taken: 'Bordet hann bli upptaget. Välj ett annat bord.',
   hold_expired: 'Tiden för erbjudandet gick ut. Erbjud bordet igen.',
   invalid_state: 'Gästen har redan fått bord eller lämnat kön. Inget mer behövs.',
-  invalid_party_size: 'Antal gäster ska vara mellan 1 och 20, till exempel 4.',
+  invalid_party_size: `Antal personer ska vara mellan 1 och ${QUEUE_MAX_PARTY}, till exempel 4.`,
   invalid_phone: 'Mobilnumret ser fel ut. Skriv det så här: 070 123 45 67.',
   invalid_hold: 'Hålltiden ska vara mellan 5 och 30 minuter, till exempel 10.',
   invalid_max: 'Max antal ska vara mellan 1 och 200, till exempel 30.',
@@ -63,8 +66,4 @@ export const STATUS_LABEL: Record<EntryStatus, string> = {
 
 export function newEntryId(): string {
   return crypto.randomUUID().replace(/-/g, '')
-}
-
-export function clock(iso: string): string {
-  return new Date(iso).toLocaleTimeString('sv-SE', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Stockholm' })
 }

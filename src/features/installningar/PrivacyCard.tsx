@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { useEscape } from '../marknadsforing/useEscape'
 import type { FormEvent } from 'react'
 import { errorText as sharedErrorText } from '../../shared/errors'
 import { useConfirm } from '../../shared/ConfirmDialog'
@@ -136,6 +137,7 @@ export function EraseGuestDialog({ who, busy, onCancel, onConfirm }: {
   onCancel: () => void
   onConfirm: () => void
 }) {
+  useEscape(onCancel, !busy)
   return (
     <ModalOverlay onPointerDown={(e) => e.target === e.currentTarget && !busy && onCancel()}>
       <div className="modal modal--confirm" role="dialog" aria-modal="true" aria-label="Radera gästens uppgifter">

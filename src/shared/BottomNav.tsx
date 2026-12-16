@@ -93,7 +93,7 @@ export function BottomNav({
       ? [{ id: 'ask', label: 'Fråga Booqy', icon: 'help' as const, run: () => after(() => openHelpChat()) }]
       : []),
     { id: 'search', label: 'Sök', icon: 'search', run: () => after(openPalette) },
-    { id: 'guide', label: 'Guiden', icon: 'book', run: () => after(guide.start) },
+    { id: 'guide', label: 'Starta guiden', icon: 'help', run: () => after(guide.start) },
   ]
   /** Stäng arket först, sedan det man valde (det tar fokus själv). */
   function after(run: () => void) {

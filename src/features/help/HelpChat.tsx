@@ -28,7 +28,7 @@ import './helpChat.css'
  * Knapparna kontrolleras här (kb.ts actionAllowed), oavsett vad servern
  * skickar. Samtalet finns bara i fliken och försvinner vid utloggning.
  *
- * Öppnas med knappen nere till höger eller från ⌘K ("Fråga hjälpassistenten").
+ * Öppnas med knappen nere till höger eller från ⌘K ("Fråga Booqy").
  * Från ? vid ett steg i Kom igång öppnas den med steget som sammanhang:
  * stegets frågor föreslås och stegets namn följer med varje fråga.
  */

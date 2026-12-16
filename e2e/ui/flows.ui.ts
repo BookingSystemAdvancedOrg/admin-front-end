@@ -34,7 +34,8 @@ for (const size of SIZES) {
       const listRow = page.locator('tr.booking-row').filter({ hasText: 'Sara Ek' })
       await expect(listRow).toHaveCount(1)
       await expect(listRow.locator('.bk-pers')).toHaveText('6')
-      await listRow.click()
+      // The guest cell, not the row centre: at 1280 the centre is the table link (it opens the table map).
+      await listRow.locator('.bk-guest').click()
       const dialog = page.getByRole('dialog')
       await expect(dialog).toContainText('6 pers')
       await dialog.getByRole('button', { name: 'Ändra', exact: true }).click()
@@ -52,19 +53,31 @@ for (const size of SIZES) {
       expect(errors).toEqual([])
     })
 
-    test(`bookings: a status change without an API fails in place ${size.name}`, async ({ page }) => {
+    test(`bookings: arrival is kept on the mock day and the badge follows ${size.name}`, async ({ page }) => {
       const errors = await open(page, '/bokningar', size)
-      await page.getByText('Johan Lind', { exact: true }).first().click()
+      await page.getByText('Erik Holm', { exact: true }).first().click()
       const dialog = page.getByRole('dialog')
-      await dialog.getByRole('button', { name: 'Anlänt', exact: true }).click()
-      await expect(dialog.getByText(/mockdata/)).toBeVisible()
-      // The status badge itself still says Bokad: nothing changed.
       await expect(dialog.locator('.status-badge')).toHaveText('Bokad')
+      await dialog.getByRole('button', { name: 'Anlänt', exact: true }).click()
+      await expect(dialog.locator('.status-badge')).toHaveText('Anlänt')
+      expect(errors).toEqual([])
+    })
+
+    test(`bookings: a write the mock cannot do fails in place ${size.name}`, async ({ page }) => {
+      const errors = await open(page, '/bokningar', size)
+      // Nora Lund waits for a card: resending the card link needs the API.
+      await page.getByText('Nora Lund', { exact: true }).first().click()
+      const dialog = page.getByRole('dialog')
+      await expect(dialog.locator('.status-badge')).toHaveText('Väntar på kort')
+      await dialog.getByRole('button', { name: 'Skicka länken igen', exact: true }).click()
+      await expect(dialog.getByText(/mockdata/)).toBeVisible()
+      // Nothing changed: the dialog stays open on the same booking and status.
+      await expect(dialog.locator('.status-badge')).toHaveText('Väntar på kort')
       expect(errors).toEqual([])
     })
 
     test(`orders: partial refund shows on the order ${size.name}`, async ({ page }) => {
-      const errors = await open(page, '/bestallningar', size)
+      const errors = await open(page, '/bestallningar?vy=ordrar', size)
       const card = page.locator('article.order-card').filter({ hasText: '#12' }).filter({ hasText: 'Åsa Öberg' })
       await expect(card).toHaveCount(1)
       await card.getByRole('button', { name: 'Återbetala', exact: true }).click()
@@ -79,23 +92,30 @@ for (const size of SIZES) {
 
     test(`catering: open a request and build the offer from the menu ${size.name}`, async ({ page }) => {
       const errors = await open(page, '/catering', size)
-      await page.getByRole('link', { name: 'Öppna' }).first().click()
+      await page.getByRole('link', { name: /Öppna.*Berg/ }).first().click()
       await expect(page.getByText('Erik Berg').first()).toBeVisible()
-      // No org number in the data: no empty "()" after the company name.
-      await expect(page.getByText('Berg & Co', { exact: true })).toBeVisible()
+      // The company shows with its org number, never an empty "()" after the name.
+      await expect(page.getByRole('heading', { level: 1 })).toContainText('Berg & Co')
+      await expect(page.getByText('Berg & Co (559911-2233)', { exact: true })).toBeVisible()
       await expect(page.getByText('Berg & Co ()')).toHaveCount(0)
+      // The sent offer already has lines, so the next step is open; adding a dish raises the total.
       const next = page.getByRole('button', { name: 'Nästa: signera' })
-      await expect(next).toBeDisabled()
-      await pick(page.getByRole('combobox', { name: 'Lägg till från cateringmenyn' }), { index: 1 })
       await expect(next).toBeEnabled()
-      await expect(page.locator('.offer-totals, .offer-sum, main').getByText(/Totalt inkl\. moms/).first()).toBeVisible()
+      const total = page.locator('main').getByText(/Totalt inkl\. moms/).first()
+      await expect(total).toBeVisible()
+      const before = await page.getByText(/^\d[\d\s]* kr$/).count()
+      await pick(page.getByRole('combobox', { name: 'Lägg till från cateringmenyn' }), { index: 1 })
+      await expect(page.getByText(/^\d[\d\s]* kr$/)).not.toHaveCount(before)
+      await expect(next).toBeEnabled()
       expect(errors).toEqual([])
     })
 
-    test(`marketing: locked on the mock plan, with the way to the subscription ${size.name}`, async ({ page }) => {
+    test(`marketing: off on the mock plan, hidden in the menu and a direct link goes to Översikt ${size.name}`, async ({ page }) => {
       const errors = await open(page, '/marknadsforing', size)
-      await expect(page.getByText('Ingår inte i er plan')).toBeVisible()
-      await expect(page.getByRole('link', { name: 'Se abonnemanget' }).or(page.getByRole('button', { name: 'Se abonnemanget' }))).toBeVisible()
+      // Pages outside the plan redirect to Översikt (RoleGate, shared/plan.ts) and have no menu entry.
+      await expect(page).toHaveURL(/\/$/)
+      await expect(page.getByRole('heading', { level: 1, name: 'Översikt' })).toBeVisible()
+      await expect(page.getByRole('link', { name: 'Marknadsföring' })).toHaveCount(0)
       expect(errors).toEqual([])
     })
   })

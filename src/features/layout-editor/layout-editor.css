@@ -1368,6 +1368,9 @@
      surfplatta, inget ligger halvt utanför kanten. */
   .editor-toolbar {
     position: static;
+    /* The glass layer makes it position: relative, so the desktop offsets would push it over the canvas controls. */
+    top: auto;
+    left: auto;
     display: flex;
     flex-wrap: wrap;
     justify-content: center;

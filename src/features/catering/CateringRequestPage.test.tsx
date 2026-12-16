@@ -20,9 +20,11 @@ const listRequests = vi.fn()
 const restaurantSign = vi.fn()
 const restaurantSignStatus = vi.fn()
 const refundRequest = vi.fn()
+const documentLink = vi.fn()
 vi.mock('./cateringApi', async (orig) => ({
   ...(await orig<typeof import('./cateringApi')>()),
   refundRequest: (...a: unknown[]) => refundRequest(...a),
+  documentLink: (...a: unknown[]) => documentLink(...a),
   getRequest: (...a: unknown[]) => getRequest(...a),
   createOfferVersion: (...a: unknown[]) => createOfferVersion(...a),
   sendOfferToCustomer: (...a: unknown[]) => sendOfferToCustomer(...a),
@@ -451,6 +453,22 @@ describe('CateringRequestPage', () => {
     expect(await within(dialog).findByText(/betalade nyss tillbaka/)).toBeInTheDocument()
     expect(within(dialog).getByText('400 kr', { selector: 'strong' })).toBeInTheDocument()
     expect(within(dialog).getByLabelText('Belopp (kr)')).toHaveValue('400')
+  })
+
+  it('shows an error when the signature proof cannot be opened, and no raw event keys', async () => {
+    const user = userEvent.setup()
+    const offer = { version: 1, lines: request().request.lines, totals: TOTALS, validUntil: '2026-11-01' }
+    getRequest.mockResolvedValue(request({
+      status: 'delivered', offer, offers: [offer], currentOfferVersion: 1,
+      history: [{ action: 'stripe:invoice.paid', by: 'stripe', at: '2026-10-14T09:00:00Z' }],
+      signature: { name: 'A', personalNumberMasked: 'x', signedAt: '2026-10-13T09:00:00Z', documentHash: 'h' },
+    }))
+    documentLink.mockRejectedValue(new ApiError(500, 'internal'))
+    renderAt()
+    await user.click(await screen.findByRole('button', { name: 'Ladda ner signaturbevis' }))
+    expect(await screen.findByText(/Signaturbeviset kunde inte öppnas/)).toBeInTheDocument()
+    expect(screen.queryByText(/stripe:invoice\.paid/)).toBeNull()
+    expect(screen.getByText('Händelse')).toBeInTheDocument()
   })
 
   it('a Bankgiro invoice is refunded by hand and staff see no refund button', async () => {

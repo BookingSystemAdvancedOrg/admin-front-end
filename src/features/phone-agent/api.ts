@@ -239,14 +239,14 @@ export const MODE_HINT: Record<Mode, string> = {
 export const SETUP = {
   STEP_LABEL: ['Namn', 'Tider', 'Booqy-nummer', 'Vidarekoppling', 'Provsamtal'],
   QUESTIONS: ['Vad ska assistenten heta?', 'När ska assistenten svara?', 'Skaffa ert Booqy-nummer', 'Koppla ert nummer till Booqy', 'Ring och prova'],
-  /** En kort rad under frågan: vad man gör på skärmen. */
+  /** A line under the question only where it carries information; the other steps speak for themselves. */
   LEADS: [
-    'Skriv ett namn, eller behåll Booqy. Tryck sedan på Nästa.',
-    'Tryck på det som passar er. Tryck sedan på Nästa.',
-    'Tryck på Skaffa nummer. Det tar några sekunder.',
+    null,
+    null,
+    null,
     'Samtal som ni inte svarar på går vidare till assistenten. Ert nummer är detsamma.',
-    'Följ stegen. Det tar en minut.',
-  ],
+    null,
+  ] as (string | null)[],
   progress: (n: number) => `Steg ${n} av 5`,
   buttons: {
     next: 'Nästa', back: 'Tillbaka', done: 'Klar', saving: 'Sparar…', start: 'Börja', cont: (l: string) => `Fortsätt: ${l}`,

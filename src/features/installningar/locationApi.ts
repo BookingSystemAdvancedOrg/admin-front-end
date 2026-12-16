@@ -1,5 +1,6 @@
 import { BOOQY_FAULT, errorText as commonError } from '../../shared/errors'
 import { apiFetch, ApiError } from '../../shared/api'
+import { EMAIL_PATTERN, PHONE_ERROR, PHONE_PATTERN } from './usersApi'
 import type { BookingTimeRules } from './bookingTime'
 
 /**
@@ -130,8 +131,6 @@ export interface Location
 }
 
 const TIME_PATTERN = /^(?:[01]\d|2[0-3]):[0-5]\d$/
-const EMAIL_PATTERN = /^[^@\s]+@[^@\s]+\.[^@\s]+$/
-const PHONE_PATTERN = /^\+[1-9]\d{7,14}$/
 
 export function emptyBusinessHours(): BusinessHours {
   return {
@@ -160,7 +159,7 @@ export function validateEmail(email: string): string | null {
 export function validatePhoneNumber(phone: string): string | null {
   return PHONE_PATTERN.test(phone.trim())
     ? null
-    : 'Telefonnumret ser fel ut. Skriv det med +46 och utan mellanslag, till exempel +46701234567.'
+    : PHONE_ERROR
 }
 
 export function validateTimezone(timezone: string): string | null {
@@ -304,20 +303,6 @@ async function call<T>(fn: () => Promise<T>): Promise<T> {
   } catch (err) {
     throw toFriendlyLocationError(err)
   }
-}
-
-/**
- * GET /locations - hela platskatalogen. Kräver owner_user/super_user, så
- * personal får 403 här och måste hitta sin plats på annat sätt.
- *
- * Systemet driftsätts med en instans per kund, så listan innehåller i
- * praktiken exakt en plats: restaurangen det här systemet tillhör.
- */
-export function listLocations(): Promise<Location[]> {
-  return call(async () => {
-    const res = await apiFetch<{ items?: Location[] }>('/locations')
-    return res.items ?? []
-  })
 }
 
 export function createLocation(input: LocationCreateRequest): Promise<Location> {

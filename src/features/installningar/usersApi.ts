@@ -88,8 +88,10 @@ export function primaryGroupLabel(groups: string[]): string {
   return match ? GROUP_LABEL[match] : 'Personal'
 }
 
-const EMAIL_PATTERN = /^[^@\s]+@[^@\s]+\.[^@\s]+$/
-const PHONE_PATTERN = /^\+[1-9]\d{7,14}$/
+export const EMAIL_PATTERN = /^[^@\s]+@[^@\s]+\.[^@\s]+$/
+export const PHONE_PATTERN = /^\+[1-9]\d{7,14}$/
+/** Matches the shared PhoneInput, which takes 070... and shows spaces. */
+export const PHONE_ERROR = 'Numret ser fel ut. Skriv till exempel 070 123 45 67.'
 
 /** Klientspegling av Lambdans fältvalidering - samma regler, samma felmeddelanden. */
 export function validateName(name: string): string | null {
@@ -105,9 +107,9 @@ export function validateEmail(email: string): string | null {
 }
 
 export function validatePhone(phone: string): string | null {
-  if (!phone.trim()) return 'Skriv ett telefonnummer, till exempel +46701234567.'
+  if (!phone.trim()) return 'Skriv ett telefonnummer, till exempel 070 123 45 67.'
   if (!PHONE_PATTERN.test(phone)) {
-    return 'Telefonnumret ser fel ut. Skriv det med +46 och utan mellanslag, till exempel +46701234567.'
+    return PHONE_ERROR
   }
   return null
 }
@@ -179,7 +181,7 @@ function toFriendlyUserError(err: unknown): Error {
         return withField(new Error('E-postadressen ser fel ut. Skriv den så här: namn@exempel.se.'))
       }
       if (err.message.includes('phone must use E.164')) {
-        return withField(new Error('Telefonnumret ser fel ut. Skriv det med +46 och utan mellanslag, till exempel +46701234567.'))
+        return withField(new Error(PHONE_ERROR))
       }
       if (err.message.includes('at least one editable field')) {
         return withField(new Error('Du har inte ändrat något än. Ändra ett fält och spara.'))
@@ -243,15 +245,6 @@ export async function listUsers(): Promise<User[]> {
     }
     throw toFriendlyUserError(err)
   }
-}
-
-/**
- * GET /users/{cognitoSub}. Används inte av någon sida än - listan täcker
- * behovet - men hör till kontraktet och finns här för den som behöver läsa
- * om en enskild användare efter en samtidig ändring (409).
- */
-export function getUser(cognitoSub: string): Promise<User> {
-  return userCall(() => apiFetch<User>(`/users/${encodeURIComponent(cognitoSub)}`))
 }
 
 export function inviteUser(input: UserInviteRequest): Promise<User> {

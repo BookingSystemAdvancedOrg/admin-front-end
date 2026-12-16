@@ -10,11 +10,15 @@ import {
   AUDIENCE_LABEL,
   CAMPAIGN_STATUS_CLASS,
   CAMPAIGN_STATUS_LABEL,
+  DEFAULT_DISCOUNT,
+  DISCOUNT_PERCENTS,
+  DISCOUNT_VALID_DAYS,
   audienceSize,
   audienceText,
   cancelCampaign,
   createCampaign,
   deleteCampaign,
+  discountErrors,
   errorText,
   formatDateTime,
   kronorFromOre,
@@ -24,9 +28,10 @@ import {
   resumeCampaign,
   sendCampaign,
   sendTest,
+  templateTexts,
   updateCampaign,
 } from './marketingApi'
-import type { Audience, AudienceType, Campaign, CampaignAudience, CampaignInput, SegmentAudience, Template } from './marketingApi'
+import type { Audience, AudienceType, Campaign, CampaignAudience, CampaignDiscount, CampaignInput, SegmentAudience, Template } from './marketingApi'
 import { Slot } from '../../shared/slots'
 import type { TabId } from './MarknadsforingPage'
 import { useEscape } from '../../shared/useEscape'
@@ -71,6 +76,8 @@ export function CampaignForm({
   const [counted, setCounted] = useState<{ key: string; n: number } | null>(null)
   // Ett kundsegment från Kunder (guestCrm) ersätter målgruppen ovan när det är valt.
   const [segment, setSegment] = useState<SegmentAudience | null>(savedSegment)
+  // Rabattkod: av = null. Den som sparats visas igen, och en ny börjar på standardvärdena.
+  const [discount, setDiscount] = useState<CampaignDiscount | null>(campaign?.discount ?? null)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -97,7 +104,7 @@ export function CampaignForm({
   const template = templates.find((t) => t.templateId === templateId)
 
   // Ändrat något i formuläret? Då frågar ett klick utanför eller Escape först.
-  const snapshot = JSON.stringify([name, templateId, subject, type, days, loc, segment])
+  const snapshot = JSON.stringify([name, templateId, subject, type, days, loc, segment, discount])
   const [initialSnapshot] = useState(snapshot)
   // Spara följer ändringarna: avstängd tills något skiljer sig från det som öppnades.
   const dirty = snapshot !== initialSnapshot
@@ -121,9 +128,11 @@ export function CampaignForm({
     if (!dirty) return
     if (!name.trim()) return setError('Ge kampanjen ett namn.')
     if (!templateId) return setError('Välj en mall.')
+    const problems = discount ? discountErrors(discount, templateTexts(subject, template)) : []
+    if (problems.length > 0) return setError(problems[0])
     setSaving(true)
     setError(null)
-    const input: CampaignInput = { name, templateId, subject, audience: segment ?? audience }
+    const input: CampaignInput = { name, templateId, subject, audience: segment ?? audience, discount }
     try {
       onSaved(campaign ? await updateCampaign(campaign.campaignId, input) : await createCampaign(input))
     } catch (err) {
@@ -153,6 +162,44 @@ export function CampaignForm({
           <label htmlFor="mk-c-subject">Ämnesrad (tom = mallens)</label>
           <input id="mk-c-subject" value={subject} maxLength={120} placeholder={template?.subject ?? ''} onChange={(e) => setSubject(e.target.value)} />
         </div>
+
+        <p className="form-section-label">
+          Rabattkod
+          <InfoTooltip label="Rabattkod">
+            Varje mottagare får en egen kod i mejlet, före första knappen. Koden fungerar bara med mottagarens
+            e-postadress, en gång, och ändras inte efter att kampanjen skickats. Skriv inte någon annan procentsiffra
+            i mejlet än rabattens.
+          </InfoTooltip>
+        </p>
+        <div className="toggle-row">
+          <div>
+            <p className="toggle-row-label" id="mk-c-code-on">Personlig rabattkod</p>
+          </div>
+          <button type="button" role="switch" aria-checked={discount !== null} aria-labelledby="mk-c-code-on" className="switch"
+            onClick={() => setDiscount(discount ? null : DEFAULT_DISCOUNT)} />
+        </div>
+        {discount && (
+          <div className="mk-field-row">
+            <div className="form-field">
+              <label htmlFor="mk-c-pct">Rabatt</label>
+              <Select id="mk-c-pct" value={discount.percent} onChange={(e) => setDiscount({ ...discount, percent: Number(e.target.value) })}>
+                {DISCOUNT_PERCENTS.map((p) => <option key={p} value={p}>{p} %</option>)}
+              </Select>
+            </div>
+            <div className="form-field">
+              <label htmlFor="mk-c-min">Minsta beställning (kr)</label>
+              <input id="mk-c-min" type="number" min={0} max={5000} step={10} inputMode="numeric"
+                value={discount.minOrderOre / 100}
+                onChange={(e) => setDiscount({ ...discount, minOrderOre: Math.round(Number(e.target.value || 0) * 100) })} />
+            </div>
+            <div className="form-field">
+              <label htmlFor="mk-c-valid">Koden gäller</label>
+              <Select id="mk-c-valid" value={discount.validDays} onChange={(e) => setDiscount({ ...discount, validDays: Number(e.target.value) })}>
+                {DISCOUNT_VALID_DAYS.map((d) => <option key={d} value={d}>{d} dagar</option>)}
+              </Select>
+            </div>
+          </div>
+        )}
 
         <p className="form-section-label">Målgrupp</p>
         <div className="form-field">
@@ -218,7 +265,7 @@ function toLocalInput(d: Date): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
 }
 
-function SendDialog({ campaign, onDone, onClose }: { campaign: Campaign; onDone: (msg: string, later: boolean) => void; onClose: () => void }) {
+function SendDialog({ campaign, templates, onDone, onClose }: { campaign: Campaign; templates: Template[]; onDone: (msg: string, later: boolean) => void; onClose: () => void }) {
   const [when, setWhen] = useState<'now' | 'later'>('now')
   const [at, setAt] = useState(() => {
     const d = new Date(Date.now() + 24 * 3600 * 1000)
@@ -244,6 +291,15 @@ function SendDialog({ campaign, onDone, onClose }: { campaign: Campaign; onDone:
     if (later && (Number.isNaN(later.getTime()) || later.getTime() < Date.now() - 60_000)) {
       setError('Välj ett datum och en tid framåt i tiden.')
       return
+    }
+    if (campaign.discount) {
+      // Mallen kan ha ändrats sedan kampanjen sparades: kontrollera igen innan något skickas.
+      const tpl = templates.find((t) => t.templateId === campaign.templateId)
+      const problems = discountErrors(campaign.discount, templateTexts(campaign.subject ?? '', tpl))
+      if (problems.length > 0) {
+        setError(problems[0])
+        return
+      }
     }
     setBusy(true)
     setError(null)
@@ -378,6 +434,7 @@ export function CampaignsTab({ onOpen, support = false }: { onOpen: (tab: TabId)
   }
 
   const noTemplates = templates !== null && templates.length === 0
+  const withCodes = (campaigns ?? []).some((c) => c.discount)
 
   return (
     <div className="mk-stack">
@@ -413,6 +470,14 @@ export function CampaignsTab({ onOpen, support = false }: { onOpen: (tab: TabId)
                   <th>Klick</th>
                   <th>Bokningar</th>
                   {!support && <th>Omsättning</th>}
+                  {withCodes && (
+                    <th aria-label="Rabattkoder">
+                      Rabattkoder
+                      <InfoTooltip label="Rabattkoder">
+                        Skickade koder, hur många som använts, vad de ordrarna omsatte och hur mycket rabatt som getts.
+                      </InfoTooltip>
+                    </th>
+                  )}
                   <th />
                 </tr>
               </thead>
@@ -452,6 +517,21 @@ export function CampaignsTab({ onOpen, support = false }: { onOpen: (tab: TabId)
                           {(s.unsubscribed ?? 0) > 0 && <div className="cell-muted">{s.unsubscribed} avregistrerade</div>}
                         </td>
                       )}
+                      {withCodes && (
+                        <td>
+                          {c.discount ? (
+                            <>
+                              <Num>{s.codesRedeemed ?? 0}</Num>
+                              <div className="cell-muted">av <Num>{s.codes ?? 0}</Num> skickade</div>
+                              {!support && (s.codesRedeemed ?? 0) > 0 && (
+                                <div className="cell-muted">
+                                  <Num>{kronorFromOre(s.codeRevenueOre ?? 0)}</Num> omsatt, <Num>{kronorFromOre(s.codeDiscountOre ?? 0)}</Num> rabatt
+                                </div>
+                              )}
+                            </>
+                          ) : '-'}
+                        </td>
+                      )}
                       <td className="right"><RowActions label="Åtgärder">
                         {c.status === 'draft' && (
                           <>
@@ -483,7 +563,7 @@ export function CampaignsTab({ onOpen, support = false }: { onOpen: (tab: TabId)
         Om siffrorna
         <InfoTooltip label="Om siffrorna">
           Klick räknas per mottagare. Bokningar och omsättning räknas när en gäst bokar eller beställer efter att ha
-          klickat i utskicket. Öppningar mäts inte.
+          klickat i utskicket. Öppningar mäts inte. Rabattkoder räknas när ordern är betald.
         </InfoTooltip>
       </div>
 
@@ -504,6 +584,7 @@ export function CampaignsTab({ onOpen, support = false }: { onOpen: (tab: TabId)
       {sending && (
         <SendDialog
           campaign={sending}
+          templates={templates ?? []}
           onClose={() => setSending(null)}
           onDone={(msg, later) => {
             setPeak({ text: later ? 'Kampanjen är schemalagd' : 'Kampanjen är på väg', sub: sending.name })

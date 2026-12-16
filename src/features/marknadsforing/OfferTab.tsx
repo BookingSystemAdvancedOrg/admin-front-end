@@ -6,7 +6,7 @@ import { listMenuItems, menuImageUrl } from '../meny/menuApi'
 import { effectiveActive } from '../meny/schedule'
 import type { MenuItem } from '../meny/menuApi'
 import {
-  errorText, getOfferSettings, kronorFromOre, offerErrors, offerState, saveOfferSettings, withPercent,
+  DISCOUNT_PERCENTS, DISCOUNT_VALID_DAYS, errorText, getOfferSettings, kronorFromOre, offerErrors, offerState, saveOfferSettings, withPercent,
 } from './marketingApi'
 import type { OfferSettings, OfferView } from './marketingApi'
 import { DateInput, formatDate } from '../../shared/DateInput'
@@ -17,8 +17,6 @@ import { Select } from '../../shared/Select'
 import { SaveBar } from '../../shared/SaveBar'
 import { useDirtyForm } from '../../shared/dirtyForm'
 
-const PERCENTS = [5, 10, 15, 20, 25, 30, 40, 50]
-const VALID_DAYS = [7, 14, 30, 60, 90]
 const DELAYS = [0, 5, 10, 20, 30, 45, 60, 90, 120]
 const SCROLLS = [0, 25, 40, 60, 80]
 
@@ -214,7 +212,7 @@ export function OfferTab() {
               <div className="form-field">
                 <label htmlFor="mk-o-pct">Rabatt</label>
                 <Select id="mk-o-pct" value={draft.percent} onChange={(e) => set('percent', Number(e.target.value))}>
-                  {PERCENTS.map((p) => <option key={p} value={p}>{p} %</option>)}
+                  {DISCOUNT_PERCENTS.map((p) => <option key={p} value={p}>{p} %</option>)}
                 </Select>
               </div>
               <div className="form-field">
@@ -226,7 +224,7 @@ export function OfferTab() {
               <div className="form-field">
                 <label htmlFor="mk-o-days">Koden gäller</label>
                 <Select id="mk-o-days" value={draft.validDays} onChange={(e) => set('validDays', Number(e.target.value))}>
-                  {VALID_DAYS.map((d) => <option key={d} value={d}>{d} dagar</option>)}
+                  {DISCOUNT_VALID_DAYS.map((d) => <option key={d} value={d}>{d} dagar</option>)}
                 </Select>
               </div>
             </div>

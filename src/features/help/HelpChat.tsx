@@ -282,7 +282,7 @@ export function HelpChat() {
                   <Icon name="undo" size={16} />
                 </button>
               )}
-              <button type="button" className="help-icon-btn" onClick={close} aria-label="Stäng hjälpassistenten">
+              <button type="button" className="help-icon-btn" onClick={close} aria-label="Stäng Fråga Booqy">
                 <Icon name="close" size={16} />
               </button>
             </div>

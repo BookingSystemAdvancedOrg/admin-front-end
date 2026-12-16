@@ -547,7 +547,7 @@ function ShellPalette({ onLogout }: { onLogout: () => void }) {
         ? [{ id: 'a-dish', group: 'Åtgärder' as const, label: 'Lägg till rätt', icon: 'dish' as const, keywords: 'meny mat', run: () => { requestPageAction('new-dish'); navigate('/meny') } }]
         : []),
       { id: 'a-look', group: 'Åtgärder', label: 'Utseende och ljud', hint: 'Inställningar', icon: 'gear', keywords: 'mörkt ljust tema klickljud', run: () => navigate('/installningar#utseende') },
-      { id: 'a-guide', group: 'Åtgärder', label: 'Starta guiden', icon: 'help', keywords: 'hjälp introduktion', run: start },
+      { id: 'a-guide', group: 'Åtgärder', label: 'Starta guiden', icon: 'book', keywords: 'hjälp introduktion', run: start },
       ...(helpChatEnabled()
         ? [{ id: 'a-ask', group: 'Åtgärder' as const, label: 'Fråga Booqy', icon: 'help' as const, keywords: 'hjälpassistenten chatt fråga hur gör jag assistent', run: () => openHelpChat() }]
         : []),

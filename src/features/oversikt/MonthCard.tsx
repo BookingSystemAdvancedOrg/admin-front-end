@@ -17,7 +17,7 @@ import { daysBetween, fmtInt, fmtKr, fmtPct } from '../statistik/stats'
 import '../statistik/statistik.css'
 import { SkelLines } from '../../shared/Skeleton'
 import { ErrorNote } from '../../shared/ErrorNote'
-import { booqyFaultText, errorText } from '../../shared/errors'
+import { errorText } from '../../shared/errors'
 
 /**
  * "Den här månaden" på Översikt: månaden hittills i fyra siffror och en
@@ -131,7 +131,7 @@ export function MonthCard({
 
       {error ? (
         <ErrorNote
-          text={failed ? errorText(failed.error, 'Månadens siffror kunde inte visas.') : booqyFaultText('Månadens siffror kunde inte visas.')}
+          text={errorText(failed!.error, 'Månadens siffror kunde inte visas.')}
           onRetry={() => {
             setFailed(null)
             setTick((n) => n + 1)

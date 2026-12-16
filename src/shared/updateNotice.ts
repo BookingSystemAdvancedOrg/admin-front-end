@@ -49,7 +49,7 @@ export const WHATS_NEW_MAX = 5
 const UPDATED_KEY = UPDATED_FLAG_KEY
 const UPDATED_MS = 1_500
 
-const CSS = `
+export const CSS = `
 .booqy-update{position:fixed;z-index:2147483000;left:50%;bottom:max(16px,env(safe-area-inset-bottom));
 transform:translateX(-50%);display:flex;align-items:center;gap:12px;overflow:hidden;isolation:isolate;
 width:max-content;max-width:calc(100vw - 32px);box-sizing:border-box;padding:10px 10px 10px 18px;
@@ -84,7 +84,7 @@ width:32px;height:32px;border-radius:999px;font:inherit;font-size:1.15rem;line-h
 background:linear-gradient(90deg,rgba(142,197,255,.12),rgba(142,197,255,.36) 70%,rgba(142,197,255,.56));will-change:transform}
 .booqy-update__pct{font-variant-numeric:tabular-nums;font-weight:700;min-width:3.4em;text-align:right;padding-right:8px;position:relative}
 .booqy-update.is-loading{padding-right:12px}
-.booqy-update.is-done .booqy-update.is-done{animation:booqy-update-pop .42s cubic-bezier(.16,1,.3,1)}
+.booqy-update.is-done{animation:booqy-update-pop .42s cubic-bezier(.16,1,.3,1)}
 .booqy-curtain{position:fixed;inset:0;z-index:2147482999;pointer-events:none;opacity:0;
 background:rgba(242,232,218,.42);transition:opacity .38s ease-out}
 .booqy-curtain.is-on{opacity:1}
@@ -109,7 +109,7 @@ border-color:var(--glass-edge,rgba(242,232,218,.16));box-shadow:0 14px 34px -12p
 [data-theme="dark"] .booqy-update__item{background:rgba(242,232,218,.07);box-shadow:inset 0 0 0 1px transparent}
 [data-theme="dark"] .booqy-update__item--more{background:transparent;box-shadow:none}
 [data-theme="dark"] .booqy-update__fill{background:linear-gradient(90deg,rgba(142,197,255,.1),rgba(142,197,255,.26) 70%,rgba(142,197,255,.4))}
-[data-theme="dark"] [data-theme="dark"] .booqy-curtain{background:rgba(20,14,12,.42)}
+[data-theme="dark"] .booqy-curtain{background:rgba(20,14,12,.42)}
 [data-theme="dark"] .booqy-updated__badge{background:var(--cta,#8ec5ff)}
 [data-theme="dark"] .booqy-updated__leg{background:#3b2418}
 @media (prefers-reduced-motion:reduce){.booqy-update,.booqy-update.is-done,.booqy-updated,.booqy-updated__badge{animation:none}

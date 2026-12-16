@@ -378,7 +378,7 @@ export default function BestallningarPage() {
         aria-label={`Beställning ${order.number ?? ''}, ${where(order, labels)}`}
       >
         <header className="order-card-head">
-          <span className="order-number">#{order.number ?? '-'}</span>
+          <span className="order-number">{order.number != null ? `#${order.number}` : null}</span>
           {tableChip(order, order.mode === 'table' ? 'order-place order-place--table' : 'order-place', 18)}
           <span className="order-time" title="Betald">
             {clock(order.confirmedAt)}
@@ -614,7 +614,7 @@ export default function BestallningarPage() {
                   {done.map((o) => (
                     <li key={o.orderId}>
                       <span>
-                        #{o.number ?? '-'} · {tableChip(o, 'orders-done-place')} · {o.customerName}{support ? null : <> · <Num>{kronor(o.totalAmount)}</Num></>}
+                        {o.number != null ? `#${o.number} · ` : ''}{tableChip(o, 'orders-done-place')} · {o.customerName}{support ? null : <> · <Num>{kronor(o.totalAmount)}</Num></>}
                         {!support && <PaidWith order={o} />} ·{' '}
                         {o.status === 'cancelled'
                           ? (support || o.refundFailed?.length ? 'Avbruten' : 'Avbruten, återbetald')

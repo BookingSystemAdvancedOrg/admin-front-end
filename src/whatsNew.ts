@@ -206,6 +206,11 @@ export const WHATS_NEW: WhatsNewEntry[] = [
   { n: 200, text: 'Dra för att vrida 3D' },
   { n: 201, text: 'Catering nekad utan datum' },
   { n: 202, text: 'Cateringlarm efter svar' },
+  { n: 203, text: 'Catering allergener från menyn' },
+  { n: 204, text: 'Köksskärm stationer vid fel' },
+  { n: 205, text: 'Catering försök igen' },
+  { n: 206, text: 'Kök felrutor' },
+  { n: 207, text: 'Catering tider lokal tid' },
 ]
 
 declare const __WHATS_NEW_N__: number | undefined

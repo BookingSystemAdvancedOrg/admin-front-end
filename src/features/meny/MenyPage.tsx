@@ -99,7 +99,6 @@ export default function MenyPage() {
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [rowError, setRowError] = useState<string | null>(null)
-  /** Sant när adminrutterna saknas och publika menyn visas i stället. */
   /** Rader med ett pågående anrop (reglage eller radering). */
   const [busyIds, setBusyIds] = useState<ReadonlySet<string>>(() => new Set())
   const markBusy = (id: string, on: boolean) =>

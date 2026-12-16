@@ -6,6 +6,8 @@ import type { Allergen, Dish, DishComponent, MenuCategoryEntry, OptionGroup } fr
 import { clampFocus, isCentre, sameFocus } from './imageFocus'
 import type { ImageFocus } from './imageFocus'
 import { menuImageFileError, type MenuImageContentType } from './menuImageFile'
+// Typerna, storleken och kontrollen bor i menuImageFile.ts (utan API-beroenden,
+// så att bildfälten kan kontrollera en vald eller släppt fil direkt).
 export { MENU_IMAGE_CONTENT_TYPES, MENU_IMAGE_MAX_BYTES, menuImageFileError } from './menuImageFile'
 export type { MenuImageContentType } from './menuImageFile'
 import { normalizeServing } from './serving'
@@ -285,6 +287,7 @@ function toFriendlyMenuError(err: unknown, action = 'Rätten sparades inte.', fi
     case 403:
       return new ApiError(403, 'Ditt konto får inte ändra menyn. Be restaurangens ägare om hjälp.')
     case 404:
+      if (err.code === 'route_not_found') return new ApiError(404, commonError(err, 'Menyn kunde inte visas.'), { code: err.code })
       return new ApiError(404, 'Rätten finns inte längre. Någon annan har tagit bort den.')
     case 409:
       if (err.code === 'stale_item') return new ApiError(409, STALE_DISH_MESSAGE, { code: 'stale_item' })
@@ -417,9 +420,6 @@ export function deleteMenuItem(
 }
 
 /* --- Bilduppladdning ------------------------------------------------------ */
-
-// Typerna, storleken och kontrollen bor i menuImageFile.ts (utan API-beroenden,
-// så att bildfälten kan kontrollera en vald eller släppt fil direkt).
 
 export interface MenuImageUpload {
   uploadUrl: string

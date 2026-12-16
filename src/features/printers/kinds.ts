@@ -69,24 +69,6 @@ export function soundsLikeDrinks(name: string | null | undefined): boolean {
 }
 
 /**
- * Kategorier som låter som dryck men saknar eget val: de ska till Dryck
- * ("bar"), aldrig till köket. Tomt när platsen saknar routing eller allt är valt.
- */
-export function drinkDefaults(
-  routing: Pick<TicketRouting, 'categories'> | null | undefined,
-  categories: Pick<MenuCategoryLike, 'categoryId' | 'name'>[],
-): Record<string, string> {
-  if (!routing) return {}
-  return Object.fromEntries(
-    categories
-      .filter((c) => c.categoryId !== 'drinks' && !routing.categories[c.categoryId] && soundsLikeDrinks(c.name))
-      .map((c) => [c.categoryId, 'bar']),
-  )
-}
-
-type MenuCategoryLike = { categoryId: string; name: string }
-
-/**
  * Stationen en kategori går till: ägarens val, annars Dryck för drycker
  * och kategorier vars namn låter som dryck ("Öl", "Vin"), Kök för resten
  * (som servern). null = ingen bong. Inget sparas för det: servern tillämpar

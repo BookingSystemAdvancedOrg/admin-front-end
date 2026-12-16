@@ -1,3 +1,4 @@
+import { errorText as menuErrorText } from '../../shared/errors'
 import { useLiveRefresh } from '../../shared/live'
 import { RowActions } from '../../shared/RowActions'
 import { useCallback, useEffect, useState } from 'react'
@@ -476,7 +477,7 @@ function ImportModal({ locationId, dishes, onImport, onCancel }: {
     }
     setLoadError(null)
     load().then((m) => !cancelled && setMenu(m))
-      .catch((err) => !cancelled && setLoadError(errorText(err, 'Menyn kunde inte hämtas.')))
+      .catch((err) => !cancelled && setLoadError(menuErrorText(err, 'Menyn kunde inte hämtas.')))
     return () => {
       cancelled = true
     }

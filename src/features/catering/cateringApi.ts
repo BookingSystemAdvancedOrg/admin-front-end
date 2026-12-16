@@ -1,4 +1,4 @@
-import { BOOQY_FAULT, errorText as commonError } from '../../shared/errors'
+import { BOOQY_FAULT, NOT_YOUR_FAULT, errorText as commonError } from '../../shared/errors'
 import { ApiError, NetworkError, apiFetch, isApiConfigured } from '../../shared/api'
 import { withBusy } from '../../shared/motion/busy'
 import type { PaidWith, RefundFailure } from '../../shared/paidWith'
@@ -747,10 +747,6 @@ export function markInvoicePaid(locationId: string, invoiceId: string): Promise<
   return apiFetch(`${loc(locationId)}/invoices/${encodeURIComponent(invoiceId)}/mark-paid`, { method: 'POST' })
 }
 
-export function signatureLink(locationId: string, requestId: string): Promise<{ url: string }> {
-  return apiFetch(`${req(locationId, requestId)}/documents/signature`)
-}
-
 /** En nedladdningslänk (5 minuter) till offerten, den signerade kopian eller signaturbeviset. */
 export function documentLink(locationId: string, requestId: string, docId: 'offer' | 'signed' | 'signature'):
   Promise<{ url: string }> {
@@ -1007,9 +1003,9 @@ const ERRORS: Record<string, string> = {
   not_cancellable: 'Beställningen kan inte avbokas längre. Nu syns det senaste.',
   not_confirmed: 'Beställningen är inte bekräftad än. Bekräfta den först, sedan kan den markeras som levererad.',
   payment_provider_rejected: 'Stripe sa nej. Kolla i Stripe att allt ser rätt ut och försök igen.',
-  payment_unavailable: `Stripe svarar inte just nu. ${BOOQY_FAULT}`,
-  signing_unavailable: `Signeringen med BankID svarar inte just nu. ${BOOQY_FAULT}`,
-  signing_not_configured: `Signering med BankID är inte aktiverad än, Booqy slutför anslutningen. ${BOOQY_FAULT}`,
+  payment_unavailable: `Stripe svarar inte just nu. ${NOT_YOUR_FAULT}`,
+  signing_unavailable: `Signeringen med BankID svarar inte just nu. ${NOT_YOUR_FAULT}`,
+  signing_not_configured: `Signering med BankID är inte aktiverad än, Booqy slutför anslutningen. ${NOT_YOUR_FAULT}`,
   document_unavailable: `Offerten kunde inte göras om till en PDF just nu. ${BOOQY_FAULT}`,
   not_signable: 'Den här versionen av offerten kan inte signeras. Gör en ny version av offerten.',
   restaurant_signature_required: 'Signera med BankID först. Sedan kan ni skicka offerten till kunden.',
@@ -1072,7 +1068,7 @@ export function errorText(err: unknown, action = 'Ändringen sparades inte.'): s
     if (err.status === 409 && err.message.startsWith('signing_')) {
       // Via commonError så rutan får Försök igen och Rapportera till Booqy.
       return commonError(err, action, {
-        [err.code]: `Signeringen med BankID tog inte emot offerten. ${BOOQY_FAULT}`,
+        [err.code]: `Signeringen med BankID tog inte emot offerten. ${NOT_YOUR_FAULT}`,
       })
     }
   }

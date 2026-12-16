@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { clock } from './ordersApi'
 import { OrderTableLink } from '../../shared/TableLinks'
 import { orderTable, tableTitle } from '../../shared/tables'
+import { errorText } from '../../shared/errors'
 import { byCourse, getRouting, isTabTicket, listTickets, printErrorText, reprintTicket, setTicketStatus, tabCourseText, TICKET_TEXT } from './printApi'
 import type { Station, StationTicket } from './printApi'
 import { SkelBlock, SkelBox } from '../../shared/Skeleton'
@@ -96,7 +97,7 @@ export function KitchenDisplay({ locationId, station, onStation, labels = null, 
       setFetchedAt(Date.now())
       setLoadError(null)
     } catch (err) {
-      setLoadError(printErrorText(err, undefined, 'Bongarna kunde inte visas.'))
+      setLoadError(errorText(err, 'Bongarna kunde inte visas.'))
       return false
     }
   }, [locationId])
@@ -107,7 +108,7 @@ export function KitchenDisplay({ locationId, station, onStation, labels = null, 
       .catch((err) => {
         // Utan stationslistan grupperas bongarna efter stationen de själva bär.
         setStations([])
-        setRoutingError(printErrorText(err, undefined, 'Stationerna kunde inte hämtas.'))
+        setRoutingError(errorText(err, 'Stationerna kunde inte hämtas.'))
       })
   }, [locationId])
 
@@ -191,7 +192,7 @@ export function KitchenDisplay({ locationId, station, onStation, labels = null, 
         className={`kds-ticket kds-ticket--${t.status}${t.allergy ? ' kds-ticket--allergy' : ''}${tab ? ' kds-ticket--tab' : ''}${voided ? ' kds-ticket--void' : ''}`}
         aria-label={`Bong ${ticketName(t, labels, tableId)}, ${voided ? 'makulerad' : TICKET_TEXT[t.status]}`}>
         <header className="kds-ticket-head">
-          {tab ? <span className="order-number kds-round">R{t.round ?? ''}</span> : <span className="order-number">#{t.number ?? '-'}</span>}
+          {tab ? <span className="order-number kds-round">R{t.round ?? ''}</span> : <span className="order-number">{t.number != null ? `#${t.number}` : null}</span>}
           {t.mode === 'table' || tab ? (
             <OrderTableLink tableId={tableId} tableLabel={t.tableLabel} labels={labels} date={date}
               className="order-place order-place--table kds-place" iconSize={20} />
@@ -312,7 +313,7 @@ export function KitchenDisplay({ locationId, station, onStation, labels = null, 
           <p className="kds-paper-big">
             {isTabTicket(printing)
               ? where(printing, labels, tableIdOf(printing)).toUpperCase()
-              : `#${printing.number ?? '-'} ${where(printing, labels, tableIdOf(printing))}`}
+              : `${printing.number != null ? `#${printing.number} ` : ''}${where(printing, labels, tableIdOf(printing))}`}
           </p>
           {printing.kind === 'tab_void' && <p className="kds-paper-big">MAKULERAD</p>}
           {printing.fire && <p className="kds-paper-big">SKICKA NU: {tabCourseText(printing.fire).toUpperCase()}</p>}

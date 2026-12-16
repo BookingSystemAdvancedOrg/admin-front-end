@@ -4,7 +4,7 @@ import { sameData, useLiveRefresh } from '../../shared/live'
 import { ChangedNote } from '../../shared/ChangedNote'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { AdminTopbar } from '../../shared/AdminTopbar'
-import { useTenant } from '../../shared/tenant'
+import { currentLocation, useTenant } from '../../shared/tenant'
 import { settleCatering } from '../../shared/orderAlert/store'
 import { SupportCateringRequest } from './SupportCateringRequest'
 import {
@@ -36,7 +36,6 @@ import {
   saveDraft,
   vatRateFor,
   sendOfferToCustomer,
-  signatureLink,
   statusClass,
   statusLabel,
   todayIso,
@@ -131,18 +130,25 @@ function sentMessage(r: Pick<CateringRequest, 'customerEmail' | 'customerPhone' 
   return `Offerten skickas till ${r.customerEmail}${sms ? ` och med SMS till ${formatPhoneNational(r.customerPhone)}` : ', bara e-post'}.`
 }
 
+/** Händelsens tid (servern skriver UTC) i restaurangens tid. */
+function historyTime(at: string, timeZone?: string): string {
+  const d = new Date(at)
+  if (Number.isNaN(d.getTime())) return at
+  return new Intl.DateTimeFormat('sv-SE', { timeZone, dateStyle: 'short', timeStyle: 'short' }).format(d)
+}
+
 /** Kunden först: samma händelser betyder något annat för den versionen. */
 const CUSTOMER_FIRST_LABEL: Record<string, string> = {
   offer_version: 'Offertversion låst',
   signed_restaurant: 'Signerad av er, avtalet är bindande',
 }
 
-/** Kunden har signerat den nuvarande versionen (då är kundens sista signeringsdag avklarad). */
 /** Nekad av restaurangen, avböjd av kunden, avbokad eller utgången: inga datum att passa längre. */
 export function offerEnded(r: Pick<CateringRequest, 'status'>): boolean {
   return ['declined', 'rejected', 'cancelled', 'expired'].includes(r.status)
 }
 
+/** Kunden har signerat den nuvarande versionen (då är kundens sista signeringsdag avklarad). */
 function customerHasSigned(r: CateringRequest): boolean {
   if (r.status === 'customer_signed') return true
   if (r.signing?.customer && r.signing.offerVersion === r.currentOfferVersion) return true
@@ -178,7 +184,9 @@ function manualOwed(r: CateringRequest): number {
  */
 function OwnerCateringRequestPage() {
   const { locationId = '', requestId = '' } = useParams()
-  const { tenant } = useTenant()
+  const tenantState = useTenant()
+  const { tenant } = tenantState
+  const timezone = currentLocation(tenantState)?.timezone ?? undefined
   const isOwner = tenant?.role === 'owner_user'
   const [request, setRequest] = useState<CateringRequest | null>(null)
   const [offer, setOffer] = useState<OfferInput | null>(null)
@@ -205,11 +213,14 @@ function OwnerCateringRequestPage() {
     navigate({ search: search ? `?${search}` : '', hash: location.hash }, { replace: true })
   }, [navigate, location.search, location.hash])
   const [menu, setMenu] = useState<{ dishes: CateringDish[]; packages: CateringPackage[] }>({ dishes: [], packages: [] })
+  const [menuError, setMenuError] = useState<string | null>(null)
+  const [menuTry, setMenuTry] = useState(0)
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (isActive: () => boolean = () => true) => {
     try {
       const startedAt = Date.now()
       const r = await getRequest(locationId, requestId)
+      if (!isActive()) return
       // Nekad, offert skickad eller granskad: raden i larmrutan går bort direkt
       // (inte en rad som larmade medan hämtningen pågick).
       settleCatering(locationId, [r], startedAt)
@@ -218,30 +229,17 @@ function OwnerCateringRequestPage() {
       setOfferBase(r)
       setLoadError(null)
     } catch (err) {
-      setLoadError(errorText(err, 'Förfrågan kunde inte visas.'))
+      if (isActive()) setLoadError(errorText(err, 'Förfrågan kunde inte visas.'))
     }
   }, [locationId, requestId])
 
   useEffect(() => {
     let active = true
-    const startedAt = Date.now()
-    getRequest(locationId, requestId).then(
-      (r) => {
-        if (!active) return
-        settleCatering(locationId, [r], startedAt)
-        setRequest(r)
-        setOffer(offerFromRequest(r))
-        setOfferBase(r)
-        setLoadError(null)
-      },
-      (err: unknown) => {
-        if (active) setLoadError(errorText(err, 'Förfrågan kunde inte visas.'))
-      },
-    )
+    void load(() => active)
     return () => {
       active = false
     }
-  }, [locationId, requestId])
+  }, [load])
 
   // Levande: kundens svar, signeringar och ändringar från en kollega syns av sig
   // själva. Offerten du håller på med skrivs inte över: bara en orörd offert
@@ -271,12 +269,16 @@ function OwnerCateringRequestPage() {
     if (!isOwner) return
     let active = true
     Promise.all([listCateringDishes(locationId), listCateringPackages(locationId)])
-      .then(([dishes, packages]) => active && setMenu({ dishes, packages }))
-      .catch(() => {})
+      .then(([dishes, packages]) => {
+        if (!active) return
+        setMenu({ dishes, packages })
+        setMenuError(null)
+      })
+      .catch((err) => active && setMenuError(errorText(err, 'Cateringmenyn kunde inte hämtas.')))
     return () => {
       active = false
     }
-  }, [isOwner, locationId])
+  }, [isOwner, locationId, menuTry])
 
   const signed = useCallback((r?: CateringRequest) => {
     // Kunden först: er signatur gör avtalet bindande.
@@ -291,13 +293,13 @@ function OwnerCateringRequestPage() {
     } else void load()
   }, [load, locationId])
 
-  async function openDocument(docId: 'offer' | 'signed') {
+  async function openDocument(docId: 'offer' | 'signed' | 'signature') {
     setError(null)
     try {
       // Same tab: a window opened after an await is blocked by iOS Safari. The link lives 5 minutes.
       window.location.assign((await documentLink(locationId, requestId, docId)).url)
     } catch (err) {
-      setError(errorText(err, 'Dokumentet kunde inte öppnas.'))
+      setError(errorText(err, docId === 'signature' ? 'Signaturbeviset kunde inte öppnas.' : 'Dokumentet kunde inte öppnas.'))
     }
   }
 
@@ -672,7 +674,7 @@ function OwnerCateringRequestPage() {
             <div className="table-scroll" tabIndex={0}>
               <table className="data-table offer-table">
                 <thead>
-                  <tr><th className="offer-name">Rad</th><th className="offer-price">Á-pris (kr)</th><th className="offer-qty">Antal</th><th className="offer-sum">Summa</th><th className="offer-remove" /></tr>
+                  <tr><th className="offer-name">Rad</th><th className="offer-price">À-pris (kr)</th><th className="offer-qty">Antal</th><th className="offer-sum">Summa</th><th className="offer-remove" /></tr>
                 </thead>
                 <tbody>
                   {offer.lines.map((l, i) => (
@@ -680,7 +682,7 @@ function OwnerCateringRequestPage() {
                       <td className="offer-name"><textarea aria-label={`Rad ${i + 1} namn`} rows={1} title={l.name} value={l.name} ref={fitHeight} onInput={(e) => fitHeight(e.currentTarget)}
                         onKeyDown={(e) => { if (e.key === 'Enter') e.preventDefault() }}
                         onChange={(e) => setLine(i, { name: e.target.value.replace(/\s*\n\s*/g, ' ') })} /></td>
-                      <td className="offer-price" data-label="Á-pris (kr)"><KronorInput aria-label={`Rad ${i + 1} pris`} value={l.unitPrice}
+                      <td className="offer-price" data-label="À-pris (kr)"><KronorInput aria-label={`Rad ${i + 1} pris`} value={l.unitPrice}
                         onValue={(unitPrice) => setLine(i, { unitPrice })} /></td>
                       <td className="offer-qty" data-label="Antal"><input aria-label={`Rad ${i + 1} antal`} inputMode="numeric" value={String(l.quantity)}
                         onChange={(e) => setLine(i, { quantity: Number(e.target.value.replace(/\D/g, '')) || 0 })} /></td>
@@ -720,6 +722,7 @@ function OwnerCateringRequestPage() {
                 + Lägg till egen rad (t.ex. personal, dukning)
               </button>
             </div>
+            {menuError && <ErrorNote text={menuError} onRetry={() => setMenuTry((n) => n + 1)} />}
             <div style={{ height: 12 }} />
             <div className="form-grid">
               <div className="form-field">
@@ -948,7 +951,7 @@ function OwnerCateringRequestPage() {
                 </button>
               )}
               <button type="button" className="btn outline square"
-                onClick={() => void signatureLink(locationId, requestId).then((l) => window.location.assign(l.url))}>
+                onClick={() => void openDocument('signature')}>
                 Ladda ner signaturbevis
               </button>
               {isOwner && request.stripeInvoiceId && !request.paid && request.status !== 'cancelled' && (
@@ -1017,10 +1020,10 @@ function OwnerCateringRequestPage() {
           <ul className="catering-history">
             {request.history.map((h, i) => (
               <li key={i}>
-                <span className="cell-muted">{h.at.replace('T', ' ').slice(0, 16)}</span>{' '}
+                <span className="cell-muted">{historyTime(h.at, timezone)}</span>{' '}
                 {typeof h.version === 'number' && request.offers.find((o) => o.version === h.version)?.signOrder === 'customer_first'
                   && CUSTOMER_FIRST_LABEL[h.action] ? CUSTOMER_FIRST_LABEL[h.action]
-                  : h.action === 'offer_sent_to_customer' ? sentLabel(h) : ACTION_LABEL[h.action] ?? h.action}
+                  : h.action === 'offer_sent_to_customer' ? sentLabel(h) : ACTION_LABEL[h.action] ?? 'Händelse'}
                 {typeof h.version === 'number' ? ` (v${h.version})` : ''}
                 {h.action === 'refunded' && typeof h.amount === 'number' ? ` ${kronor(h.amount)}` : ''}
                 {h.action === 'refunded' && h.manual ? ' (för hand)' : ''}

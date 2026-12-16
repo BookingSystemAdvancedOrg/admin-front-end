@@ -82,7 +82,7 @@ describe('PrinterCard', () => {
     expect(await screen.findByRole('list', { name: 'Skrivare' })).toHaveTextContent('Köket')
   })
 
-  it('adds a Kök printer in three taps, shows its credentials once and sends drink categories to Dryck', async () => {
+  it('adds a Kök printer in three taps, shows its credentials once and leaves drink routing to the server', async () => {
     const user = userEvent.setup()
     api.getPrinting.mockResolvedValueOnce(EMPTY).mockResolvedValue(ONE)
     api.addPrinter.mockResolvedValue({ device: PRINTER, username: PRINTER.deviceId, secret: 's3cret' })
@@ -94,7 +94,7 @@ describe('PrinterCard', () => {
     expect(screen.queryByRole('radio', { name: 'Simulerad' })).toBeNull() // not offered unless the API allows it
     await user.click(screen.getByRole('button', { name: 'Lägg till' }))
     expect(api.addPrinter).toHaveBeenCalledWith('loc-1', 'Kök 1', 'star', 'kok')
-    expect(api.saveCategoryRouting).toHaveBeenCalledWith('loc-1', { c0a1b2c3d4: 'bar' })
+    expect(api.saveCategoryRouting).not.toHaveBeenCalled()
     // The save bar of Mer inställningar has a status line of its own.
     await waitFor(() =>
       expect(screen.getAllByRole('status').some((el) => el.textContent?.includes('Kök · Kök 1 är klar'))).toBe(true),
@@ -145,12 +145,8 @@ describe('PrinterCard', () => {
   it('sends a whole category with one tap under Vad skickas vart?', async () => {
     const user = userEvent.setup()
     api.getPrinting.mockResolvedValue(ONE)
-    const healed = { ...ROUTING, categories: { ...ROUTING.categories, c0a1b2c3d4: 'bar' } }
-    api.saveCategoryRouting
-      .mockResolvedValueOnce(healed) // Öl och vin hade inget val: Dryck när sidan öppnas
-      .mockResolvedValue({ ...healed, categories: { ...healed.categories, mains: 'none' } })
+    api.saveCategoryRouting.mockResolvedValue({ ...ROUTING, categories: { ...ROUTING.categories, mains: 'none' } })
     render(<PrinterCard locationId="loc-1" isOwner />)
-    await vi.waitFor(() => expect(api.saveCategoryRouting).toHaveBeenCalledWith('loc-1', { c0a1b2c3d4: 'bar' }))
     const row = await screen.findByRole('radiogroup', { name: 'Varmrätter skickas till' })
     expect(within(row).getByRole('radio', { name: 'Kök' })).toHaveAttribute('aria-checked', 'true')
     await user.click(within(row).getByRole('radio', { name: 'Ingen bong' }))
@@ -215,11 +211,11 @@ describe('PrinterCard', () => {
     expect(within(screen.getByRole('radiogroup', { name: 'Varmrätter skickas till' })).getByRole('radio', { name: 'Kök' })).toBeDisabled()
   })
 
-  it('sends an older drink category with no choice to Dryck when the owner opens the page', async () => {
+  it('does not write drink routing when the owner opens the page (the server applies the rule)', async () => {
     api.getPrinting.mockResolvedValue({ ...EMPTY, routing: ROUTING })
     render(<PrinterCard locationId="loc-1" isOwner />)
-    await vi.waitFor(() => expect(api.saveCategoryRouting).toHaveBeenCalledWith('loc-1', { c0a1b2c3d4: 'bar' }))
-    expect(api.saveCategoryRouting).toHaveBeenCalledTimes(1)
+    await screen.findByText('Öl och vin')
+    expect(api.saveCategoryRouting).not.toHaveBeenCalled()
   })
 
   it('leaves the routing alone for staff', async () => {

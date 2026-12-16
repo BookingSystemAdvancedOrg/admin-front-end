@@ -31,7 +31,6 @@ import { KitchenDisplay } from './KitchenDisplay'
 import './bestallningar.css'
 import { SkelBlock, SkelBox, SkelPage, SkelTiles } from '../../shared/Skeleton'
 import { ErrorNote } from '../../shared/ErrorNote'
-import { booqyFaultText } from '../../shared/errors'
 import { Select } from '../../shared/Select'
 import { NoLocation } from '../../shared/NoLocation'
 import { useSupport } from '../../shared/support'
@@ -90,7 +89,7 @@ export default function BestallningarPage() {
   const { locationId, resolving } = useLocationId(sub)
   const [orders, setOrders] = useState<Order[] | null>(null)
   const [ordering, setOrdering] = useState<OrderingState | null>(null)
-  const [loadError, setLoadError] = useState(false)
+  const [loadError, setLoadError] = useState<string | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
   const [confirmCancel, setConfirmCancel] = useState<string | null>(null)
@@ -163,16 +162,16 @@ export default function BestallningarPage() {
         const added = list.orders.filter((o) => !seen.current!.has(o.orderId))
         if (added.length) {
           setFresh((prev) => new Set([...prev, ...added.map((o) => o.orderId)]))
-          setAnnounce(added.map((o) => `Ny beställning #${o.number ?? ''}, ${where(o, labelsRef.current)}`).join('. '))
+          setAnnounce(added.map((o) => `Ny beställning${o.number != null ? ` #${o.number}` : ''}, ${where(o, labelsRef.current)}`).join('. '))
         }
       }
       seen.current = ids
       setOrders(list.orders)
       setOrdering(list.ordering)
       setListDate(list.date)
-      setLoadError(false)
-    } catch {
-      setLoadError(true)
+      setLoadError(null)
+    } catch (err) {
+      setLoadError(errorText(err, 'Beställningarna kunde inte visas.'))
       return false
     }
     // Skrivarens läge är en bonus: om det inte går att hämta visas ingen skrivarrad.
@@ -379,7 +378,7 @@ export default function BestallningarPage() {
         aria-label={`Beställning ${order.number ?? ''}, ${where(order, labels)}`}
       >
         <header className="order-card-head">
-          <span className="order-number">#{order.number ?? '-'}</span>
+          <span className="order-number">{order.number != null ? `#${order.number}` : null}</span>
           {tableChip(order, order.mode === 'table' ? 'order-place order-place--table' : 'order-place', 18)}
           <span className="order-time" title="Betald">
             {clock(order.confirmedAt)}
@@ -519,7 +518,7 @@ export default function BestallningarPage() {
               <ErrorNote text={actionError} />
             )}
             {loadError && (
-              <ErrorNote text={booqyFaultText('Beställningarna kunde inte visas.')} />
+              <ErrorNote text={loadError} />
             )}
             {!bord && <section className="stats-row orders-stats" aria-label="Dagens siffror">
               {tiles.map((t, i) => (
@@ -615,7 +614,7 @@ export default function BestallningarPage() {
                   {done.map((o) => (
                     <li key={o.orderId}>
                       <span>
-                        #{o.number} · {tableChip(o, 'orders-done-place')} · {o.customerName}{support ? null : <> · <Num>{kronor(o.totalAmount)}</Num></>}
+                        {o.number != null ? `#${o.number} · ` : ''}{tableChip(o, 'orders-done-place')} · {o.customerName}{support ? null : <> · <Num>{kronor(o.totalAmount)}</Num></>}
                         {!support && <PaidWith order={o} />} ·{' '}
                         {o.status === 'cancelled'
                           ? (support || o.refundFailed?.length ? 'Avbruten' : 'Avbruten, återbetald')

@@ -5,13 +5,8 @@ import * as api from '../../shared/api'
 import type { Dish } from './data'
 import {
   MENU_IMAGE_BASE_URL,
-  MENU_ROUTES_MISSING_MESSAGE,
   menuImageUrl,
   dishChanges,
-  getPublicMenu,
-  isMenuRoutesMissing,
-  listMenuItems,
-  publicToDish,
   toDish,
   updateMenuItem,
   uploadMenuImage,
@@ -89,32 +84,6 @@ describe('toDish', () => {
     } else {
       expect(menuImageUrl('menu-images/locations/x/menu/y.png')).toBeNull()
     }
-  })
-
-  it('treats every public-menu item as active', () => {
-    const dish = publicToDish({
-      menuItemId: 'm2',
-      name: 'Saft',
-      description: '',
-      price: 25,
-      category: 'drinks',
-      imageKey: 'k',
-    })
-    expect(dish.active).toBe(true)
-    expect(dish.category).toBe('drinks')
-  })
-
-  it('respects an explicit active flag when the menu route returns one', () => {
-    const dish = publicToDish({
-      menuItemId: 'm3',
-      name: 'Paj',
-      description: '',
-      price: 95,
-      category: 'mains',
-      imageKey: 'k',
-      active: false,
-    })
-    expect(dish.active).toBe(false)
   })
 })
 
@@ -217,38 +186,10 @@ describe('dishChanges', () => {
 })
 
 describe('error mapping', () => {
-  it('recognises a gateway-level 404 as routes not deployed', async () => {
-    mockedApiFetch.mockRejectedValue(new ApiError(404, 'Not Found'))
-    const err = await listMenuItems('loc-1').catch((e) => e)
-    expect(err.message).toBe(MENU_ROUTES_MISSING_MESSAGE)
-    expect(isMenuRoutesMissing(err)).toBe(true)
-  })
-
   it('maps a Lambda 404 to a missing-item message', async () => {
     mockedApiFetch.mockRejectedValue(new ApiError(404, 'menu item not found'))
     const err = await updateMenuItem('loc-1', 'm1', { price: 1 }).catch((e) => e)
     expect(err.message).toMatch(/finns inte längre/)
-    expect(isMenuRoutesMissing(err)).toBe(false)
-  })
-})
-
-describe('getPublicMenu', () => {
-  it('unwraps the items list', async () => {
-    mockedApiFetch.mockResolvedValue({
-      items: [
-        {
-          menuItemId: 'm1',
-          name: 'Mushroom Toast',
-          description: '',
-          price: 125.5,
-          category: 'starters',
-          imageKey: 'k',
-        },
-      ],
-    })
-    const items = await getPublicMenu('loc-1')
-    expect(items).toHaveLength(1)
-    expect(mockedApiFetch).toHaveBeenCalledWith('/locations/loc-1/menu')
   })
 })
 

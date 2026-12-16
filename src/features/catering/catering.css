@@ -630,11 +630,11 @@
     box-shadow: inset 0 0 0 2px var(--focus);
   }
 
-  /* Namnet och "Ta bort" på första raden, Á-pris, Antal och Summa under;
+  /* Namnet och "Ta bort" på första raden, À-pris, Antal och Summa under;
      "Ta bort" och summan slutar i samma högerkant. */
   .offer-table td.offer-name {
     order: 0;
-    /* Lämnar precis plats för "Ta bort", så Á-pris börjar på nästa rad. */
+    /* Lämnar precis plats för "Ta bort", så À-pris börjar på nästa rad. */
     flex: 1 1 calc(100% - 88px);
     width: auto;
   }
@@ -652,7 +652,7 @@
     align-items: flex-end;
   }
 
-  /* Á-pris och Antal lika breda på varje rad, så kolumnerna står i linje
+  /* À-pris och Antal lika breda på varje rad, så kolumnerna står i linje
      oavsett hur lång summan är; summan tar resten, till höger. */
   .offer-table .offer-price { flex: 0 0 112px; }
   .offer-table .offer-qty { flex: 0 0 84px; }

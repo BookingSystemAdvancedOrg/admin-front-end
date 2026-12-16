@@ -40,7 +40,7 @@ export const SLOW_RELOAD_MS = 30_000
 export const VERSION_TIMEOUT_MS = 10_000
 /** Snabbfasen: 0 till 80 % på den här tiden. */
 export const RUSH_MS = 600
-/** Från 100 % (med glöd) till själva omladdningen. */
+/** Från 100 % till själva omladdningen. */
 const FINISH_MS = 420
 /** Längsta väntan på listan över nytt (/whats-new.json). */
 export const WHATS_NEW_TIMEOUT_MS = 3_000
@@ -60,8 +60,7 @@ font:600 0.95rem/1.3 system-ui,-apple-system,"Segoe UI",sans-serif;animation:boo
 .booqy-update__text{flex:1 1 auto;position:relative}
 .booqy-update__news{display:block;margin-top:7px;max-width:26rem}
 .booqy-update__list{display:flex;flex-wrap:wrap;gap:4px;margin:0;padding:0;list-style:none}
-.booqy-update__item{font:600 .66rem/1.3 var(--mono,ui-monospace,"SF Mono",Menlo,Consolas,monospace);letter-spacing:.06em;
-text-transform:uppercase;padding:3px 7px 2px;border-radius:6px;background:rgba(28,25,24,.06);
+.booqy-update__item{font:500 13px/1.3 var(--font,system-ui,-apple-system,"Segoe UI",sans-serif);padding:3px 7px 2px;border-radius:6px;background:rgba(28,25,24,.06);
 box-shadow:inset 0 0 0 1px transparent;overflow-wrap:anywhere}
 .booqy-update__item--more{background:transparent;box-shadow:none;opacity:.7;padding-inline:3px}
 .booqy-update__sr{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
@@ -70,25 +69,22 @@ box-shadow:inset 0 0 0 1px transparent;overflow-wrap:anywhere}
 .booqy-update.has-news:not([data-phase]) .booqy-update__reload{flex:1 1 0}}
 .booqy-update__note{display:block;font-weight:500;font-size:.82rem;opacity:.75}
 .booqy-update__btn{appearance:none;border:0;border-radius:999px;padding:9px 16px;cursor: default;
-background:#8ec5ff;color:#3b2418;font:inherit;font-weight:700;white-space:nowrap;position:relative}
-.booqy-update__btn:hover{background:#a6d2ff}
+background:var(--cta,#8ec5ff);color:#3b2418;font:inherit;font-weight:700;white-space:nowrap;position:relative}
+.booqy-update__btn:hover{background:var(--cta-hover,#a6d2ff)}
 .booqy-update__btn--ghost{background:rgba(28,25,24,.08);color:inherit;box-shadow:inset 0 0 0 1px transparent}
 .booqy-update__btn--ghost:hover{background:rgba(28,25,24,.14)}
 @media (max-width:420px){.booqy-update[data-phase=confirm]{flex-wrap:wrap;row-gap:10px;width:calc(100vw - 32px);padding:12px}
 .booqy-update[data-phase=confirm] .booqy-update__text{flex-basis:100%}
 .booqy-update[data-phase=confirm] .booqy-update__btn{flex:1 1 0}}
-.booqy-update__btn:focus-visible,.booqy-update__close:focus-visible{outline:2px solid #3f7fc4;outline-offset:2px}
+.booqy-update__btn:focus-visible,.booqy-update__close:focus-visible{outline:2px solid var(--focus,#3f7fc4);outline-offset:2px}
 .booqy-update__close{appearance:none;border:0;background:transparent;color:inherit;opacity:.7;cursor: default;
 width:32px;height:32px;border-radius:999px;font:inherit;font-size:1.15rem;line-height:1;position:relative}
 .booqy-update__close:hover{opacity:1}
 .booqy-update__fill{position:absolute;inset:0;z-index:-1;transform-origin:0 50%;transform:scaleX(0);
 background:linear-gradient(90deg,rgba(142,197,255,.12),rgba(142,197,255,.36) 70%,rgba(142,197,255,.56));will-change:transform}
-.booqy-update__glow{position:absolute;inset:0;z-index:-1;border-radius:inherit;opacity:0;pointer-events:none;
-background:radial-gradient(120% 160% at 100% 50%,rgba(142,197,255,.55),transparent 60%);transition:opacity .3s ease-out}
 .booqy-update__pct{font-variant-numeric:tabular-nums;font-weight:700;min-width:3.4em;text-align:right;padding-right:8px;position:relative}
 .booqy-update.is-loading{padding-right:12px}
-.booqy-update.is-done .booqy-update__glow{opacity:1}
-.booqy-update.is-done{animation:booqy-update-pop .42s cubic-bezier(.16,1,.3,1)}
+.booqy-update.is-done .booqy-update.is-done{animation:booqy-update-pop .42s cubic-bezier(.16,1,.3,1)}
 .booqy-curtain{position:fixed;inset:0;z-index:2147482999;pointer-events:none;opacity:0;
 background:rgba(242,232,218,.42);transition:opacity .38s ease-out}
 .booqy-curtain.is-on{opacity:1}
@@ -99,37 +95,33 @@ background:var(--glass-pop,rgba(251,250,246,.86));color:var(--ink,#1c1918);point
 box-shadow:0 14px 34px -12px rgba(28,25,24,.45),inset 0 1px 0 transparent;
 font:700 0.95rem/1.3 system-ui,-apple-system,"Segoe UI",sans-serif;
 animation:booqy-update-in .42s cubic-bezier(.16,1,.3,1),booqy-updated-out .4s ease-in 1.1s forwards}
-.booqy-updated__badge{position:relative;width:26px;height:26px;border-radius:999px;background:#8ec5ff;flex:none;
+.booqy-updated__badge{position:relative;width:26px;height:26px;border-radius:999px;background:var(--cta,#8ec5ff);flex:none;
 animation:booqy-updated-badge .24s cubic-bezier(.16,1,.3,1)}
 .booqy-updated__leg{position:absolute;height:2.6px;border-radius:2px;background:#3b2418;transform-origin:0 50%;transform:scaleX(0)}
 .booqy-updated__leg--a{left:7px;top:13.5px;width:5px;transform:rotate(45deg) scaleX(0);animation:booqy-tick-a .16s ease-out .18s forwards}
 .booqy-updated__leg--b{left:9.6px;top:16.6px;width:10.5px;transform:rotate(-50deg) scaleX(0);animation:booqy-tick-b .22s ease-out .33s forwards}
-.booqy-updated__spark{position:absolute;left:50%;top:50%;width:5px;height:5px;margin:-2.5px;border-radius:999px;opacity:0;
-animation:booqy-spark .7s cubic-bezier(.16,1,.3,1) .22s forwards}
 [data-theme="dark"] .booqy-update,[data-theme="dark"] .booqy-updated{background:var(--glass-pop,rgba(31,22,18,.78));color:#f2e8da;
 border-color:var(--glass-edge,rgba(242,232,218,.16));box-shadow:0 14px 34px -12px rgba(0,0,0,.7),inset 0 1px 0 transparent}
-[data-theme="dark"] .booqy-update__btn{background:#8ec5ff;color:#3b2418}
-[data-theme="dark"] .booqy-update__btn:hover{background:#a6d2ff}
+[data-theme="dark"] .booqy-update__btn{background:var(--cta,#8ec5ff);color:#3b2418}
+[data-theme="dark"] .booqy-update__btn:hover{background:var(--cta-hover,#a6d2ff)}
 [data-theme="dark"] .booqy-update__btn--ghost{background:rgba(242,232,218,.1);color:inherit}
 [data-theme="dark"] .booqy-update__btn--ghost:hover{background:rgba(242,232,218,.16)}
 [data-theme="dark"] .booqy-update__item{background:rgba(242,232,218,.07);box-shadow:inset 0 0 0 1px transparent}
 [data-theme="dark"] .booqy-update__item--more{background:transparent;box-shadow:none}
 [data-theme="dark"] .booqy-update__fill{background:linear-gradient(90deg,rgba(142,197,255,.1),rgba(142,197,255,.26) 70%,rgba(142,197,255,.4))}
-[data-theme="dark"] .booqy-update__glow{background:radial-gradient(120% 160% at 100% 50%,rgba(142,197,255,.4),transparent 60%)}
-[data-theme="dark"] .booqy-curtain{background:rgba(20,14,12,.42)}
-[data-theme="dark"] .booqy-updated__badge{background:#8ec5ff}
+[data-theme="dark"] [data-theme="dark"] .booqy-curtain{background:rgba(20,14,12,.42)}
+[data-theme="dark"] .booqy-updated__badge{background:var(--cta,#8ec5ff)}
 [data-theme="dark"] .booqy-updated__leg{background:#3b2418}
 @media (prefers-reduced-motion:reduce){.booqy-update,.booqy-update.is-done,.booqy-updated,.booqy-updated__badge{animation:none}
 .booqy-updated{animation:booqy-updated-out .01s linear 1.4s forwards}
 .booqy-updated__leg--a{animation:none;transform:rotate(45deg)}.booqy-updated__leg--b{animation:none;transform:rotate(-50deg)}
-.booqy-updated__spark{display:none}.booqy-curtain,.booqy-update__glow{transition:none}}
+.booqy-curtain{transition:none}}
 @keyframes booqy-update-in{from{opacity:0;transform:translate(-50%,12px)}to{opacity:1;transform:translate(-50%,0)}}
 @keyframes booqy-update-pop{40%{transform:translateX(-50%) scale(1.04)}to{transform:translateX(-50%) scale(1)}}
 @keyframes booqy-updated-out{to{opacity:0;transform:translate(-50%,8px)}}
 @keyframes booqy-updated-badge{from{transform:scale(.4)}to{transform:scale(1)}}
 @keyframes booqy-tick-a{to{transform:rotate(45deg) scaleX(1)}}
 @keyframes booqy-tick-b{to{transform:rotate(-50deg) scaleX(1)}}
-@keyframes booqy-spark{0%{opacity:1;transform:rotate(var(--a)) translateX(4px) scale(1)}100%{opacity:0;transform:rotate(var(--a)) translateX(24px) scale(.4)}}
 `
 
 export type UpdateNoticeLabels = {
@@ -397,7 +389,6 @@ function showNotice(labels: UpdateNoticeLabels, deps: NoticeDeps, onDismiss: () 
     box.className = 'booqy-update is-loading'
     box.dataset.phase = 'rush'
     const fill = el('span', 'booqy-update__fill')
-    const glow = el('span', 'booqy-update__glow')
     const text = el('span', 'booqy-update__text', labels.reloading)
     const pct = el('span', 'booqy-update__pct', '0%')
     const bar = el('span', 'booqy-update__bar')
@@ -405,7 +396,7 @@ function showNotice(labels: UpdateNoticeLabels, deps: NoticeDeps, onDismiss: () 
     bar.setAttribute('aria-valuemin', '0')
     bar.setAttribute('aria-valuemax', '100')
     bar.setAttribute('aria-label', labels.reloading)
-    box.replaceChildren(fill, glow, text, pct, bar)
+    box.replaceChildren(fill, text, pct, bar)
 
     let shown = -1
     const paint = (p: number) => {
@@ -514,13 +505,6 @@ export function showUpdatedIfFlagged(labels: Pick<UpdateNoticeLabels, 'updated'>
   toast.setAttribute('aria-live', 'polite')
   const badge = el('span', 'booqy-updated__badge')
   badge.setAttribute('aria-hidden', 'true')
-  const colors = ['#8ec5ff', '#3b2418', '#c9a27e', '#e8c9a0']
-  for (let i = 0; i < 8; i++) {
-    const spark = el('span', 'booqy-updated__spark')
-    spark.style.setProperty('--a', `${i * 45 + 22}deg`)
-    spark.style.background = colors[i % colors.length]
-    badge.append(spark)
-  }
   badge.append(el('span', 'booqy-updated__leg booqy-updated__leg--a'), el('span', 'booqy-updated__leg booqy-updated__leg--b'))
   toast.append(badge, el('span', 'booqy-updated__text', labels.updated))
   document.body.appendChild(toast)

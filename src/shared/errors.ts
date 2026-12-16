@@ -1,4 +1,5 @@
 import { ApiError } from './api'
+import { reducedMotion } from './motion/countUp'
 
 /**
  * Felmeddelanden som visas för användaren. Alla sidor går hit till slut, så
@@ -265,7 +266,7 @@ export function focusFieldById(id: string | undefined): boolean {
   const combobox = el instanceof HTMLButtonElement && el.getAttribute('role') === 'combobox'
   if (!(el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement || combobox)) return false
   el.setAttribute('aria-invalid', 'true')
-  const still = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  const still = reducedMotion()
   el.scrollIntoView?.({ block: 'center', behavior: still ? 'auto' : 'smooth' })
   el.focus({ preventScroll: true })
   if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) el.select()

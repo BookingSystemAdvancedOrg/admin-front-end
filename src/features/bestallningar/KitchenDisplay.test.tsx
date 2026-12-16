@@ -3,17 +3,16 @@ import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { KitchenDisplay } from './KitchenDisplay'
+import { ApiError } from '../../shared/api'
 import type { StationTicket } from './printApi'
 
+const getRouting = vi.fn()
 const listTickets = vi.fn()
 const setTicketStatus = vi.fn()
 const reprintTicket = vi.fn()
 vi.mock('./printApi', async (orig) => ({
   ...(await orig<typeof import('./printApi')>()),
-  getRouting: () => Promise.resolve({
-    stations: [{ stationId: 'kok', name: 'Kök', printerIds: [] }, { stationId: 'bar', name: 'Bar', printerIds: [] }],
-    categories: {}, allergyTicket: true, version: 1,
-  }),
+  getRouting: (...a: unknown[]) => getRouting(...a),
   listTickets: (...a: unknown[]) => listTickets(...a),
   setTicketStatus: (...a: unknown[]) => setTicketStatus(...a),
   reprintTicket: (...a: unknown[]) => reprintTicket(...a),
@@ -31,12 +30,24 @@ const BAR: StationTicket = { ...KITCHEN, stationId: 'bar', stationName: 'Bar', a
   entries: [{ name: 'Mojito', quantity: 1, course: 'drinks' }] }
 
 beforeEach(() => {
+  getRouting.mockReset().mockResolvedValue({
+    stations: [{ stationId: 'kok', name: 'Kök', printerIds: [] }, { stationId: 'bar', name: 'Bar', printerIds: [] }],
+    categories: {}, allergyTicket: true, version: 1,
+  })
   listTickets.mockReset().mockResolvedValue([KITCHEN, BAR])
   setTicketStatus.mockReset().mockImplementation((_l, t, status) => Promise.resolve({ ...t, status }))
   reprintTicket.mockReset().mockResolvedValue(undefined)
 })
 
 describe('KitchenDisplay', () => {
+  it('still shows waiting tickets, with an error, when the routing cannot be fetched', async () => {
+    getRouting.mockRejectedValue(new ApiError(500, 'internal'))
+    render(<MemoryRouter><KitchenDisplay locationId="loc-1" station={null} onStation={() => {}} /></MemoryRouter>)
+    expect(await screen.findByText(/Toast Skagen/)).toBeInTheDocument()
+    expect(screen.queryByText('Inga bongar just nu.')).not.toBeInTheDocument()
+    expect(screen.getByText(/Stationerna kunde inte hämtas/)).toBeInTheDocument()
+  })
+
   it('shows only the station\'s ticket, by course, with the allergy marked', async () => {
     render(<KitchenDisplay locationId="loc-1" station="kok" onStation={() => {}} />)
     const ticket = await screen.findByRole('article', { name: 'Bong #12, Bord 7, skickad' })
@@ -63,7 +74,7 @@ describe('KitchenDisplay', () => {
     const user = userEvent.setup()
     const onStation = vi.fn()
     render(<KitchenDisplay locationId="loc-1" station="kok" onStation={onStation} />)
-    await user.click(await screen.findByRole('tab', { name: /Bar/ }))
+    await user.click(await screen.findByRole('button', { name: /Bar/ }))
     expect(onStation).toHaveBeenCalledWith('bar')
   })
 

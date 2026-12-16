@@ -7,7 +7,6 @@ import { byCourse, getRouting, isTabTicket, listTickets, printErrorText, reprint
 import type { Station, StationTicket } from './printApi'
 import { SkelBlock, SkelBox } from '../../shared/Skeleton'
 import { ErrorNote } from '../../shared/ErrorNote'
-import { booqyFaultText } from '../../shared/errors'
 
 /**
  * Köksskärmen (KDS): varje stations bongar på skärmen, samma som skrivaren
@@ -48,9 +47,18 @@ function where(t: StationTicket, labels: Map<string, string> | null = null, tabl
   return 'Avhämtning'
 }
 
-/** "Bord 5 · R2 · Anna · 18:42" eller "#12 Bord 5". */
+/** "Bord 5, runda 2" eller "#12, Bord 5" (skärmläsarens namn på bongen). */
 function ticketName(t: StationTicket, labels: Map<string, string> | null = null, tableId?: string): string {
   return isTabTicket(t) ? `${where(t, labels, tableId)}, runda ${t.round ?? ''}` : `#${t.number ?? ''}, ${where(t, labels, tableId)}`
+}
+
+/** Stationer ur bongarna själva, när routingen inte gick att hämta. */
+function stationsOf(tickets: StationTicket[]): Station[] {
+  const seen = new Map<string, Station>()
+  for (const t of tickets) {
+    if (t.stationId && !seen.has(t.stationId)) seen.set(t.stationId, { stationId: t.stationId, name: t.stationName, printerIds: [] })
+  }
+  return [...seen.values()]
 }
 
 function key(t: StationTicket): string {
@@ -73,7 +81,8 @@ export function KitchenDisplay({ locationId, station, onStation, labels = null, 
 }) {
   const [stations, setStations] = useState<Station[] | null>(null)
   const [tickets, setTickets] = useState<StationTicket[] | null>(null)
-  const [loadError, setLoadError] = useState(false)
+  const [loadError, setLoadError] = useState<string | null>(null)
+  const [routingError, setRoutingError] = useState<string | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
@@ -85,17 +94,27 @@ export function KitchenDisplay({ locationId, station, onStation, labels = null, 
     try {
       setTickets(await listTickets(locationId))
       setFetchedAt(Date.now())
-      setLoadError(false)
-    } catch {
-      setLoadError(true)
+      setLoadError(null)
+    } catch (err) {
+      setLoadError(printErrorText(err, undefined, 'Bongarna kunde inte visas.'))
       return false
     }
   }, [locationId])
 
+  const loadStations = useCallback(() => {
+    getRouting(locationId)
+      .then((r) => { setStations(r.stations); setRoutingError(null) })
+      .catch((err) => {
+        // Utan stationslistan grupperas bongarna efter stationen de själva bär.
+        setStations([])
+        setRoutingError(printErrorText(err, undefined, 'Stationerna kunde inte hämtas.'))
+      })
+  }, [locationId])
+
   useEffect(() => {
-    getRouting(locationId).then((r) => setStations(r.stations)).catch(() => setStations([]))
+    loadStations()
     void refresh()
-  }, [locationId, refresh])
+  }, [loadStations, refresh])
   // Levande: var femte sekund medan skärmen syns, direkt vid fokus och efter egna ändringar.
   useLiveRefresh(refresh, { everyMs: KDS_POLL_MS })
 
@@ -118,7 +137,7 @@ export function KitchenDisplay({ locationId, station, onStation, labels = null, 
     try {
       await run()
     } catch (err) {
-      setError(printErrorText(err))
+      setError(printErrorText(err, 'Bongen finns inte längre. Nu syns det senaste.'))
       void refresh()
     } finally {
       setBusy(null)
@@ -139,7 +158,8 @@ export function KitchenDisplay({ locationId, station, onStation, labels = null, 
     })
   }
 
-  const list = stations ?? []
+  const routed = stations ?? []
+  const list: Station[] = routed.length ? routed : stationsOf(tickets ?? [])
   const current = list.find((s) => s.stationId === station) ?? list[0]
   const now = fetchedAt
   const kind: TicketSource | null = source === 'bord' || source === 'avhamtning' ? source : null
@@ -228,9 +248,9 @@ export function KitchenDisplay({ locationId, station, onStation, labels = null, 
   return (
     <div className="kds">
       {list.length > 1 && (
-        <div className="kds-stations" role="tablist" aria-label="Station">
+        <div className="kds-stations" role="group" aria-label="Station">
           {list.map((s) => (
-            <button key={s.stationId} type="button" role="tab" aria-selected={s.stationId === current?.stationId}
+            <button key={s.stationId} type="button" aria-pressed={s.stationId === current?.stationId}
               className={s.stationId === current?.stationId ? 'active' : ''} onClick={() => onStation(s.stationId!)}>
               {s.name} <span className="kds-count">{count(s.stationId)}</span>
             </button>
@@ -262,7 +282,8 @@ export function KitchenDisplay({ locationId, station, onStation, labels = null, 
           ))}
         </ul>
       )}
-      {loadError && <ErrorNote text={booqyFaultText('Bongarna kunde inte visas.')} />}
+      {loadError && <ErrorNote text={loadError} onRetry={() => void refresh()} />}
+      {routingError && <ErrorNote text={routingError} onRetry={loadStations} />}
       {tickets === null || stations === null ? (
         <div className="kds-grid" aria-hidden="true">
           {[0, 1, 2].map((i) => (

@@ -606,11 +606,12 @@ const PRINT_ERRORS: Record<string, string> = {
   changed_retry: 'Någon annan ändrade samma inställning nyss. Nu syns det senaste. Försök igen.',
 }
 
-export function printErrorText(err: unknown): string {
+/** `notFound`: texten för 404 när det inte är skrivaren som saknas (t.ex. bongen). */
+export function printErrorText(err: unknown, notFound?: string, action = 'Utskriften gick inte.'): string {
   if (err instanceof ApiError) {
     if (PRINT_ERRORS[err.message]) return PRINT_ERRORS[err.message]
     if (err.status === 403) return 'Bara restaurangens ägare kan ändra det här. Be ägaren göra det.'
-    if (err.status === 404 && err.code !== 'route_not_found') return 'Skrivaren finns inte längre, någon har tagit bort den. Nu syns det som finns kvar.'
+    if (err.status === 404 && err.code !== 'route_not_found') return notFound ?? 'Skrivaren finns inte längre, någon har tagit bort den. Nu syns det som finns kvar.'
   }
-  return commonError(err, 'Utskriften gick inte.')
+  return commonError(err, action)
 }

@@ -1950,17 +1950,16 @@ function LayoutEditor() {
       // riktiga elementId, vilket nästa sparning behöver för att se dem som
       // befintliga istället för att skapa dubbletter.
       const reloaded = toFloors(result.elements)
-      const next = reloaded
       baseElements.current = result.elements
-      savedFloors.current = next
+      savedFloors.current = reloaded
       setChangedThere(false)
-      setFloors(next)
+      setFloors(reloaded)
       // Elementen har fått serverns id:n - äldre ångra-steg har de lokala
       // och skulle återskapa dubbletter vid nästa sparning. Historiken
       // börjar därför om från det sparade läget.
-      resetHistory(next)
+      resetHistory(reloaded)
       const current = serverId(floor.id)
-      setCurrentFloorId(next.some((f) => f.id === current) ? current : next[0].id)
+      setCurrentFloorId(reloaded.some((f) => f.id === current) ? current : reloaded[0].id)
       setSelection(null)
       setStatusText(
         `Utkast sparat - ${result.created} nya, ${result.updated} ändrade, ` +

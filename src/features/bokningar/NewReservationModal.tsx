@@ -58,19 +58,19 @@ export function NewReservationModal({
     tableIds: [],
   })
   const [refreshKey, setRefreshKey] = useState(0)
-  const staffForm = useStaffBookingForm(source, 'nb')
-  const { busy, noCard, name, phone, email, notes, clearAttempt } = staffForm
+  const form = useStaffBookingForm(source, 'nb')
+  const { busy, noCard, name, phone, email, notes, clearAttempt } = form
 
   const size = Number(partySize)
   const sizeOk = partySizeOk(partySize)
-  const valid = sizeOk && staffForm.guestOk && slot.startTime && slot.tableIds.length > 0
+  const valid = sizeOk && form.guestOk && slot.startTime && slot.tableIds.length > 0
   // Ifyllt men inte bokat: adminen frågar innan man lämnar sidan. Boka kräver ett giltigt formulär.
   useUnsavedGuard(Boolean(name.trim() || phone.trim() || email.trim() || notes.trim() || slot.startTime))
 
   function chooseSource(value: StaffChannel) {
     if (value === source) return
     setSource(value)
-    staffForm.setNotify(value === 'phone')
+    form.setNotify(value === 'phone')
     clearAttempt()
     // Tiderna skiljer sig (drop-in: bara nu) - välj om.
     setSlot((s) => ({ date: value === 'walk_in' ? today : s.date, startTime: '', tableIds: [] }))
@@ -78,7 +78,7 @@ export function NewReservationModal({
 
   async function book(waive = false) {
     if (!valid || busy) return
-    await staffForm.book(
+    await form.book(
       { date: slot.date, startTime: slot.startTime, tableIds: slot.tableIds, partySize: size },
       {
         waive,
@@ -98,7 +98,7 @@ export function NewReservationModal({
     void book()
   }
 
-  const form = (
+  const formBody = (
         <form onSubmit={submit} className="booking-form">
           <ChannelPicker value={source} onChange={chooseSource} />
 
@@ -127,8 +127,8 @@ export function NewReservationModal({
             }}
           />
 
-          <StaffGuestFields form={staffForm} channel={source} idPrefix="nb" />
-          <StaffBookingError form={staffForm} idPrefix="nb" valid={Boolean(valid)} retry={(waive) => void book(waive)} />
+          <StaffGuestFields form={form} />
+          <StaffBookingError form={form} valid={Boolean(valid)} retry={(waive) => void book(waive)} />
           <div className={`modal-actions${inline ? '' : ' modal-actions--pinned'}${noCard ? ' has-no-card' : ''}`}>
             <button type="button" className="btn outline square" onClick={onCancel}>
               Avbryt
@@ -147,7 +147,7 @@ export function NewReservationModal({
   if (inline) {
     return (
       <section className="admin-card new-booking-inline" aria-label="Ny bokning">
-        {form}
+        {formBody}
       </section>
     )
   }
@@ -155,7 +155,7 @@ export function NewReservationModal({
     <ModalOverlay onPointerDown={(e) => e.target === e.currentTarget && onCancel()}>
       <div className="modal booking-modal" role="dialog" aria-modal="true" aria-label="Ny bokning">
         <h2>Ny bokning</h2>
-        {form}
+        {formBody}
       </div>
     </ModalOverlay>
   )

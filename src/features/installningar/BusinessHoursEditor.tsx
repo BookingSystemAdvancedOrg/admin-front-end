@@ -11,18 +11,22 @@ const NEXT_DAY: Record<Weekday, Weekday> = {
 const clock = (minutes: number) =>
   `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`
 
+const toMinutes = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5))
+
 /**
- * Nästa intervall på en dag: 11-22 på en tom dag, annars efter det sista
- * (3 timmar efter stängning, 4 timmar långt, högst 23:59) så att det inte
- * överlappar direkt. Efter ett pass över midnatt: 17-22.
+ * Nästa intervall på en dag: 11-22 på en tom dag, annars efter det som stänger
+ * senast (3 timmar efter stängning, 4 timmar långt, högst 23:59) så att det inte
+ * överlappar. Efter ett pass över midnatt: 17-22. Finns ingen plats kvar
+ * (stänger efter 22:59) returneras null.
  */
-export function nextInterval(existing: BusinessHoursInterval[]): BusinessHoursInterval {
-  const last = existing[existing.length - 1]
-  if (!last) return { opensAt: '11:00', closesAt: '22:00' }
-  const opens = Number(last.opensAt.slice(0, 2)) * 60 + Number(last.opensAt.slice(3, 5))
-  const closes = Number(last.closesAt.slice(0, 2)) * 60 + Number(last.closesAt.slice(3, 5))
-  if (closes <= opens) return { opensAt: '17:00', closesAt: '22:00' }
+export function nextInterval(existing: BusinessHoursInterval[]): BusinessHoursInterval | null {
+  if (existing.length === 0) return { opensAt: '11:00', closesAt: '22:00' }
+  if (existing.some((i) => toMinutes(i.closesAt) <= toMinutes(i.opensAt))) {
+    return { opensAt: '17:00', closesAt: '22:00' }
+  }
+  const closes = Math.max(...existing.map((i) => toMinutes(i.closesAt)))
   const start = Math.min(closes + 180, 23 * 60)
+  if (start < closes + 60) return null
   return { opensAt: clock(start), closesAt: clock(Math.min(start + 240, 23 * 60 + 59)) }
 }
 
@@ -44,7 +48,8 @@ export function BusinessHoursEditor({
   }
 
   function addInterval(day: Weekday) {
-    updateDay(day, [...value[day], nextInterval(value[day])])
+    const next = nextInterval(value[day])
+    if (next) updateDay(day, [...value[day], next])
   }
 
   function removeInterval(day: Weekday, index: number) {
@@ -117,6 +122,7 @@ export function BusinessHoursEditor({
               <button
                 type="button"
                 className="link-action"
+                disabled={!nextInterval(value[day])}
                 onClick={() => addInterval(day)}
               >
                 <Icon name="plus" size={16} />

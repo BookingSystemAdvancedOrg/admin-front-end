@@ -265,9 +265,16 @@ const inflight = new Map<string, Promise<unknown>>()
 export function dedupe<T>(key: string, fetch: () => Promise<T>): Promise<T> {
   const running = inflight.get(key) as Promise<T> | undefined
   if (running) return running
-  const p = fetch().finally(() => inflight.delete(key))
+  const p: Promise<T> = fetch().finally(() => {
+    if (inflight.get(key) === p) inflight.delete(key)
+  })
   inflight.set(key, p)
   return p
+}
+
+/** Glöm en pågående läsning (efter en skrivning), så nästa läsning går till servern. */
+export function forgetInflight(key: string): void {
+  inflight.delete(key)
 }
 
 /**

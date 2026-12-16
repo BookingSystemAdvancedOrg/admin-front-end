@@ -95,7 +95,7 @@ export function NotifyGuestCheck({
   )
 }
 
-/** Antal personer (1 till 50). Fel värde markeras och förklaras vid fältet. */
+/** Antal personer (1 till MAX_PARTY). Fel värde markeras och förklaras vid fältet. */
 export function PartySizeField({
   id,
   value,
@@ -224,6 +224,7 @@ export function useStaffBookingForm(channel: StaffChannel, idPrefix: string) {
   }
 
   return {
+    channel, idPrefix,
     name, setName, phone, setPhoneTouched, email, setEmail, notes, setNotes, notify, setNotify,
     busy, error, noCard, lastWaive, phoneError, staff, emailOk, canNotify, guestOk,
     clearAttempt, editPhone, reset, book,
@@ -233,7 +234,8 @@ export function useStaffBookingForm(channel: StaffChannel, idPrefix: string) {
 export type StaffBookingForm = ReturnType<typeof useStaffBookingForm>
 
 /** Namn, telefon, e-post, anteckning och bekräftelse. Felrutan och knapparna står i formuläret efter. */
-export function StaffGuestFields({ form, channel, idPrefix }: { form: StaffBookingForm; channel: StaffChannel; idPrefix: string }) {
+export function StaffGuestFields({ form }: { form: StaffBookingForm }) {
+  const { channel, idPrefix } = form
   return (
     <>
       <div className="form-field">
@@ -277,7 +279,7 @@ export function StaffGuestFields({ form, channel, idPrefix }: { form: StaffBooki
 }
 
 /** Felrutan under formuläret, med Försök igen när allt annat är ifyllt. */
-export function StaffBookingError({ form, idPrefix, valid, retry }: { form: StaffBookingForm; idPrefix: string; valid: boolean; retry: (waive: boolean) => void }) {
+export function StaffBookingError({ form, valid, retry }: { form: StaffBookingForm; valid: boolean; retry: (waive: boolean) => void }) {
   if (!form.error) return null
-  return <ErrorNote id={`${idPrefix}-error`} text={form.error} onRetry={valid ? () => retry(form.lastWaive) : undefined} />
+  return <ErrorNote id={`${form.idPrefix}-error`} text={form.error} onRetry={valid ? () => retry(form.lastWaive) : undefined} />
 }

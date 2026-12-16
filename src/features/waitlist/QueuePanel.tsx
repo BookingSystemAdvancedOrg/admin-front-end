@@ -5,7 +5,7 @@ import { errorText, focusErrorField } from '../../shared/errors'
 import { ErrorNote } from '../../shared/ErrorNote'
 import { SkelCard } from '../../shared/Skeleton'
 import { useTables } from '../../shared/tables'
-import { currentLocation, useTenant } from '../../shared/tenant'
+import { useTenant } from '../../shared/tenant'
 import { TableLinks } from '../../shared/TableLinks'
 import { SlotTablePicker, type SlotValue } from '../bokningar/SlotTablePicker'
 import { clockLabel } from '../bokningar/bookingsApi'
@@ -27,7 +27,7 @@ import './waitlist.css'
 
 /** Bokningar > Kö: dagens kö, förslag när ett bord är ledigt, erbjud, placera och ta bort. */
 export default function QueuePanel({ locationId, date }: { locationId: string; date: string }) {
-  const timezone = currentLocation(useTenant())?.timezone
+  const timezone = useTenant().tenant?.locations.find((l) => l.locationId === locationId)?.timezone
   const [queue, setQueue] = useState<Queue | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
   const [picking, setPicking] = useState<{ entry: Entry; mode: 'offer' | 'seat' } | null>(null)
@@ -90,7 +90,7 @@ export default function QueuePanel({ locationId, date }: { locationId: string; d
             Erbjud bord
           </Button>
         }>
-          {where(first.tableIds)} är ledigt för {firstEntry.name}, {firstEntry.partySize} pers
+          {where(first.tableIds)} är ledigt för {firstEntry.name}, {firstEntry.partySize} pers.
         </Bar>
       ) : null}
       {open.length === 0 ? <p className="admin-empty">Ingen i kö.</p> : (

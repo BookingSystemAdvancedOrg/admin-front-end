@@ -1,6 +1,6 @@
 import { BOOQY_FAULT, errorText as commonError } from '../../shared/errors'
 import { apiFetch, ApiError } from '../../shared/api'
-import { dedupe } from '../../shared/live'
+import { dedupe, forgetInflight } from '../../shared/live'
 import type { BookingTimeRules } from './bookingTime'
 
 /**
@@ -329,6 +329,19 @@ export function createLocation(input: LocationCreateRequest): Promise<Location> 
   )
 }
 
+/**
+ * En skrivning gör en pågående läsning gammal: glöm den före och efter, så en
+ * läsning efter sparandet aldrig delar ett svar från före det.
+ */
+async function afterWrite<T>(locationId: string, write: () => Promise<T>): Promise<T> {
+  forgetInflight(`location:${locationId}`)
+  try {
+    return await write()
+  } finally {
+    forgetInflight(`location:${locationId}`)
+  }
+}
+
 /** Samtidiga läsningar av samma plats (flera kort på inställningssidan) blir ett anrop. */
 export function getLocation(locationId: string): Promise<Location> {
   return dedupe(`location:${locationId}`, () =>
@@ -355,11 +368,13 @@ export function updateLocation(
   locationId: string,
   updates: LocationUpdate,
 ): Promise<Location> {
-  return call(() =>
-    apiFetch<Location>(`/locations/${encodeURIComponent(locationId)}`, {
-      method: 'PUT',
-      body: JSON.stringify(updates),
-    }),
+  return afterWrite(locationId, () =>
+    call(() =>
+      apiFetch<Location>(`/locations/${encodeURIComponent(locationId)}`, {
+        method: 'PUT',
+        body: JSON.stringify(updates),
+      }),
+    ),
   )
 }
 

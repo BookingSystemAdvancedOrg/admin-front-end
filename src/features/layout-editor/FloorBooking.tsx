@@ -4,7 +4,8 @@ import { AdminTopbar } from '../../shared/AdminTopbar'
 import { Loading } from '../../shared/Loading'
 import { currentLocation, useTenant } from '../../shared/tenant'
 import { tablesText, tableTitle } from '../../shared/tables'
-import { ChannelPicker, radioGroupKeys, radioTabIndex } from '../bokningar/ChannelPicker'
+import { ChannelPicker } from '../bokningar/ChannelPicker'
+import { radioGroupKeys, radioTabIndex } from '../bokningar/radioGroup'
 import type { StaffChannel } from '../bokningar/ChannelPicker'
 import {
   cardDeadline,
@@ -472,7 +473,7 @@ export function FloorBooking({
                                 type="button"
                                 role="radio"
                                 aria-checked={chosenTime === time}
-                                tabIndex={radioTabIndex(chosenTime === time, Boolean(chosenTime), i)}
+                                tabIndex={radioTabIndex(chosenTime === time, times.includes(chosenTime), i)}
                                 className={`table-chip time-chip${chosenTime === time ? ' selected' : ''}`}
                                 onClick={() => {
                                   setStartTime(time)
@@ -486,8 +487,8 @@ export function FloorBooking({
                         )}
                       </fieldset>
                     )}
-                    <StaffGuestFields form={form} channel={channel} idPrefix="fb" />
-                    <StaffBookingError form={form} idPrefix="fb" valid={valid} retry={(waive) => void book(waive)} />
+                    <StaffGuestFields form={form} />
+                    <StaffBookingError form={form} valid={valid} retry={(waive) => void book(waive)} />
                     <div className={`modal-actions${noCard ? ' has-no-card' : ''}`}>
                       <button
                         type="button"

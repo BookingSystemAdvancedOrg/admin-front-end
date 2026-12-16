@@ -259,8 +259,8 @@ export function SpecialDaysCard({
                       )}
                     </div>
                     {dates.some((date) => countFailed.has(date)) && (
-                      <p className="form-error">
-                        Bokningarna {dates.length > 1 ? 'de dagarna' : 'den dagen'} gick inte att räkna. Kolla under Bokningar innan du stänger.
+                      <p className={d.kind === 'closed_hours' ? 'field-hint' : 'form-error'}>
+                        Bokningarna {dates.length > 1 ? 'de dagarna' : 'den dagen'} gick inte att räkna. Kolla under Bokningar innan du {d.kind === 'closed_hours' ? 'ändrar tiderna' : 'stänger'}.
                       </p>
                     )}
                     {count > 0 && (

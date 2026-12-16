@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { ApiError } from '../../shared/api'
 import { errorInfo } from '../../shared/errors'
-import { campaignSlug, cleanTemplate, errorText, percent, templateErrors, trackedLink, offerState, stockholmDay } from './marketingApi'
+import { campaignSlug, cleanTemplate, discountErrors, errorText, templateTexts, percent, templateErrors, trackedLink, offerState, stockholmDay } from './marketingApi'
 import type { TemplateInput } from './marketingApi'
 
 const base: TemplateInput = {
@@ -112,5 +112,27 @@ describe('offerState', () => {
 
   it('takes the day in Sweden, not in UTC', () => {
     expect(stockholmDay(new Date('2026-12-05T23:30:00Z'))).toBe('2026-12-06')
+  })
+})
+
+describe('campaign discount', () => {
+  const d = { percent: 15, minOrderOre: 20000, validDays: 30 }
+
+  it('accepts the same or no percent in the texts', () => {
+    expect(discountErrors(d, ['Hej', '15 % till dig', 'Boka bord'])).toEqual([])
+  })
+
+  it('refuses another percent and a minimum outside the range', () => {
+    expect(discountErrors(d, ['Spara 30%'])[0]).toMatch(/30 % men rabattkoden ger 15 %/)
+    expect(discountErrors({ ...d, minOrderOre: 600000 }, [])[0]).toMatch(/Minsta beställning/)
+  })
+
+  it('reads the subject (or the template one when empty), headings, texts and buttons', () => {
+    const t = { subject: 'Mallens ämne', blocks: [
+      { type: 'heading' as const, text: 'Rubrik' }, { type: 'divider' as const },
+      { type: 'button' as const, label: 'Boka', destination: 'book' as const },
+    ] }
+    expect(templateTexts(' ', t)).toEqual(['Mallens ämne', 'Rubrik', 'Boka'])
+    expect(templateTexts('Eget', t)[0]).toBe('Eget')
   })
 })

@@ -1,5 +1,7 @@
 import { errorText as commonError, errorCode, rememberError } from '../../shared/errors'
-import { API_BASE_URL, ApiError, apiFetch } from '../../shared/api'
+import { API_BASE_URL, ApiError, apiFetch as realFetch, isApiConfigured } from '../../shared/api'
+import type { ApiFetchOptions } from '../../shared/api'
+import { mockMarketing } from './marketingMock'
 import { getAccessToken } from '../auth/cognito'
 import type { FeatureKey } from '../../shared/contracts'
 
@@ -15,6 +17,15 @@ import type { FeatureKey } from '../../shared/contracts'
  *    skickas låses när ägaren trycker Skicka.
  *  - Mottagare: gäster som kryssat i "erbjudanden" när de bokade.
  */
+
+/** Utan API (VITE_API_BASE_URL osatt) svarar mallar och kampanjer från marketingMock. */
+function apiFetch<T>(path: string, options?: ApiFetchOptions): Promise<T> {
+  if (!isApiConfigured()) {
+    const mocked = mockMarketing(path, options)
+    if (mocked) return mocked as Promise<T>
+  }
+  return realFetch<T>(path, options)
+}
 
 // --- statistik ------------------------------------------------------------
 
@@ -349,6 +360,42 @@ export interface CampaignStats {
   guests: number
   orders: number
   revenueOre: number
+  /** Rabattkoder: skickade, inlösta, och vad de inlösta ordrarna omsatte och gav i rabatt. */
+  codes: number
+  codesRedeemed: number
+  codeRevenueOre: number
+  codeDiscountOre: number
+}
+
+/** En personlig, engångs rabattkod till varje mottagare (samma gränser som välkomsterbjudandet). */
+export interface CampaignDiscount {
+  percent: number
+  minOrderOre: number
+  validDays: number
+}
+
+export const DISCOUNT_PERCENTS = [5, 10, 15, 20, 25, 30, 40, 50]
+export const DISCOUNT_VALID_DAYS = [7, 14, 30, 60, 90]
+export const DEFAULT_DISCOUNT: CampaignDiscount = { percent: 10, minOrderOre: 0, validDays: 30 }
+
+export function discountErrors(d: CampaignDiscount, texts: string[]): string[] {
+  const out: string[] = []
+  if (!Number.isInteger(d.minOrderOre) || d.minOrderOre < 0 || d.minOrderOre > 500000) {
+    out.push('Minsta beställning ska vara 0 till 5 000 kr. Skriv till exempel 200.')
+  }
+  // Fel procentsiffra i mejlet vore vilseledande reklam (servern vägrar också).
+  for (const text of texts) {
+    for (const m of text.matchAll(/(\d{1,3})\s?%/g)) {
+      if (Number(m[1]) !== d.percent) out.push(`Mejlet säger ${m[1]} % men rabattkoden ger ${d.percent} %. Ändra texten eller rabatten.`)
+    }
+  }
+  return out
+}
+
+/** Texterna en gäst läser i en mall: ämnesrad, rubriker, texter och knappar. */
+export function templateTexts(subject: string, t: Pick<TemplateInput, 'subject' | 'blocks'> | undefined): string[] {
+  const blocks = (t?.blocks ?? []).flatMap((b) => (b.type === 'heading' || b.type === 'text' ? [b.text] : b.type === 'button' ? [b.label] : []))
+  return [subject.trim() || (t?.subject ?? ''), ...blocks]
 }
 
 export interface CampaignInput {
@@ -357,6 +404,8 @@ export interface CampaignInput {
   subject?: string | null
   /** Ett exporterat gästsegment (guestCrm) går också att välja som målgrupp. */
   audience: CampaignAudience
+  /** Utan rabattkod: null eller utelämnad. */
+  discount?: CampaignDiscount | null
 }
 
 export interface Campaign {
@@ -365,6 +414,7 @@ export interface Campaign {
   templateId: string
   subject: string | null
   audience: CampaignAudience
+  discount?: CampaignDiscount | null
   status: CampaignStatus
   scheduledAt: string | null
   startedAt: string | null
@@ -381,7 +431,13 @@ export async function listCampaigns(): Promise<Campaign[]> {
 
 function campaignBody(c: CampaignInput): string {
   const subject = c.subject?.trim()
-  return JSON.stringify({ name: c.name.trim(), templateId: c.templateId, audience: c.audience, ...(subject ? { subject } : {}) })
+  return JSON.stringify({
+    name: c.name.trim(),
+    templateId: c.templateId,
+    audience: c.audience,
+    ...(subject ? { subject } : {}),
+    ...(c.discount ? { discount: c.discount } : {}),
+  })
 }
 
 export function createCampaign(c: CampaignInput): Promise<Campaign> {
@@ -615,7 +671,7 @@ export function errorText(err: unknown, fallback: string): string {
 
 const MARKETING_FIELDS: Record<string, string> = {
   name: 'namnet', subject: 'ämnesraden', body: 'texten', templateId: 'mallen', audience: 'målgruppen',
-  sendAt: 'tiden för utskicket', percent: 'rabatten', validDays: 'giltighetstiden', email: 'e-postadressen',
+  sendAt: 'tiden för utskicket', percent: 'rabatten', minOrderOre: 'minsta beställningen', discount: 'rabattkoden', validDays: 'giltighetstiden', email: 'e-postadressen',
   heading: 'rubriken', buttonText: 'knapptexten', buttonUrl: 'knappens länk', imageUrl: 'bilden',
 }
 

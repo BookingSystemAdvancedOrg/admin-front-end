@@ -27,6 +27,16 @@ import type { RequestSummary } from '../../features/catering/cateringApi'
  *   står där ersätter dess rad.
  * - Nya läggs överst i den öppna rutan, aldrig två gånger. OK tömmer rutan;
  *   nästa nya öppnar en ny ruta.
+ * - En rad lämnar rutan så fort en lista visar att den inte väntar längre:
+ *   en förfrågan som nekats, fått en offert, granskats eller gått ut, en
+ *   ändringsönskan eller signatur vars version är besvarad, en beställning
+ *   som en kollega har påbörjat eller avbrutit. Samma regel som larmet
+ *   (isNew och id): det som larmade måste fortfarande vara det som väntar.
+ *   Saknas raden i listan står den kvar, utom när listan är komplett
+ *   (skalets lista med alla som kan larma): då väntar den inte längre.
+ *   Efter en omladdning kommer bara de tillbaka som fortfarande väntar.
+ *   En lista vars hämtning startade innan raden kom in i rutan tar aldrig
+ *   bort den: den kan vara äldre än larmet (ett sent svar).
  */
 
 /** Hur många sedda id:n som sparas (de äldsta faller bort först). */
@@ -125,6 +135,55 @@ export const CATERING_KIND: AlertKind<RequestSummary> = {
   group: (r) => r.requestId,
 }
 
+/** Vad en lista säger om rutan. */
+export interface ObserveOptions {
+  /**
+   * Listan har alla som kan larma (skalets hämtning av de väntande
+   * statusarna): en rad som saknas i den väntar inte längre. Annars (en sida
+   * som visar ett urval) står en rad som saknas kvar.
+   */
+  complete?: boolean
+  /**
+   * Rader som listan inte får ta bort: de kom in i rutan efter att den här
+   * hämtningen startade (store.ts), så listan kan vara äldre än larmet.
+   */
+  keep?: (id: string) => boolean
+}
+
+/** Gruppen (förfrågan) eller id:t: det som en rad i rutan följer i listan. */
+function keyOf<T>(kind: AlertKind<T>, item: T): string {
+  return kind.group ? kind.group(item) : kind.id(item)
+}
+
+/**
+ * Larmar raden fortfarande enligt listan? Ja om listan visar samma larm-id
+ * och det fortfarande är nytt (väntar på personalen). Saknas den i listan:
+ * ja, utom när listan är komplett.
+ */
+function stillAlerting<T>(kind: AlertKind<T>, id: string, current: T | undefined, complete: boolean): boolean {
+  if (current === undefined) return !complete
+  return kind.id(current) === id && kind.isNew(current)
+}
+
+/** Rutans rader som står kvar: de som fortfarande larmar, och de som listan är för gammal för att ta bort. */
+function keepOpen<T>(
+  kind: AlertKind<T>,
+  open: readonly T[],
+  latest: Map<string, T>,
+  complete: boolean,
+  keep?: (id: string) => boolean,
+): T[] {
+  return open.filter((row) => {
+    const id = kind.id(row)
+    return keep?.(id) === true || stillAlerting(kind, id, latest.get(keyOf(kind, row)), complete)
+  })
+}
+
+/** Det senaste objektet per grupp i listan. */
+function latestByKey<T>(kind: AlertKind<T>, items: readonly T[]): Map<string, T> {
+  return new Map(items.map((o) => [keyOf(kind, o), o]))
+}
+
 /**
  * En ny lista (dagens beställningar, eller cateringförfrågningarna, för
  * platsen). Returnerar det nya tillståndet och det som ska larma nu (tom =
@@ -135,6 +194,7 @@ export function observeKind<T>(
   state: AlertState<T>,
   locationId: string,
   items: readonly T[],
+  options: ObserveOptions = {},
 ): { state: AlertState<T>; added: T[] } {
   if (state.locationId !== locationId) {
     return {
@@ -152,24 +212,56 @@ export function observeKind<T>(
     nextSeen.push(id)
     if (kind.isNew(o)) added.push(o)
   }
-  const inBox = new Set(state.open.map(kind.id))
+  const complete = options.complete === true
+  const latest = latestByKey(kind, items)
+  // Rader som en kollega (eller du i en annan flik) redan har besvarat lämnar rutan.
+  const kept = keepOpen(kind, state.open, latest, complete, options.keep)
+  const inBox = new Set(kept.map(kind.id))
   const byId = new Map(items.map((o) => [kind.id(o), o]))
+  // Efter en omladdning: bara de som fortfarande väntar kommer tillbaka.
   const restored = state.restore
     .map((id) => byId.get(id))
-    .filter((o): o is T => o !== undefined && !inBox.has(kind.id(o)))
+    .filter((o): o is T => o !== undefined && !inBox.has(kind.id(o)) && stillAlerting(kind, kind.id(o), latest.get(keyOf(kind, o)), complete))
   const fresh = added.filter((o) => !inBox.has(kind.id(o))).sort(kind.order)
-  if (!fresh.length && !restored.length && !state.restore.length && nextSeen.length === state.seen.length) {
+  if (
+    !fresh.length && !restored.length && !state.restore.length && nextSeen.length === state.seen.length &&
+    kept.length === state.open.length
+  ) {
     return { state, added: [] }
   }
   return {
     state: {
       locationId,
       seen: cap(nextSeen),
-      open: newestPerGroup(kind, [...fresh, ...state.open, ...restored.sort(kind.order)]),
+      open: newestPerGroup(kind, [...fresh, ...kept, ...restored.sort(kind.order)]),
       restore: [],
     },
     added: fresh,
   }
+}
+
+/**
+ * Bara bort ur rutan: objekt som någon just har besvarat (förfrågningssidan
+ * efter Neka eller Skicka offert). Inga nya larm, inga sedda id:n, ingen
+ * facit, så en lista med ett enda objekt stör inget annat.
+ */
+export function settleKind<T>(
+  kind: AlertKind<T>,
+  state: AlertState<T>,
+  locationId: string,
+  items: readonly T[],
+  keep?: (id: string) => boolean,
+): AlertState<T> {
+  if (state.locationId !== locationId || (!state.open.length && !state.restore.length)) return state
+  const latest = latestByKey(kind, items)
+  const open = keepOpen(kind, state.open, latest, false, keep)
+  // Ett sparat id: gruppen är förfrågan före # (requestAlertId), eller id:t självt.
+  const restore = state.restore.filter((id) => {
+    const current = latest.get(kind.group ? id.split('#')[0] : id)
+    return stillAlerting(kind, id, current, false)
+  })
+  if (open.length === state.open.length && restore.length === state.restore.length) return state
+  return { ...state, open, restore }
 }
 
 /** Den första (nyaste) raden per grupp; utan grupp står alla kvar. */

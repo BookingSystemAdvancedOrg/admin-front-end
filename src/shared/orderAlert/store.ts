@@ -4,7 +4,7 @@ import type { RequestSummary } from '../../features/catering/cateringApi'
 import { CATERING_ALERT_KEY, CATERING_PINGED_KEY_PREFIX, ORDER_ALERT_KEY } from '../storageRegistry'
 import { onOrderAudioUnlocked, playOrderAlert } from './alertSound'
 import type { ChimeResult } from './alertSound'
-import { CATERING_KIND, EMPTY_ALERT, ORDER_KIND, acknowledge, fromStored, observeKind, toStored } from './queue'
+import { CATERING_KIND, EMPTY_ALERT, ORDER_KIND, acknowledge, fromStored, observeKind, settleKind, toStored } from './queue'
 import type { AlertKind, AlertState } from './queue'
 
 /**
@@ -50,6 +50,8 @@ interface Track<T> {
    * igen här). Utan den larmar varje flik för sig.
    */
   claim?: (locationId: string, ids: readonly string[]) => Set<string>
+  /** När varje rad i rutan kom in (Date.now): en lista som hämtades före det tar inte bort raden. */
+  addedAt: Map<string, number>
 }
 
 /** Ett id som en annan flik larmade om för så här länge sedan larmar inte igen. */
@@ -92,10 +94,10 @@ function claimAcrossTabs(locationId: string, ids: readonly string[]): Set<string
 }
 
 const orders: Track<Order> = {
-  name: 'orders', kind: ORDER_KIND, storageKey: ORDER_ALERT_KEY, state: null, savedAt: 0, scope: undefined,
+  name: 'orders', kind: ORDER_KIND, storageKey: ORDER_ALERT_KEY, state: null, savedAt: 0, scope: undefined, addedAt: new Map(),
 }
 const catering: Track<RequestSummary> = {
-  name: 'catering', kind: CATERING_KIND, storageKey: CATERING_ALERT_KEY, state: null, savedAt: 0, scope: undefined, claim: claimAcrossTabs,
+  name: 'catering', kind: CATERING_KIND, storageKey: CATERING_ALERT_KEY, state: null, savedAt: 0, scope: undefined, claim: claimAcrossTabs, addedAt: new Map(),
 }
 
 let snapshot: AlertSnapshot = EMPTY_SNAPSHOT
@@ -191,11 +193,57 @@ function openOf(t: Track<unknown>): Partial<AlertSnapshot> {
     : { requests: catering.state?.open ?? [] }
 }
 
-function feed<T>(t: Track<T>, locationId: string, items: readonly T[], from: FeedSource): void {
-  if (!locationId || t.scope === null || (t.scope !== undefined && t.scope !== locationId)) return
+function inScope(t: Track<unknown>, locationId: string): boolean {
+  return Boolean(locationId) && t.scope !== null && (t.scope === undefined || t.scope === locationId)
+}
+
+/** Rutan efter ett nytt tillstånd utan nya larm: rader som försvann, och stängd utan ljud om den blev tom. */
+function publishQuiet<T>(t: Track<T>, before: AlertState<T>): void {
+  const open = openOf(t as Track<unknown>)
+  const now = new Set((t.state?.open ?? []).map(t.kind.id))
+  const gone = new Set(before.open.map(t.kind.id).filter((id) => !now.has(id)))
+  publish({ ...open, ...(gone.size ? { latest: snapshot.latest.filter((id) => !gone.has(id)) } : {}) })
+  if (openCount() === 0) {
+    owed = false
+    setMuted(false)
+    publish({ latest: [] })
+  }
+}
+
+/** Vad en hämtning säger om listan den matar. */
+export interface FeedOptions {
+  /** Listan har alla som kan larma (se ObserveOptions i queue.ts). */
+  complete?: boolean
+  /**
+   * När hämtningen startade (Date.now före anropet). En rad som kom in i
+   * rutan efter det står kvar: svaret kan vara äldre än larmet. Saknas =
+   * listan är färsk.
+   */
+  startedAt?: number
+}
+
+/** Raderna som en lista som hämtades vid `startedAt` inte får ta bort. */
+function keepSince(t: Track<unknown>, startedAt: number | undefined): ((id: string) => boolean) | undefined {
+  if (startedAt === undefined) return undefined
+  return (id) => (t.addedAt.get(id) ?? -Infinity) >= startedAt
+}
+
+/** Kom-in-tiderna följer rutan: nya rader får nu, rader som gick bort glöms. */
+function trackAdded<T>(t: Track<T>, next: AlertState<T>): void {
+  const now = Date.now()
+  const ids = new Set(next.open.map(t.kind.id))
+  for (const id of [...t.addedAt.keys()]) if (!ids.has(id)) t.addedAt.delete(id)
+  for (const id of ids) if (!t.addedAt.has(id)) t.addedAt.set(id, now)
+}
+
+function feed<T>(t: Track<T>, locationId: string, items: readonly T[], from: FeedSource, options: FeedOptions = {}): void {
+  if (!inScope(t as Track<unknown>, locationId)) return
   if (from === 'page') fedAt.set(`${t.name}:${locationId}`, Date.now())
   const before = current(t)
-  const observed = observeKind(t.kind, before, locationId, items)
+  const observed = observeKind(t.kind, before, locationId, items, {
+    complete: options.complete,
+    keep: keepSince(t as Track<unknown>, options.startedAt),
+  })
   let next = observed.state
   let added = observed.added
   const taken = t.claim && added.length ? t.claim(locationId, added.map(t.kind.id)) : null
@@ -209,15 +257,14 @@ function feed<T>(t: Track<T>, locationId: string, items: readonly T[], from: Fee
     return
   }
   t.state = next
+  trackAdded(t, next)
   persist(t, next)
-  const open = openOf(t as Track<unknown>)
   if (added.length) {
     const ids = added.map(t.kind.id)
-    publish({ ...open, rev: snapshot.rev + 1, latest: chimeTick !== null ? [...ids, ...snapshot.latest] : ids })
+    publish({ ...openOf(t as Track<unknown>), rev: snapshot.rev + 1, latest: chimeTick !== null ? [...ids, ...snapshot.latest] : ids })
     chime(t.name)
   } else {
-    publish({ ...open })
-    if (openCount() === 0) publish({ latest: [] })
+    publishQuiet(t, before)
   }
 }
 
@@ -225,13 +272,38 @@ function feed<T>(t: Track<T>, locationId: string, items: readonly T[], from: Fee
  * Dagens beställningar för platsen, från vilken hämtning som helst.
  * Larmar (ljud och ruta) för de som är nya för den här fliken.
  */
-export function feedOrders(locationId: string, list: readonly Order[], from: FeedSource = 'page'): void {
-  feed(orders, locationId, list, from)
+export function feedOrders(locationId: string, list: readonly Order[], from: FeedSource = 'page', options?: FeedOptions): void {
+  feed(orders, locationId, list, from, options)
 }
 
-/** Cateringförfrågningarna för platsen, från vilken hämtning som helst. */
-export function feedCatering(locationId: string, list: readonly RequestSummary[], from: FeedSource = 'page'): void {
-  feed(catering, locationId, list, from)
+/**
+ * Cateringförfrågningarna för platsen, från vilken hämtning som helst.
+ * `complete`: listan har alla som kan larma (skalets hämtning av de väntande
+ * statusarna), så en rad i rutan som saknas i den är besvarad och försvinner.
+ */
+export function feedCatering(
+  locationId: string,
+  list: readonly RequestSummary[],
+  from: FeedSource = 'page',
+  options?: FeedOptions,
+): void {
+  feed(catering, locationId, list, from, options)
+}
+
+/**
+ * Förfrågningssidan, efter varje hämtning (även efter Neka och Skicka
+ * offert): är förfrågan inte längre ny försvinner dess rad ur rutan direkt,
+ * utan att vänta på skalets nästa koll. Lägger aldrig till något.
+ */
+export function settleCatering(locationId: string, list: readonly RequestSummary[], startedAt?: number): void {
+  if (!inScope(catering as Track<unknown>, locationId)) return
+  const before = current(catering)
+  const next = settleKind(catering.kind, before, locationId, list, keepSince(catering as Track<unknown>, startedAt))
+  if (next === before) return
+  catering.state = next
+  trackAdded(catering, next)
+  persist(catering, next)
+  publishQuiet(catering, before)
 }
 
 /** Skalets hämtning i dedupe (shared/live): två väckningar samtidigt blir ett anrop. */
@@ -249,6 +321,7 @@ function setScope<T>(t: Track<T>, locationId: string | null): void {
   const now = current(t)
   if (now.locationId !== locationId && (now.open.length || now.restore.length)) {
     t.state = acknowledge(now)
+    t.addedAt.clear()
     persist(t, t.state)
     publish({ ...openOf(t as Track<unknown>) })
     if (openCount() === 0) {
@@ -286,6 +359,7 @@ export function pageFedCateringAt(locationId: string): number {
 function clearTrack(t: Track<unknown>): void {
   const before = current(t)
   const next = acknowledge(before)
+  t.addedAt.clear()
   if (next !== before) {
     t.state = next
     persist(t, next)
@@ -346,6 +420,7 @@ export function forgetOrderAlerts(): void {
     t.state = null
     t.scope = undefined
     t.savedAt = 0
+    t.addedAt.clear()
     try {
       sessionStorage.removeItem(t.storageKey)
     } catch {

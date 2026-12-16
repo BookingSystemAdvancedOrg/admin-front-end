@@ -121,6 +121,24 @@ describe('OrderAlertDialog', () => {
     expect(onOpen).not.toHaveBeenCalled()
   })
 
+  it('a row that leaves re-arms the tap guard and moves focus from it to OK', () => {
+    let now = 1000
+    const clockSpy = vi.spyOn(performance, 'now').mockImplementation(() => now)
+    const onOpen = vi.fn()
+    const { rerender } = render(<OrderAlertDialog {...props} guardMs={600} onOpen={onOpen} orders={[order(2), order(1)]} />)
+    now = 5000
+    screen.getByRole('button', { name: /^Öppna #2/ }).focus()
+    // #2 besvarades på annat håll: #1 flyttar upp under ett tryck som var på väg.
+    rerender(<OrderAlertDialog {...props} guardMs={600} onOpen={onOpen} orders={[order(1)]} />)
+    expect(screen.getByRole('button', { name: 'OK' })).toHaveFocus()
+    fireEvent.click(screen.getByRole('button', { name: /^Öppna #1/ }), { detail: 1 })
+    expect(onOpen).not.toHaveBeenCalled()
+    now = 6000
+    fireEvent.click(screen.getByRole('button', { name: /^Öppna #1/ }), { detail: 1 })
+    expect(onOpen).toHaveBeenCalledWith('order-1')
+    clockSpy.mockRestore()
+  })
+
   it('describes the newest order for screen readers', () => {
     render(<OrderAlertDialog {...props} orders={[order(2), order(1)]} />)
     expect(screen.getByRole('alertdialog')).toHaveAccessibleDescription(/^Senaste #2, Gäst 2, \d\d:\d\d, 355 kr, allergi$/)

@@ -154,9 +154,10 @@ export default function BestallningarPage() {
   const refresh = useCallback(async () => {
     if (!locationId) return
     try {
+      const startedAt = Date.now()
       const list = await listOrders(locationId)
       // Larmet (ljud och rutan Ny beställning) matas med samma lista; skalet hämtar inget medan sidan gör det.
-      feedOrders(locationId, list.orders)
+      feedOrders(locationId, list.orders, 'page', { startedAt })
       const ids = new Set(list.orders.map((o) => o.orderId))
       if (seen.current) {
         const added = list.orders.filter((o) => !seen.current!.has(o.orderId))

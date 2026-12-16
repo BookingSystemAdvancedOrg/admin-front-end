@@ -169,8 +169,10 @@ export default function OversiktPage() {
   }
   const { labelsFor } = useBookingLabels(sample ? null : locationId, data.today ?? [])
 
-  const fetchOverview = useCallback((locationId: string): Promise<OverviewData> =>
-    Promise.all([
+  const fetchOverview = useCallback((locationId: string): Promise<OverviewData> => {
+    // När hämtningen startade: ett svar som är äldre än ett larm tar inte bort dess rad.
+    const startedAt = Date.now()
+    return Promise.all([
       orNull(getLocation(locationId)),
       // Kom igång: servern avgör (samma regel som Booqy Console), bara för ägaren.
       isOwner ? orNull(getSetup()) : Promise.resolve(null),
@@ -181,8 +183,8 @@ export default function OversiktPage() {
       hasOrdering ? orNull(getPrintStatus(locationId)) : Promise.resolve(null),
     ]).then(([loc, setup, today, orders, catering, lastWeek, print]) => {
       // Samma lista som beställningslarmet: det som syns här larmar också (shared/orderAlert).
-      if (orders) feedOrders(locationId, orders.orders, 'other')
-      if (catering) feedCatering(locationId, catering, 'other')
+      if (orders) feedOrders(locationId, orders.orders, 'other', { startedAt })
+      if (catering) feedCatering(locationId, catering, 'other', { startedAt })
       return {
         forLocation: locationId,
         location: loc,
@@ -193,7 +195,8 @@ export default function OversiktPage() {
         catering,
         print,
       }
-    }),
+    })
+  },
   [isOwner, support, timezoneSetting, seeBookings, hasOrdering, hasCatering])
 
   useEffect(() => {

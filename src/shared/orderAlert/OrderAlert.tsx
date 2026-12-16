@@ -209,6 +209,18 @@ export function OrderAlertDialog({
 
   const list = entries(orders, requests)
   const count = list.length
+
+  // En rad gick bort (besvarad på annat håll): raderna under flyttar upp, så
+  // ett tryck som var på väg räknas inte, och fokus på raden går till OK.
+  const prevCount = useRef(count)
+  useLayoutEffect(() => {
+    const dropped = count < prevCount.current
+    prevCount.current = count
+    if (!dropped) return
+    armedAt.current = performance.now()
+    const box = boxRef.current
+    if (box && !box.contains(document.activeElement)) okRef.current?.focus({ preventScroll: true })
+  }, [count])
   const onlyRequests = orders.length === 0
   const onlyChanges = onlyRequests && requests.every(isChangeRequest)
   const onlySigned = onlyRequests && requests.every(isCustomerSigned)

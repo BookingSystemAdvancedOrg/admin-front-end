@@ -1,7 +1,7 @@
 import { canOpen } from '../../shared/access'
 import { errorText } from '../../shared/errors'
 import { useEffect, useRef, useState } from 'react'
-import { dedupe, sameData, useLiveRefresh } from '../../shared/live'
+import { sameData, useLiveRefresh } from '../../shared/live'
 import { ChangedNote } from '../../shared/ChangedNote'
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../auth/useAuth'
@@ -255,7 +255,7 @@ export default function InstallningarPage() {
   const [drift, setDrift] = useState<Partial<LocationCreateRequest>>({})
   useLiveRefresh(async () => {
     if (!locationId || !savedLocation) return
-    const loc = await dedupe(`location:${locationId}`, () => getLocation(locationId))
+    const loc = await getLocation(locationId)
     setLocExtra((prev) => (sameData(prev, { guarantee: loc.guarantee, ordering: loc.ordering }) ? prev : { guarantee: loc.guarantee, ordering: loc.ordering }))
     const next: LocationCreateRequest = {
       name: loc.name, address: loc.address, email: loc.email ?? '', phoneNumber: loc.phoneNumber ?? '', timezone: loc.timezone,

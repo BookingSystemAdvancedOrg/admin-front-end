@@ -1,5 +1,5 @@
 import { ChangedNote } from '../../shared/ChangedNote'
-import { dedupe, useLiveForm } from '../../shared/live'
+import { useLiveForm } from '../../shared/live'
 import { errorText } from '../../shared/errors'
 import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
@@ -91,7 +91,7 @@ export function CancellationPolicyCard({
   // har du börjat ändra står ditt kvar med en rad om det andra.
   const live = useLiveForm<GuaranteePolicy | null, FormState>({
     enabled: Boolean(locationId) && !loading && !busy,
-    fetch: async () => (await dedupe(`location:${locationId}`, () => getLocation(locationId as string))).guarantee ?? null,
+    fetch: async () => (await getLocation(locationId as string)).guarantee ?? null,
     saved,
     form,
     toForm: (s) => toForm(s ?? DEFAULTS),

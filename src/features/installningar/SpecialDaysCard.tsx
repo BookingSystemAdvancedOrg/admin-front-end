@@ -47,9 +47,10 @@ import { useDirtyForm } from '../../shared/dirtyForm'
  * listan sparas.
  */
 
-/** Antal aktiva bokningar per datum (bara datum inom bokningshorisonten). */
-function useBookingCounts(locationId: string | null, dates: string[]): Record<string, number> {
+/** Antal aktiva bokningar per datum (bara datum inom bokningshorisonten), och de datum som inte gick att räkna. */
+function useBookingCounts(locationId: string | null, dates: string[]): { counts: Record<string, number>; failed: Set<string> } {
   const [counts, setCounts] = useState<Record<string, number>>({})
+  const [failed, setFailed] = useState<Set<string>>(new Set())
   const key = dates.join(',')
   useEffect(() => {
     if (!locationId || !key) return
@@ -60,15 +61,18 @@ function useBookingCounts(locationId: string | null, dates: string[]): Record<st
           if (cancelled) return
           const active = items.filter((r) => ACTIVE_STATUSES.includes(r.status)).length
           setCounts((prev) => ({ ...prev, [date]: active }))
+          setFailed((prev) => (prev.has(date) ? new Set([...prev].filter((d) => d !== date)) : prev))
         },
-        () => {},
+        () => {
+          if (!cancelled) setFailed((prev) => new Set(prev).add(date))
+        },
       )
     }
     return () => {
       cancelled = true
     }
   }, [locationId, key])
-  return counts
+  return { counts, failed }
 }
 
 export function SpecialDaysCard({
@@ -107,7 +111,7 @@ export function SpecialDaysCard({
 
   const upcoming = days.filter((d) => d.date >= today)
   const horizon = addDays(today, BOOKING_HORIZON_DAYS)
-  const counts = useBookingCounts(
+  const { counts, failed: countFailed } = useBookingCounts(
     bookings ? locationId : null,
     upcoming.filter((d) => d.kind !== 'no_online' && d.date <= horizon).map((d) => d.date),
   )
@@ -254,6 +258,11 @@ export function SpecialDaysCard({
                         </button>
                       )}
                     </div>
+                    {dates.some((date) => countFailed.has(date)) && (
+                      <p className="form-error">
+                        Bokningarna {dates.length > 1 ? 'de dagarna' : 'den dagen'} gick inte att räkna. Kolla under Bokningar innan du stänger.
+                      </p>
+                    )}
                     {count > 0 && (
                       <p className={d.kind === 'closed_hours' ? 'field-hint' : 'form-error'}>
                         {count} {count === 1 ? 'bokning finns' : 'bokningar finns'} {dates.length > 1 ? 'de dagarna' : 'den dagen'} -{' '}

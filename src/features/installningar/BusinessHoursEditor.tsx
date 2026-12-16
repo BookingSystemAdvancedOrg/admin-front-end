@@ -8,6 +8,24 @@ const NEXT_DAY: Record<Weekday, Weekday> = {
   friday: 'saturday', saturday: 'sunday', sunday: 'monday',
 }
 
+const clock = (minutes: number) =>
+  `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`
+
+/**
+ * Nästa intervall på en dag: 11-22 på en tom dag, annars efter det sista
+ * (3 timmar efter stängning, 4 timmar långt, högst 23:59) så att det inte
+ * överlappar direkt. Efter ett pass över midnatt: 17-22.
+ */
+export function nextInterval(existing: BusinessHoursInterval[]): BusinessHoursInterval {
+  const last = existing[existing.length - 1]
+  if (!last) return { opensAt: '11:00', closesAt: '22:00' }
+  const opens = Number(last.opensAt.slice(0, 2)) * 60 + Number(last.opensAt.slice(3, 5))
+  const closes = Number(last.closesAt.slice(0, 2)) * 60 + Number(last.closesAt.slice(3, 5))
+  if (closes <= opens) return { opensAt: '17:00', closesAt: '22:00' }
+  const start = Math.min(closes + 180, 23 * 60)
+  return { opensAt: clock(start), closesAt: clock(Math.min(start + 240, 23 * 60 + 59)) }
+}
+
 /**
  * Redigerbara öppettider per veckodag, en-till-en mot Location-schemat
  * businessHours (alla sju dagar, 0+ tidsintervall per dag - tom lista = stängt).
@@ -26,7 +44,7 @@ export function BusinessHoursEditor({
   }
 
   function addInterval(day: Weekday) {
-    updateDay(day, [...value[day], { opensAt: '11:00', closesAt: '22:00' }])
+    updateDay(day, [...value[day], nextInterval(value[day])])
   }
 
   function removeInterval(day: Weekday, index: number) {

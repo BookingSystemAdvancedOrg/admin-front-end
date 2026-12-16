@@ -1,13 +1,14 @@
 import { BOOQY_FAULT, errorText as commonError } from '../../shared/errors'
 import { apiFetch, ApiError } from '../../shared/api'
+import { dedupe } from '../../shared/live'
 import type { BookingTimeRules } from './bookingTime'
 
 /**
  * Klient mot backendens /locations-endpoints (create-location/get-location).
- * Speglar valideringen i functions/create-location/app.py (dev-grenen):
+ * Speglar valideringen i functions/create-location/app.py:
  * alla sju veckodagar krävs, en stängningstid före öppningstiden betyder
  * efter midnatt, intervall får inte överlappa, bookingDurationHours > 0, gracePeriodHours >= 0, email/
- * phoneNumber krävs vid skapande (se openapi.yaml på localhost:8081).
+ * phoneNumber krävs vid skapande.
  *
  * `PUT /locations/{id}` är trots verbet en PARTIELL uppdatering: minst ett
  * fält krävs, och skickas `businessHours` måste alla sju veckodagar vara med.
@@ -255,7 +256,6 @@ function toFriendlyLocationError(err: unknown): Error {
     return err instanceof Error ? err : new Error('Något gick fel hos Booqy. Försök igen om en stund.')
   }
 
-  console.error(`[Locations] ${err.status}: ${err.message}`)
   // offline, utloggad, pausat konto, för många försök: samma text överallt
   if (err.status === 0 || err.status === 429 || (err.status === 403 && err.code !== 'forbidden')) {
     return new ApiError(err.status, commonError(err), { code: err.code })
@@ -329,9 +329,10 @@ export function createLocation(input: LocationCreateRequest): Promise<Location> 
   )
 }
 
+/** Samtidiga läsningar av samma plats (flera kort på inställningssidan) blir ett anrop. */
 export function getLocation(locationId: string): Promise<Location> {
-  return call(() =>
-    apiFetch<Location>(`/locations/${encodeURIComponent(locationId)}`),
+  return dedupe(`location:${locationId}`, () =>
+    call(() => apiFetch<Location>(`/locations/${encodeURIComponent(locationId)}`)),
   )
 }
 

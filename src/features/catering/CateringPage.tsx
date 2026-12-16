@@ -61,12 +61,13 @@ export default function CateringPage() {
   useEffect(() => {
     if (!locationId) return
     let cancelled = false
+    const startedAt = Date.now()
     listRequests(locationId)
       .then((r) => {
         if (cancelled) return
         setRows(r)
         // Samma lista som larmet (ljud och rutan Ny cateringförfrågan): skalet hämtar inget medan sidan gör det.
-        feedCatering(locationId, r)
+        feedCatering(locationId, r, 'page', { startedAt })
       })
       .catch(() => !cancelled && setError(true))
     return () => {
@@ -76,9 +77,10 @@ export default function CateringPage() {
   // Levande: nya förfrågningar och ändringar från kollegor syns av sig själva.
   useLiveRefresh(async () => {
     if (!locationId) return
+    const startedAt = Date.now()
     const r = await listRequests(locationId)
     setRows(r)
-    feedCatering(locationId, r)
+    feedCatering(locationId, r, 'page', { startedAt })
     setError(false)
   }, { enabled: Boolean(locationId) })
 

@@ -5,6 +5,7 @@ import { ChangedNote } from '../../shared/ChangedNote'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { AdminTopbar } from '../../shared/AdminTopbar'
 import { useTenant } from '../../shared/tenant'
+import { settleCatering } from '../../shared/orderAlert/store'
 import { SupportCateringRequest } from './SupportCateringRequest'
 import {
   EQUIPMENT_RETURN_LABEL,
@@ -207,7 +208,11 @@ function OwnerCateringRequestPage() {
 
   const load = useCallback(async () => {
     try {
+      const startedAt = Date.now()
       const r = await getRequest(locationId, requestId)
+      // Nekad, offert skickad eller granskad: raden i larmrutan går bort direkt
+      // (inte en rad som larmade medan hämtningen pågick).
+      settleCatering(locationId, [r], startedAt)
       setRequest(r)
       setOffer(offerFromRequest(r))
       setOfferBase(r)
@@ -219,9 +224,11 @@ function OwnerCateringRequestPage() {
 
   useEffect(() => {
     let active = true
+    const startedAt = Date.now()
     getRequest(locationId, requestId).then(
       (r) => {
         if (!active) return
+        settleCatering(locationId, [r], startedAt)
         setRequest(r)
         setOffer(offerFromRequest(r))
         setOfferBase(r)
@@ -246,7 +253,9 @@ function OwnerCateringRequestPage() {
     offerRef.current = offer
   })
   useLiveRefresh(async () => {
+    const startedAt = Date.now()
     const r = await getRequest(locationId, requestId)
+    settleCatering(locationId, [r], startedAt)
     const prev = requestRef.current
     const draft = offerRef.current
     if (!prev || !draft || sameData(draft, offerFromRequest(prev))) {
@@ -274,11 +283,13 @@ function OwnerCateringRequestPage() {
     setNotice(r && (customerFirst(r) || r.status === 'signed') ? 'Klart. Avtalet är bindande.'
       : 'Signerad. Nu kan ni skicka offerten till kunden.')
     if (r) {
+      // Signerad: raden "Kunden har signerat" går bort ur larmrutan direkt.
+      settleCatering(locationId, [r])
       setRequest(r)
       setOffer(offerFromRequest(r))
       setOfferBase(r)
     } else void load()
-  }, [load])
+  }, [load, locationId])
 
   async function openDocument(docId: 'offer' | 'signed') {
     setError(null)

@@ -102,6 +102,14 @@ describe('order alert queue', () => {
     expect(later.added).toEqual([])
   })
 
+  it('an order a colleague started or cancelled leaves the box; one missing from a list stays', () => {
+    const open = run([[], [order(1), order(2), order(3)]]).state
+    expect(ids(open.open)).toEqual(['order-3', 'order-2', 'order-1'])
+    const { state, alerts } = run([[order(1, { status: 'preparing' }), order(2, { status: 'cancelled' })]], 'loc-1', open)
+    expect(alerts).toEqual([[]])
+    expect(ids(state.open)).toEqual(['order-3'])
+  })
+
   it('treats a location switch as a first list and closes the old box', () => {
     const a = run([[], [order(1)]]).state
     expect(a.open).toHaveLength(1)

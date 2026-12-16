@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { RequestSummary } from '../../features/catering/cateringApi'
-import { CATERING_KIND, EMPTY_ALERT, fromStored, observeKind, requestAlertAt, requestAlertId, toStored } from './queue'
+import { CATERING_KIND, EMPTY_ALERT, fromStored, observeKind, requestAlertAt, requestAlertId, settleKind, toStored } from './queue'
 import type { AlertState } from './queue'
 
 function req(n: number, extra: Partial<RequestSummary> = {}): RequestSummary {
@@ -113,5 +113,84 @@ describe('catering queue', () => {
     expect(again.state.open.map((r) => r.requestId)).toEqual(['req-3', 'req-2'])
     const stale = observeKind(CATERING_KIND, back, 'loc-1', [req(1), req(2)])
     expect(stale.added).toEqual([])
+  })
+
+  describe('rows leave the box once answered', () => {
+    const open = () => run([[req(9)], [req(9), req(1), req(2)]]).state
+    const ids = (state: AlertState<RequestSummary>) => state.open.map(requestAlertId)
+
+    it('a declined request leaves the open box, the other stays', () => {
+      const r = observeKind(CATERING_KIND, open(), 'loc-1', [req(9), req(1, { status: 'declined' }), req(2)])
+      expect(r.added).toEqual([])
+      expect(ids(r.state)).toEqual(['req-2'])
+    })
+
+    it('reviewed, offer sent, rejected, expired or cancelled: the box closes when none is left', () => {
+      for (const extra of [{ reviewedAt: 'x' }, { status: 'offer_sent' }, { status: 'rejected' }, { status: 'expired' }, { status: 'cancelled' }] as const) {
+        const r = observeKind(CATERING_KIND, open(), 'loc-1', [req(1, extra), req(2, extra)])
+        expect(r.added).toEqual([])
+        expect(r.state.open).toEqual([])
+      }
+    })
+
+    it('a change request or signature leaves once that version is answered', () => {
+      const change = req(1, { status: 'change_requested', reviewedAt: 'x', currentOfferVersion: 1, updatedAt: '2026-11-21T12:00:00Z' })
+      const boxed = run([[req(1, { status: 'offer_sent', reviewedAt: 'x', currentOfferVersion: 1 })], [change]]).state
+      expect(ids(boxed)).toEqual(['req-1#change-1'])
+      const answered = observeKind(CATERING_KIND, boxed, 'loc-1', [req(1, { status: 'offer_sent', reviewedAt: 'x', currentOfferVersion: 2 })])
+      expect(answered.state.open).toEqual([])
+      const signed = req(1, { status: 'customer_signed', reviewedAt: 'x', currentOfferVersion: 1, customerSignedAt: 'y' })
+      const boxedSigned = run([[req(1, { status: 'offer_sent', reviewedAt: 'x', currentOfferVersion: 1 })], [signed]]).state
+      expect(observeKind(CATERING_KIND, boxedSigned, 'loc-1', [{ ...signed, status: 'signed' }]).state.open).toEqual([])
+    })
+
+    it('still new rows stay, and the same list again changes nothing', () => {
+      const state = open()
+      const again = observeKind(CATERING_KIND, state, 'loc-1', [req(9), req(1), req(2)])
+      expect(again.state).toBe(state)
+    })
+
+    it('a request missing from a partial list stays; missing from a complete list leaves', () => {
+      const state = open()
+      expect(ids(observeKind(CATERING_KIND, state, 'loc-1', [req(2)]).state)).toEqual(['req-2', 'req-1'])
+      expect(observeKind(CATERING_KIND, state, 'loc-1', [req(2)]).state).toBe(state)
+      const complete = observeKind(CATERING_KIND, state, 'loc-1', [req(2)], { complete: true })
+      expect(ids(complete.state)).toEqual(['req-2'])
+    })
+
+    it('after a reload only requests still waiting come back', () => {
+      const now = Date.now()
+      const back = fromStored<RequestSummary>(toStored(open(), now, CATERING_KIND.id), now + 1000)
+      expect(back.restore).toEqual(['req-2', 'req-1'])
+      const r = observeKind(CATERING_KIND, back, 'loc-1', [req(9), req(1, { status: 'declined' }), req(2)])
+      expect(r.added).toEqual([])
+      expect(ids(r.state)).toEqual(['req-2'])
+      const none = observeKind(CATERING_KIND, back, 'loc-1', [req(9), req(1, { status: 'declined' }), req(2, { reviewedAt: 'x' })])
+      expect(none.state.open).toEqual([])
+      expect(none.state.restore).toEqual([])
+    })
+
+    it('a row the list is too old for stays (keep), in observe and settle', () => {
+      const state = open()
+      const keep = (id: string) => id === 'req-1'
+      const r = observeKind(CATERING_KIND, state, 'loc-1', [req(9), req(1, { status: 'declined' }), req(2, { status: 'declined' })], { keep })
+      expect(ids(r.state)).toEqual(['req-1'])
+      expect(ids(observeKind(CATERING_KIND, state, 'loc-1', [], { complete: true, keep }).state)).toEqual(['req-1'])
+      expect(ids(settleKind(CATERING_KIND, state, 'loc-1', [req(1, { status: 'declined' })], keep))).toEqual(['req-2', 'req-1'])
+    })
+
+    it('settle only removes: one answered request, nothing added or seen', () => {
+      const state = open()
+      const settled = settleKind(CATERING_KIND, state, 'loc-1', [req(1, { status: 'declined' })])
+      expect(ids(settled)).toEqual(['req-2'])
+      expect(settled.seen).toEqual(state.seen)
+      expect(settleKind(CATERING_KIND, state, 'loc-1', [req(1)])).toBe(state)
+      expect(settleKind(CATERING_KIND, state, 'loc-1', [req(5)])).toBe(state)
+      expect(settleKind(CATERING_KIND, state, 'loc-2', [req(1, { status: 'declined' })])).toBe(state)
+      // Sparat efter en omladdning: även återställningen glömmer den besvarade.
+      const now = Date.now()
+      const back = fromStored<RequestSummary>(toStored(state, now, CATERING_KIND.id), now + 1000)
+      expect(settleKind(CATERING_KIND, back, 'loc-1', [req(1, { status: 'declined' })]).restore).toEqual(['req-2'])
+    })
   })
 })

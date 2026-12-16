@@ -34,7 +34,7 @@ vi.mock('../auth/useAuth', () => ({ useAuth: () => ({ sub: 'support' }) }))
 vi.mock('../../shared/location', () => ({
   useLocationId: () => ({ locationId: 'loc-1', resolving: false, setLocationId: () => {} }),
 }))
-vi.mock('../../shared/orderAlert/store', () => ({ feedCatering: () => {} }))
+vi.mock('../../shared/orderAlert/store', () => ({ feedCatering: () => {}, settleCatering: () => {} }))
 
 // What the server sends to support: no money-named key at all.
 const REQ = {

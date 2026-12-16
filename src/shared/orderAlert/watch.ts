@@ -29,8 +29,10 @@ const ORDER_WATCH = {
   graceMs: PAGE_GRACE_MS,
   pageFedAt,
   fetchAndFeed: async (locationId: string) => {
+    // När hämtningen startade: ett svar som är äldre än ett larm tar inte bort dess rad.
+    const startedAt = Date.now()
     const list = await dedupe(ordersKey(locationId), () => listOrders(locationId))
-    feedOrders(locationId, list.orders, 'other')
+    feedOrders(locationId, list.orders, 'other', { startedAt })
   },
 }
 
@@ -40,8 +42,11 @@ const CATERING_WATCH = {
   graceMs: CATERING_PAGE_GRACE_MS,
   pageFedAt: pageFedCateringAt,
   fetchAndFeed: async (locationId: string) => {
+    const startedAt = Date.now()
     const list = await dedupe(cateringKey(locationId), () => listRequests(locationId, 'requested,change_requested,customer_signed'))
-    feedCatering(locationId, list, 'other')
+    // Alla väntande statusar: en förfrågan som saknas här är besvarad och lämnar rutan
+    // (om den inte larmade efter att hämtningen startade, då är svaret för gammalt).
+    feedCatering(locationId, list, 'other', { complete: true, startedAt })
   },
 }
 

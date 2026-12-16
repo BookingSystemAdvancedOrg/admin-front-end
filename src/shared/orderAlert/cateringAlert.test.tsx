@@ -308,6 +308,42 @@ describe('opening one row keeps the other kind', () => {
   })
 })
 
+describe('answered in another tab or by a colleague', () => {
+  it('the box closes without sound once the shell list no longer has the request', async () => {
+    vi.useFakeTimers()
+    listRequests.mockResolvedValue([])
+    shell('/meny')
+    await tick(0)
+    listRequests.mockResolvedValue([req(1)])
+    await tick()
+    expect(screen.getByRole('alertdialog', { name: 'Ny cateringförfrågan' })).toBeInTheDocument()
+    expect(playOrderAlert).toHaveBeenCalledTimes(1)
+    // Nekad: skalet hämtar bara de väntande, så den finns inte i listan längre.
+    listRequests.mockResolvedValue([])
+    await tick()
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+    await tick()
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+    expect(playOrderAlert).toHaveBeenCalledTimes(1)
+  })
+
+  it('a reviewed request leaves, one still new stays', async () => {
+    vi.useFakeTimers()
+    listRequests.mockResolvedValue([])
+    shell('/meny')
+    await tick(0)
+    listRequests.mockResolvedValue([req(2), req(1)])
+    await tick()
+    expect(screen.getAllByRole('button', { name: /^Öppna cateringförfrågan/ })).toHaveLength(2)
+    listRequests.mockResolvedValue([req(2), req(1, { reviewedAt: 'x' })])
+    await tick()
+    const dialog = screen.getByRole('alertdialog', { name: 'Ny cateringförfrågan' })
+    expect(within(dialog).getAllByRole('button', { name: /^Öppna cateringförfrågan/ })).toHaveLength(1)
+    expect(within(dialog).getByRole('button', { name: /^Öppna cateringförfrågan Berg & Co/ })).toBeInTheDocument()
+    expect(playOrderAlert).toHaveBeenCalledTimes(1)
+  })
+})
+
 describe('several tabs', () => {
   it('a request another tab already pinged is seen here without sound or box', async () => {
     vi.useFakeTimers()

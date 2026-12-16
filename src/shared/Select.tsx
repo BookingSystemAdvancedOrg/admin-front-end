@@ -14,6 +14,7 @@ import {
   type ReactNode,
 } from 'react'
 import { createPortal } from 'react-dom'
+import { PHONE_NAV_QUERY } from './dock'
 import { Icon } from './Icon'
 import { placeList, type Place } from './selectPlace'
 import './select.css'
@@ -95,10 +96,9 @@ function readRows(children: ReactNode): Row[] {
   return rows
 }
 
-const PHONE = '(max-width: 599px)'
-
+// Samma fråga som telefonmenyn (dock.ts): där menyn är nere är listan ett ark.
 function isPhone(): boolean {
-  return typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia(PHONE).matches
+  return typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia(PHONE_NAV_QUERY).matches
 }
 
 function labelText(el: HTMLButtonElement | null, ariaLabel?: string, labelledBy?: string): string {

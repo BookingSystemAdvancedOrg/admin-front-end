@@ -63,12 +63,12 @@ function openSheet() {
 function closeSheet() {
   fireEvent.click(within(dock()).getByRole('button', { name: /^Mer/ }))
 }
-/** ⌘K, sök på "assistent": finns Fråga hjälpassistenten? */
+/** ⌘K, sök på "assistent": finns Fråga Booqy? */
 function paletteHasAsk(): boolean {
   fireEvent.keyDown(window, { key: 'k', metaKey: true })
   const input = screen.getByRole('combobox')
   fireEvent.change(input, { target: { value: 'assistent' } })
-  const found = screen.queryAllByRole('option').some((o) => o.textContent?.includes('Fråga hjälpassistenten'))
+  const found = screen.queryAllByRole('option').some((o) => o.textContent?.includes('Fråga Booqy'))
   act(() => {
     fireEvent.keyDown(input, { key: 'Escape' })
   })

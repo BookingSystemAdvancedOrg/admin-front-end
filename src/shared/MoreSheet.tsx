@@ -21,7 +21,7 @@ export type QuickAction = { id: string; label: string; icon: IconName; run: () =
 
 /**
  * Arket bakom Mer (telefon): allt som sidomenyns låda hade. Restaurangen och
- * profilbilden, platsväljaren, snabbval (Fråga Booqy, Sök, Guiden), resten av
+ * profilbilden, platsväljaren, snabbval (Fråga Booqy, Sök, Starta guiden), resten av
  * sidorna i menyns grupper, Inställningar och Hjälp, utseende och ljud, och
  * sist Logga ut. Stängs med ett drag nedåt, ett tryck utanför, Esc, ett
  * sidbyte, ett platsbyte eller ett nytt tryck på Mer.

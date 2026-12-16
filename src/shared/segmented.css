@@ -35,7 +35,7 @@
   border-radius: calc(var(--r-pill, 999px) - 4px);
   background: transparent;
   color: var(--ink);
-  font: 600 14px/1 var(--font, var(--sans));
+  font: 600 14px/1 var(--font);
   letter-spacing: 0;
   text-transform: none;
   white-space: nowrap;

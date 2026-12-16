@@ -256,7 +256,7 @@ describe('BottomNav on phones', () => {
     expect(within(s).getByRole('link', { name: 'Inställningar' })).toBeInTheDocument()
     expect(within(s).getByRole('link', { name: 'Hjälp' })).toBeInTheDocument()
     expect(within(s).getByRole('button', { name: 'Sök' })).toBeInTheDocument()
-    expect(within(s).getByRole('button', { name: 'Guiden' })).toBeInTheDocument()
+    expect(within(s).getByRole('button', { name: 'Starta guiden' })).toBeInTheDocument()
     expect(within(s).getByRole('button', { name: 'Profilbild' })).toBeInTheDocument()
     expect(within(s).getByText('Roma')).toBeInTheDocument()
   })
@@ -299,7 +299,7 @@ describe('BottomNav on phones', () => {
     try {
       setTenant({}, { locations: TWO })
       renderAt()
-      fireEvent.click(within(openSheet()).getByRole('button', { name: 'Guiden' }))
+      fireEvent.click(within(openSheet()).getByRole('button', { name: 'Starta guiden' }))
       await act(async () => {
         vi.advanceTimersByTime(300)
       })

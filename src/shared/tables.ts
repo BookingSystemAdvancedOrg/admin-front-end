@@ -118,7 +118,7 @@ export const REMOVED_TABLE = 'Borttaget bord'
  * borttaget bord" när bara några är borta). Går ritningen inte att hämta
  * står antalet.
  */
-export function tableNames(ids: string[], labels: Map<string, string> | null): string {
+export function tableNames(ids: string[], labels: ReadonlyMap<string, string> | null): string {
   if (ids.length === 0) return '-'
   if (!labels) return ids.length === 1 ? 'Ett bord' : `${ids.length} bord`
   const known = ids.filter((id) => labels.has(id)).map((id) => labels.get(id)!)

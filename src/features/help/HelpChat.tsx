@@ -28,7 +28,7 @@ import './helpChat.css'
  * Knapparna kontrolleras här (kb.ts actionAllowed), oavsett vad servern
  * skickar. Samtalet finns bara i fliken och försvinner vid utloggning.
  *
- * Öppnas med knappen nere till höger eller från ⌘K ("Fråga hjälpassistenten").
+ * Öppnas med knappen nere till höger eller från ⌘K ("Fråga Booqy").
  * Från ? vid ett steg i Kom igång öppnas den med steget som sammanhang:
  * stegets frågor föreslås och stegets namn följer med varje fråga.
  */
@@ -282,7 +282,7 @@ export function HelpChat() {
                   <Icon name="undo" size={16} />
                 </button>
               )}
-              <button type="button" className="help-icon-btn" onClick={close} aria-label="Stäng hjälpassistenten">
+              <button type="button" className="help-icon-btn" onClick={close} aria-label="Stäng Fråga Booqy">
                 <Icon name="close" size={16} />
               </button>
             </div>

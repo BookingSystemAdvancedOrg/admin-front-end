@@ -25,6 +25,7 @@ import {
   PRESETS,
   SERVICES,
   SIZE_LABELS,
+  STATS_REFRESH_MS,
   WEEKDAY_LABELS,
   activeFilterCount,
   compareLabel,
@@ -42,7 +43,7 @@ import { fetchInsights, insightsQuery } from './insightsApi'
 import { sampleInsights } from './insightsSample'
 import { Overview } from './Overview'
 import { Card, Tile, Tip } from './parts'
-import { useLiveRefresh } from './live'
+import { useLiveRefresh } from '../../shared/live'
 import { useSupport } from '../../shared/support'
 import { addDays, daysBetween, deltaPct, fmtDecimal, fmtInt, fmtKr, fmtPct, insightTitle, rangeLabel, shortDate } from './stats'
 import './statistik.css'
@@ -164,7 +165,7 @@ export default function StatistikPage() {
       : null
 
   // Når perioden idag räknas den om efter varje ändring, när fliken syns igen och varje minut.
-  useLiveRefresh(() => setTick((n) => n + 1), allowed && !showSample && to >= today)
+  useLiveRefresh(() => setTick((n) => n + 1), { enabled: allowed && !showSample && to >= today, everyMs: STATS_REFRESH_MS })
 
   useEffect(() => {
     if (!allowed || !target || showSample) return

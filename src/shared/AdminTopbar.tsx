@@ -17,7 +17,7 @@ function todayLabel(): string {
   return `Idag, ${s}`
 }
 
-/** Sidhuvud i högerkolumnen (Figma: admin-topbar, 36:189). */
+/** Sidhuvud i högerkolumnen. */
 export function AdminTopbar({
   title,
   subtitle,
@@ -27,9 +27,7 @@ export function AdminTopbar({
   subtitle?: string
   actions?: ReactNode
 }) {
-  // Underrubriken var tidigare en hårdkodad påhittad restaurang. Den visar nu
-  // den riktiga platsen från API:t, och ingenting alls innan någon plats
-  // skapats - hellre tomt än fel restaurang.
+  // Underrubriken är den valda platsen från API:t, tom innan någon plats finns.
   const location = useLocationSummary()
   // Bara delarna som finns: en plats utan adress får inget hängande " ·".
   const text = subtitle ?? (location ? [location.name, location.address].filter(Boolean).join(' · ') : '')

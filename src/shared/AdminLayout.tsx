@@ -77,7 +77,7 @@ const TENANT_ERROR: Record<TenantErrorCode, { title: string; text: string }> = {
 }
 
 /**
- * Admin-skalet med mörkgrön sidebar (Figma: admin-sidebar, 36:166).
+ * Admin-skalet: sidebar, sidhuvud och ⌘K.
  * Ritas runt varje sida via <Outlet /> (se App.tsx).
  *
  * Sidebaren visar RESTAURANGEN (tenant) från GET /tenant, och - när den har
@@ -543,11 +543,13 @@ function ShellPalette({ onLogout }: { onLogout: () => void }) {
       ...(nav.some((n) => n.to === '/personal')
         ? [{ id: 'a-staff', group: 'Åtgärder' as const, label: 'Bjud in personal', icon: 'staff' as const, keywords: 'medarbetare anställd användare inloggning', run: () => { requestPageAction('invite-staff'); navigate('/personal') } }]
         : []),
-      { id: 'a-dish', group: 'Åtgärder', label: 'Lägg till rätt', icon: 'dish', keywords: 'meny mat', run: () => { requestPageAction('new-dish'); navigate('/meny') } },
+      ...(nav.some((n) => n.to === '/meny')
+        ? [{ id: 'a-dish', group: 'Åtgärder' as const, label: 'Lägg till rätt', icon: 'dish' as const, keywords: 'meny mat', run: () => { requestPageAction('new-dish'); navigate('/meny') } }]
+        : []),
       { id: 'a-look', group: 'Åtgärder', label: 'Utseende och ljud', hint: 'Inställningar', icon: 'gear', keywords: 'mörkt ljust tema klickljud', run: () => navigate('/installningar#utseende') },
-      { id: 'a-guide', group: 'Åtgärder', label: 'Starta guiden', icon: 'help', keywords: 'hjälp introduktion', run: start },
+      { id: 'a-guide', group: 'Åtgärder', label: 'Starta guiden', icon: 'book', keywords: 'hjälp introduktion', run: start },
       ...(helpChatEnabled()
-        ? [{ id: 'a-ask', group: 'Åtgärder' as const, label: 'Fråga hjälpassistenten', icon: 'help' as const, keywords: 'chatt fråga hur gör jag assistent', run: () => openHelpChat() }]
+        ? [{ id: 'a-ask', group: 'Åtgärder' as const, label: 'Fråga Booqy', icon: 'help' as const, keywords: 'hjälpassistenten chatt fråga hur gör jag assistent', run: () => openHelpChat() }]
         : []),
       { id: 'a-logout', group: 'Åtgärder', label: 'Logga ut', icon: 'logout', run: onLogout },
     ]

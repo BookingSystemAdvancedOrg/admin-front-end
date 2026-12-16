@@ -1,5 +1,3 @@
-import type { BusinessHours, Weekday } from '../installningar/locationApi'
-import { WEEKDAYS } from '../installningar/locationApi'
 import type { Reservation } from '../bokningar/bookingsApi'
 import type { Order } from '../bestallningar/ordersApi'
 import type { RequestSummary } from '../catering/cateringApi'
@@ -13,40 +11,6 @@ import type { SetupChecklist, SetupState } from './setupApi'
  * Ren logik för Översikten - utan React, så den går att testa direkt.
  * Allt som visas på sidan räknas fram ur riktig data från API:t.
  */
-
-/** Veckodagen "nu" i platsens tidszon (inte webbläsarens). */
-export function weekdayIn(timezone: string | null, now: Date = new Date()): Weekday {
-  let name: string
-  try {
-    name = new Intl.DateTimeFormat('en-US', {
-      weekday: 'long',
-      timeZone: timezone || 'Europe/Stockholm',
-    }).format(now)
-  } catch {
-    // Ogiltig tidszon i datan - hellre svensk tid än en krasch.
-    name = new Intl.DateTimeFormat('en-US', {
-      weekday: 'long',
-      timeZone: 'Europe/Stockholm',
-    }).format(now)
-  }
-  const day = name.toLowerCase() as Weekday
-  return WEEKDAYS.includes(day) ? day : 'monday'
-}
-
-/** Dagens öppettider som text, t.ex. "11:00-14:00, 17:00-22:00" eller "Stängt". */
-export function todaysHours(
-  hours: BusinessHours | undefined,
-  timezone: string | null,
-  now: Date = new Date(),
-): string {
-  const intervals = hours?.[weekdayIn(timezone, now)] ?? []
-  if (intervals.length === 0) return 'Stängt'
-  return intervals.map((i) => `${i.opensAt}-${i.closesAt}`).join(', ')
-}
-
-export function hasAnyOpeningHours(hours: BusinessHours | undefined): boolean {
-  return WEEKDAYS.some((d) => (hours?.[d]?.length ?? 0) > 0)
-}
 
 export type SetupStepId = 'dpa' | 'hours' | 'menu' | 'printers' | 'layout' | 'stripe' | 'staff' | 'google' | 'phone'
 

@@ -50,7 +50,7 @@ export default function AvtalPage() {
     try {
       const updated = await acceptDpa(tenant)
       replaceTenant(updated)
-      navigate('/', { state: { dpaAccepted: true, sitePublished: Boolean(updated.dpa?.required) } })
+      navigate('/', { state: { dpaAccepted: true } })
     } catch (err) {
       if (err instanceof ApiError && err.status === 409) {
         // Servern har en nyare version än texten i appen: den kommer med

@@ -1,4 +1,4 @@
-import { errorText as commonError } from '../../shared/errors'
+import { BOOQY_FAULT, errorText as commonError } from '../../shared/errors'
 import { ApiError, NetworkError, apiFetch, isApiConfigured } from '../../shared/api'
 import { withBusy } from '../../shared/motion/busy'
 import type { PaidWith, RefundFailure } from '../../shared/paidWith'
@@ -1007,10 +1007,10 @@ const ERRORS: Record<string, string> = {
   not_cancellable: 'Beställningen kan inte avbokas längre. Nu syns det senaste.',
   not_confirmed: 'Beställningen är inte bekräftad än. Bekräfta den först, sedan kan den markeras som levererad.',
   payment_provider_rejected: 'Stripe sa nej. Kolla i Stripe att allt ser rätt ut och försök igen.',
-  payment_unavailable: 'Stripe svarar inte just nu. Det är inte ert fel. Försök igen om en stund, eller rapportera det till Booqy.',
-  signing_unavailable: 'Signeringen med BankID svarar inte just nu. Det är inte ert fel. Försök igen om en stund, eller rapportera det till Booqy.',
-  signing_not_configured: 'Signering med BankID är inte aktiverad än, Booqy slutför anslutningen. Det är inte ert fel. Försök igen om en stund, eller rapportera det till Booqy.',
-  document_unavailable: 'Offerten kunde inte göras om till en PDF just nu. Felet ligger hos Booqy, inte hos er. Försök igen, eller tryck Rapportera till Booqy.',
+  payment_unavailable: `Stripe svarar inte just nu. ${BOOQY_FAULT}`,
+  signing_unavailable: `Signeringen med BankID svarar inte just nu. ${BOOQY_FAULT}`,
+  signing_not_configured: `Signering med BankID är inte aktiverad än, Booqy slutför anslutningen. ${BOOQY_FAULT}`,
+  document_unavailable: `Offerten kunde inte göras om till en PDF just nu. ${BOOQY_FAULT}`,
   not_signable: 'Den här versionen av offerten kan inte signeras. Gör en ny version av offerten.',
   restaurant_signature_required: 'Signera med BankID först. Sedan kan ni skicka offerten till kunden.',
   not_current_version: 'Det finns en nyare version av offerten. Nu syns det senaste.',
@@ -1019,7 +1019,7 @@ const ERRORS: Record<string, string> = {
   countersign_expired: 'Tiden att signera har gått ut. Gör en ny version och skicka den till kunden.',
   invoice_due_passed: 'Fakturadatumet har passerat. Gör en ny version med ett senare datum.',
   catering_closed_day: 'Restaurangen har stängt den dagen. Välj en annan dag.',
-  signing_invalidParameters: 'BankID tog inte emot signeringen. Felet ligger hos Booqy, inte hos er. Försök igen, eller tryck Rapportera till Booqy.',
+  signing_invalidParameters: `BankID tog inte emot signeringen. ${BOOQY_FAULT}`,
   signing_in_progress: 'En BankID-signering pågår redan, till exempel i en annan flik. Slutför den i BankID-appen eller tryck Avbryt och försök igen.',
   signing_alreadyInProgress: 'En BankID-signering pågår redan. Avbryt den i BankID-appen och försök igen.',
   signing_document_timedout: 'Tiden för att signera tog slut. Gör en ny version av offerten.',
@@ -1036,7 +1036,7 @@ const ERRORS: Record<string, string> = {
   'invoiceDueDate must not be before today': 'Fakturadatumet har redan varit. Välj i dag eller senare.',
   'invoiceDueDate must be at most 120 days after the delivery date': 'Fakturadatumet får vara högst 120 dagar efter leverans. Välj ett tidigare datum.',
   'invoiceDueDate must be YYYY-MM-DD': 'Datumet i Fakturan ska vara betald senast ser fel ut. Skriv det så här: 24/12/2026.',
-  'invoiceDueDate is only for company customers': 'Bara företag får faktura. Det här är Booqys fel: tryck Rapportera till Booqy.',
+  'invoiceDueDate is only for company customers': `Bara företag får faktura. ${BOOQY_FAULT}`,
 }
 
 /** Fel i Leverans (dag eller tid): samma text för alla. */
@@ -1059,16 +1059,20 @@ export function errorText(err: unknown, action = 'Ändringen sparades inte.'): s
       })
     }
     if (/^cleaningTrays /.test(err.message)) {
-      return commonError(err, action, { [err.code]: 'Antal bleck ska vara ett heltal mellan 0 och 200.' })
+      return commonError(err, action, { [err.code]: `Antal bleck ska vara ett heltal mellan 0 och ${MAX_TRAYS}.` })
     }
-    if (/^price may be at most/.test(err.message)) return 'Priset på en rad är för högt. Skriv högst 10 000 kr per rad.'
-    if (/^offer total may be at most/.test(err.message)) return 'Offerten är för stor. Den får vara högst 500 000 kr totalt.'
+    if (/^price may be at most/.test(err.message)) {
+      return commonError(err, action, { [err.code]: 'Priset på en rad är för högt. Skriv högst 10 000 kr per rad.' })
+    }
+    if (/^offer total may be at most/.test(err.message)) {
+      return commonError(err, action, { [err.code]: 'Offerten är för stor. Den får vara högst 500 000 kr totalt.' })
+    }
     if (err.status === 403 && err.code === 'forbidden') return 'Bara restaurangens ägare kan göra det här. Be ägaren göra det.'
     if (err.status === 404 && err.code !== 'route_not_found') return 'Förfrågan finns inte längre. Gå tillbaka till listan för att se det som finns kvar.'
     if (err.status === 409 && err.message.startsWith('signing_')) {
       // Via commonError så rutan får Försök igen och Rapportera till Booqy.
       return commonError(err, action, {
-        [err.code]: 'Signeringen med BankID tog inte emot offerten. Det är inte ert fel. Försök igen om en stund, eller rapportera det till Booqy.',
+        [err.code]: `Signeringen med BankID tog inte emot offerten. ${BOOQY_FAULT}`,
       })
     }
   }

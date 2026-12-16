@@ -14,7 +14,7 @@ import type { CateringStatus, RequestSummary } from './cateringApi'
 import './catering.css'
 import { SkelCard, SkelPage, SkelRows, SkelTiles } from '../../shared/Skeleton'
 import { ErrorNote } from '../../shared/ErrorNote'
-import { booqyFaultText } from '../../shared/errors'
+import { errorText } from '../../shared/errors'
 import { Select } from '../../shared/Select'
 import { pressClosedSelect } from '../../shared/selectPress'
 import { NoLocation } from '../../shared/NoLocation'
@@ -33,7 +33,7 @@ export default function CateringPage() {
   const { sub } = useAuth()
   const { locationId, resolving } = useLocationId(sub)
   const [rows, setRows] = useState<RequestSummary[] | null>(null)
-  const [error, setError] = useState(false)
+  const [error, setError] = useState<string | null>(null)
   const [filter, setFilter] = useState<Filter>('aktiva')
   const tenantState = useTenant()
   const timezone = currentLocation(tenantState)?.timezone
@@ -69,7 +69,7 @@ export default function CateringPage() {
         // Samma lista som larmet (ljud och rutan Ny cateringförfrågan): skalet hämtar inget medan sidan gör det.
         feedCatering(locationId, r, 'page', { startedAt })
       })
-      .catch(() => !cancelled && setError(true))
+      .catch((err) => !cancelled && setError(errorText(err, 'Förfrågningarna kunde inte visas.')))
     return () => {
       cancelled = true
     }
@@ -81,7 +81,7 @@ export default function CateringPage() {
     const r = await listRequests(locationId)
     setRows(r)
     feedCatering(locationId, r, 'page', { startedAt })
-    setError(false)
+    setError(null)
   }, { enabled: Boolean(locationId) })
 
   const visible = (rows ?? [])
@@ -128,7 +128,7 @@ export default function CateringPage() {
           <>
           <section className="stats-row catering-stats" aria-label="Cateringens siffror">
             {tiles.map((t, i) => (
-              <StatTile key={t.label} {...t} loading={rows === null && !error} index={i} />
+              <StatTile key={t.label} {...t} loading={rows === null} index={i} />
             ))}
           </section>
           <section className="admin-card table-card catering-list" data-tour="catering-list">
@@ -139,7 +139,7 @@ export default function CateringPage() {
                 <option value="alla">Alla</option>
               </Select>
             </div>
-            {error && <ErrorNote text={booqyFaultText('Förfrågningarna kunde inte visas.')} />}
+            {error && <ErrorNote text={error} />}
             {rows === null && !error && <SkelRows n={5} cols={4} />}
             {rows !== null && visible.length === 0 && (
               <p className="cell-muted">

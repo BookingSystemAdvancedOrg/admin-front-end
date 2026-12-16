@@ -8,7 +8,7 @@ import * as api from './api'
 import { chooseOption } from '../../test/select'
 
 let tenant: Record<string, unknown>
-vi.mock('../../shared/tenant', () => ({ useTenant: () => ({ tenant }) }))
+vi.mock('../../shared/tenant', async (orig) => ({ ...(await orig<typeof import('../../shared/tenant')>()), useTenant: () => ({ tenant }) }))
 vi.mock('../../shared/AdminTopbar', () => ({ AdminTopbar: ({ title }: { title: string }) => <h1>{title}</h1> }))
 vi.mock('./api', async (orig) => ({
   ...(await orig<typeof import('./api')>()),

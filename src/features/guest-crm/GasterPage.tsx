@@ -8,7 +8,7 @@ import { useUnsavedGuard } from '../../shared/unsaved'
 import { BrandSelect as Select } from '../../shared/Select'
 import { AdminTopbar } from '../../shared/AdminTopbar'
 import { errorText } from '../../shared/errors'
-import { useTenant } from '../../shared/tenant'
+import { hasFeature, useTenant } from '../../shared/tenant'
 import {
   formatDay,
   getGuest,
@@ -34,7 +34,7 @@ type SearchKind = 'name' | 'email' | 'phone'
 /** Kunder (planfunktionen "guestCrm"): vem kommer tillbaka och vad har de bokat och beställt. */
 export default function GasterPage() {
   const { tenant } = useTenant()
-  const enabled = Boolean(tenant?.entitlements?.features?.guestCrm)
+  const enabled = hasFeature(tenant, 'guestCrm')
   const owner = tenant?.role === 'owner_user'
 
   return (
@@ -211,7 +211,7 @@ function GuestList({ owner, locations }: { owner: boolean; locations: { location
         ) : null}
         {guests && guests.length === 0 ? (
           <p className="admin-empty">
-            Inga kunder än.
+            {paging === 'search' ? 'Ingen kund matchar.' : 'Inga kunder än.'}
           </p>
         ) : null}
         {guests && guests.length > 0 ? (

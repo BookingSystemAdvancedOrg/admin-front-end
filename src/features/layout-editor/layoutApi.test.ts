@@ -431,7 +431,6 @@ describe('saveLayout', () => {
       wallId: 'server-wall',
       floorId: 'server-floor',
     })
-    expect(result.flat).toBe(false)
     expect(result.idMap.get('floor-1')).toBe('server-floor')
   })
 
@@ -463,24 +462,15 @@ describe('saveLayout', () => {
     })
   })
 
-  it('falls back to a flat save of the first floor when the server rejects floors', async () => {
+  it('never retries flat on a 400: the error surfaces and nothing else is deleted', async () => {
     mockedApiFetch
-      .mockResolvedValueOnce({ items: [] }) // listan innan (våningsförsöket)
-      .mockRejectedValueOnce(new ApiError(400, 'unsupported type floor'))
-      .mockResolvedValueOnce({ items: [] }) // listan innan (platt)
-      .mockResolvedValueOnce(element({ elementId: 'server-wall', type: 'wall' }))
-      .mockResolvedValueOnce(element({ elementId: 'server-op', type: 'window' }))
-      .mockResolvedValueOnce({ items: [] }) // listan efter
-
-    const result = await saveLayout('loc-1', [fresh])
-
-    expect(result.flat).toBe(true)
-    const wallBody = JSON.parse(String(mockedApiFetch.mock.calls[3][1]?.body))
-    expect(wallBody).toMatchObject({ type: 'wall' })
-    expect(wallBody).not.toHaveProperty('floorId')
+      .mockResolvedValueOnce({ items: [] })
+      .mockRejectedValueOnce(new ApiError(400, 'bad floor name'))
+    await expect(saveLayout('loc-1', [fresh])).rejects.toThrow(/Layouten sparades inte/)
+    expect(mockedApiFetch).toHaveBeenCalledTimes(2)
   })
 
-  it('does not treat a permission error on the floor as missing floor support', async () => {
+  it('surfaces a permission error on the floor as is', async () => {
     mockedApiFetch
       .mockResolvedValueOnce({ items: [] })
       .mockRejectedValueOnce(new ApiError(403, 'forbidden'))

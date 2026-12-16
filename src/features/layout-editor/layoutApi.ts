@@ -431,14 +431,12 @@ function basePath(locationId: string): string {
 
 /**
  * Mappar API:ts fel till svenska meddelanden, som usersApi/locationApi.
- * Statuskoden bevaras (felet förblir en ApiError) så att sparningen kan
- * skilja "servern kan inte våningar" (400) från andra fel.
+ * Statuskoden bevaras, så felet förblir en ApiError.
  */
 function toFriendlyLayoutError(err: unknown): Error {
   if (!(err instanceof ApiError)) {
     return err instanceof Error ? err : new Error('Något gick fel hos Booqy. Försök igen om en stund.')
   }
-  console.error(`[Layout] ${err.status}: ${err.message}`)
   // offline, utloggad, pausat konto, för många försök: samma text överallt
   if (err.status === 0 || err.status === 429 || (err.status === 403 && err.code !== 'forbidden')) {
     return new ApiError(err.status, commonError(err), { code: err.code })
@@ -940,19 +938,6 @@ export interface LayoutSaveResult {
    * elementId den nyss skapade våningen fick).
    */
   idMap: Map<string, string>
-  /**
-   * Sant när servern avvisade våningselement och layouten i stället
-   * sparades platt (bara första våningen, utan `floorId`) - som förr.
-   */
-  flat: boolean
-}
-
-/** Servern avvisade ett `floor`-element - den saknar våningsstöd. */
-class FloorsUnsupportedError extends Error {
-  constructor(message: string) {
-    super(message)
-    this.name = 'FloorsUnsupportedError'
-  }
 }
 
 /**
@@ -977,24 +962,16 @@ export function diffOnto(
 }
 
 /**
- * Sparar hela layouten med våningar. Skulle servern avvisa `floor`-typen
- * (äldre backend) görs om sparningen i det gamla platta läget, så att
- * åtminstone första våningen alltid går att spara. Med `base` (layouten som
- * den lästes in) skrivs bara det du ändrat, ovanpå det som sparats på annat
- * håll under tiden (diffOnto); utan den blir servern exakt som editorn.
+ * Sparar hela layouten med våningar. Med `base` (layouten som den lästes in)
+ * skrivs bara det du ändrat, ovanpå det som sparats på annat håll under
+ * tiden (diffOnto); utan den blir servern exakt som editorn.
  */
-export async function saveLayout(
+export function saveLayout(
   locationId: string,
   floors: Floor[],
   base?: LayoutElement[],
 ): Promise<LayoutSaveResult> {
-  try {
-    return await saveElements(locationId, toApiLayout(floors), false, base)
-  } catch (err) {
-    if (!(err instanceof FloorsUnsupportedError)) throw err
-    console.warn(`[Layout] Servern saknar våningsstöd - sparar platt: ${err.message}`)
-    return saveElements(locationId, toApiElements(floors[0]), true, base)
-  }
+  return saveElements(locationId, toApiLayout(floors), base)
 }
 
 /**
@@ -1010,7 +987,6 @@ export async function saveLayout(
 async function saveElements(
   locationId: string,
   desired: Map<string, LayoutElementCreate>,
-  flat: boolean,
   base?: LayoutElement[],
 ): Promise<LayoutSaveResult> {
   const stored = await listLayoutElements(locationId)
@@ -1026,17 +1002,8 @@ async function saveElements(
     diff.created.filter(([, el]) => match(el.type))
 
   for (const [localId, element] of ofType((t) => t === 'floor')) {
-    try {
-      const saved = await createLayoutElement(locationId, element)
-      idMap.set(localId, saved.elementId)
-    } catch (err) {
-      // Bara ett valideringsfel på själva våningen betyder "kan inte
-      // våningar"; allt annat (behörighet, nätverk) ska upp till användaren.
-      if (err instanceof ApiError && err.status === 400) {
-        throw new FloorsUnsupportedError(err.message)
-      }
-      throw err
-    }
+    const saved = await createLayoutElement(locationId, element)
+    idMap.set(localId, saved.elementId)
   }
   for (const [localId, element] of ofType((t) => t === 'wall')) {
     const saved = await createLayoutElement(
@@ -1066,7 +1033,6 @@ async function saveElements(
     deleted: diff.deleted.length,
     elements: await listLayoutElements(locationId),
     idMap,
-    flat,
   }
 }
 

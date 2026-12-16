@@ -1,4 +1,5 @@
 import { Icon } from '../../shared/Icon'
+import { radioGroupKeys, radioTabIndex } from './radioGroup'
 
 export type StaffChannel = 'phone' | 'walk_in'
 
@@ -20,13 +21,14 @@ export function ChannelPicker({
   onChange: (next: StaffChannel) => void
 }) {
   return (
-    <div className="channel-picker" role="radiogroup" aria-label="Typ av bokning">
-      {OPTIONS.map((o) => (
+    <div className="channel-picker" role="radiogroup" aria-label="Typ av bokning" onKeyDown={radioGroupKeys}>
+      {OPTIONS.map((o, i) => (
         <button
           key={o.value}
           type="button"
           role="radio"
           aria-checked={value === o.value}
+          tabIndex={radioTabIndex(value === o.value, true, i)}
           aria-label={o.label}
           className={value === o.value ? 'channel-option active' : 'channel-option'}
           onClick={() => onChange(o.value)}

@@ -291,8 +291,8 @@ export function SlotTablePicker({
         ? [...vp.plans].find(([n, p]) => n !== vp.current && ownIds.every((id) => p.labels.has(id)))?.[1]
         : undefined
     const other = byVersion ?? byOwn
-    if (hasTables(other ?? null)) {
-      plan = other!
+    if (other && hasTables(other)) {
+      plan = other
       newVersion = true
     }
   }

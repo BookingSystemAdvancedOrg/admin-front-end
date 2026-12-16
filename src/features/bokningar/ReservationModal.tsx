@@ -9,7 +9,13 @@ import { SlotTablePicker } from './SlotTablePicker'
 import type { SlotValue } from './SlotTablePicker'
 import {
   CARD_LINK_MAX,
+  EMAIL_INVALID,
   EMAIL_MAX,
+  EMAIL_REQUIRED_ONLINE,
+  PARTY_INVALID,
+  PHONE_INVALID,
+  PHONE_REQUIRED_ONLINE,
+  partySizeOk,
   NAME_MAX,
   NOTES_MAX,
   OVERRIDABLE,
@@ -162,6 +168,8 @@ export function ReservationModal({
   const { labelsFor } = useBookingLabels(r.locationId, [r])
   const [panel, setPanel] = useState<Panel>(null)
   const [busy, setBusy] = useState(false)
+  // Vilken åtgärd som körs: bara den knappen visar förloppstext.
+  const [running, setRunning] = useState<'resend' | 'charge' | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [chargeFee, setChargeFee] = useState(true)
   const [notifyGuest, setNotifyGuest] = useState(true)
@@ -194,8 +202,9 @@ export function ReservationModal({
     setReason('')
   }
 
-  async function run(action: () => Promise<Reservation>, failed?: string) {
+  async function run(action: () => Promise<Reservation>, failed?: string, label: 'resend' | 'charge' | null = null) {
     setBusy(true)
+    setRunning(label)
     setError(null)
     setNotice(null)
     setRetryResend(false)
@@ -213,10 +222,17 @@ export function ReservationModal({
       }
     } finally {
       setBusy(false)
+      setRunning(null)
     }
   }
 
-  const resend = () => run(() => resendGuaranteeLink(r.locationId, r.reservationId), RESEND_FAILED)
+  const resend = () => run(() => resendGuaranteeLink(r.locationId, r.reservationId), RESEND_FAILED, 'resend')
+  const chargeAgain = () => run(() => paymentAction(r.locationId, r.reservationId, 'charge'), undefined, 'charge')
+  const chargeButton = (variant: 'primary' | 'outline') => (
+    <button type="button" className={`btn ${variant} square`} disabled={busy} onClick={() => void chargeAgain()}>
+      {running === 'charge' ? 'Debiterar…' : 'Debitera avgiften igen'}
+    </button>
+  )
 
   // Ny kortlänk: servern svarar 200 även när inget sms gick iväg (cardLinkSkipped säger varför).
   const [sending, setSending] = useState(false)
@@ -471,7 +487,7 @@ export function ReservationModal({
                     disabled={busy}
                     onClick={() => void resend()}
                   >
-                    {busy ? 'Skickar…' : 'Skicka länken igen'}
+                    {running === 'resend' ? 'Skickar…' : 'Skicka länken igen'}
                   </button>
                 )}
                 {actions.arrive && (
@@ -479,16 +495,7 @@ export function ReservationModal({
                     {r.status === 'no_show' ? 'Gästen kom ändå' : 'Anlänt'}
                   </button>
                 )}
-                {!support && actions.retryCharge && primaryRetry && (
-                  <button
-                    type="button"
-                    className={`btn ${primaryRetry ? 'primary' : 'outline'} square`}
-                    disabled={busy}
-                    onClick={() => run(() => paymentAction(r.locationId, r.reservationId, 'charge'))}
-                  >
-                    {busy ? 'Debiterar…' : 'Debitera avgiften igen'}
-                  </button>
-                )}
+                {!support && actions.retryCharge && primaryRetry && chargeButton('primary')}
                 {/* Med en öppen nota går gästen när den stängs i Beställningar. */}
                 {actions.leave && leaveVia && order?.label !== 'Lägg till' && stillSeated(r) && (
                   <button type="button" className="btn outline square" disabled={busy} onClick={leave}>
@@ -529,16 +536,7 @@ export function ReservationModal({
                         Uteblev
                       </button>
                     )}
-                    {!support && actions.retryCharge && !primaryRetry && (
-                      <button
-                        type="button"
-                        className={`btn ${primaryRetry ? 'primary' : 'outline'} square`}
-                        disabled={busy}
-                        onClick={() => run(() => paymentAction(r.locationId, r.reservationId, 'charge'))}
-                      >
-                        {busy ? 'Debiterar…' : 'Debitera avgiften igen'}
-                      </button>
-                    )}
+                    {!support && actions.retryCharge && !primaryRetry && chargeButton('outline')}
                     {!support && actions.refund && (
                       <button type="button" className="btn outline square" disabled={busy} onClick={() => setRefunding(true)}>
                         Återbetala
@@ -702,7 +700,7 @@ const endMinute = (startTime: string, endTime: string) => {
 function ruleText(r: Reservation): string {
   const rule = r.bookingRule
   if (!rule) return ''
-  const own = toMinute(r.endTime) - toMinute(r.startTime)
+  const own = endMinute(r.startTime, r.endTime) - toMinute(r.startTime)
   const name = rule.name ? ` (${rule.name})` : ''
   const ext = rule.extensionAllowed ? `kan förlängas ${minutesLabel(rule.maxExtensionMinutes)}` : 'kan inte förlängas'
   const changed = own !== rule.durationMinutes ? ` · nu ${minutesLabel(own)}` : ''
@@ -882,7 +880,7 @@ function EditForm({
   // Onlinebokningar måste ha e-post och telefon (gästen fick länken dit).
   const contactRequired = r.source === 'online'
   const size = Number(partySize)
-  const sizeOk = /^\d+$/.test(partySize) && size >= 1 && size <= 50
+  const sizeOk = partySizeOk(partySize)
   const normalizedPhone = phone.trim() ? normalizePhone(phone) : null
   const phoneOk = phone.trim() ? normalizedPhone !== null : !contactRequired
   const emailOk = email.trim() ? validEmail(email) : !contactRequired
@@ -1006,7 +1004,7 @@ function EditForm({
           />
           {!phoneOk && (
             <p id="ed-phone-error" className="field-hint error">
-              {phone.trim() ? 'Numret ser fel ut. Skriv det så här: 070 123 45 67.' : 'En onlinebokning behöver ett telefonnummer. Skriv till exempel 070 123 45 67.'}
+              {phone.trim() ? PHONE_INVALID : PHONE_REQUIRED_ONLINE}
             </p>
           )}
           {drift.customerPhone !== undefined && (drift.customerPhone ?? '') !== (normalizedPhone ?? '') && (
@@ -1026,7 +1024,7 @@ function EditForm({
           />
           {!emailOk && (
             <p id="ed-email-error" className="field-hint error">
-              {email.trim() ? 'E-postadressen ser fel ut. Skriv den så här: namn@exempel.se.' : 'En onlinebokning behöver en e-postadress. Skriv till exempel namn@exempel.se.'}
+              {email.trim() ? EMAIL_INVALID : EMAIL_REQUIRED_ONLINE}
             </p>
           )}
           {drift.customerEmail !== undefined && (drift.customerEmail ?? '') !== email.trim().toLowerCase() && (
@@ -1042,10 +1040,15 @@ function EditForm({
           inputMode="numeric"
           value={partySize}
           onChange={(e) => setPartySize(e.target.value)}
-          aria-invalid={overSeats || undefined}
-          aria-describedby={overSeats ? 'ed-size-error' : undefined}
+          aria-invalid={overSeats || !sizeOk || undefined}
+          aria-describedby={overSeats || !sizeOk ? 'ed-size-error' : undefined}
         />
-        {overSeats && (
+        {!sizeOk && (
+          <p id="ed-size-error" className="field-hint error">
+            {PARTY_INVALID}
+          </p>
+        )}
+        {sizeOk && overSeats && (
           <p id="ed-size-error" className="field-hint error">
             Borden har bara {r.seats} platser. Ångra Anlänt först, sedan kan du byta till större bord.
           </p>

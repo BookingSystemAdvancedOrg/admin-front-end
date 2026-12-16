@@ -4,30 +4,21 @@ import { AdminTopbar } from '../../shared/AdminTopbar'
 import { Loading } from '../../shared/Loading'
 import { currentLocation, useTenant } from '../../shared/tenant'
 import { tablesText, tableTitle } from '../../shared/tables'
-import { ChannelPicker } from '../bokningar/ChannelPicker'
+import { ChannelPicker, radioGroupKeys, radioTabIndex } from '../bokningar/ChannelPicker'
 import type { StaffChannel } from '../bokningar/ChannelPicker'
 import {
-  EMAIL_MAX,
-  NAME_MAX,
-  NOTES_MAX,
   cardDeadline,
   clockLabel,
-  createErrorMessage,
-  createManualReservation,
   dayNotice,
   errorMessage,
   LOCATION_NOT_BOOKABLE,
   getAvailability,
-  isStaleSlotError,
   lastBookableDate,
-  noCardOffer,
-  phoneFieldError,
-  staffPhone,
+  partySizeOk,
   todayIn,
-  validEmail,
 } from '../bokningar/bookingsApi'
 import type { AvailabilitySlot, DayStatus, Reservation } from '../bokningar/bookingsApi'
-import { NotifyGuestCheck, StaffPhoneField } from '../bokningar/StaffBookingFields'
+import { PartySizeField, StaffBookingError, StaffGuestFields, useStaffBookingForm } from '../bokningar/StaffBookingFields'
 import { useRefreshTick } from '../bokningar/SlotTablePicker'
 import { DateInput } from '../../shared/DateInput'
 import { loadActiveLayout } from './activeLayout'
@@ -99,18 +90,8 @@ export function FloorBooking({
   // Ett bord, eller flera när inget enskilt bord rymmer sällskapet (då slås de ihop).
   const [tableIds, setTableIds] = useState<string[]>([])
   const [startTime, setStartTime] = useState('')
-  const [name, setName] = useState('')
-  const [phone, setPhone] = useState('')
-  const [phoneTouched, setPhoneTouched] = useState(false)
-  const [phoneError, setPhoneError] = useState<string | null>(null)
-  const [noCard, setNoCard] = useState(false)
-  // Senaste försöket var Boka utan kort: Försök igen gör samma sak igen.
-  const [lastWaive, setLastWaive] = useState(false)
-  const [email, setEmail] = useState('')
-  const [notes, setNotes] = useState('')
-  const [notify, setNotify] = useState(initialChannel === 'phone')
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const form = useStaffBookingForm(channel, 'fb')
+  const { busy, noCard, name, clearAttempt } = form
   const [done, setDone] = useState<string | null>(null)
   const panelRef = useRef<HTMLDivElement>(null)
   const mapRef = useRef<HTMLElement>(null)
@@ -240,10 +221,7 @@ export function FloorBooking({
     return () => window.clearTimeout(timer)
   }, [flashIds])
   const size = Number(partySize)
-  const sizeOk = /^\d+$/.test(partySize) && size >= 1 && size <= 50
-  const staff = staffPhone(channel, phone, phoneTouched)
-  const emailOk = !email.trim() || validEmail(email)
-  const canNotify = Boolean(phone.trim() || email.trim())
+  const sizeOk = partySizeOk(partySize)
   // En vald tid som inte längre är ledig (någon hann före) gäller inte.
   const freeAt = (time: string) => chosen.every((t) => (freeTimes.get(t.id) ?? []).includes(time))
   const timeGone = !walkIn && Boolean(table && startTime && !slotsLoading && !freeAt(startTime))
@@ -252,7 +230,7 @@ export function FloorBooking({
   const chosenTime = walkIn ? (dropInGone ? '' : dropInTime) : timeGone ? '' : startTime
   // Bordet (eller borden) ska rymma sällskapet: servern nekar annars.
   const seatsOk = Boolean(table) && chosenSeats >= size
-  const valid = Boolean(table && chosenTime && sizeOk && seatsOk && name.trim() && staff.ok && emailOk)
+  const valid = Boolean(table && chosenTime && sizeOk && seatsOk && form.guestOk)
   // Tider då alla valda bord är lediga.
   const times = table ? (freeTimes.get(table.id) ?? []).filter((time) => freeAt(time)) : []
   // Ett ledigt bord rymmer sällskapet: ett för litet bord väljs inte. Rymmer inget det slås bord ihop.
@@ -262,25 +240,10 @@ export function FloorBooking({
   function chooseChannel(next: StaffChannel) {
     if (next === channel) return
     setChannel(next)
-    setNotify(next === 'phone')
+    form.setNotify(next === 'phone')
     setStartTime('')
     clearAttempt()
     if (next === 'walk_in') setDate(today)
-  }
-
-  /** Svaret på förra försöket gäller inte längre (annat bord, tid, datum, storlek eller kanal). */
-  function clearAttempt() {
-    setError(null)
-    setPhoneError(null)
-    setNoCard(false)
-    setLastWaive(false)
-  }
-
-  function editPhone(value: string) {
-    setPhone(value)
-    setPhoneError(null)
-    setNoCard(false)
-    setLastWaive(false)
   }
 
   function pickTable(id: string) {
@@ -316,7 +279,7 @@ export function FloorBooking({
             ? 'för litet'
             : walkIn
               ? 'ledigt'
-              : `${free} lediga tider`
+              : `${free} ${free === 1 ? 'ledig tid' : 'lediga tider'}`
     const off = state !== 'free'
     return {
       state,
@@ -333,65 +296,35 @@ export function FloorBooking({
 
   async function book(waive = false) {
     if (!valid || busy || !table || !locationId) return
-    setBusy(true)
-    setError(null)
-    setPhoneError(null)
-    setLastWaive(waive)
-    try {
-      const created = await createManualReservation(locationId, {
-        date: bookDate,
-        startTime: chosenTime,
-        tableIds: chosen.map((t) => t.id),
-        partySize: size,
-        name: name.trim(),
-        ...(staff.phone ? { phone: staff.phone } : {}),
-        ...(email.trim() ? { email: email.trim() } : {}),
-        ...(notes.trim() ? { notes: notes.trim() } : {}),
-        source: channel,
-        notifyGuest: canNotify && notify,
-        ...(channel === 'phone' ? { guarantee: waive ? ('waived' as const) : ('sms' as const) } : {}),
-      })
-      if (onCreated) {
-        onCreated(created)
-        return
-      }
-      const who = `${created.customerName ?? name.trim()}, bord ${chosen.map((t) => label(t)).join(' + ')} kl ${created.startTime ?? chosenTime}`
-      setDone(
-        created.status === 'pending'
-          ? `Kortlänk skickad: ${who}. Hålls till ${clockLabel(cardDeadline(created), created.timezone ?? location?.timezone)}.`
-          : created.guaranteeSkipped === 'too_soon'
-            ? `Bokad utan kort (för nära starttiden): ${who}.`
-            : `Bokat: ${who}.`,
-      )
-      setTableIds([])
-      setStartTime('')
-      setName('')
-      setPhone('')
-      setPhoneTouched(false)
-      setNoCard(false)
-      setLastWaive(false)
-      setEmail('')
-      setNotes('')
-      setTick((n) => n + 1)
-    } catch (err) {
-      const atPhone = phoneFieldError(err)
-      // Gick Boka utan kort inte står valet kvar (Försök igen bokar också utan kort).
-      setNoCard(channel === 'phone' && (waive || noCardOffer(err)))
-      if (atPhone) {
-        setPhoneError(atPhone)
-        document.getElementById('fb-phone')?.focus()
-      } else {
-        setError(createErrorMessage(err))
-        // Felrutan står sist i formuläret: visa den (i telefonen ligger den annars under knapparna).
-        requestAnimationFrame(() => document.getElementById('fb-error')?.scrollIntoView?.({ block: 'center', behavior: 'smooth' }))
-      }
-      if (isStaleSlotError(err)) {
-        setStartTime('')
-        setTick((n) => n + 1)
-      }
-    } finally {
-      setBusy(false)
-    }
+    await form.book(
+      { date: bookDate, startTime: chosenTime, tableIds: chosen.map((t) => t.id), partySize: size },
+      {
+        waive,
+        locationId,
+        onCreated: (created) => {
+          if (onCreated) {
+            onCreated(created)
+            return
+          }
+          const who = `${created.customerName ?? name.trim()}, bord ${chosen.map((t) => label(t)).join(' + ')} kl ${created.startTime ?? chosenTime}`
+          setDone(
+            created.status === 'pending'
+              ? `Kortlänk skickad: ${who}. Hålls till ${clockLabel(cardDeadline(created), created.timezone ?? location?.timezone)}.`
+              : created.guaranteeSkipped === 'too_soon'
+                ? `Bokad utan kort (för nära starttiden): ${who}.`
+                : `Bokat: ${who}.`,
+          )
+          setTableIds([])
+          setStartTime('')
+          form.reset()
+          setTick((n) => n + 1)
+        },
+        onStale: () => {
+          setStartTime('')
+          setTick((n) => n + 1)
+        },
+      },
+    )
   }
 
   function submit(e: FormEvent) {
@@ -437,19 +370,14 @@ export function FloorBooking({
                     }}
                   />
                 </div>
-                <div className="form-field">
-                  <label htmlFor="fb-size">Antal personer</label>
-                  <input
-                    id="fb-size"
-                    inputMode="numeric"
-                    value={partySize}
-                    onChange={(e) => {
-                      setPartySize(e.target.value)
-                      clearAttempt()
-                    }}
-                    aria-invalid={!sizeOk || undefined}
-                  />
-                </div>
+                <PartySizeField
+                  id="fb-size"
+                  value={partySize}
+                  onChange={(v) => {
+                    setPartySize(v)
+                    clearAttempt()
+                  }}
+                />
                 {walkIn && (
                   <div className="form-field">
                     <label htmlFor="fb-time">Tid</label>
@@ -537,13 +465,14 @@ export function FloorBooking({
                         {times.length === 0 ? (
                           <p className="cell-muted">{slotsLoading ? 'Hämtar tider…' : 'Inga lediga tider vid bordet den dagen.'}</p>
                         ) : (
-                          <div className="table-chips" role="radiogroup" aria-label="Tid">
-                            {times.map((time) => (
+                          <div className="table-chips" role="radiogroup" aria-label="Tid" onKeyDown={radioGroupKeys}>
+                            {times.map((time, i) => (
                               <button
                                 key={time}
                                 type="button"
                                 role="radio"
                                 aria-checked={chosenTime === time}
+                                tabIndex={radioTabIndex(chosenTime === time, Boolean(chosenTime), i)}
                                 className={`table-chip time-chip${chosenTime === time ? ' selected' : ''}`}
                                 onClick={() => {
                                   setStartTime(time)
@@ -557,45 +486,8 @@ export function FloorBooking({
                         )}
                       </fieldset>
                     )}
-                    <div className="form-field">
-                      <label htmlFor="fb-name">Namn</label>
-                      <input id="fb-name" maxLength={NAME_MAX} value={name} onChange={(e) => setName(e.target.value)} autoComplete="off" />
-                    </div>
-                    <div className="form-grid">
-                      <StaffPhoneField
-                        id="fb-phone"
-                        label={channel === 'phone' ? <label htmlFor="fb-phone">Telefon</label> : <label htmlFor="fb-phone">Telefon (valfritt)</label>}
-                        value={phone}
-                        error={phoneError ?? staff.error}
-                        onChange={editPhone}
-                        onBlur={() => setPhoneTouched(true)}
-                      />
-                      <div className="form-field">
-                        <label htmlFor="fb-email">E-post (valfritt)</label>
-                        <input
-                          id="fb-email"
-                          type="email"
-                          maxLength={EMAIL_MAX}
-                          value={email}
-                          onChange={(e) => setEmail(e.target.value)}
-                          aria-invalid={!emailOk || undefined}
-                          aria-describedby={emailOk ? undefined : 'fb-email-error'}
-                        />
-                        {!emailOk && (
-                          <p id="fb-email-error" className="field-hint error">
-                            Ange en giltig e-postadress.
-                          </p>
-                        )}
-                      </div>
-                    </div>
-                    <div className="form-field">
-                      <label htmlFor="fb-notes">Anteckning (valfritt)</label>
-                      <textarea id="fb-notes" rows={2} maxLength={NOTES_MAX} value={notes} onChange={(e) => setNotes(e.target.value)} />
-                    </div>
-                    {canNotify && <NotifyGuestCheck channel={channel} checked={notify} onChange={setNotify} />}
-                    {error && (
-                      <ErrorNote id="fb-error" text={error} onRetry={valid ? () => void book(lastWaive) : undefined} />
-                    )}
+                    <StaffGuestFields form={form} channel={channel} idPrefix="fb" />
+                    <StaffBookingError form={form} idPrefix="fb" valid={valid} retry={(waive) => void book(waive)} />
                     <div className={`modal-actions${noCard ? ' has-no-card' : ''}`}>
                       <button
                         type="button"

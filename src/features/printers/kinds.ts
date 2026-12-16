@@ -89,9 +89,8 @@ type MenuCategoryLike = { categoryId: string; name: string }
 /**
  * Stationen en kategori går till: ägarens val, annars Dryck för drycker
  * och kategorier vars namn låter som dryck ("Öl", "Vin"), Kök för resten
- * (som servern). null = ingen bong. En ny kategori som låter som dryck får
- * dessutom Dryck sparat när den läggs till (MenyPage) och när en skrivare
- * läggs till (PrinterTiles).
+ * (som servern). null = ingen bong. Inget sparas för det: servern tillämpar
+ * samma regel när bongen skapas.
  */
 export function categoryStation(
   routing: Pick<TicketRouting, 'stations' | 'categories'>,

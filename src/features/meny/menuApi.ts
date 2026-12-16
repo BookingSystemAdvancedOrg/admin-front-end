@@ -5,13 +5,15 @@ import { ALLERGENS } from './data'
 import type { Allergen, Dish, DishComponent, MenuCategoryEntry, OptionGroup } from './data'
 import { clampFocus, isCentre, sameFocus } from './imageFocus'
 import type { ImageFocus } from './imageFocus'
+import { menuImageFileError, type MenuImageContentType } from './menuImageFile'
+export { MENU_IMAGE_CONTENT_TYPES, MENU_IMAGE_MAX_BYTES, menuImageFileError } from './menuImageFile'
+export type { MenuImageContentType } from './menuImageFile'
 import { normalizeServing } from './serving'
 import type { ServingPeriod } from './serving'
 
 /**
  * Klient mot backendens meny-endpoints (openapi.yaml, Menu/Media-taggarna):
  *
- *   GET    /locations/{id}/menu                    - publik meny (bara aktiva)
  *   GET    /locations/{id}/menu/items              - alla rätter, kräver inloggning
  *   POST   /locations/{id}/menu/items              - skapa
  *   PUT    /locations/{id}/menu/items/{menuItemId} - partiell uppdatering
@@ -61,18 +63,6 @@ export interface MenuItem {
   updatedBy: string
   updatedAt: string
 }
-
-/**
- * Den publika menyns kundvända form - inga auditfält, bara aktiva rätter.
- * `active` är med som frivilligt fält: backend-teamet har beskrivit en
- * variant där samma rutt ger fulla listan (inkl. inaktiva) till inloggade,
- * och då ska flaggan respekteras i stället för att antas vara sann.
- */
-export type PublicMenuItem = Pick<
-  MenuItem,
-  'menuItemId' | 'name' | 'description' | 'price' | 'category' | 'imageKey'
-> &
-  Partial<Pick<MenuItem, 'active' | 'alcohol' | 'imageFocus' | 'allergens' | 'options'>>
 
 /** Namn, beskrivning, pris, kategori och aktiv krävs vid skapande; bilden är frivillig. */
 export interface MenuItemCreate {
@@ -159,16 +149,6 @@ export function toDish(item: MenuItem): Dish {
   }
 }
 
-/** Saknas aktiv-flaggan är allt som returneras aktivt; finns den gäller den. */
-export function publicToDish(item: PublicMenuItem): Dish {
-  return toDish({ ...item, active: item.active ?? true } as MenuItem)
-}
-
-/**
- * Ändrade fält jämfört med den sparade rätten, för PUT:en. API:t kräver
- * minst ett fält, så en tom diff ska aldrig skickas - anroparen kan skilja
- * "inget ändrat" från ett riktigt anrop. imageKey null tar bort bilden.
- */
 /** Rätten som ett fullt sparobjekt (för att jämföra två versioner med dishChanges). */
 export function dishAsCreate(d: Dish): MenuItemCreate {
   return {
@@ -181,6 +161,11 @@ export function dishAsCreate(d: Dish): MenuItemCreate {
   }
 }
 
+/**
+ * Ändrade fält jämfört med den sparade rätten, för PUT:en. API:t kräver
+ * minst ett fält, så en tom diff ska aldrig skickas - anroparen kan skilja
+ * "inget ändrat" från ett riktigt anrop. imageKey null tar bort bilden.
+ */
 export function dishChanges(original: Dish, next: MenuItemCreate): MenuItemUpdate {
   const updates: MenuItemUpdate = {}
   if (next.name !== original.name) updates.name = next.name
@@ -275,29 +260,12 @@ export function validateDishPrice(price: number): string | null {
 
 /* --- Felöversättning ------------------------------------------------------ */
 
-/**
- * Gatewayens ruttnivå-404 har body {"message":"Not Found"} och betyder att
- * meny-endpointen inte är deployad än; Lambdans 404 säger "menu item not
- * found". De behöver helt olika texter.
- */
-export const MENU_ROUTES_MISSING_MESSAGE =
-  `Menyn går inte att ändra här än, så gästernas meny visas i stället. ${BOOQY_FAULT}`
-
-export function isMenuRoutesMissing(err: unknown): boolean {
-  return (
-    err instanceof ApiError &&
-    err.status === 404 &&
-    err.message === MENU_ROUTES_MISSING_MESSAGE
-  )
-}
-
 /** Mappar API:ts fel till svenska; statuskoden bevaras som i locationApi. */
 function toFriendlyMenuError(err: unknown, action = 'Rätten sparades inte.', fields = MENU_FIELDS): Error {
   if (!(err instanceof ApiError)) {
     return err instanceof Error ? err : new Error('Något gick fel hos Booqy. Försök igen om en stund.')
   }
 
-  console.error(`[Menu] ${err.status}: ${err.message}`)
   // offline, utloggad, pausat konto, för många försök: samma text överallt
   if (err.status === 0 || err.status === 429 || (err.status === 403 && err.code !== 'forbidden')) {
     return new ApiError(err.status, commonError(err), { code: err.code })
@@ -317,9 +285,7 @@ function toFriendlyMenuError(err: unknown, action = 'Rätten sparades inte.', fi
     case 403:
       return new ApiError(403, 'Ditt konto får inte ändra menyn. Be restaurangens ägare om hjälp.')
     case 404:
-      return err.message === 'Not Found'
-        ? new ApiError(404, MENU_ROUTES_MISSING_MESSAGE)
-        : new ApiError(404, 'Rätten finns inte längre. Någon annan har tagit bort den.')
+      return new ApiError(404, 'Rätten finns inte längre. Någon annan har tagit bort den.')
     case 409:
       if (err.code === 'stale_item') return new ApiError(409, STALE_DISH_MESSAGE, { code: 'stale_item' })
       if (err.code === 'category_in_use') {
@@ -362,19 +328,6 @@ async function call<T>(fn: () => Promise<T>, action?: string, fields?: Record<st
 
 function itemsPath(locationId: string): string {
   return `/locations/${encodeURIComponent(locationId)}/menu/items`
-}
-
-/**
- * Publika menyn - bara aktiva rätter, ingen inloggning krävs. Utan
- * includeUnavailable bara de som går att beställa just nu.
- */
-export function getPublicMenu(locationId: string, { includeUnavailable = false } = {}): Promise<PublicMenuItem[]> {
-  return call(async () => {
-    const res = await apiFetch<{ items?: PublicMenuItem[] }>(
-      `/locations/${encodeURIComponent(locationId)}/menu${includeUnavailable ? '?includeUnavailable=true' : ''}`,
-    )
-    return res.items ?? []
-  })
 }
 
 /** Hela menyn inklusive inaktiva rätter. Ordningen är inte garanterad. */
@@ -467,9 +420,6 @@ export function deleteMenuItem(
 
 // Typerna, storleken och kontrollen bor i menuImageFile.ts (utan API-beroenden,
 // så att bildfälten kan kontrollera en vald eller släppt fil direkt).
-export { MENU_IMAGE_CONTENT_TYPES, MENU_IMAGE_MAX_BYTES, menuImageFileError } from './menuImageFile'
-export type { MenuImageContentType } from './menuImageFile'
-import { menuImageFileError, type MenuImageContentType } from './menuImageFile'
 
 export interface MenuImageUpload {
   uploadUrl: string
@@ -479,7 +429,6 @@ export interface MenuImageUpload {
 }
 
 /** Kräver owner_user/super_user - personal får 403 här enligt kontraktet. */
-
 export function createMenuImageUploadUrl(
   locationId: string,
   contentType: MenuImageContentType,

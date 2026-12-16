@@ -18,18 +18,13 @@ import type { DishFormValues } from './DishModal'
 import { CategoriesModal } from './CategoriesModal'
 import { getRouting, saveCategoryRouting } from '../bestallningar/printApi'
 import type { TicketRouting } from '../bestallningar/printApi'
-import { drinkDefaults, soundsLikeDrinks } from '../printers/kinds'
 import {
   createMenuItem,
   deleteMenuItem,
   dishAsCreate,
   dishChanges,
   getMenuCategories,
-  getPublicMenu,
-  isMenuRoutesMissing,
   listMenuItems,
-  MENU_ROUTES_MISSING_MESSAGE,
-  publicToDish,
   putMenuCategories,
   toDish,
   updateMenuItem,
@@ -59,16 +54,7 @@ import { useConfirm } from '../../shared/ConfirmDialog'
  */
 type ModalState = { mode: 'add' } | { mode: 'edit'; id: string; base: Dish; updatedAt: string | undefined } | null
 
-/**
- * Figma: admin-meny-page (34:2). Kopplad mot det riktiga meny-API:t
- * (menuApi.ts) - rätterna hämtas från databasen per plats, och alla
- * ändringar (lägg till, redigera, aktiv-växel, radera) skrivs dit.
- *
- * Adminrutterna (/menu/items) är i skrivande stund inte deployade på API:t;
- * tills de är det faller sidan tillbaka på den publika menyn
- * (GET /locations/{id}/menu - deployad och fungerande) i skrivskyddat läge,
- * med en banner som förklarar varför.
- */
+/** Menysidan: rätterna hämtas per plats från menu-API:t (menuApi.ts) och alla ändringar skrivs dit. */
 export default function MenyPage() {
   const { sub } = useAuth()
   const { locationId, resolving: resolvingLocation } = useLocationId(sub)
@@ -114,7 +100,6 @@ export default function MenyPage() {
   const [loadError, setLoadError] = useState<string | null>(null)
   const [rowError, setRowError] = useState<string | null>(null)
   /** Sant när adminrutterna saknas och publika menyn visas i stället. */
-  const [readOnly, setReadOnly] = useState(false)
   /** Rader med ett pågående anrop (reglage eller radering). */
   const [busyIds, setBusyIds] = useState<ReadonlySet<string>>(() => new Set())
   const markBusy = (id: string, on: boolean) =>
@@ -151,35 +136,15 @@ export default function MenyPage() {
       .then((items) => {
         if (cancelled) return
         setDishes(items.map(toDish))
-        setReadOnly(false)
       })
-      .catch(async (err) => {
+      .catch((err) => {
         if (cancelled) return
         // Utan API (mockläget): en tom meny, aldrig ett konfigurationsfel för restaurangen.
         if (!isApiConfigured()) {
           setDishes([])
           return
         }
-        if (isMenuRoutesMissing(err)) {
-          // Adminlistan finns inte än - publika menyn är deployad och ger
-          // åtminstone de aktiva rätterna, i skrivskyddat läge.
-          try {
-            const items = await getPublicMenu(locationId)
-            if (cancelled) return
-            setDishes(items.map(publicToDish))
-            setReadOnly(true)
-          } catch (fallbackErr) {
-            if (!cancelled) {
-              setLoadError(
-                errorText(fallbackErr, 'Menyn kunde inte visas.'),
-              )
-            }
-          }
-        } else {
-          setLoadError(
-            errorText(err, 'Menyn kunde inte visas.'),
-          )
-        }
+        setLoadError(errorText(err, 'Menyn kunde inte visas.'))
       })
       .finally(() => {
         if (!cancelled) setLoading(false)
@@ -207,7 +172,7 @@ export default function MenyPage() {
       setCategories(cats.categories)
       setCategoriesVersion(cats.version ?? 0)
     }
-  }, { enabled: Boolean(locationId) && !readOnly && !loading })
+  }, { enabled: Boolean(locationId) && !loading })
 
   // Härledd i stället för att sättas synkront i effekten: "hämtar" gäller
   // medan platsen letas upp eller medan menyn för en känd plats laddas.
@@ -233,19 +198,8 @@ export default function MenyPage() {
   const editingDish =
     modal?.mode === 'edit' ? dishes.find((d) => d.id === modal.id) ?? null : null
   const editBase = modal?.mode === 'edit' ? modal.base : null
-  const canEdit = Boolean(locationId) && !readOnly
+  const canEdit = Boolean(locationId)
   const pauseDishRow = pause ? dishes.find((d) => d.id === pause.id) ?? null : null
-  // Äldre kategorier som låter som dryck ("Öl", "Vin") utan eget val går till
-  // Dryck, aldrig till köket (en gång per kategori; sparas som vanliga chips).
-  const healed = useRef(new Set<string>())
-  useEffect(() => {
-    if (!ordering || !locationId || !canEdit || loading || !routing) return
-    const todo = Object.fromEntries(Object.entries(drinkDefaults(routing, categories)).filter(([id]) => !healed.current.has(id)))
-    if (!Object.keys(todo).length) return
-    Object.keys(todo).forEach((id) => healed.current.add(id))
-    saveCategoryRouting(locationId, todo).then(setRouting).catch(() => undefined)
-  }, [ordering, locationId, canEdit, loading, routing, categories])
-
   const dishCounts = dishes.reduce<Record<string, number>>((acc, d) => {
     acc[d.category] = (acc[d.category] ?? 0) + 1
     return acc
@@ -256,14 +210,6 @@ export default function MenyPage() {
     if (!locationId) return
     const saved = await putMenuCategories(locationId, rows, version)
     edits.current += 1
-    // En ny kategori som låter som dryck ("Öl", "Vin") skickas till Dryck, aldrig till köket.
-    const known = new Set(categories.map((c) => c.categoryId))
-    const drinks = saved.categories.filter((c) => !known.has(c.categoryId) && soundsLikeDrinks(c.name))
-    if (ordering && drinks.length) {
-      void saveCategoryRouting(locationId, Object.fromEntries(drinks.map((c) => [c.categoryId, 'bar'])))
-        .then(setRouting)
-        .catch(() => undefined)
-    }
     setCategories(saved.categories)
     setCategoriesVersion(saved.version)
     setCategoriesOpen(false)
@@ -471,9 +417,6 @@ export default function MenyPage() {
           <NoLocation />
         ) : (
         <>
-        {readOnly && (
-          <ErrorNote text={MENU_ROUTES_MISSING_MESSAGE} info={{ text: MENU_ROUTES_MISSING_MESSAGE, actor: 'booqy', code: 'route_not_found', status: 404 }} />
-        )}
         <section className="stats-row" aria-label="Menyns siffror">
           {tiles.map((t, i) => (
             <StatTile key={t.label} {...t} loading={fetching} index={i} />

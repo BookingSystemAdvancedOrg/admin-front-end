@@ -287,6 +287,23 @@ describe('Select', () => {
   })
 })
 
+describe('Select in a modal', () => {
+  it('marks the list layer when it opens inside an aria-modal form, and not on the page', async () => {
+    const user = userEvent.setup()
+    const { unmount } = render(<Fruit />)
+    await user.click(screen.getByRole('combobox'))
+    expect(listbox().closest('.b-select-layer')).not.toHaveClass('in-modal')
+    unmount()
+    render(
+      <form role="dialog" aria-modal="true">
+        <Fruit />
+      </form>,
+    )
+    await user.click(screen.getByRole('combobox'))
+    expect(listbox().closest('.b-select-layer')).toHaveClass('in-modal')
+  })
+})
+
 describe('placeList', () => {
   const rect = (top: number, left: number, width = 200, height = 40) =>
     ({ top, left, width, height, bottom: top + height, right: left + width, x: left, y: top, toJSON() {} }) as DOMRect

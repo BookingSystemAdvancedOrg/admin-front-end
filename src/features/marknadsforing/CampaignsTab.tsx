@@ -144,7 +144,7 @@ export function CampaignForm({
   return (
     <>
     <ModalOverlay onPointerDown={(e) => e.target === e.currentTarget && requestClose()}>
-      <form className="modal mk-modal" role="dialog" aria-modal="true" aria-label="Kampanj" onSubmit={(e) => void submit(e)}>
+      <form className="modal mk-modal" noValidate role="dialog" aria-modal="true" aria-label="Kampanj" onSubmit={(e) => void submit(e)}>
         <h2>{campaign ? 'Redigera kampanj' : 'Ny kampanj'}</h2>
         <div className="form-field">
           <label htmlFor="mk-c-name">Namn (syns i statistiken och länkarna)</label>

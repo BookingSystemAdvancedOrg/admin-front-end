@@ -138,6 +138,13 @@
   visibility: visible;
 }
 
+/* In a dialog the list floats over form fields: the clear lens made their
+   labels show through the options. Solid there, glass elsewhere. */
+:root .b-select-layer.in-modal .b-select-pop[data-glass] {
+  --lg-base: var(--lg-solid);
+  --lg-flat: var(--lg-solid);
+}
+
 .b-select-list {
   flex: 1 1 auto;
   min-height: 0;

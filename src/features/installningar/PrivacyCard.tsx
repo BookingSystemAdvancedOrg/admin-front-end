@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { useEscape } from '../marknadsforing/useEscape'
+import { useEscape } from '../../shared/useEscape'
 import type { FormEvent } from 'react'
 import { errorText as sharedErrorText } from '../../shared/errors'
 import { useConfirm } from '../../shared/ConfirmDialog'

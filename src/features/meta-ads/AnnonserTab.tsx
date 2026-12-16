@@ -243,14 +243,19 @@ function Campaigns({ locationId, blocked }: { locationId: string; blocked: boole
   const [wizard, setWizard] = useState(false)
   const [busy, setBusy] = useState<string | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
+  const hasData = useRef(false)
 
   // A failed fetch is an error, never "no campaigns": live ads may be running.
+  // Retrying clears the error first so the skeleton shows; a failed background
+  // refresh keeps the table that is already on screen.
   const load = useCallback(async () => {
+    if (!hasData.current) setLoadError(null)
     try {
       setCampaigns((await listCampaigns(locationId)).campaigns)
+      hasData.current = true
       setLoadError(null)
     } catch (err) {
-      setLoadError(errorText(err, 'Annonserna kunde inte visas.', ERRORS))
+      if (!hasData.current) setLoadError(errorText(err, 'Annonserna kunde inte visas.', ERRORS))
     }
   }, [locationId])
 
@@ -279,6 +284,7 @@ function Campaigns({ locationId, blocked }: { locationId: string; blocked: boole
   return (
     <Card title="Annonser" actions={<Button size="sm" disabled={blocked} onClick={() => setWizard(true)}>Ny annons</Button>}>
       {loadError ? <ErrorNote text={loadError} onRetry={() => void load()} alwaysRetry /> : null}
+      {campaigns === null && !loadError ? <div role="status" aria-label="Hämtar annonser" aria-busy="true"><SkelCard rows={3} cols={3} /></div> : null}
       {campaigns && campaigns.length === 0 && !loadError ? (
         <p className="admin-empty">Inga annonser än.</p>
       ) : null}

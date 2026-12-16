@@ -1,3 +1,4 @@
+import { Fragment, StrictMode, type ComponentType, type ReactNode } from 'react'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -32,15 +33,15 @@ const detail: api.EventDetail = {
 }
 const SCAN_KEY = 'ab'.repeat(32)
 
-function at(path: string) {
+function at(path: string, Wrap: ComponentType<{ children: ReactNode }> = Fragment) {
   return render(
-    <MemoryRouter initialEntries={[path]}>
+    <Wrap><MemoryRouter initialEntries={[path]}>
       <Routes>
         <Route path="/evenemang" element={<EvenemangPage />} />
         <Route path="/evenemang/:eventId" element={<EvenemangPage />} />
         <Route path="/evenemang/:eventId/inslapp/:occurrenceId" element={<EvenemangPage />} />
       </Routes>
-    </MemoryRouter>,
+    </MemoryRouter></Wrap>,
   )
 }
 
@@ -141,6 +142,18 @@ describe('EvenemangPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Ställ in och återbetala' }))
     expect(await screen.findByText(/Klart. Alla köpare/)).toBeInTheDocument()
     expect(vi.mocked(api.cancelOccurrence).mock.calls[0][2]).toBe(OCC)
+  })
+
+  it('shows refund progress under StrictMode (mount, cleanup, mount keeps refs)', async () => {
+    tenant = OWNER
+    vi.mocked(api.cancelOccurrence).mockResolvedValue({ jobId: 'J1', toRefund: 12 })
+    vi.mocked(api.getJob).mockResolvedValue({ jobId: 'J1', kind: 'mass_refund', done: false, toRefund: 12,
+      counts: { refunded: 10, failed: 0, notified: 0 } })
+    at('/evenemang/EVENT1AAAAAAAA', StrictMode)
+    expect(await screen.findByText(/Intäkt/)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Ställ in' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Ställ in och återbetala' }))
+    expect(await screen.findByText('10 av 12 återbetalda')).toBeInTheDocument()
   })
 
   it('polls the job when the cancel call times out but the job exists', async () => {

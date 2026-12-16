@@ -44,6 +44,7 @@ import {
   paymentFailureLabel,
 } from './bookingsApi'
 import type { HistoryEntry, PartyChange, Reservation, ReservationEdit } from './bookingsApi'
+import { PHONE_INVALID } from '../../shared/phone'
 import type { GuaranteePolicy } from '../installningar/locationApi'
 import { useBookingLabels } from '../../shared/bookingTables'
 import { TableLinks } from '../../shared/TableLinks'
@@ -1006,7 +1007,7 @@ function EditForm({
           />
           {!phoneOk && (
             <p id="ed-phone-error" className="field-hint error">
-              {phone.trim() ? 'Numret ser fel ut. Skriv det så här: 070 123 45 67.' : 'En onlinebokning behöver ett telefonnummer. Skriv till exempel 070 123 45 67.'}
+              {phone.trim() ? PHONE_INVALID : 'En onlinebokning behöver ett telefonnummer. Skriv till exempel 070 123 45 67.'}
             </p>
           )}
           {drift.customerPhone !== undefined && (drift.customerPhone ?? '') !== (normalizedPhone ?? '') && (

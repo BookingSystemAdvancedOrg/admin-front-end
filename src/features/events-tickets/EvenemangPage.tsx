@@ -332,8 +332,11 @@ function CancelModal({ locationId, event, occurrence, onClose }: { locationId: s
   const [progress, setProgress] = useState<{ done: boolean; refunded: number; toRefund: number; failed: number } | null>(null)
   const [pollFailed, setPollFailed] = useState(false)
   const alive = useRef(true)
-  const lastToRefund = useRef(0)
-  useEffect(() => () => { alive.current = false }, [])
+  // Set true again on mount: StrictMode runs mount, cleanup, mount and keeps refs.
+  useEffect(() => {
+    alive.current = true
+    return () => { alive.current = false }
+  }, [])
 
   // The cancel itself is done once this runs. A failed poll only means we
   // cannot show progress: the refunds keep running on the server.
@@ -365,7 +368,6 @@ function CancelModal({ locationId, event, occurrence, onClose }: { locationId: s
         toRefund = started.toRefund
       }
       setProgress({ done: false, refunded: 0, toRefund, failed: 0 })
-      lastToRefund.current = toRefund
       await poll(toRefund)
     } catch (err) {
       toast(errorText(err, 'Tillfället ställdes inte in.', ERRORS), { tone: 'danger' })
@@ -378,7 +380,7 @@ function CancelModal({ locationId, event, occurrence, onClose }: { locationId: s
     <Modal open title="Ställ in tillfället" onClose={onClose} closeLabel="Stäng"
       footer={progress ? (
         <>
-          {pollFailed ? <Button variant="secondary" onClick={() => { void poll(lastToRefund.current) }}>Visa läget igen</Button> : null}
+          {pollFailed ? <Button variant="secondary" onClick={() => { void poll(progress?.toRefund ?? 0) }}>Visa läget igen</Button> : null}
           <Button onClick={onClose}>Stäng</Button>
         </>
       ) : (

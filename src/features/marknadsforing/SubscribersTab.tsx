@@ -16,7 +16,7 @@ import { ConsentHistory, EraseGuestDialog, KeptList } from '../installningar/Pri
 import { eraseGuest, eraseSummary, lookupConsent, withdrawConsent } from '../installningar/privacyApi'
 import type { ChannelConsent, EraseResult } from '../installningar/privacyApi'
 import '../installningar/privacy.css'
-import { useEscape } from './useEscape'
+import { useEscape } from '../../shared/useEscape'
 import { SkelRows } from '../../shared/Skeleton'
 import ModalOverlay from '../../shared/ModalOverlay'
 import { ErrorNote } from '../../shared/ErrorNote'

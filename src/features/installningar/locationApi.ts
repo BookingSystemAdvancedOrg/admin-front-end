@@ -1,6 +1,6 @@
 import { BOOQY_FAULT, errorText as commonError } from '../../shared/errors'
 import { apiFetch, ApiError } from '../../shared/api'
-import { EMAIL_PATTERN, PHONE_ERROR, PHONE_PATTERN } from './usersApi'
+import { EMAIL_PATTERN, PHONE_ERROR, PHONE_PATTERN } from './validation'
 import type { BookingTimeRules } from './bookingTime'
 
 /**
@@ -157,9 +157,7 @@ export function validateEmail(email: string): string | null {
 }
 
 export function validatePhoneNumber(phone: string): string | null {
-  return PHONE_PATTERN.test(phone.trim())
-    ? null
-    : PHONE_ERROR
+  return PHONE_PATTERN.test(phone.trim()) ? null : PHONE_ERROR
 }
 
 export function validateTimezone(timezone: string): string | null {

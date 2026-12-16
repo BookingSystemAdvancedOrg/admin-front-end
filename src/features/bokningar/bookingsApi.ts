@@ -4,7 +4,7 @@ import { isSupportNow, without } from '../../shared/support'
 import { getLocation } from '../installningar/locationApi'
 import { bookedText, timesText } from '../installningar/bookingRules'
 import type { GuaranteePolicy } from '../installningar/locationApi'
-import { normalizePhone as normalizeE164 } from '../../shared/phone'
+import { normalizePhone as normalizeE164, PHONE_INVALID } from '../../shared/phone'
 import { mockTableList } from '../layout-editor/mockFloor'
 import type { PaidWith } from '../../shared/paidWith'
 
@@ -509,7 +509,6 @@ export function validEmail(raw: string): boolean {
 // --- phone in staff bookings ---------------------------------------------------
 
 export const PHONE_REQUIRED = 'Skriv gästens telefonnummer.'
-export const PHONE_INVALID = 'Numret ser fel ut. Skriv det så här: 070 123 45 67.'
 export const PHONE_MOBILE = 'Kortlänken skickas med sms. Skriv ett mobilnummer, till exempel 070 123 45 67.'
 export const PHONE_OWN = 'Skriv gästens eget mobilnummer.'
 /** Taket för kortlänkar (429 sms_limit): per plats och dygn, och per inloggning och timme. */

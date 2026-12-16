@@ -281,13 +281,13 @@ function Wizard({ locationId, data, start, onConfig, onLoc, onExit }: {
     koppla: testLine || d.sub !== 'operator' ? '' : forwardingMeaning(loc.mode),
   }
   const question = d.step === 'koppla' && d.sub === 'operator' && !testLine ? 'Vilken operatör har restaurangens telefon?' : SETUP.QUESTIONS[n - 1]
-  // En rad under frågan: vad man gör här, med ord ett barn förstår.
+  // En rad under frågan, bara där den tillför något: koppla- och nummersteget byggs här, resten kommer från SETUP.LEADS.
   const hasNumber = Boolean(loc.enabled && loc.number)
   const lead = d.step === 'koppla'
     ? (!loc.forwarding?.number || testLine ? null : d.sub === 'operator' ? 'Tryck på er operatör. Tryck sedan på Nästa.' : forwardingMeaning(loc.mode))
     : d.step === 'nummer' && hasNumber ? 'Det här är ert Booqy-nummer. Tryck på Nästa.'
       : d.step === 'nummer' && others.length ? 'Välj nummer. Tryck sedan på Skaffa nummer.'
-        : d.step === 'tider' && !hasHours ? null : SETUP.LEADS[n - 1]
+        : SETUP.LEADS[n - 1]
 
   return (
     <Card className="telefon-wizard">

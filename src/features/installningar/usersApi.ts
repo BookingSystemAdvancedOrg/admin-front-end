@@ -1,5 +1,6 @@
 import { BOOQY_FAULT, errorText as commonError } from '../../shared/errors'
 import { apiFetch, ApiError } from '../../shared/api'
+import { EMAIL_PATTERN, PHONE_ERROR, PHONE_PATTERN } from './validation'
 
 /**
  * Klient mot backendens /users/*-endpoints (manage-user-Lambdan). Speglar
@@ -88,10 +89,6 @@ export function primaryGroupLabel(groups: string[]): string {
   return match ? GROUP_LABEL[match] : 'Personal'
 }
 
-export const EMAIL_PATTERN = /^[^@\s]+@[^@\s]+\.[^@\s]+$/
-export const PHONE_PATTERN = /^\+[1-9]\d{7,14}$/
-/** Matches the shared PhoneInput, which takes 070... and shows spaces. */
-export const PHONE_ERROR = 'Numret ser fel ut. Skriv till exempel 070 123 45 67.'
 
 /** Klientspegling av Lambdans fältvalidering - samma regler, samma felmeddelanden. */
 export function validateName(name: string): string | null {

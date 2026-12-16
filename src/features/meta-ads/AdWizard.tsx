@@ -6,7 +6,7 @@ import { listMenuItems, menuImageUrl, type MenuItem } from '../meny/menuApi'
 import { effectiveActive } from '../meny/schedule'
 import { ERRORS, GOALS, createCampaign, newCampaignId, suggestCopy, type Goal } from './api'
 import './annonser.css'
-import { ErrorActions } from '../../shared/ErrorNote'
+import { ErrorActions, ErrorNote } from '../../shared/ErrorNote'
 import { BackButton } from '../../shared/BackButton'
 
 const STEPS = ['Mål', 'Bild och text', 'Budget', 'Område', 'Förhandsvisning', 'Skapa'] as const
@@ -101,7 +101,7 @@ export default function AdWizard({ locationId, onClose, onCreated }: {
     }>
       <Bar variant="progress" value={(step + 1) / STEPS.length} label="Steg" valueText={`${step + 1} av ${STEPS.length}: ${STEPS[step]}`} />
       {error ? <Bar variant="banner" tone="danger" action={<ErrorActions text={error} />}>{error}</Bar> : null}
-      {dishesError ? <Bar variant="banner" tone="danger" action={<ErrorActions text={dishesError} onRetry={loadDishes} />}>{dishesError}</Bar> : null}
+      <ErrorNote text={dishesError} onRetry={loadDishes} alwaysRetry />
 
       {step === 0 ? (
         <fieldset className="annons-choices">

@@ -11,7 +11,7 @@ import {
   updateTemplate,
 } from './marketingApi'
 import type { Starter, Template, TemplateInput } from './marketingApi'
-import { useEscape } from './useEscape'
+import { useEscape } from '../../shared/useEscape'
 import { SkelRows } from '../../shared/Skeleton'
 import ModalOverlay from '../../shared/ModalOverlay'
 import { ErrorNote } from '../../shared/ErrorNote'

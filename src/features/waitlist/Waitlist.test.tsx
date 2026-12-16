@@ -14,7 +14,7 @@ vi.mock('../bokningar/SlotTablePicker', () => ({
 }))
 let role = 'owner_user'
 let labels: Map<string, string> | null = new Map([['t4', '4'], ['t9', '9']])
-vi.mock('../../shared/tenant', () => ({ useTenant: () => ({ tenant: { role } }) }))
+vi.mock('../../shared/tenant', async (orig) => ({ ...(await orig<typeof import('../../shared/tenant')>()), useTenant: () => ({ tenant: { role, locations: [] }, locationId: 'loc-1' }) }))
 vi.mock('../../shared/tables', async (orig) => ({
   ...(await orig<typeof import('../../shared/tables')>()),
   useTables: () => ({ tables: null, labels, error: false }),

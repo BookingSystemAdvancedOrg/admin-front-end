@@ -1,5 +1,6 @@
 import { useCallback, useSyncExternalStore } from 'react'
 import { THEME_KEY } from './storageRegistry'
+import { reducedMotion } from './motion/countUp'
 
 /**
  * Ljust och mörkt läge. Valet ligger i localStorage (booqy-theme) och på
@@ -86,7 +87,7 @@ export function switchTheme(theme: Theme, origin?: { x: number; y: number }) {
   const doc = document as Document & {
     startViewTransition?: (update: () => void) => { ready: Promise<void>; finished: Promise<void> }
   }
-  const reduce = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  const reduce = reducedMotion()
   if (reduce || typeof doc.startViewTransition !== 'function') {
     setTheme(theme)
     return

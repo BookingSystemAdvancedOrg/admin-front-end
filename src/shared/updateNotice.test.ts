@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
+  CSS,
   FAILSAFE_MS,
   FETCH_TIMEOUT_MS,
   SLOW_RELOAD_MS,
@@ -411,5 +412,16 @@ describe('"Uppdaterad" after the reload', () => {
     })
     expect(showUpdatedIfFlagged()).toBe(false)
     vi.restoreAllMocks()
+  })
+})
+
+describe('stylesheet', () => {
+  it('has no selector repeated inside itself', () => {
+    expect(CSS).not.toContain('.booqy-update.is-done .booqy-update.is-done')
+    expect(CSS).not.toContain('[data-theme="dark"] [data-theme="dark"]')
+  })
+  it('keeps the done pop and the dark curtain', () => {
+    expect(CSS).toContain('.booqy-update.is-done{animation:booqy-update-pop')
+    expect(CSS).toContain('[data-theme="dark"] .booqy-curtain{background:rgba(20,14,12,.42)}')
   })
 })

@@ -11,13 +11,7 @@ import './dpa.css'
 import { ErrorNote } from '../../shared/ErrorNote'
 import { TermsSection } from './TermsSection'
 import { NewVersionNote } from './NewVersionNote'
-
-function formatDate(iso: string): string {
-  const d = new Date(iso)
-  return Number.isNaN(d.getTime())
-    ? iso
-    : new Intl.DateTimeFormat('sv-SE', { dateStyle: 'long', timeStyle: 'short', timeZone: 'Europe/Stockholm' }).format(d)
-}
+import { formatDate } from './format'
 
 /**
  * /avtal: personuppgiftsbiträdesavtalet mellan restaurangen och Booqy.
@@ -50,7 +44,7 @@ export default function AvtalPage() {
     try {
       const updated = await acceptDpa(tenant)
       replaceTenant(updated)
-      navigate('/', { state: { dpaAccepted: true, sitePublished: Boolean(updated.dpa?.required) } })
+      navigate('/', { state: { dpaAccepted: true } })
     } catch (err) {
       if (err instanceof ApiError && err.status === 409) {
         // Servern har en nyare version än texten i appen: den kommer med

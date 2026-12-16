@@ -43,6 +43,31 @@ beforeEach(() => {
 })
 
 describe('AnnonserTab', () => {
+  it('keeps the table when a background refresh fails', async () => {
+    vi.mocked(api.getConnection).mockResolvedValue(connected)
+    vi.mocked(api.listCampaigns).mockResolvedValueOnce({ campaigns: [paused] }).mockRejectedValue(new TypeError('Failed to fetch'))
+    renderTab()
+    expect(await screen.findByText('Pasta på fredag')).toBeInTheDocument()
+    window.dispatchEvent(new Event('focus'))
+    document.dispatchEvent(new Event('visibilitychange'))
+    await new Promise((r) => setTimeout(r, 20))
+    expect(screen.getByText('Pasta på fredag')).toBeInTheDocument()
+  })
+
+  it('shows the skeleton while Försök igen reloads a failed first load', async () => {
+    vi.mocked(api.getConnection).mockResolvedValue(connected)
+    vi.mocked(api.listCampaigns).mockRejectedValueOnce(new TypeError('Failed to fetch'))
+    renderTab()
+    const retry = await screen.findByRole('button', { name: /Försök igen/ })
+    let release: (v: { campaigns: api.Campaign[] }) => void = () => {}
+    vi.mocked(api.listCampaigns).mockReturnValueOnce(new Promise((r) => { release = r }))
+    fireEvent.click(retry)
+    expect(await screen.findByRole('status', { name: 'Hämtar annonser' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Försök igen/ })).not.toBeInTheDocument()
+    release({ campaigns: [paused] })
+    expect(await screen.findByText('Pasta på fredag')).toBeInTheDocument()
+  })
+
   it('offers Koppla Meta while disconnected', async () => {
     vi.mocked(api.getConnection).mockResolvedValue({ ...connected, status: 'disconnected', assets: undefined })
     renderTab()
@@ -72,6 +97,16 @@ describe('AnnonserTab', () => {
     await waitFor(() => expect(api.activate).toHaveBeenCalledWith('loc-1', paused))
     expect(await screen.findByRole('button', { name: 'Pausa' })).toBeInTheDocument()
     expect(screen.getByRole('meter', { name: 'Annonskostnad den här månaden' })).toBeInTheDocument()
+  })
+
+  it('shows an error with retry, not the empty state, when the campaigns fail to load', async () => {
+    vi.mocked(api.getConnection).mockResolvedValue(connected)
+    vi.mocked(api.listCampaigns).mockRejectedValueOnce(new Error('network')).mockResolvedValue({ campaigns: [paused] })
+    renderTab()
+    expect(await screen.findByText(/Annonserna kunde inte visas/)).toBeInTheDocument()
+    expect(screen.queryByText('Inga annonser än.')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /Försök igen/ }))
+    expect(await screen.findByRole('button', { name: 'Starta annonsen' })).toBeInTheDocument()
   })
 
   it('explains a publish the sweep could not start (start_failed)', async () => {

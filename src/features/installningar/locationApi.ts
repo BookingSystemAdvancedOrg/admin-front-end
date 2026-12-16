@@ -1,13 +1,15 @@
 import { BOOQY_FAULT, errorText as commonError } from '../../shared/errors'
 import { apiFetch, ApiError } from '../../shared/api'
+import { dedupe, forgetInflight } from '../../shared/live'
+import { EMAIL_PATTERN, PHONE_ERROR, PHONE_PATTERN } from './validation'
 import type { BookingTimeRules } from './bookingTime'
 
 /**
  * Klient mot backendens /locations-endpoints (create-location/get-location).
- * Speglar valideringen i functions/create-location/app.py (dev-grenen):
+ * Speglar valideringen i functions/create-location/app.py:
  * alla sju veckodagar krävs, en stängningstid före öppningstiden betyder
  * efter midnatt, intervall får inte överlappa, bookingDurationHours > 0, gracePeriodHours >= 0, email/
- * phoneNumber krävs vid skapande (se openapi.yaml på localhost:8081).
+ * phoneNumber krävs vid skapande.
  *
  * `PUT /locations/{id}` är trots verbet en PARTIELL uppdatering: minst ett
  * fält krävs, och skickas `businessHours` måste alla sju veckodagar vara med.
@@ -130,8 +132,6 @@ export interface Location
 }
 
 const TIME_PATTERN = /^(?:[01]\d|2[0-3]):[0-5]\d$/
-const EMAIL_PATTERN = /^[^@\s]+@[^@\s]+\.[^@\s]+$/
-const PHONE_PATTERN = /^\+[1-9]\d{7,14}$/
 
 export function emptyBusinessHours(): BusinessHours {
   return {
@@ -158,9 +158,7 @@ export function validateEmail(email: string): string | null {
 }
 
 export function validatePhoneNumber(phone: string): string | null {
-  return PHONE_PATTERN.test(phone.trim())
-    ? null
-    : 'Telefonnumret ser fel ut. Skriv det med +46 och utan mellanslag, till exempel +46701234567.'
+  return PHONE_PATTERN.test(phone.trim()) ? null : PHONE_ERROR
 }
 
 export function validateTimezone(timezone: string): string | null {
@@ -255,7 +253,6 @@ function toFriendlyLocationError(err: unknown): Error {
     return err instanceof Error ? err : new Error('Något gick fel hos Booqy. Försök igen om en stund.')
   }
 
-  console.error(`[Locations] ${err.status}: ${err.message}`)
   // offline, utloggad, pausat konto, för många försök: samma text överallt
   if (err.status === 0 || err.status === 429 || (err.status === 403 && err.code !== 'forbidden')) {
     return new ApiError(err.status, commonError(err), { code: err.code })
@@ -306,20 +303,6 @@ async function call<T>(fn: () => Promise<T>): Promise<T> {
   }
 }
 
-/**
- * GET /locations - hela platskatalogen. Kräver owner_user/super_user, så
- * personal får 403 här och måste hitta sin plats på annat sätt.
- *
- * Systemet driftsätts med en instans per kund, så listan innehåller i
- * praktiken exakt en plats: restaurangen det här systemet tillhör.
- */
-export function listLocations(): Promise<Location[]> {
-  return call(async () => {
-    const res = await apiFetch<{ items?: Location[] }>('/locations')
-    return res.items ?? []
-  })
-}
-
 export function createLocation(input: LocationCreateRequest): Promise<Location> {
   return call(() =>
     apiFetch<Location>('/locations', {
@@ -329,9 +312,23 @@ export function createLocation(input: LocationCreateRequest): Promise<Location> 
   )
 }
 
+/**
+ * En skrivning gör en pågående läsning gammal: glöm den före och efter, så en
+ * läsning efter sparandet aldrig delar ett svar från före det.
+ */
+async function afterWrite<T>(locationId: string, write: () => Promise<T>): Promise<T> {
+  forgetInflight(`location:${locationId}`)
+  try {
+    return await write()
+  } finally {
+    forgetInflight(`location:${locationId}`)
+  }
+}
+
+/** Samtidiga läsningar av samma plats (flera kort på inställningssidan) blir ett anrop. */
 export function getLocation(locationId: string): Promise<Location> {
-  return call(() =>
-    apiFetch<Location>(`/locations/${encodeURIComponent(locationId)}`),
+  return dedupe(`location:${locationId}`, () =>
+    call(() => apiFetch<Location>(`/locations/${encodeURIComponent(locationId)}`)),
   )
 }
 
@@ -354,11 +351,13 @@ export function updateLocation(
   locationId: string,
   updates: LocationUpdate,
 ): Promise<Location> {
-  return call(() =>
-    apiFetch<Location>(`/locations/${encodeURIComponent(locationId)}`, {
-      method: 'PUT',
-      body: JSON.stringify(updates),
-    }),
+  return afterWrite(locationId, () =>
+    call(() =>
+      apiFetch<Location>(`/locations/${encodeURIComponent(locationId)}`, {
+        method: 'PUT',
+        body: JSON.stringify(updates),
+      }),
+    ),
   )
 }
 

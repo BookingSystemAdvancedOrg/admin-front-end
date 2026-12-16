@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { sampleInsights } from '../statistik/insightsSample'
@@ -26,6 +26,17 @@ function renderCard(props: Partial<Parameters<typeof MonthCard>[0]>) {
 }
 
 beforeEach(() => fetchInsights.mockReset().mockResolvedValue(oldOrdersOnly()))
+
+describe('MonthCard errors', () => {
+  it('a failed month says who acts and offers Försök igen, which fetches again', async () => {
+    fetchInsights.mockReset().mockRejectedValueOnce(new Error('boom')).mockResolvedValue(oldOrdersOnly())
+    renderCard({ showBookings: false, showOrders: true })
+    const retry = await screen.findByRole('button', { name: /Försök igen/ })
+    fireEvent.click(retry)
+    expect(await screen.findByText('Beställningar')).toBeInTheDocument()
+    expect(fetchInsights).toHaveBeenCalledTimes(2)
+  })
+})
 
 describe('MonthCard follows the plan', () => {
   it('catering only: empty month talks about revenue, not orders, and ignores old order counts', async () => {

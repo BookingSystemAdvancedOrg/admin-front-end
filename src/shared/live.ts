@@ -115,8 +115,9 @@ export function backoffMs(failures: number): number {
 /**
  * Hämtar om tyst på pulsen. `refetch` ska inte visa laddning; ett avvisat
  * löfte eller `false` räknas som fel (längre väntan till nästa). Aldrig två
- * hämtningar samtidigt för samma krok. `everyMs` ger en tätare takt än 15 s
- * (köksskärmen, beställningstavlan); den pausar också när fliken är dold.
+ * hämtningar samtidigt för samma krok. `everyMs` ger en egen takt i stället för
+ * de 15 s: tätare (köksskärmen, beställningstavlan) eller glesare (summor som
+ * räknas på servern, statistiken); den pausar också när fliken är dold.
  *
  *   useLiveRefresh(() => listThings(locationId).then(setThings), { enabled: Boolean(locationId) })
  */
@@ -129,7 +130,7 @@ export function useLiveRefresh(
     latest.current = refetch
   })
   const enabled = opts.enabled ?? true
-  const everyMs = opts.everyMs && opts.everyMs < LIVE_INTERVAL_MS ? opts.everyMs : null
+  const everyMs = opts.everyMs && opts.everyMs > 0 ? opts.everyMs : null
   useEffect(() => {
     if (!enabled) return
     let running = false
@@ -265,9 +266,16 @@ const inflight = new Map<string, Promise<unknown>>()
 export function dedupe<T>(key: string, fetch: () => Promise<T>): Promise<T> {
   const running = inflight.get(key) as Promise<T> | undefined
   if (running) return running
-  const p = fetch().finally(() => inflight.delete(key))
+  const p: Promise<T> = fetch().finally(() => {
+    if (inflight.get(key) === p) inflight.delete(key)
+  })
   inflight.set(key, p)
   return p
+}
+
+/** Glöm en pågående läsning (efter en skrivning), så nästa läsning går till servern. */
+export function forgetInflight(key: string): void {
+  inflight.delete(key)
 }
 
 /**

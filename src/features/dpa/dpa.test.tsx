@@ -118,7 +118,7 @@ describe('AvtalPage', () => {
     expect(acceptDpa).toHaveBeenCalledWith(current)
     expect(replaceTenant).toHaveBeenCalledWith(accepted)
     // Vidare till Översikt, där Kom igång visar nästa steg.
-    expect(await screen.findByText('Översikt {"dpaAccepted":true,"sitePublished":true}')).toBeInTheDocument()
+    expect(await screen.findByText('Översikt {"dpaAccepted":true}')).toBeInTheDocument()
   })
 
   it('explains an outdated version', async () => {

@@ -3,18 +3,16 @@ import { sameData, useLiveRefresh } from '../../shared/live'
 import type { CSSProperties } from 'react'
 import { Num } from '../../shared/motion/Num'
 import { ErrorNote } from '../../shared/ErrorNote'
-import { booqyFaultText } from '../../shared/errors'
+import { NoLocation } from '../../shared/NoLocation'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { MonthCard } from './MonthCard'
-import { StatTile } from './StatTile'
+import { StatTile } from '../../shared/motion/StatTile'
 import { AdminTopbar } from '../../shared/AdminTopbar'
 import { currentLocation, hasFeature, useTenant } from '../../shared/tenant'
 import { planAllows } from '../../shared/plan'
 import { canOpen } from '../../shared/access'
 import type { Area } from '../../shared/access'
 
-import { getLocation } from '../installningar/locationApi'
-import type { Location } from '../installningar/locationApi'
 import {
   activeOrders,
   bookingsToday,
@@ -27,7 +25,7 @@ import {
 import type { SetupStep } from './overview'
 import { getSetup, skipSetupStep } from './setupApi'
 import type { SetupChecklist } from './setupApi'
-import { errorText } from '../../shared/errors'
+import { booqyFaultText, errorText } from '../../shared/errors'
 import { kronor, listOrders } from '../bestallningar/ordersApi'
 import { feedCatering, feedOrders } from '../../shared/orderAlert/store'
 import type { Order } from '../bestallningar/ordersApi'
@@ -81,7 +79,8 @@ const SUPPORT_HIDDEN_STEPS: string[] = ['stripe', 'dpa', 'staff']
 interface OverviewData {
   /** Platsen datan gäller - en annan plats betyder att ny data hämtas. */
   forLocation: string | null
-  location: Location | null
+  /** Felet när dagens bokningar eller Kom igång inte gick att hämta (errorText avgör vem som gör något). */
+  errors: { today?: unknown; setup?: unknown }
   /** Kom igång från servern (alla platser); null = inte ägare eller kunde inte hämtas. */
   setup: SetupChecklist | null
   /** Dagens bokningar (alla statusar); null = kunde inte hämtas. */
@@ -98,7 +97,7 @@ interface OverviewData {
 
 const EMPTY: OverviewData = {
   forLocation: null,
-  location: null,
+  errors: {},
   setup: null,
   today: null,
   orders: null,
@@ -107,18 +106,20 @@ const EMPTY: OverviewData = {
   print: null,
 }
 
-/** Ett anrop som misslyckas ger `null` (okänt) i stället för att fälla sidan. */
-function orNull<T>(promise: Promise<T>): Promise<T | null> {
-  return promise.catch(() => null)
+/** Felet som text: errors.ts avgör vem som gör något; utan känt fel är det Booqys. */
+function faultText(error: unknown, action: string): string {
+  return error === undefined ? booqyFaultText(action) : errorText(error, action)
 }
 
+/** Ett anrop som misslyckas ger `null` (okänt) i stället för att fälla sidan; felet sparas. */
+type Settled<T> = { value: T | null; error?: unknown }
+function settle<T>(promise: Promise<T>): Promise<Settled<T>> {
+  return promise.then((value) => ({ value }), (error: unknown) => ({ value: null, error }))
+}
+const NONE: Promise<Settled<never>> = Promise.resolve({ value: null })
+
 /**
- * Figma: admin-oversikt-page (36:165).
- *
- * Allt på sidan är restaurangens riktiga data för den valda platsen. Tidigare
- * visades påhittade bokningar och nyckeltal här - det ger en ny kund fel
- * bild av sin egen restaurang. Där backend ännu saknar data (bokningar)
- * står det uttryckligen i stället för att visa exempel.
+ * Översikt: allt på sidan är restaurangens riktiga data för den valda platsen.
  *
  * Undantaget är exempelläget (sample.ts): den som vill se hur Översikten
  * ser ut en fullsatt kväll kan slå på det själv. Då byts dagens bokningar,
@@ -138,7 +139,7 @@ export default function OversiktPage() {
   // Kommer man hit direkt efter att ha godkänt avtalet (AvtalPage) står en kvittens överst.
   const { state: navState, pathname: here } = useLocation()
   const navigate = useNavigate()
-  const accepted = (navState as { dpaAccepted?: boolean; sitePublished?: boolean } | null) ?? null
+  const accepted = (navState as { dpaAccepted?: boolean } | null) ?? null
   const [fetched, setFetched] = useState<OverviewData>(EMPTY)
   const [sample, setSample] = useState(sampleModeOn)
   const chooseSample = (on: boolean) => {
@@ -173,27 +174,26 @@ export default function OversiktPage() {
     // När hämtningen startade: ett svar som är äldre än ett larm tar inte bort dess rad.
     const startedAt = Date.now()
     return Promise.all([
-      orNull(getLocation(locationId)),
       // Kom igång: servern avgör (samma regel som Booqy Console), bara för ägaren.
-      isOwner ? orNull(getSetup()) : Promise.resolve(null),
-      seeBookings ? orNull(listReservations(locationId, todayIn(timezoneSetting))) : Promise.resolve(null),
-      hasOrdering ? orNull(listOrders(locationId)) : Promise.resolve(null),
-      hasCatering ? orNull(listRequests(locationId)) : Promise.resolve(null),
-      hasOrdering && !support ? orNull(listOrders(locationId, addDays(todayIn(timezoneSetting), -7))) : Promise.resolve(null),
-      hasOrdering ? orNull(getPrintStatus(locationId)) : Promise.resolve(null),
-    ]).then(([loc, setup, today, orders, catering, lastWeek, print]) => {
+      isOwner ? settle(getSetup()) : NONE,
+      seeBookings ? settle(listReservations(locationId, todayIn(timezoneSetting))) : NONE,
+      hasOrdering ? settle(listOrders(locationId)) : NONE,
+      hasCatering ? settle(listRequests(locationId)) : NONE,
+      hasOrdering && !support ? settle(listOrders(locationId, addDays(todayIn(timezoneSetting), -7))) : NONE,
+      hasOrdering ? settle(getPrintStatus(locationId)) : NONE,
+    ]).then(([setup, today, orders, catering, lastWeek, print]) => {
       // Samma lista som beställningslarmet: det som syns här larmar också (shared/orderAlert).
-      if (orders) feedOrders(locationId, orders.orders, 'other', { startedAt })
-      if (catering) feedCatering(locationId, catering, 'other', { startedAt })
+      if (orders.value) feedOrders(locationId, orders.value.orders, 'other', { startedAt })
+      if (catering.value) feedCatering(locationId, catering.value, 'other', { startedAt })
       return {
         forLocation: locationId,
-        location: loc,
-        setup,
-        today,
-        orders: orders ? orders.orders : null,
-        ordersLastWeek: lastWeek ? lastWeek.orders : null,
-        catering,
-        print,
+        errors: { today: today.error, setup: setup.error },
+        setup: setup.value,
+        today: today.value,
+        orders: orders.value ? orders.value.orders : null,
+        ordersLastWeek: lastWeek.value ? lastWeek.value.orders : null,
+        catering: catering.value,
+        print: print.value,
       }
     })
   },
@@ -232,7 +232,7 @@ export default function OversiktPage() {
     setFetched((prev) => (prev.forLocation === d.forLocation && !sameData(prev, d) ? d : prev))
   }, { enabled: Boolean(locationId) && !loading && !sample })
 
-  const timezone = data.location?.timezone ?? location?.timezone ?? null
+  const timezone = location?.timezone ?? null
   // Kom igång: alltid restaurangens riktiga lista (även i exempelläget).
   const setup = fetched.setup
   // Steg som leder till en sida utanför planen (servern kan vara äldre) visas inte.
@@ -353,15 +353,7 @@ export default function OversiktPage() {
         <AdminTopbar title="Översikt" />
         <div className="admin-main">
           {acceptedNotice}
-          <section className="admin-card table-card">
-            <h2 className="card-title">Välkommen{tenant ? `, ${tenant.name}` : ''}!</h2>
-            {!isOwner && <p className="cell-muted">Ingen plats än. Fråga ägaren.</p>}
-            {isOwner && (
-              <Link className="card-link" to="/installningar">
-                Till inställningar →
-              </Link>
-            )}
-          </section>
+          <NoLocation staff={!isOwner} />
         </div>
       </>
     )
@@ -374,7 +366,6 @@ export default function OversiktPage() {
         {sample && (
           <div className="sample-notice" role="status">
             <span className="sample-stamp">Exempel</span>
-            <span>Exempeldata</span>
             <button type="button" className="link-action" onClick={() => chooseSample(false)}>
               Visa riktiga siffror
             </button>
@@ -407,7 +398,7 @@ export default function OversiktPage() {
               </p>
             )}
             {setupFailed
-              ? <ErrorNote text={booqyFaultText('Kom igång kunde inte visas.')} onRetry={retryOverview} />
+              ? <ErrorNote text={faultText(fetched.errors.setup, 'Kom igång kunde inte visas.')} onRetry={retryOverview} />
               : pendingList}
             {skipError && <ErrorNote text={skipError} />}
           </section>
@@ -418,7 +409,8 @@ export default function OversiktPage() {
             <div className="card-head">
               <h2 className="card-title">Dagens bokningar</h2>
               <Link className="card-link" to="/bokningar">
-                Visa alla →
+                Visa alla
+                <Icon name="arrow-right" size={16} />
               </Link>
             </div>
             {todayActive && todayActive.length > 0 ? (
@@ -427,7 +419,7 @@ export default function OversiktPage() {
                   <li key={r.reservationId}>
                     <span className="cell-strong">{r.startTime}</span>
                     <span>
-                      {r.customerName || 'Gäst'} · <span className="keep-line"><Num>{r.partySize}</Num> pers ·</span> {sample ? tableNames(r.tableIds, SAMPLE_TABLE_LABELS as Map<string, string>) : <TableLinks ids={r.tableIds} labels={labelsFor(r)} date={r.date} />}
+                      {r.customerName || 'Gäst'} · <span className="keep-line"><Num>{r.partySize}</Num> pers ·</span> {sample ? tableNames(r.tableIds, SAMPLE_TABLE_LABELS) : <TableLinks ids={r.tableIds} labels={labelsFor(r)} date={r.date} />}
                     </span>
                     <span className={`status-badge ${statusClass(r)}`}>
                       {statusLabel(r)}
@@ -438,7 +430,7 @@ export default function OversiktPage() {
             ) : loading || retrying ? (
               <SkelRows n={3} cols={3} />
             ) : todayActive === null ? (
-              <ErrorNote text={booqyFaultText('Dagens bokningar kunde inte visas.')} onRetry={retryOverview} />
+              <ErrorNote text={faultText(data.errors.today, 'Dagens bokningar kunde inte visas.')} onRetry={retryOverview} />
             ) : (
               <p className="admin-empty">
                 Inga bokningar idag.

@@ -1,4 +1,5 @@
 import { apiFetch, isApiConfigured, ApiError } from '../../shared/api'
+import { PHONE_INVALID } from '../../shared/phone'
 import { isSupportNow, without } from '../../shared/support'
 import { getLocation as getPlace, type BusinessHours } from '../installningar/locationApi'
 
@@ -235,18 +236,17 @@ export const MODE_HINT: Record<Mode, string> = {
   always: 'Assistenten tar alla samtal, dygnet runt.',
 }
 
+/** Step index (0-based) to its lead; steps without an entry have none. */
+const STEP_LEADS: Record<number, string | undefined> = {
+  3: 'Samtal som ni inte svarar på går vidare till assistenten. Ert nummer är detsamma.',
+}
+
 /** Kom igångs texter (en fråga per skärm). */
 export const SETUP = {
   STEP_LABEL: ['Namn', 'Tider', 'Booqy-nummer', 'Vidarekoppling', 'Provsamtal'],
   QUESTIONS: ['Vad ska assistenten heta?', 'När ska assistenten svara?', 'Skaffa ert Booqy-nummer', 'Koppla ert nummer till Booqy', 'Ring och prova'],
-  /** En kort rad under frågan: vad man gör på skärmen. */
-  LEADS: [
-    'Skriv ett namn, eller behåll Booqy. Tryck sedan på Nästa.',
-    'Tryck på det som passar er. Tryck sedan på Nästa.',
-    'Tryck på Skaffa nummer. Det tar några sekunder.',
-    'Samtal som ni inte svarar på går vidare till assistenten. Ert nummer är detsamma.',
-    'Följ stegen. Det tar en minut.',
-  ],
+  /** A line under the question only where it carries information; the other steps speak for themselves. */
+  LEADS: STEP_LEADS,
   progress: (n: number) => `Steg ${n} av 5`,
   buttons: {
     next: 'Nästa', back: 'Tillbaka', done: 'Klar', saving: 'Sparar…', start: 'Börja', cont: (l: string) => `Fortsätt: ${l}`,
@@ -266,7 +266,7 @@ export const ERRORS: Record<string, string> = {
   invalid_retention: 'Välj hur länge inspelningarna sparas: 7, 30 eller 90 dagar.',
   invalid_cap: 'Skriv minuttaket som ett helt tal, till exempel 300. Det får inte vara högre än Booqy tillåter.',
   invalid_hours: 'Tiderna går inte ihop. Varje period ska sluta efter att den börjar, till exempel 11:00-22:00.',
-  invalid_phone: 'Numret ser fel ut. Skriv det så här: 070 123 45 67.',
+  invalid_phone: PHONE_INVALID,
   invalid_max_call: 'Ett samtal får vara 2 till 15 minuter. Skriv till exempel 5.',
   invalid_phone_max_party_size: 'Skriv ett helt tal från 1 till 50, till exempel 12. Lämna tomt för samma gräns som online.',
   text_too_long: 'Texten är för lång. Korta den och spara igen.',

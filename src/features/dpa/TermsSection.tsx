@@ -5,15 +5,9 @@ import { ErrorNote } from '../../shared/ErrorNote'
 import { errorText } from '../../shared/errors'
 import { replaceTenant, useTenant } from '../../shared/tenant'
 import { acceptTerms } from './dpaApi'
+import { formatDate } from './format'
 import { NewVersionNote } from './NewVersionNote'
 import { TERMS_INTRO, TERMS_SECTIONS, TERMS_TITLE, TERMS_VERSION } from './termsText'
-
-function formatDate(iso: string): string {
-  const d = new Date(iso)
-  return Number.isNaN(d.getTime())
-    ? iso
-    : new Intl.DateTimeFormat('sv-SE', { dateStyle: 'long', timeStyle: 'short', timeZone: 'Europe/Stockholm' }).format(d)
-}
 
 /**
  * Allmänna villkor för restauranger på sidan Avtal, under

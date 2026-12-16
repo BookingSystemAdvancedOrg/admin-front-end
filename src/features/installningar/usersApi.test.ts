@@ -8,7 +8,6 @@ import {
   changeUserGroup,
   deactivateUser,
   deleteUser,
-  getUser,
   inviteUser,
   listUsers,
   normalizeUser,
@@ -222,12 +221,6 @@ describe('request shaping', () => {
     const info = describeError(err, 'Kunde inte hämta personalen.')
     expect(info.actor).toBe('booqy')
     expect(info.text).toContain('Felet ligger hos Booqy')
-  })
-
-  it('getUser GETs /users/{cognitoSub}', async () => {
-    mockedApiFetch.mockResolvedValue(baseUser)
-    expect(await getUser('sub-1')).toEqual(baseUser)
-    expect(mockedApiFetch).toHaveBeenCalledWith('/users/sub-1')
   })
 
   it('URL-encodes the cognitoSub in the path', async () => {

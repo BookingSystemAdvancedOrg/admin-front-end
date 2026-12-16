@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import * as api from '../../shared/api'
 import { ApiError } from '../../shared/api'
 import {
+  partySizeOk,
   BOOKING_HORIZON_DAYS,
   addDays,
   availableActions,
@@ -261,6 +262,13 @@ describe('bookingsApi', () => {
     apiFetch.mockRejectedValueOnce(new ApiError(400, 'guarantee must be link', { fromServer: true }))
     await expect(createManualReservation('loc-1', { ...MANUAL, guarantee: undefined })).rejects.toThrow('guarantee must be link')
     expect(apiFetch).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('partySizeOk', () => {
+  it('accepts whole numbers from 1 to 50 only', () => {
+    expect(['1', '2', '50'].every(partySizeOk)).toBe(true)
+    expect(['', '0', '51', '60', 'abc', '2.5', '-1'].some(partySizeOk)).toBe(false)
   })
 })
 

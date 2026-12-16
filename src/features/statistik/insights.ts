@@ -10,6 +10,12 @@ import { addDays, daysBetween, fmtDecimal, fmtInt, fmtPct, isoDay, parseDay } fr
  * insights.py); belopp är i öre och saknas helt för personal.
  */
 
+/** Summorna räknas på servern, så de hämtas glesare än listornas 15 s (shared/live.ts). */
+export const STATS_REFRESH_MS = 60_000
+
+/** Uteblivna över så här många procent markeras som varning. */
+export const NO_SHOW_WARN_PCT = 5
+
 /* --- Svaret från API:t ------------------------------------------------------ */
 
 export interface DayPoint {
@@ -328,7 +334,7 @@ export function signals(
   const out: Signal[] = []
   const kept = s.bookings
 
-  if (kept >= 20 && s.noShowPct !== null && s.noShowPct >= 5) {
+  if (kept >= 20 && s.noShowPct !== null && s.noShowPct >= NO_SHOW_WARN_PCT) {
     out.push({
       id: 'noshow',
       weight: 50 + s.noShowPct,

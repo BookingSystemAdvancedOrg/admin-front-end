@@ -1,4 +1,5 @@
 import { GLASS_BACKDROP_KEY } from './storageRegistry'
+import { reducedMotion } from './motion/countUp'
 
 /**
  * Bakgrunden bakom glaset ("Bakgrund" under Inställningar, Den här enheten, Utseende och ljud).
@@ -107,7 +108,7 @@ export function setGlassBackdrop(b: GlassBackdrop, origin?: { x: number; y: numb
   const doc = document as Document & {
     startViewTransition?: (update: () => void) => { ready: Promise<void>; finished: Promise<void> }
   }
-  const reduce = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  const reduce = reducedMotion()
   const update = () => {
     applyGlassBackdrop(next, root)
     for (const fn of listeners) fn()

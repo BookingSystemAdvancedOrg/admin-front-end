@@ -10,7 +10,7 @@ const tenant = {
   role: 'owner_user', support: { name: 'Anna', expiresAt: null },
   entitlements: { maxLocations: null, features: { guestCrm: true } }, locations: [{ locationId: 'loc-1', name: 'Bistro' }],
 }
-vi.mock('../../shared/tenant', () => ({ useTenant: () => ({ tenant }) }))
+vi.mock('../../shared/tenant', async (orig) => ({ ...(await orig<typeof import('../../shared/tenant')>()), useTenant: () => ({ tenant }) }))
 vi.mock('../../shared/AdminTopbar', () => ({ AdminTopbar: ({ title }: { title: string }) => <h1>{title}</h1> }))
 vi.mock('./api', async (orig) => ({
   ...(await orig<typeof import('./api')>()),

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { ApiError } from '../../shared/api'
 import { errorInfo } from '../../shared/errors'
-import { campaignSlug, cleanTemplate, errorText, percent, templateErrors, trackedLink, offerState, stockholmDay } from './marketingApi'
+import { campaignSlug, cleanTemplate, discountErrors, errorText, templateTexts, percent, templateErrors, trackedLink, offerState, stockholmDay } from './marketingApi'
 import type { TemplateInput } from './marketingApi'
 
 const base: TemplateInput = {
@@ -112,5 +112,39 @@ describe('offerState', () => {
 
   it('takes the day in Sweden, not in UTC', () => {
     expect(stockholmDay(new Date('2026-12-05T23:30:00Z'))).toBe('2026-12-06')
+  })
+})
+
+describe('campaign discount', () => {
+  const d = { percent: 15, minOrderOre: 20000, validDays: 30 }
+
+  it('accepts the same or no percent in the texts', () => {
+    expect(discountErrors(d, ['Hej', '15 % till dig', 'Boka bord'])).toEqual([])
+  })
+
+  it('refuses another percent and a minimum outside the range', () => {
+    expect(discountErrors(d, ['Spara 30%'])[0]).toMatch(/30 % men rabattkoden ger 15 %/)
+    expect(discountErrors({ ...d, minOrderOre: 600000 }, [])[0]).toMatch(/Minsta beställning/)
+  })
+
+  it('reads the subject (or the template one when empty), headings, texts and buttons', () => {
+    const t = { subject: 'Mallens ämne', blocks: [
+      { type: 'heading' as const, text: 'Rubrik' }, { type: 'divider' as const },
+      { type: 'button' as const, label: 'Boka', destination: 'book' as const },
+    ] }
+    expect(templateTexts(' ', t)).toEqual(['Mallens ämne', 'Rubrik', 'Boka'])
+    expect(templateTexts('Eget', t)[0]).toBe('Eget')
+  })
+
+  it('also reads the preheader and image alt text, so a wrong percent there is caught', () => {
+    const t = { subject: 'Hej', preheader: '20 % i helgen', blocks: [{ type: 'image' as const, url: 'x', alt: '30 % rabatt' }] }
+    expect(templateTexts('', t)).toEqual(['Hej', '20 % i helgen', '30 % rabatt'])
+    const d = { percent: 10, minOrderOre: 0, validDays: 30 }
+    expect(discountErrors(d, templateTexts('', t))).toHaveLength(2)
+  })
+
+  it('tells the owner what to do when the server finds a wrong percent at send', () => {
+    const text = errorText(new ApiError(400, 'discount_claim_mismatch', { fromServer: true }), 'Kampanjen skickades inte.')
+    expect(text).toMatch(/^Mejlet nämner en annan procentsats/)
   })
 })

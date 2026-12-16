@@ -215,6 +215,22 @@ describe('request shaping', () => {
     await getLocation('loc-1')
     expect(mockedApiFetch).toHaveBeenCalledWith('/locations/loc-1')
   })
+
+  it('a read after a save never shares a read that started before it', async () => {
+    const stale = { ...baseLocation, name: 'Old' }
+    const fresh = { ...baseLocation, name: 'New' }
+    let release: (l: Location) => void = () => {}
+    mockedApiFetch.mockReset()
+    mockedApiFetch.mockImplementationOnce(() => new Promise<Location>((r) => { release = r }) as never)
+    const before = getLocation('loc-1')
+    mockedApiFetch.mockResolvedValueOnce(fresh)
+    await updateLocation('loc-1', { name: 'New' })
+    mockedApiFetch.mockResolvedValueOnce(fresh)
+    const after = await getLocation('loc-1')
+    release(stale)
+    await before
+    expect(after.name).toBe('New')
+  })
 })
 
 describe('updateLocation', () => {

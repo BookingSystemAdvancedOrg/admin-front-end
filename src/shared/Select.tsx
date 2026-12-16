@@ -14,6 +14,7 @@ import {
   type ReactNode,
 } from 'react'
 import { createPortal } from 'react-dom'
+import { PHONE_NAV_QUERY } from './dock'
 import { Icon } from './Icon'
 import { placeList, type Place } from './selectPlace'
 import './select.css'
@@ -95,10 +96,9 @@ function readRows(children: ReactNode): Row[] {
   return rows
 }
 
-const PHONE = '(max-width: 599px)'
-
+// Samma fråga som telefonmenyn (dock.ts): där menyn är nere är listan ett ark.
 function isPhone(): boolean {
-  return typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia(PHONE).matches
+  return typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia(PHONE_NAV_QUERY).matches
 }
 
 function labelText(el: HTMLButtonElement | null, ariaLabel?: string, labelledBy?: string): string {
@@ -152,6 +152,8 @@ export function Select({
   // av sidan är inert. Listan läggs därför IN i dialogen och visas som popover,
   // så att den hamnar överst, inte klipps av dialogen och går att klicka i.
   const [host, setHost] = useState<HTMLDialogElement | null>(null)
+  // Öppnad i en modal (inbyggd dialog eller ModalOverlay): listan ligger över formulärfält.
+  const [inModal, setInModal] = useState(false)
   const [place, setPlace] = useState<Place | null>(null)
   const [title_, setTitle] = useState('')
   const trigger = useRef<HTMLButtonElement>(null)
@@ -178,6 +180,7 @@ export function Select({
     const r = trigger.current?.getBoundingClientRect()
     anchor.current = r ? { top: r.top, left: r.left } : null
     setHost((trigger.current?.closest('dialog[open]') as HTMLDialogElement | null) ?? null)
+    setInModal(Boolean(trigger.current?.closest('dialog[open], [aria-modal="true"]')))
     setOpen(true)
     // Safari fokuserar inte knappar vid klick: utan fokus når piltangenterna aldrig listan.
     if (document.activeElement !== trigger.current) trigger.current?.focus({ preventScroll: true })
@@ -391,7 +394,7 @@ export function Select({
     ? createPortal(
         <div
           ref={layer}
-          className={`b-select-layer${phone ? ' is-sheet' : ''}${host ? ' in-dialog' : ''}`}
+          className={`b-select-layer${phone ? ' is-sheet' : ''}${host ? ' in-dialog' : ''}${inModal ? ' in-modal' : ''}`}
           {...(host && CAN_POPOVER ? { popover: 'manual' as const } : {})}
           // I en dialog fångar lagret klick bredvid listan: de stänger bara listan, inte dialogen.
           onClick={(e) => {

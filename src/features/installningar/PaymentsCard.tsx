@@ -163,9 +163,7 @@ export function PaymentsCard({
       window.location.assign(url)
     } catch (err) {
       setBusy(false)
-      if (err instanceof ApiError && err.message === 'no_stripe_account') {
-        setError(errorText(err, 'Stripe gick inte att öppna.'))
-      } else if (err instanceof ApiError && err.status === 403) {
+      if (err instanceof ApiError && err.status === 403) {
         setError('Bara restaurangens ägare kan ändra Stripe-kontot. Be ägaren logga in och göra det.')
       } else {
         setError(errorText(err, 'Stripe gick inte att öppna.'))
@@ -223,8 +221,9 @@ export function PaymentsCard({
               {busy
                 ? 'Öppnar Stripe…'
                 : stage === 'not_started'
-                  ? 'Slutför Stripe-konfigurationen →'
-                  : 'Komplettera uppgifter hos Stripe →'}
+                  ? 'Slutför Stripe-konfigurationen'
+                  : 'Komplettera uppgifter hos Stripe'}
+              {!busy && <Icon name="arrow-right" size={14} />}
             </button>
           )}
           {stage === 'ready' && (
@@ -234,7 +233,8 @@ export function PaymentsCard({
               target="_blank"
               rel="noopener noreferrer"
             >
-              Hantera i Stripe →
+              Hantera i Stripe
+              <Icon name="arrow-right" size={14} />
             </a>
           )}
         </span>

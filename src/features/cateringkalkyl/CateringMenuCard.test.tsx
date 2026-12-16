@@ -157,16 +157,26 @@ describe('CateringMenuCard', () => {
   it('Hämta från menyn copies the image and its focus', async () => {
     listMenuItems.mockResolvedValue([
       { menuItemId: 'm1', name: 'Köttbullar', description: 'Lingon', price: 135, category: 'mains', active: true,
-        alcohol: false, imageKey: 'menu-images/t/locations/loc-1/menu/kb.webp', imageFocus: { x: 30, y: 40 } },
+        alcohol: false, allergens: ['gluten', 'milk'], imageKey: 'menu-images/t/locations/loc-1/menu/kb.webp',
+        imageFocus: { x: 30, y: 40 } },
     ])
     const user = await setup()
     await user.click(screen.getByRole('button', { name: 'Hämta från menyn' }))
     await user.click(await screen.findByRole('checkbox', { name: /Köttbullar/ }))
     await user.click(screen.getByRole('button', { name: 'Hämta rätten' }))
     await waitFor(() => expect(saveCateringDish).toHaveBeenCalledWith('loc-1', expect.objectContaining({
-      name: 'Köttbullar', pricePerPortion: 135, sourceMenuItemId: 'm1',
+      name: 'Köttbullar', pricePerPortion: 135, sourceMenuItemId: 'm1', allergens: ['gluten', 'milk'],
       imageKey: 'menu-images/t/locations/loc-1/menu/kb.webp', imageFocus: { x: 30, y: 40 },
     })))
+  })
+
+  it('Hämta från menyn shows an error instead of an empty list when the menu fails', async () => {
+    listMenuItems.mockRejectedValue(new ApiError(500, 'internal'))
+    const user = await setup()
+    await user.click(screen.getByRole('button', { name: 'Hämta från menyn' }))
+    const d = await screen.findByRole('dialog', { name: 'Hämta från menyn' })
+    expect(await within(d).findByText(/Menyn kunde inte hämtas/)).toBeInTheDocument()
+    expect(within(d).queryByText('Inga aktiva rätter.')).not.toBeInTheDocument()
   })
 
   it('a failed save shows the error in the popup and says Spara igen', async () => {

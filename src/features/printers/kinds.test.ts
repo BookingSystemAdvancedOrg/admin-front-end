@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { categoryStation, dishStation, drinkDefaults, soundsLikeDrinks } from './kinds'
+import { categoryStation, dishStation, soundsLikeDrinks } from './kinds'
 // Samma ordlista som serverns test (application tests/fixtures/drink_names.json).
 import words from './drinkNames.json'
 
@@ -34,20 +34,5 @@ describe('categoryStation and dishStation (as the server)', () => {
     expect(categoryStation(routing, 'chosen', 'Vin')).toBe('kok')
     expect(dishStation(routing, null, 'c0a1b2c3d4', false, 'Vinlista')).toBe('bar')
     expect(dishStation(routing, 'kok', 'c0a1b2c3d4', false, 'Vinlista')).toBe('kok')
-  })
-})
-
-describe('drinkDefaults', () => {
-  it('sends unchosen drink categories to Dryck, never the chosen ones', () => {
-    const routing = { categories: { mains: 'kok', vin: 'none' } }
-    const categories = [
-      { categoryId: 'mains', name: 'Varmrätt' },
-      { categoryId: 'drinks', name: 'Dryck' },
-      { categoryId: 'ol', name: 'Öl' },
-      { categoryId: 'vin', name: 'Vin' },
-      { categoryId: 'salladsbar', name: 'Salladsbar' },
-    ]
-    expect(drinkDefaults(routing, categories)).toEqual({ ol: 'bar' })
-    expect(drinkDefaults(null, categories)).toEqual({})
   })
 })

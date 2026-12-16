@@ -179,6 +179,47 @@ describe('MarknadsforingPage', () => {
     expect(await screen.findByText(/skickas nu till 42 mottagare/)).toBeInTheDocument()
   })
 
+  it('saves a campaign with a personal discount code and shows its results', async () => {
+    const sent: Campaign = {
+      ...draftCampaign, campaignId: 'd'.repeat(16), name: 'Julbord', status: 'sent', sentAt: '2026-11-18T10:05:00Z',
+      discount: { percent: 15, minOrderOre: 20000, validDays: 30 },
+      stats: { sent: 238, codes: 238, codesRedeemed: 21, codeRevenueOre: 468000, codeDiscountOre: 82600 },
+    }
+    api.listCampaigns.mockResolvedValue([draftCampaign, sent])
+    api.createCampaign.mockResolvedValue(draftCampaign)
+    renderAt('/marknadsforing?flik=kampanjer')
+    const row = (await screen.findByText('Julbord')).closest('tr') as HTMLElement
+    expect(within(row).getByText('21')).toBeInTheDocument()
+    expect(within(row).getByText(/skickade/)).toHaveTextContent('av 238 skickade')
+    expect(within(row).getByText(/omsatt/)).toHaveTextContent(/4\s680 kr omsatt, 826 kr rabatt/)
+    // A campaign without a code shows a dash.
+    expect(within((screen.getByText('Vårutskick')).closest('tr') as HTMLElement).getAllByText('-').length).toBeGreaterThan(0)
+
+    await userEvent.click(screen.getByRole('button', { name: 'Ny kampanj' }))
+    await userEvent.type(screen.getByLabelText(/^Namn/), 'Rabatt')
+    expect(screen.queryByLabelText('Minsta beställning (kr)')).toBeNull()
+    await userEvent.click(screen.getByRole('switch', { name: 'Personlig rabattkod' }))
+    chooseOption(screen.getByLabelText('Rabatt'), '20 %')
+    await userEvent.clear(screen.getByLabelText('Minsta beställning (kr)'))
+    await userEvent.type(screen.getByLabelText('Minsta beställning (kr)'), '150')
+    chooseOption(screen.getByLabelText('Koden gäller'), '14 dagar')
+    await userEvent.click(screen.getByRole('button', { name: 'Spara utkast' }))
+    await waitFor(() => expect(api.createCampaign).toHaveBeenCalledWith(expect.objectContaining({
+      discount: { percent: 20, minOrderOre: 15000, validDays: 14 },
+    })))
+  })
+
+  it('refuses a subject that names another percent than the code gives', async () => {
+    renderAt('/marknadsforing?flik=kampanjer')
+    await userEvent.click(await screen.findByRole('button', { name: 'Ny kampanj' }))
+    await userEvent.type(screen.getByLabelText(/^Namn/), 'Rabatt')
+    await userEvent.type(screen.getByLabelText(/^Ämnesrad/), '30 % på allt')
+    await userEvent.click(screen.getByRole('switch', { name: 'Personlig rabattkod' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Spara utkast' }))
+    expect(await screen.findByText(/Mejlet säger 30 % men rabattkoden ger 10 %/)).toBeInTheDocument()
+    expect(api.createCampaign).not.toHaveBeenCalled()
+  })
+
   it('keeps a segment audience: labelled Målgrupp, counted by its export and saved unchanged', async () => {
     const segmentCampaign = { ...draftCampaign, audience: { type: 'segment' as const, exportId: 'exp-1' } }
     api.listCampaigns.mockResolvedValue([segmentCampaign])

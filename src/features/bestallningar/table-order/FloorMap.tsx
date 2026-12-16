@@ -271,11 +271,14 @@ export function FloorMap({ floors, tables, tabs, now, onPick, selectedId, disabl
         <span className="to-map-n">{hhmm(state.guest!.startTime)}</span>
       ) : (
         <>
-          <span className="to-map-n">{state.seats}</span>
+          <span className="to-map-n">{state.seats}</span>{' '}
           <span className="to-map-unit">pl</span>
         </>
       )
     const name = tableTitle(state.label)
+    // The visible text closes the accessible name (WCAG 2.5.3: "1 2 pl", "3 Åsa 1:20 h").
+    const subText = typeof sub === 'string' ? sub : kind === 'booked' ? hhmm(state.guest!.startTime) : `${state.seats} pl`
+    const visible = [state.label, subText, hold ? holdText(hold, clock) : ''].filter(Boolean).join(' ')
     const aria = [
       name,
       MAP_STATE_TEXT[kind],
@@ -284,6 +287,7 @@ export function FloorMap({ floors, tables, tabs, now, onPick, selectedId, disabl
       kind === 'booked' ? hhmm(state.guest!.startTime) : '',
       tab ? `öppen ${elapsed(tab.openedAt, now)}` : '',
       hold ? holdSpoken(hold, clock) : '',
+      visible,
     ].filter(Boolean).join(', ')
     const style = {
       left: `${((t.x - view!.x) / view!.w) * 100}%`,
@@ -325,9 +329,9 @@ export function FloorMap({ floors, tables, tabs, now, onPick, selectedId, disabl
             </span>
           )}
           <span className="to-map-text">
-            <span className="to-map-label">{state.label}</span>
+            <span className="to-map-label">{state.label}</span>{' '}
             <span className="to-map-sub">{sub}</span>
-          </span>
+          </span>{' '}
           {hold && <RollText className="to-map-timer">{holdText(hold, clock)}</RollText>}
         </span>
       </button>

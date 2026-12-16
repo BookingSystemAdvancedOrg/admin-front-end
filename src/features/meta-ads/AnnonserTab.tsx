@@ -24,7 +24,7 @@ import {
   type Campaign,
   type Connection,
 } from './api'
-import { ErrorActions } from '../../shared/ErrorNote'
+import { ErrorActions, ErrorNote } from '../../shared/ErrorNote'
 import { InfoTooltip } from '../../shared/InfoTooltip'
 import { SkelCard } from '../../shared/Skeleton'
 import { useDirtyForm } from '../../shared/dirtyForm'
@@ -242,17 +242,20 @@ function Campaigns({ locationId, blocked }: { locationId: string; blocked: boole
   const [campaigns, setCampaigns] = useState<Campaign[] | null>(null)
   const [wizard, setWizard] = useState(false)
   const [busy, setBusy] = useState<string | null>(null)
+  const [loadError, setLoadError] = useState<string | null>(null)
 
+  // A failed fetch is an error, never "no campaigns": live ads may be running.
   const load = useCallback(async () => {
     try {
       setCampaigns((await listCampaigns(locationId)).campaigns)
-    } catch {
-      setCampaigns([])
+      setLoadError(null)
+    } catch (err) {
+      setLoadError(errorText(err, 'Annonserna kunde inte visas.', ERRORS))
     }
   }, [locationId])
 
   useEffect(() => { void load() }, [load])
-  useLiveRefresh(async () => setCampaigns((await listCampaigns(locationId)).campaigns))
+  useLiveRefresh(load)
 
   // Medan en annons skapas hos Meta: fråga igen tills den är klar.
   useEffect(() => {
@@ -275,7 +278,8 @@ function Campaigns({ locationId, blocked }: { locationId: string; blocked: boole
 
   return (
     <Card title="Annonser" actions={<Button size="sm" disabled={blocked} onClick={() => setWizard(true)}>Ny annons</Button>}>
-      {campaigns && campaigns.length === 0 ? (
+      {loadError ? <ErrorNote text={loadError} onRetry={() => void load()} alwaysRetry /> : null}
+      {campaigns && campaigns.length === 0 && !loadError ? (
         <p className="admin-empty">Inga annonser än.</p>
       ) : null}
       {campaigns && campaigns.length > 0 ? (

@@ -74,6 +74,16 @@ describe('AnnonserTab', () => {
     expect(screen.getByRole('meter', { name: 'Annonskostnad den här månaden' })).toBeInTheDocument()
   })
 
+  it('shows an error with retry, not the empty state, when the campaigns fail to load', async () => {
+    vi.mocked(api.getConnection).mockResolvedValue(connected)
+    vi.mocked(api.listCampaigns).mockRejectedValueOnce(new Error('network')).mockResolvedValue({ campaigns: [paused] })
+    renderTab()
+    expect(await screen.findByText(/Annonserna kunde inte visas/)).toBeInTheDocument()
+    expect(screen.queryByText('Inga annonser än.')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /Försök igen/ }))
+    expect(await screen.findByRole('button', { name: 'Starta annonsen' })).toBeInTheDocument()
+  })
+
   it('explains a publish the sweep could not start (start_failed)', async () => {
     vi.mocked(api.getConnection).mockResolvedValue(connected)
     vi.mocked(api.listCampaigns).mockResolvedValue({ campaigns: [{ ...paused, status: 'failed', error: { code: 'start_failed' } }] })

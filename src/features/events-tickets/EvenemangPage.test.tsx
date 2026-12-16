@@ -160,6 +160,21 @@ describe('EvenemangPage', () => {
     expect(vi.mocked(api.getJob).mock.calls.every(([, id]) => id === sentJobId)).toBe(true)
   })
 
+  it('keeps the cancelled state when only the progress poll fails', async () => {
+    tenant = OWNER
+    vi.mocked(api.cancelOccurrence).mockResolvedValue({ jobId: 'J1', toRefund: 12 })
+    vi.mocked(api.getJob).mockRejectedValueOnce(new ApiError(503, 'unavailable'))
+      .mockResolvedValue({ jobId: 'J1', kind: 'mass_refund', done: true, toRefund: 12, counts: { refunded: 12, failed: 0, notified: 5 } })
+    at('/evenemang/EVENT1AAAAAAAA')
+    expect(await screen.findByText(/Intäkt/)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Ställ in' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Ställ in och återbetala' }))
+    expect(await screen.findByText(/Tillfället är inställt och återbetalningarna pågår/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Ställ in och återbetala' })).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Visa läget igen' }))
+    expect(await screen.findByText(/Klart. Alla köpare/)).toBeInTheDocument()
+  })
+
   it('shows the error when the cancel call fails and no job was started', async () => {
     tenant = OWNER
     vi.mocked(api.cancelOccurrence).mockRejectedValue(new ApiError(409, 'changed_retry'))

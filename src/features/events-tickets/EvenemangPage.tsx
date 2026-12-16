@@ -330,6 +330,27 @@ function CancelModal({ locationId, event, occurrence, onClose }: { locationId: s
   const [jobId] = useState(newId)
   const [busy, setBusy] = useState(false)
   const [progress, setProgress] = useState<{ done: boolean; refunded: number; toRefund: number; failed: number } | null>(null)
+  const [pollFailed, setPollFailed] = useState(false)
+  const alive = useRef(true)
+  const lastToRefund = useRef(0)
+  useEffect(() => () => { alive.current = false }, [])
+
+  // The cancel itself is done once this runs. A failed poll only means we
+  // cannot show progress: the refunds keep running on the server.
+  async function poll(toRefund: number) {
+    setPollFailed(false)
+    try {
+      for (let i = 0; i < JOB_POLLS && alive.current; i++) {
+        const job = await getJob(locationId, jobId)
+        if (!alive.current) return
+        setProgress({ done: job.done, refunded: job.counts.refunded, toRefund, failed: job.counts.failed })
+        if (job.done) return
+        await new Promise((r) => window.setTimeout(r, JOB_POLL_MS))
+      }
+    } catch {
+      if (alive.current) setPollFailed(true)
+    }
+  }
 
   async function confirm() {
     setBusy(true)
@@ -343,13 +364,9 @@ function CancelModal({ locationId, event, occurrence, onClose }: { locationId: s
         if (!started) throw err
         toRefund = started.toRefund
       }
-      let job = await getJob(locationId, jobId)
-      setProgress({ done: job.done, refunded: job.counts.refunded, toRefund, failed: job.counts.failed })
-      for (let i = 0; i < JOB_POLLS && !job.done; i++) {
-        await new Promise((r) => window.setTimeout(r, JOB_POLL_MS))
-        job = await getJob(locationId, jobId)
-        setProgress({ done: job.done, refunded: job.counts.refunded, toRefund, failed: job.counts.failed })
-      }
+      setProgress({ done: false, refunded: 0, toRefund, failed: 0 })
+      lastToRefund.current = toRefund
+      await poll(toRefund)
     } catch (err) {
       toast(errorText(err, 'Tillfället ställdes inte in.', ERRORS), { tone: 'danger' })
     } finally {
@@ -359,7 +376,12 @@ function CancelModal({ locationId, event, occurrence, onClose }: { locationId: s
 
   return (
     <Modal open title="Ställ in tillfället" onClose={onClose} closeLabel="Stäng"
-      footer={progress ? <Button onClick={onClose}>Stäng</Button> : (
+      footer={progress ? (
+        <>
+          {pollFailed ? <Button variant="secondary" onClick={() => { void poll(lastToRefund.current) }}>Visa läget igen</Button> : null}
+          <Button onClick={onClose}>Stäng</Button>
+        </>
+      ) : (
         <>
           <Button variant="ghost" onClick={onClose}>Avbryt</Button>
           <Button variant="danger" busy={busy} onClick={() => { void confirm() }}>Ställ in och återbetala</Button>
@@ -370,7 +392,8 @@ function CancelModal({ locationId, event, occurrence, onClose }: { locationId: s
           <Bar variant="progress" value={progress.toRefund ? progress.refunded / progress.toRefund : 1} label="Återbetalningar"
             valueText={`${progress.refunded} av ${progress.toRefund} återbetalda`} />
           <p className="cell-muted">
-            {progress.done ? 'Klart. Alla köpare har fått pengarna tillbaka och ett mejl.'
+            {pollFailed ? 'Tillfället är inställt och återbetalningarna pågår. Läget kunde inte hämtas just nu: tryck på Visa läget igen.'
+              : progress.done ? 'Klart. Alla köpare har fått pengarna tillbaka och ett mejl.'
               : progress.failed > 0
                 ? `${progress.failed} återbetalningar väntar på Stripe och görs om automatiskt inom några minuter. Du kan stänga fönstret.`
                 : 'Återbetalningarna fortsätter i bakgrunden även om du stänger fönstret.'}

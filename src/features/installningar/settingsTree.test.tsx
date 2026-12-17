@@ -237,7 +237,7 @@ describe('apples', () => {
   it('is green only for what is live and working', () => {
     expect(tones(input())).toMatchObject({
       'Öppet i dag 11:00-22:00': 'ok', 'SMS på': 'ok', 'Kortgaranti på': 'ok', 'Tar emot beställningar': 'ok',
-      'Kort ••7799': 'ok', 'Stripe aktiv': 'ok', Starter: 'neutral', 'Mörkt läge': 'neutral', 'Klickljud på': 'neutral',
+      'Kort ••7799': 'ok', 'Stripe aktiv': 'ok', Bas: 'neutral', 'Mörkt läge': 'neutral', 'Klickljud på': 'neutral',
     })
   })
 

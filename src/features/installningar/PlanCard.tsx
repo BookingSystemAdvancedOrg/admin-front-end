@@ -3,6 +3,7 @@ import { ApiError } from '../../shared/api'
 import { ErrorNote } from '../../shared/ErrorNote'
 import { errorText } from '../../shared/errors'
 import { Loading } from '../../shared/Loading'
+import { SmsNotice, SmsUsageLine } from '../../shared/smsUsage'
 import type { Tenant } from '../../shared/tenant'
 import { type BooqyInvoice, createCardSession, getBooqyBilling } from './billingApi'
 import './planCard.css'
@@ -12,7 +13,7 @@ const MONTHS = [
   'juli', 'augusti', 'september', 'oktober', 'november', 'december',
 ]
 
-const PLAN_NAMES: Record<string, string> = { starter: 'Starter', growth: 'Growth' }
+const PLAN_NAMES: Record<string, string> = { starter: 'Bas', plus: 'Plus', growth: 'Pro' }
 
 /** "2027-02-14" -> "14 februari 2027" (datumet som det står, ingen tidszon). */
 export function svDate(iso: string): string {
@@ -21,7 +22,7 @@ export function svDate(iso: string): string {
   return `${d} ${MONTHS[m - 1]} ${y}`
 }
 
-/** Planens namn: "Gratis till 14 februari 2027", "Gratis", "Starter" ... */
+/** Planens namn: "Gratis till 14 februari 2027", "Gratis", "Bas", "Plus", "Pro" */
 export function planLabel(tenant: Pick<Tenant, 'planId' | 'free'>): string {
   if (tenant.planId === 'free') {
     const until = tenant.free?.until
@@ -36,7 +37,7 @@ export function svKr(amount: number): string {
   return `${amount.toLocaleString('sv-SE', { minimumFractionDigits: amount % 1 ? 2 : 0, maximumFractionDigits: 2 })} kr`
 }
 
-type PlanTenant = Pick<Tenant, 'planId' | 'free'> & Partial<Pick<Tenant, 'billing' | 'role'>>
+type PlanTenant = Pick<Tenant, 'planId' | 'free'> & Partial<Pick<Tenant, 'billing' | 'role' | 'smsUsage'>>
 
 /**
  * Restaurangens abonnemang hos Booqy. Planen ändras av Booqy; ägaren lägger
@@ -55,8 +56,10 @@ export function PlanCard({ tenant }: { tenant: PlanTenant }) {
           <h2 className="card-title" id="plan-card-title">Abonnemang</h2>
           <p className="plan-card-name">{planLabel(tenant)}</p>
           <p className="cell-muted">{free ? 'Gratis · SMS ingår' : 'SMS ingår · faktureras i förskott den 1:a varje månad'}</p>
+          {tenant.smsUsage && <SmsUsageLine usage={tenant.smsUsage} />}
         </div>
       </div>
+      <SmsNotice usage={tenant.smsUsage} className="plan-card-sms" />
       {isOwner && billing && <PaymentSection billing={billing} cardDone={cardDone} />}
     </section>
   )

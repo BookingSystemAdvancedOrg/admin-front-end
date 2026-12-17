@@ -59,6 +59,7 @@ import { useHelpChatEnabled } from '../help/chatState'
 import { useSupport } from '../../shared/support'
 import { SetupStepItem } from './SetupStepItem'
 import { setupProgress } from './setupProgress'
+import { SmsNotice, SmsUsageLine } from '../../shared/smsUsage'
 import { PeakMoment, PeakSuccess } from '../../shared/motion/PeakSuccess'
 
 // Genvägskorten längst ned som länkar till de andra sidorna. Ägaren får
@@ -372,11 +373,17 @@ export default function OversiktPage() {
           </div>
         )}
         {acceptedNotice}
+        {isOwner && !support && <SmsNotice usage={tenant?.smsUsage} />}
         {stats.length > 0 && (
           <section className="stats-row" aria-label="Idag" style={{ '--stat-cols': stats.length } as CSSProperties}>
             {stats.map((stat, i) => (
               <StatTile key={stat.label} {...stat} loading={loading} index={i} />
             ))}
+          </section>
+        )}
+        {isOwner && !support && tenant?.smsUsage && !loading && (
+          <section className="admin-card sms-usage-card" aria-label="SMS i månaden">
+            <SmsUsageLine usage={tenant.smsUsage} />
           </section>
         )}
 

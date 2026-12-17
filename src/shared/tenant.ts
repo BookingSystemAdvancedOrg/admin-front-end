@@ -112,6 +112,15 @@ export interface TenantBilling {
   pastDue: boolean
 }
 
+/** Månadens gäst-SMS mot planens gräns (GET /tenant). `resetsOn`: första dagen i nästa månad. */
+export interface SmsUsage {
+  month: string
+  used: number
+  limit: number
+  fellBack: number
+  resetsOn: string
+}
+
 export interface Tenant {
   tenantId: string
   name: string
@@ -127,6 +136,8 @@ export interface Tenant {
     limits?: Partial<Record<LimitKey, number>>
   }
   locationCount: number
+  /** Saknas från äldre API-versioner: då visas ingen SMS-räknare. */
+  smsUsage?: SmsUsage
   stripe: TenantStripeStatus
   primaryDomain: string | null
   senderName: string | null
@@ -220,6 +231,7 @@ const LOCAL_DEMO_TENANT: Tenant = {
   planId: null,
   entitlements: { maxLocations: null, features: { reservations: true, ordering: true, catering: true } },
   locationCount: 1,
+  smsUsage: { month: '2026-12', used: 120, limit: 600, fellBack: 0, resetsOn: '2027-01-01' },
   stripe: {
     connected: false,
     chargesEnabled: false,

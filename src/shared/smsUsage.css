@@ -1,0 +1,51 @@
+.sms-usage {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  margin: 8px 0 0;
+  font: 500 15px/1.4 var(--font);
+  color: var(--ink);
+}
+
+.sms-usage-label {
+  font-weight: 600;
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  opacity: 0.75;
+}
+
+.sms-usage-value {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+.sms-usage--warn .sms-usage-value { color: var(--warning-ink); }
+.sms-usage--full .sms-usage-value { color: var(--danger-ink); }
+
+.sms-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  padding: 12px 20px;
+  border-radius: var(--r-md);
+  background: color-mix(in srgb, var(--warning-ink) 16%, var(--glass-surface));
+  font-size: 14px;
+  color: var(--ink);
+}
+
+.sms-notice--full { background: color-mix(in srgb, var(--danger-ink) 16%, var(--glass-surface)); }
+
+.sms-notice > span { flex: 1 1 12rem; min-width: 0; }
+
+.sms-notice .link-action { margin-left: auto; }
+
+.sms-usage-card {
+  padding-block: 12px;
+}
+
+.sms-usage-card .sms-usage {
+  margin: 0;
+}

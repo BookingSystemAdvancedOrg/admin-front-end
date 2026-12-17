@@ -82,3 +82,7 @@
   color: var(--on-cta);
   background: var(--cta);
 }
+
+.plan-card-sms {
+  margin-top: 14px;
+}

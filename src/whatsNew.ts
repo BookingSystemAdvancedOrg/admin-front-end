@@ -213,6 +213,7 @@ export const WHATS_NEW: WhatsNewEntry[] = [
   { n: 207, text: 'Kampanjer med rabattkod' },
   { n: 208, text: 'Bordskarta och verktyg' },
   { n: 209, text: 'Listor i dialoger' },
+  { n: 210, text: 'SMS i månaden, Översikt' },
 ]
 
 declare const __WHATS_NEW_N__: number | undefined

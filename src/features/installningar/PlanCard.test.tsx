@@ -2,6 +2,7 @@ import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { TenantBilling } from '../../shared/tenant'
+import { MemoryRouter } from 'react-router-dom'
 import { PlanCard, planLabel, svDate, svKr } from './PlanCard'
 
 const api = vi.hoisted(() => ({ getBooqyBilling: vi.fn(), createCardSession: vi.fn() }))
@@ -29,8 +30,9 @@ describe('PlanCard', () => {
   it('shows Gratis without an end date, and paid plans by name', () => {
     expect(planLabel({ planId: 'free', free: { until: null } })).toBe('Gratis')
     expect(planLabel({ planId: 'free' })).toBe('Gratis')
-    expect(planLabel({ planId: 'starter' })).toBe('Starter')
-    expect(planLabel({ planId: 'growth', free: null })).toBe('Growth')
+    expect(planLabel({ planId: 'starter' })).toBe('Bas')
+    expect(planLabel({ planId: 'growth', free: null })).toBe('Pro')
+    expect(planLabel({ planId: 'plus' })).toBe('Plus')
     expect(planLabel({ planId: null })).toBe('Inget abonnemang')
     render(<PlanCard tenant={{ planId: 'growth' }} />)
     expect(screen.getByText(/SMS ingår/)).toBeInTheDocument()
@@ -84,5 +86,32 @@ describe('PlanCard', () => {
     unmount()
     render(<PlanCard tenant={{ planId: 'starter', role: 'staff_user', billing: null }} />)
     expect(screen.queryByRole('button')).toBeNull()
+  })
+})
+
+describe('PlanCard SMS i månaden', () => {
+  const usage = (used: number, limit = 300) => ({ month: '2026-12', used, limit, fellBack: 0, resetsOn: '2027-01-01' })
+  const show = (used: number) =>
+    render(<MemoryRouter><PlanCard tenant={{ planId: 'growth', smsUsage: usage(used) }} /></MemoryRouter>)
+
+  it('shows used and limit without a notice below 80 %', () => {
+    show(239)
+    expect(screen.getByText('SMS i månaden')).toBeInTheDocument()
+    expect(screen.getByText(/239/)).toBeInTheDocument()
+    expect(screen.queryByRole('status')).toBeNull()
+  })
+
+  it('warns at 80 % and says guests get e-mail at 100 %, with a way to the plans', () => {
+    const first = show(240)
+    expect(screen.getByRole('status')).toHaveTextContent('Nästan slut på SMS i månaden.')
+    first.unmount()
+    show(300)
+    expect(screen.getByRole('status')).toHaveTextContent('Gästmeddelanden går med e-post till den 1:a')
+    expect(screen.getByRole('link', { name: 'Se abonnemang' })).toHaveAttribute('href', '/installningar#abonnemang')
+  })
+
+  it('shows nothing when the API sends no usage', () => {
+    render(<MemoryRouter><PlanCard tenant={{ planId: 'starter' }} /></MemoryRouter>)
+    expect(screen.queryByText('SMS i månaden')).toBeNull()
   })
 })

@@ -80,8 +80,6 @@ export interface CateringSettings {
   /** Påminnelse till kunden om osignerad offert, dagar före sista dag (0 = av). */
   signReminderDaysBefore: number
   dayBeforeReminder: boolean
-  /** Kunden får godkänna utan BankID (namn + kryssruta). */
-  allowSimpleAcceptance: boolean
   /** Varifrån leveranser utgår (vägavstånd); tom = restaurangens adress. */
   originAddress: string
 }
@@ -127,7 +125,6 @@ export const DEFAULT_SETTINGS: CateringSettings = {
   ownerReminderHours: 24,
   signReminderDaysBefore: 2,
   dayBeforeReminder: true,
-  allowSimpleAcceptance: false,
   originAddress: '',
 }
 

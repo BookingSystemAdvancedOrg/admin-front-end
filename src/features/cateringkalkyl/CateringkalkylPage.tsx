@@ -678,16 +678,6 @@ export default function CateringkalkylPage() {
             <button type="button" role="switch" aria-checked={settings.delivery} aria-labelledby="cat-delivery-label"
               className="switch" onClick={() => updateSettings({ delivery: !settings.delivery })} />
           </div>
-          {!support && (
-          <div className="toggle-row">
-            <span className="toggle-row-label" id="cat-simple-label">
-              Kunden får godkänna offerten utan BankID (namn och kryssruta)
-            </span>
-            <button type="button" role="switch" aria-checked={settings.allowSimpleAcceptance}
-              aria-labelledby="cat-simple-label" className="switch"
-              onClick={() => updateSettings({ allowSimpleAcceptance: !settings.allowSimpleAcceptance })} />
-          </div>
-          )}
           </div>
           {!support && (
           <div className="form-field">

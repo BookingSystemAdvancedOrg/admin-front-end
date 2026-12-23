@@ -75,6 +75,8 @@ const COMMON: Record<string, Mapped> = {
   staff_no_access: user(NO_ACCESS),
   no_access: user(NO_ACCESS),
   owner_only: user('Bara restaurangens ägare kan göra det här. Be ägaren göra det åt dig.'),
+  email_owner_only: user('Bara restaurangens ägare kan byta en kollegas e-post. Be ägaren göra det åt dig.'),
+  own_email_locked: user('Du kan inte byta din egen e-post här. Kontakta Booqy om den behöver ändras.'),
   tenant_inactive: user('Restaurangens konto är pausat. Ägaren kan öppna det igen genom att kontakta Booqy.'),
   feature_not_in_plan: user('Det här ingår inte i ert abonnemang. Ägaren kan be Booqy lägga till det.', LINK.plan),
   plan_limit_reached: user('Ni har nått gränsen i ert abonnemang. Ägaren kan be Booqy om ett större abonnemang.', LINK.plan),

@@ -357,7 +357,13 @@ function Calendar({
     return () => document.removeEventListener('mousedown', outside)
   }, [anchor, onClose])
 
+  // Månadsknapparna flyttar bara vilken dag Tab går till; fokus står kvar på knappen.
+  const keepFocus = useRef(false)
   useEffect(() => {
+    if (keepFocus.current) {
+      keepFocus.current = false
+      return
+    }
     panel.current?.querySelector<HTMLButtonElement>(`[data-iso="${focus}"]`)?.focus()
   }, [focus, view])
 
@@ -369,7 +375,16 @@ function Calendar({
 
   function shift(months: number) {
     const d = new Date(Date.UTC(view.y, view.m - 1 + months, 1))
-    setView({ y: d.getUTCFullYear(), m: d.getUTCMonth() + 1 })
+    const y = d.getUTCFullYear()
+    const m = d.getUTCMonth() + 1
+    setView({ y, m })
+    // Samma dag i den nya månaden (inom min/max), annars saknar rutnätet en dag att tabba till.
+    const days = new Date(Date.UTC(y, m, 0)).getUTCDate()
+    let next = isoOf(y, m, Math.min(+focus.slice(8), days))
+    if (min && next < min) next = min
+    if (max && next > max) next = max
+    keepFocus.current = true
+    if (next.startsWith(isoOf(y, m, 1).slice(0, 8))) setFocus(next)
   }
 
   function onKey(e: KeyboardEvent<HTMLDivElement>) {
@@ -379,6 +394,7 @@ function Calendar({
       e.preventDefault()
       e.stopPropagation()
       onClose()
+      anchor.current?.querySelector('input')?.focus()
       return
     }
     if (!step) return

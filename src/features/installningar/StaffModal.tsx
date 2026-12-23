@@ -50,6 +50,7 @@ export function StaffModal({
   tenant = null,
   access = null,
   lockRole,
+  lockEmail = false,
   locations,
   defaultLocationId,
   onSave,
@@ -63,6 +64,8 @@ export function StaffModal({
   /** Ägaren redigerar en medarbetare: gruppens och personernas behörigheter. */
   access?: StaffAccessConfig | null
   lockRole: boolean
+  /** Bara ägaren byter någons e-post (inloggningen). */
+  lockEmail?: boolean
   /** Restaurangens platser - personal kopplas till en av dem. */
   locations: { locationId: string; name: string }[]
   /** Förvald plats för nya inbjudningar (den som är vald i appen). */
@@ -179,8 +182,10 @@ export function StaffModal({
               type="email"
               value={email}
               placeholder="namn@domän.se"
+              disabled={lockEmail}
               onChange={(e) => setEmail(e.target.value)}
             />
+            {lockEmail && <p className="cell-muted">Bara ägaren kan byta e-post.</p>}
           </div>
 
           <div className="form-field">

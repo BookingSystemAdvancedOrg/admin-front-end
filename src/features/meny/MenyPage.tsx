@@ -551,6 +551,7 @@ export default function MenyPage() {
           key={modal.mode === 'edit' ? modal.id : 'new'}
           title={modal.mode === 'add' ? 'Lägg till rätt' : 'Redigera rätt'}
           initial={editBase}
+          canUploadImage={tenantState.tenant?.role !== 'staff_user'}
           latest={editingDish}
           timeZone={timeZone}
           locationId={locationId}

@@ -393,6 +393,7 @@ export default function PersonalPage() {
               : null
           }
           lockRole={modal.mode === 'edit' && modal.user.cognitoSub === sub}
+          lockEmail={modal.mode === 'edit' && !isOwner}
           locations={locations}
           defaultLocationId={place || (locationId ?? undefined)}
           onSave={handleSave}

@@ -144,7 +144,8 @@ describe('SlotTablePicker', () => {
     await waitFor(() => expect(screen.getByLabelText('Tid')).toHaveValue('18:30'))
     expect(screen.getByLabelText('Tid')).toBeDisabled()
     expect(screen.queryByRole('combobox')).toBeNull()
-    expect(onChange).toHaveBeenCalledWith({ date: TODAY, startTime: '18:30', tableIds: [] })
+    // The field shows the time one render before the form is told.
+    await waitFor(() => expect(onChange).toHaveBeenCalledWith({ date: TODAY, startTime: '18:30', tableIds: [] }))
     expect(getAvailability).toHaveBeenLastCalledWith('loc-1', TODAY, { walkIn: true })
     expect(await screen.findByRole('group', { name: 'Bordskarta' })).toBeInTheDocument()
   })

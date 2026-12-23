@@ -419,7 +419,7 @@ describe('saveLayout', () => {
       .mockResolvedValueOnce(element({ elementId: 'server-op', type: 'window' }))
       .mockResolvedValueOnce({ items: [] }) // listan efter
 
-    const result = await saveLayout('loc-1', [fresh])
+    const result = await saveLayout('loc-1', [fresh], [])
 
     const bodies = mockedApiFetch.mock.calls.map((c) =>
       c[1]?.body ? JSON.parse(String(c[1].body)) : null,
@@ -452,7 +452,7 @@ describe('saveLayout', () => {
       .mockResolvedValueOnce(element({ elementId: 'old-wall', type: 'wall' }))
       .mockResolvedValueOnce({ items: [] })
 
-    await saveLayout('loc-1', [existing])
+    await saveLayout('loc-1', [existing], [element({ elementId: 'old-wall', type: 'wall', x: 1, z: 0, width: 2, rotationY: 0 })])
 
     const updateCall = mockedApiFetch.mock.calls[2]
     expect(updateCall[0]).toBe('/locations/loc-1/layout-elements/items/old-wall')
@@ -466,7 +466,7 @@ describe('saveLayout', () => {
     mockedApiFetch
       .mockResolvedValueOnce({ items: [] })
       .mockRejectedValueOnce(new ApiError(400, 'bad floor name'))
-    await expect(saveLayout('loc-1', [fresh])).rejects.toThrow(/Layouten sparades inte/)
+    await expect(saveLayout('loc-1', [fresh], [])).rejects.toThrow(/Layouten sparades inte/)
     expect(mockedApiFetch).toHaveBeenCalledTimes(2)
   })
 
@@ -474,7 +474,7 @@ describe('saveLayout', () => {
     mockedApiFetch
       .mockResolvedValueOnce({ items: [] })
       .mockRejectedValueOnce(new ApiError(403, 'forbidden'))
-    await expect(saveLayout('loc-1', [fresh])).rejects.toThrow(/får inte ändra layouten/)
+    await expect(saveLayout('loc-1', [fresh], [])).rejects.toThrow(/får inte ändra layouten/)
   })
 
   it('uses the location-scoped layout path', async () => {

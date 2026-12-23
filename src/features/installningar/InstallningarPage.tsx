@@ -35,6 +35,7 @@ import { DesktopAppCard } from './DesktopAppCard'
 import { PlanCard } from './PlanCard'
 import { BooqyAccessCard } from './BooqyAccessCard'
 import { useSupport } from '../../shared/support'
+import { useFirstLoad } from '../../shared/useFirstLoad'
 import {
   createLocation,
   getLocation,
@@ -118,6 +119,9 @@ const HOURS_BRANCH: BranchId = 'dagar'
 
 /** Grace period i 5-minuterssteg. Bokningslängden ställs in i kortet Bokningstid. */
 const GRACE_MINUTES = [15, 20, 25, 30, 35, 40, 45, 50, 55, 60]
+
+/** Spara innan platsens uppgifter har hämtats: inget skickas. */
+const NOT_LOADED = 'Platsens sparade uppgifter kunde inte hämtas än. Sidan försöker igen av sig själv; spara igen om en stund.'
 
 /** Ett äldre värde utanför 15-60 min (t.ex. 0) visas som närmaste val och sparas så vid nästa spara. */
 function clampGraceHours(hours: number): number {
@@ -206,48 +210,51 @@ export default function InstallningarPage() {
   // Booqy-support: får ändra uppgifterna men inte kontaktfälten (e-post och telefon) eller skapa plats.
   const support = useSupport()
 
-  // En plats är redan skapad - hämta den riktiga datan istället för att
-  // visa kvarvarande mockvärden.
-  useEffect(() => {
-    if (!locationId) return
-    let cancelled = false
-    getLocation(locationId)
-      .then((loc) => {
-        if (cancelled) return
-        setLocExtra({ guarantee: loc.guarantee, ordering: loc.ordering })
-        setProfile((prev) => ({
-          ...prev,
-          name: loc.name,
-          address: loc.address,
-          phone: loc.phoneNumber ?? '',
-          email: loc.email ?? '',
-        }))
-        setTimezone(loc.timezone)
-        setBusinessHours(loc.businessHours)
-        setBookingDurationHours(loc.bookingDurationHours ?? DEFAULT_BOOKING_DURATION_HOURS)
-        setGracePeriodHours(clampGraceHours(loc.gracePeriodHours ?? DEFAULT_GRACE_PERIOD_HOURS))
-        setSavedLocation({
-          name: loc.name,
-          address: loc.address,
-          email: loc.email ?? '',
-          phoneNumber: loc.phoneNumber ?? '',
-          timezone: loc.timezone,
-          businessHours: loc.businessHours,
-          bookingDurationHours: loc.bookingDurationHours,
-          gracePeriodHours: loc.gracePeriodHours,
-        })
+  // En plats är redan skapad - hämta den riktiga datan. Går det inte försöker
+  // sidan igen av sig själv (useFirstLoad) tills uppgifterna kommit.
+  const [loadError, setLoadError] = useState<string | null>(null)
+  const failedFor = useRef<string | null>(null)
+  const { retry: retryLoad } = useFirstLoad(
+    locationId,
+    getLocation,
+    (loc, id) => {
+      // Kom svaret först efter ett fel kan du redan ha skrivit: det står kvar.
+      const late = failedFor.current === id
+      failedFor.current = null
+      /** Serverns värde, utom i ett fält du hunnit ändra från startvärdet. */
+      const keep = <V,>(mine: V, initial: V, theirs: V) => (late && !sameData(mine, initial) ? mine : theirs)
+      setLoadError(null)
+      setLocationError((e) => (e === NOT_LOADED ? null : e))
+      setLocExtra({ guarantee: loc.guarantee, ordering: loc.ordering })
+      setProfile((prev) => ({
+        ...prev,
+        name: keep(prev.name, EMPTY_PROFILE.name, loc.name),
+        address: keep(prev.address, EMPTY_PROFILE.address, loc.address),
+        phone: keep(prev.phone, EMPTY_PROFILE.phone, loc.phoneNumber ?? ''),
+        email: keep(prev.email, EMPTY_PROFILE.email, loc.email ?? ''),
+      }))
+      setTimezone((v) => keep(v, DEFAULT_TIMEZONE, loc.timezone))
+      setBusinessHours((v) => keep(v, EMPTY_BUSINESS_HOURS, loc.businessHours))
+      setBookingDurationHours((v) => keep(v, DEFAULT_BOOKING_DURATION_HOURS, loc.bookingDurationHours ?? DEFAULT_BOOKING_DURATION_HOURS))
+      setGracePeriodHours((v) => keep(v, DEFAULT_GRACE_PERIOD_HOURS, clampGraceHours(loc.gracePeriodHours ?? DEFAULT_GRACE_PERIOD_HOURS)))
+      setSavedLocation({
+        name: loc.name,
+        address: loc.address,
+        email: loc.email ?? '',
+        phoneNumber: loc.phoneNumber ?? '',
+        timezone: loc.timezone,
+        businessHours: loc.businessHours,
+        bookingDurationHours: loc.bookingDurationHours,
+        gracePeriodHours: loc.gracePeriodHours,
       })
-      .catch((err) => {
-        if (!cancelled) {
-          setLocationError(
-            errorText(err, 'Platsen kunde inte visas.'),
-          )
-        }
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [locationId])
+    },
+    (err) => {
+      failedFor.current = locationId
+      setLoadError(errorText(err, 'Platsen kunde inte visas.'))
+    },
+  )
+  /** Felet ur hämtningen, med Försök igen; sparfelet har sin egen ruta. */
+  const loadNote = <ErrorNote text={loadError} onRetry={retryLoad} alwaysRetry />
 
   // Levande: ändrar en kollega eller en annan enhet platsen syns det av sig
   // självt. Fält du inte rört följer med; fält du ändrat står kvar och får en
@@ -370,9 +377,7 @@ export default function InstallningarPage() {
         if (!savedLocation) {
           // Platsen finns men uppgifterna kunde inte hämtas - att ramla ner
           // i skapa-grenen här var det som gav dubblettplatser förr.
-          setLocationError(
-            'Platsens sparade uppgifter kunde inte hämtas än. Sidan försöker igen av sig själv; spara igen om en stund.',
-          )
+          setLocationError(NOT_LOADED)
           return
         }
         // API:t kräver minst ett fält i uppdateringen, så en tom diff får
@@ -514,6 +519,7 @@ export default function InstallningarPage() {
                   </p>
                 </div>
               </div>
+              {loadNote}
               {locationError && (
                 <ErrorNote text={locationError} />
               )}
@@ -590,6 +596,7 @@ export default function InstallningarPage() {
                   </InfoTooltip>
                 </div>
               </div>
+              {loadNote}
               {locationError && <ErrorNote text={locationError} />}
               {drift.businessHours && !sameData(drift.businessHours, businessHours) ? (
                 <ChangedNote onUse={() => {

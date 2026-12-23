@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { ReactNode } from 'react'
 import { MemoryRouter } from 'react-router-dom'
@@ -7,6 +7,7 @@ import * as api from '../../shared/api'
 import LayoutEditorPage from './LayoutEditorPage'
 import type { LayoutElement, LayoutElementCreate } from './layoutApi'
 
+const place = vi.hoisted(() => ({ id: 'loc-1' }))
 vi.mock('../../shared/api', async (orig) => ({
   ...(await orig<typeof import('../../shared/api')>()),
   apiFetch: vi.fn(),
@@ -16,7 +17,7 @@ vi.mock('../auth/useAuth', () => ({
 }))
 vi.mock('../../shared/location', async (orig) => ({
   ...(await orig<typeof import('../../shared/location')>()),
-  useLocationId: () => ({ locationId: 'loc-1', resolving: false, setLocationId: () => {} }),
+  useLocationId: () => ({ locationId: place.id, resolving: false, setLocationId: () => {} }),
   getStoredLocationId: () => 'loc-1',
 }))
 vi.mock('../../shared/tenant', async (orig) => ({
@@ -36,6 +37,8 @@ let server: LayoutElement[]
 let calls: string[]
 let posts: number
 let listFails: boolean
+/** Håller versionslistan tills den släpps. */
+let versionsGate: Promise<void> | null
 /** Vilket POST i ordningen som går fel, och om det hann sparas innan svaret tappades. */
 let failPost: { nth: number; stored: boolean } | null
 
@@ -49,6 +52,8 @@ beforeEach(() => {
   posts = 0
   listFails = false
   failPost = null
+  versionsGate = null
+  place.id = 'loc-1'
   vi.mocked(api.apiFetch).mockReset()
   vi.mocked(api.apiFetch).mockImplementation((async (path: string, init?: RequestInit) => {
     const method = init?.method ?? 'GET'
@@ -68,6 +73,10 @@ beforeEach(() => {
     const id = path.split('/layout-elements/items/')[1]
     if (id && method === 'DELETE') server = server.filter((e) => e.elementId !== id)
     if (id && method === 'PUT') server = server.map((e) => (e.elementId === id ? { ...e, ...JSON.parse(String(init?.body)) } : e))
+    if (path.endsWith('/layout/versions')) {
+      await versionsGate
+      return { items: [{ version: 1, label: 'Version 1', isCurrent: true, elements: [...server] }] }
+    }
     if (path.endsWith('/layout/publish')) return { version: 1, label: 'Version 1', elements: server }
     return { items: [] }
   }) as typeof api.apiFetch)
@@ -113,6 +122,67 @@ describe('LayoutEditorPage, layouten kunde inte hämtas', () => {
     listFails = false
     fireEvent(window, new Event('online'))
     await waitFor(() => expect(button('Publicera layout')).toBeEnabled())
+  })
+})
+
+describe('LayoutEditorPage, Se live och utkastet', () => {
+  const tick = () => act(() => new Promise<void>((r) => setTimeout(r, 0)))
+  const backToDraft = () => {
+    const back = screen.queryByRole('button', { name: 'Se utkast' })
+    if (back) fireEvent.click(back)
+  }
+  const publishDraft = async () => {
+    await waitFor(() => expect(button('Publicera layout')).toBeEnabled())
+    fireEvent.click(button('Publicera layout'))
+    await waitFor(() => expect(calls.some((c) => c.includes('/layout/publish'))).toBe(true))
+  }
+
+  it('never puts the unloaded editor back over the saved tables', async () => {
+    listFails = true
+    open()
+    await screen.findByRole('button', { name: 'Försök igen' })
+    fireEvent.click(button('Se live'))
+    await tick()
+    listFails = false
+    fireEvent(window, new Event('online'))
+    await tick()
+    backToDraft()
+    await publishDraft()
+    expect(writes().filter((c) => c.startsWith('DELETE'))).toEqual([])
+    expect(tables()).toHaveLength(1)
+  })
+
+  it('keeps a draft that loads during live view', async () => {
+    const view = open()
+    await waitFor(() => expect(button('Se live')).toBeEnabled())
+    fireEvent.click(button('Se live'))
+    await screen.findByRole('button', { name: 'Se utkast' })
+    // Platsen byts medan den publicerade versionen visas.
+    server = [
+      element({ elementId: 'floor-2', type: 'floor', name: 'Våning 1', level: 0 }),
+      element({ elementId: 't-2', x: 6, z: 6, shape: 'rect', seats: 2, floorId: 'floor-2' }),
+    ]
+    place.id = 'loc-2'
+    view.rerender(<MemoryRouter><LayoutEditorPage /></MemoryRouter>)
+    await tick()
+    backToDraft()
+    await publishDraft()
+    expect(writes().filter((c) => c.startsWith('DELETE'))).toEqual([])
+    expect(tables().map((t) => t.elementId)).toEqual(['t-2'])
+  })
+
+  it('keeps a table added while the live version was loading', async () => {
+    let release = () => {}
+    versionsGate = new Promise((r) => (release = r))
+    open()
+    await waitFor(() => expect(button('Se live')).toBeEnabled())
+    fireEvent.click(button('Se live'))
+    addTable()
+    release()
+    await screen.findByRole('button', { name: 'Se utkast' })
+    backToDraft()
+    await publishDraft()
+    expect(tables()).toHaveLength(2)
   })
 })
 

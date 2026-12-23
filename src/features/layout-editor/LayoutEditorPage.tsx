@@ -413,11 +413,17 @@ function LayoutEditor() {
       baseElements.current = elements
       savedFloors.current = loaded
       setLoadError(null)
-      setFloors(loaded)
-      setCurrentFloorId(loaded[0].id)
-      setSelection(null)
+      // I "Se live" är ritytan den publicerade versionen: utkastet läggs
+      // undan tills "Se utkast", annars hade det ersatts av det gamla innehållet.
+      if (readOnly) {
+        draftBackup.current = { floors: loaded, currentFloorId: loaded[0].id }
+      } else {
+        setFloors(loaded)
+        setCurrentFloorId(loaded[0].id)
+        setSelection(null)
+        fitTo(loaded[0])
+      }
       resetHistory(loaded)
-      fitTo(loaded[0])
       const drawn = elements.filter((e) => e.type !== 'floor').length
       setStatusText(
         drawn === 0
@@ -1873,7 +1879,9 @@ function LayoutEditor() {
    * undan utkastet i `draftBackup` så "Se utkast" kan återställa det exakt.
    */
   async function showLive() {
-    if (!locationId) return
+    // Utan inläst utkast finns inget att lägga undan: platshållaren hade
+    // annars kommit tillbaka som utkast och raderat alla sparade bord.
+    if (!locationId || awaitingDraft) return
     setLiveError(null)
     setLiveLoading(true)
     try {
@@ -1887,7 +1895,8 @@ function LayoutEditor() {
         return
       }
       const liveFloors = toFloors(current.elements)
-      draftBackup.current = { floors, currentFloorId }
+      // floorsRef: utkastet kan ha ändrats medan versionerna hämtades.
+      draftBackup.current = { floors: floorsRef.current, currentFloorId }
       setFloors(liveFloors)
       setCurrentFloorId(liveFloors[0].id)
       setSelection(null)
@@ -2118,7 +2127,7 @@ function LayoutEditor() {
             <button
               type="button"
               className="btn outline"
-              disabled={!locationId || liveLoading}
+              disabled={!locationId || liveLoading || (!readOnly && awaitingDraft)}
               onClick={readOnly ? showDraft : showLive}
             >
               {liveLoading ? 'Hämtar…' : readOnly ? 'Se utkast' : 'Se live'}

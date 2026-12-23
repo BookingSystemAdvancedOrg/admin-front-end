@@ -2,6 +2,7 @@ import type { LayoutElement } from './layoutApi'
 import { describeError, errorText, rememberError } from '../../shared/errors'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { sameData, useLiveRefresh } from '../../shared/live'
+import { useFirstLoad } from '../../shared/useFirstLoad'
 import { tableTitle } from '../../shared/tables'
 import { LayoutPrep } from './LayoutPrep'
 import type { PointerEvent as ReactPointerEvent, ReactNode } from 'react'
@@ -34,7 +35,9 @@ import {
   listLayoutElements,
   listLayoutVersions,
   publishLayout,
+  PartialSaveError,
   saveLayout,
+  withServerIds,
   toFloors,
 } from './layoutApi'
 import type { PublishedLayoutSnapshot } from './layoutApi'
@@ -323,8 +326,6 @@ function LayoutEditor() {
   const [waitingNotice, setWaitingNotice] = useState<string | null>(null)
   // Publiceringens fel "bokningar på borttagna bord": listan hör till just den texten.
   const [removedBookings, setRemovedBookings] = useState<{ text: string; locationId: string; bookings: RemovedTableBooking[] } | null>(null)
-  // Vilken plats vars sparade layout är inläst; tills dess ligger planen bakom glaset (LayoutPrep).
-  const [loadedFor, setLoadedFor] = useState<string | null>(null)
   // "Se live": byter tillfälligt ut `floors`/`currentFloorId` mot den
   // aktiva publicerade versionens innehåll, skrivskyddat. `draftBackup`
   // minns utkastet så det går att växla tillbaka utan att förlora något.
@@ -402,43 +403,35 @@ function LayoutEditor() {
     if (!locationId && !resolvingLocation) setStatusText((t) => (t === 'Hämtar layout…' ? 'Ingen plats än' : t))
   }, [locationId, resolvingLocation])
 
-  useEffect(() => {
-    if (!locationId) return
-    let cancelled = false
-    listLayoutElements(locationId)
-      .then((elements) => {
-        if (cancelled) return
-        const loaded = toFloors(elements)
-        baseElements.current = elements
-        savedFloors.current = loaded
-        setFloors(loaded)
-        setCurrentFloorId(loaded[0].id)
-        setSelection(null)
-        resetHistory(loaded)
-        fitTo(loaded[0])
-        setLoadedFor(locationId)
-        const drawn = elements.filter((e) => e.type !== 'floor').length
-        setStatusText(
-          drawn === 0
-            ? 'Tom layout'
-            : `Utkast hämtat: ${drawn} element på ${loaded.length} ` +
-                (loaded.length === 1 ? 'våning.' : 'våningar.'),
-        )
-        void versionLabelFor(locationId).then((label) => {
-          if (!cancelled) setVersionLabel(label)
-        })
-      })
-      .catch((err) => {
-        if (!cancelled) {
-          setLayoutError(
-            errorText(err, 'Layouten kunde inte visas.'),
-          )
-        }
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [locationId])
+  // Går inläsningen inte försöker editorn igen av sig själv (useFirstLoad).
+  const [loadError, setLoadError] = useState<string | null>(null)
+  const { loaded: draftLoaded, retry: retryLoad } = useFirstLoad(
+    locationId,
+    listLayoutElements,
+    (elements, id) => {
+      const loaded = toFloors(elements)
+      baseElements.current = elements
+      savedFloors.current = loaded
+      setLoadError(null)
+      setFloors(loaded)
+      setCurrentFloorId(loaded[0].id)
+      setSelection(null)
+      resetHistory(loaded)
+      fitTo(loaded[0])
+      const drawn = elements.filter((e) => e.type !== 'floor').length
+      setStatusText(
+        drawn === 0
+          ? 'Tom layout'
+          : `Utkast hämtat: ${drawn} element på ${loaded.length} ` +
+              (loaded.length === 1 ? 'våning.' : 'våningar.'),
+      )
+      void versionLabelFor(id).then(setVersionLabel)
+    },
+    (err) => setLoadError(errorText(err, 'Layouten kunde inte visas.')),
+  )
+  // Platsens utkast är inte inläst: inget får ändras, sparas eller publiceras.
+  // En tom editor hade annars raderat alla sparade bord.
+  const awaitingDraft = Boolean(locationId) && !draftLoaded
 
   // Levande: utan osparade ändringar följer utkastet med det som sparas på
   // annat håll; med osparade ändringar visas bara en rad (de läggs ovanpå när du sparar).
@@ -458,13 +451,13 @@ function LayoutEditor() {
     resetHistory(loaded)
     setCurrentFloorId((id) => (loaded.some((f) => f.id === id) ? id : loaded[0].id))
     setSelection(null)
-  }, { enabled: Boolean(locationId) && loadedFor === locationId && !readOnly && !saving })
+  }, { enabled: draftLoaded && !readOnly && !saving })
 
   function patchFloor(patch: (f: Floor) => Partial<Floor>) {
     // Nästan all redigering går via den här funktionen - en enda spärr här
     // stoppar ritning, flytt, storleksändring och radering i skrivskyddat
     // "Se live"-läge, utan att varje enskild åtgärd behöver kolla själv.
-    if (readOnly) return
+    if (readOnly || awaitingDraft) return
     setFloors((prev) =>
       prev.map((f) => (f.id === floor.id ? { ...f, ...patch(f) } : f)),
     )
@@ -488,6 +481,7 @@ function LayoutEditor() {
       : null
 
   function markDirty() {
+    if (awaitingDraft) return
     setStatusText('Osparade ändringar (utkast, ej publicerat)')
     commitRequested.current = true
     setCommitTick((t) => t + 1)
@@ -1545,7 +1539,7 @@ function LayoutEditor() {
   }
 
   function addFloor() {
-    if (readOnly) return
+    if (readOnly || awaitingDraft) return
     const f = emptyFloor(floors.length + 1)
     setFloors((prev) => [...prev, f])
     setCurrentFloorId(f.id)
@@ -1940,11 +1934,13 @@ function LayoutEditor() {
     if (readOnly) return false
     const loc = requireLocation()
     if (!loc) return false
+    const base = baseElements.current
+    if (!draftLoaded || !base) return false
     setLayoutError(null)
     setWaitingNotice(null)
     setSaving(true)
     try {
-      const result = await saveLayout(loc, floors, baseElements.current ?? undefined)
+      const result = await saveLayout(loc, floors, base)
       const serverId = (localId: string) => result.idMap.get(localId) ?? localId
       // Läs in serverns svar igen: nyskapade element (och våningar) får sina
       // riktiga elementId, vilket nästa sparning behöver för att se dem som
@@ -1967,13 +1963,39 @@ function LayoutEditor() {
       )
       return true
     } catch (err) {
+      if (err instanceof PartialSaveError) adoptCreated(err)
       setLayoutError(
-        errorText(err, 'Utkastet sparades inte.'),
+        errorText(err instanceof PartialSaveError ? err.cause : err, 'Utkastet sparades inte.'),
       )
       return false
     } finally {
       setSaving(false)
     }
+  }
+
+  function stopIfCrowded(list: Floor[]): boolean {
+    const crowded = list.filter((f) => overlappingTableIds(f.tables).size > 0)
+    if (crowded.length === 0) return false
+    setLayoutError(
+      `${OVERLAP_ERROR} (${crowded.map((f) => f.name).join(', ')}). ` +
+        'De är markerade med rött: flytta isär dem och publicera igen.',
+    )
+    return true
+  }
+
+  /**
+   * En sparning som avbröts halvvägs: det som hann skapas byter till serverns
+   * id och räknas som sparat, så nästa försök inte skapar det en gång till.
+   */
+  function adoptCreated({ idMap, created }: PartialSaveError) {
+    if (idMap.size === 0) return
+    const next = withServerIds(floorsRef.current, idMap)
+    baseElements.current = [...(baseElements.current ?? []).filter((e) => !idMap.has(e.elementId)), ...created]
+    setFloors(next)
+    // Äldre ångra-steg har de lokala id:n och skulle skapa dubbletter.
+    resetHistory(next)
+    setCurrentFloorId((id) => idMap.get(id) ?? id)
+    setSelected((cur) => cur.map((s) => ({ ...s, id: idMap.get(s.id) ?? s.id })))
   }
 
   /**
@@ -1992,19 +2014,15 @@ function LayoutEditor() {
    * med i versionen.
    */
   async function publish() {
+    if (awaitingDraft) return
     // Bord som står ovanpå varandra går inte att boka rätt - stoppa här, före
     // sparningen, och peka ut var det är.
-    const crowded = floors.filter((f) => overlappingTableIds(f.tables).size > 0)
-    if (crowded.length > 0) {
-      setLayoutError(
-        `${OVERLAP_ERROR} (${crowded.map((f) => f.name).join(', ')}). ` +
-          'De är markerade med rött: flytta isär dem och publicera igen.',
-      )
-      return
-    }
+    if (stopIfCrowded(floors)) return
     const loc = requireLocation()
     if (!loc) return
     if (!(await saveDraft())) return
+    // Det som publiceras är utkastet på servern, med det andra sparat under tiden.
+    if (stopIfCrowded(savedFloors.current ?? [])) return
     setPublishing(true)
     try {
       const snapshot = await publishLayout(loc)
@@ -2124,7 +2142,7 @@ function LayoutEditor() {
                   type="button"
                   className="btn primary"
                   data-tour="layout-publish"
-                  disabled={saving || publishing || !canActivate}
+                  disabled={saving || publishing || !canActivate || awaitingDraft}
                   title={
                     canActivate
                       ? undefined
@@ -2145,6 +2163,7 @@ function LayoutEditor() {
             Layouten kan inte sparas än, för restaurangen har ingen plats. Lägg till platsen under Inställningar först.
           </p>
         )}
+        <ErrorNote text={loadError} onRetry={retryLoad} alwaysRetry />
         {shownLayoutError && (
           <ErrorNote text={shownLayoutError} />
         )}
@@ -2209,7 +2228,7 @@ function LayoutEditor() {
             onPointerLeave={onScenePointerUp}
             onContextMenu={onSceneContextMenu}
           >
-            <LayoutPrep done={!resolvingLocation && (!locationId || loadedFor === locationId || Boolean(layoutError))} />
+            <LayoutPrep done={!resolvingLocation && !awaitingDraft} />
             <div className="floor-tabs" onPointerDown={(e) => e.stopPropagation()}>
               {floors.map((f) => (
                 <button
@@ -2498,7 +2517,7 @@ function LayoutEditor() {
               />
             )}
 
-            {floorIsEmpty && (
+            {floorIsEmpty && !awaitingDraft && (
               <div className="scene-empty">
                 <p>
                   <strong>{floor.name} är tom.</strong>

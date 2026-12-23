@@ -242,7 +242,7 @@ const LOCAL_DEMO_TENANT: Tenant = {
   senderName: null,
   replyToEmail: null,
   notifications: { sms: false, staffEmails: true, reminderHours: 24 },
-  dpa: { currentVersion: '2026-10-v1', acceptedVersion: null, acceptedAt: null, required: false, upToDate: false },
+  dpa: { currentVersion: '2026-12-v1', acceptedVersion: null, acceptedAt: null, required: false, upToDate: false },
   terms: { currentVersion: '2026-11-v1', acceptedVersion: null, acceptedAt: null, upToDate: false },
   billing: {
     customer: true, hasCard: false, cardBrand: null, cardLast4: null,

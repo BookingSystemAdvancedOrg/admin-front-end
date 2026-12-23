@@ -35,10 +35,16 @@ const element = (el: Partial<LayoutElement>): LayoutElement =>
 /** Ett litet layout-API: listan, skapa, ändra, ta bort och publicera. */
 let server: LayoutElement[]
 let calls: string[]
+/** Den publicerade versionens innehåll (annars samma som utkastet). */
+let liveElements: LayoutElement[] | null
 let posts: number
 let listFails: boolean
 /** Håller versionslistan tills den släpps. */
 let versionsGate: Promise<void> | null
+/** Håller nästa svar på listan, med innehållet från när den frågades. */
+let listGate: Promise<void> | null
+/** Håller varje POST (sparning och publicering) tills den släpps. */
+let postGate: Promise<void> | null
 /** Vilket POST i ordningen som går fel, och om det hann sparas innan svaret tappades. */
 let failPost: { nth: number; stored: boolean } | null
 
@@ -53,6 +59,9 @@ beforeEach(() => {
   listFails = false
   failPost = null
   versionsGate = null
+  listGate = null
+  liveElements = null
+  postGate = null
   place.id = 'loc-1'
   vi.mocked(api.apiFetch).mockReset()
   vi.mocked(api.apiFetch).mockImplementation((async (path: string, init?: RequestInit) => {
@@ -61,8 +70,11 @@ beforeEach(() => {
     if (path.endsWith('/layout-elements/items')) {
       if (method === 'GET') {
         if (listFails) throw new api.ApiError(504, 'timeout')
-        return { items: [...server] }
+        const items = [...server]
+        await listGate
+        return { items }
       }
+      await postGate
       posts += 1
       const saved = element({ ...(JSON.parse(String(init?.body)) as LayoutElementCreate), elementId: `new-${posts}` })
       const fails = failPost?.nth === posts ? failPost : null
@@ -75,8 +87,9 @@ beforeEach(() => {
     if (id && method === 'PUT') server = server.map((e) => (e.elementId === id ? { ...e, ...JSON.parse(String(init?.body)) } : e))
     if (path.endsWith('/layout/versions')) {
       await versionsGate
-      return { items: [{ version: 1, label: 'Version 1', isCurrent: true, elements: [...server] }] }
+      return { items: [{ version: 1, label: 'Version 1', isCurrent: true, elements: liveElements ?? [...server] }] }
     }
+    if (path.endsWith('/layout/publish')) await postGate
     if (path.endsWith('/layout/publish')) return { version: 1, label: 'Version 1', elements: server }
     return { items: [] }
   }) as typeof api.apiFetch)
@@ -85,6 +98,7 @@ beforeEach(() => {
 const open = () => render(<MemoryRouter><LayoutEditorPage /></MemoryRouter>)
 const writes = () => calls.filter((c) => !c.startsWith('GET '))
 const tables = () => server.filter((e) => e.type === 'table')
+const drawnTables = () => new Set([...document.querySelectorAll('[data-sel-kind="table"]')].map((el) => el.getAttribute('data-sel-id'))).size
 const button = (name: string) => screen.getByRole('button', { name })
 // Verktygsradens Fyrkant; den första träffen.
 const addTable = () => fireEvent.click(screen.getAllByRole('button', { name: /^Fyrkant/ })[0])
@@ -183,6 +197,66 @@ describe('LayoutEditorPage, Se live och utkastet', () => {
     backToDraft()
     await publishDraft()
     expect(tables()).toHaveLength(2)
+  })
+
+  it('cannot open the live version while saving or publishing', async () => {
+    let release = () => {}
+    const hold = () => (postGate = new Promise((r) => (release = r)))
+    open()
+    await waitFor(() => expect(button('Se live')).toBeEnabled())
+    addTable()
+    hold()
+    fireEvent.click(button('Spara utkast'))
+    expect(button('Se live')).toBeDisabled()
+    release()
+    await waitFor(() => expect(button('Se live')).toBeEnabled())
+
+    hold()
+    fireEvent.click(button('Publicera layout'))
+    await screen.findByRole('button', { name: 'Publicerar…' })
+    expect(button('Se live')).toBeDisabled()
+    release()
+    await waitFor(() => expect(button('Se live')).toBeEnabled())
+  })
+
+  it('cannot save or publish while the live version is on its way', async () => {
+    let release = () => {}
+    versionsGate = new Promise((r) => (release = r))
+    open()
+    await waitFor(() => expect(button('Se live')).toBeEnabled())
+    addTable()
+    expect(button('Spara utkast')).toBeEnabled()
+    fireEvent.click(button('Se live'))
+    expect(button('Spara utkast')).toBeDisabled()
+    expect(button('Publicera layout')).toBeDisabled()
+    release()
+    await screen.findByRole('button', { name: 'Se utkast' })
+  })
+
+  it('puts a refresh that lands during live view in the draft, not on the live canvas', async () => {
+    let release = () => {}
+    open()
+    await waitFor(() => expect(button('Se live')).toBeEnabled())
+    // En kollega lägger till ett bord; hämtningen av det pågår när live öppnas.
+    const published = server
+    server = [...server, element({ elementId: 't-colleague', x: 9, z: 9, shape: 'rect', seats: 2, floorId: 'floor-s' })]
+    listGate = new Promise((r) => (release = r))
+    fireEvent(window, new Event('online'))
+    await tick()
+    liveElements = published
+    fireEvent.click(button('Se live'))
+    await screen.findByRole('button', { name: 'Se utkast' })
+    expect(drawnTables()).toBe(1)
+    release()
+    await tick()
+    expect(drawnTables()).toBe(1)
+    fireEvent.click(button('Se utkast'))
+    await waitFor(() => expect(drawnTables()).toBe(2))
+    listGate = null
+    addTable()
+    await publishDraft()
+    expect(writes().filter((c) => c.startsWith('DELETE'))).toEqual([])
+    expect(tables().map((t) => t.elementId)).toContain('t-colleague')
   })
 })
 

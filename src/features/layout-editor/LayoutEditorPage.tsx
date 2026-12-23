@@ -445,7 +445,10 @@ function LayoutEditor() {
     if (!locationId || drag.current) return
     const elements = await listLayoutElements(locationId)
     if (sameData(elements, baseElements.current)) return
-    const clean = savedFloors.current !== null && sameData(floorsRef.current, savedFloors.current)
+    // Öppnades "Se live" medan hämtningen pågick visar ritytan den publicerade
+    // versionen: utkastet är det undanlagda, och det nya läggs där.
+    const backup = draftBackup.current
+    const clean = savedFloors.current !== null && sameData(backup?.floors ?? floorsRef.current, savedFloors.current)
     if (!clean) {
       setChangedThere(true)
       return
@@ -453,9 +456,14 @@ function LayoutEditor() {
     const loaded = toFloors(elements)
     baseElements.current = elements
     savedFloors.current = loaded
-    setFloors(loaded)
     resetHistory(loaded)
-    setCurrentFloorId((id) => (loaded.some((f) => f.id === id) ? id : loaded[0].id))
+    const keepFloor = (id: string) => (loaded.some((f) => f.id === id) ? id : loaded[0].id)
+    if (backup) {
+      draftBackup.current = { floors: loaded, currentFloorId: keepFloor(backup.currentFloorId) }
+      return
+    }
+    setFloors(loaded)
+    setCurrentFloorId(keepFloor)
     setSelection(null)
   }, { enabled: draftLoaded && !readOnly && !saving })
 
@@ -2127,7 +2135,7 @@ function LayoutEditor() {
             <button
               type="button"
               className="btn outline"
-              disabled={!locationId || liveLoading || (!readOnly && awaitingDraft)}
+              disabled={!locationId || liveLoading || saving || publishing || (!readOnly && awaitingDraft)}
               onClick={readOnly ? showDraft : showLive}
             >
               {liveLoading ? 'Hämtar…' : readOnly ? 'Se utkast' : 'Se live'}
@@ -2142,7 +2150,7 @@ function LayoutEditor() {
                 <button
                   type="button"
                   className="btn outline"
-                  disabled={saving || publishing || !draftDirty}
+                  disabled={saving || publishing || liveLoading || !draftDirty}
                   onClick={saveDraft}
                 >
                   {saving && !publishing ? 'Sparar…' : 'Spara utkast'}
@@ -2151,7 +2159,7 @@ function LayoutEditor() {
                   type="button"
                   className="btn primary"
                   data-tour="layout-publish"
-                  disabled={saving || publishing || !canActivate || awaitingDraft}
+                  disabled={saving || publishing || liveLoading || !canActivate || awaitingDraft}
                   title={
                     canActivate
                       ? undefined

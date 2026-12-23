@@ -326,6 +326,7 @@ export type CampaignStatus =
   | 'scheduled'
   | 'sending'
   | 'paused_limit'
+  | 'paused'
   | 'sent'
   | 'cancelled'
 
@@ -334,6 +335,7 @@ export const CAMPAIGN_STATUS_LABEL: Record<CampaignStatus, string> = {
   scheduled: 'Schemalagd',
   sending: 'Skickas',
   paused_limit: 'Månadsgränsen nådd',
+  paused: 'Stoppad',
   sent: 'Skickad',
   cancelled: 'Avbruten',
 }
@@ -343,6 +345,7 @@ export const CAMPAIGN_STATUS_CLASS: Record<CampaignStatus, string> = {
   scheduled: 'waiting',
   sending: 'arrived',
   paused_limit: 'cancelled',
+  paused: 'cancelled',
   sent: 'reserved',
   cancelled: 'cancelled',
 }
@@ -417,6 +420,8 @@ export interface Campaign {
   audience: CampaignAudience
   discount?: CampaignDiscount | null
   status: CampaignStatus
+  /** Varför utskicket stannade (status 'paused'). */
+  pausedReason?: string | null
   scheduledAt: string | null
   startedAt: string | null
   sentAt: string | null
@@ -462,6 +467,13 @@ export function sendCampaign(id: string, scheduledAt?: string | null): Promise<C
     method: 'POST',
     body: JSON.stringify(scheduledAt ? { scheduledAt } : {}),
   })
+}
+
+/** Vad ägaren gör åt ett utskick som stannade (status 'paused'). */
+export function pausedText(reason: string | null | undefined): string {
+  if (reason === 'segment_unavailable') return 'Segmentet har gått ut. Skapa en ny kampanj med ett nytt segment.'
+  if (reason === 'tenant_inactive') return 'Abonnemanget eller kontot var inte aktivt. Skapa en ny kampanj när det är aktivt igen.'
+  return 'Utskicket skickades inte klart. Skapa en ny kampanj.'
 }
 
 /** Fortsätter en kampanj som stannade vid månadsgränsen (ingen får den två gånger). */

@@ -149,7 +149,8 @@ export default function BokningarPage() {
   }, [landed])
   // Listan hör alltid ihop med den plats/dag den hämtades för - en annan
   // dags bokningar visas aldrig under fel rubrik, inte ens en stund.
-  const [loaded, setLoaded] = useState<{ key: string; items: Reservation[]; error: string | null } | null>(
+  // items null: dagens lista har aldrig kommit (inte samma sak som en tom dag).
+  const [loaded, setLoaded] = useState<{ key: string; items: Reservation[] | null; error: string | null } | null>(
     null,
   )
   const [showCancelled, setShowCancelled] = useState(false)
@@ -187,7 +188,8 @@ export default function BokningarPage() {
 
   const key = locationId ? `${locationId}|${date}` : null
   const loading = key !== null && loaded?.key !== key
-  const items = !loading && loaded ? loaded.items : []
+  const items = (!loading && loaded?.items) || []
+  const unknown = !loading && loaded?.items === null
   const { labelsFor } = useBookingLabels(locationId, items)
   const error = !loading && loaded ? loaded.error : null
 
@@ -214,7 +216,7 @@ export default function BokningarPage() {
         if (quiet && prev?.key === key) return prev
         return {
           key,
-          items: prev?.key === key ? prev.items : [],
+          items: prev?.key === key ? prev.items : null,
           error: errorMessage(err, 'Bokningarna kunde inte visas.', LOCATION_NOT_BOOKABLE),
         }
       })
@@ -289,7 +291,7 @@ export default function BokningarPage() {
     }
     edits.current += 1
     setLoaded((prev) => {
-      if (!prev || prev.key !== key) return prev
+      if (!prev || prev.key !== key || !prev.items) return prev
       const rest = prev.items.filter((r) => r.reservationId !== updated.reservationId)
       // Flyttad till en annan dag: försvinner härifrån.
       if (moved) return { ...prev, items: rest }
@@ -405,7 +407,7 @@ export default function BokningarPage() {
           <>
             <section className="stats-row" aria-label="Dagens siffror">
               {tiles.map((t, i) => (
-                <StatTile key={t.label} {...t} loading={loading} index={i} />
+                <StatTile key={t.label} {...t} value={unknown ? '-' : t.value} loading={loading} index={i} />
               ))}
             </section>
             <section className="admin-card table-card">
@@ -453,7 +455,7 @@ export default function BokningarPage() {
               </label>
 
               {error && (
-                <ErrorNote text={error} />
+                <ErrorNote text={error} alwaysRetry onRetry={() => void fetchList(false)} />
               )}
               <ErrorNote text={rowError} />
               {landed && (
@@ -487,9 +489,9 @@ export default function BokningarPage() {
                       {rowButtons && <th />}
                     </tr>
                   </thead>
-                  {(loading || visible.length === 0) && <tbody>
+                  {(loading || (visible.length === 0 && !unknown)) && <tbody>
                     {loading && <SkelTableRows n={5} cols={rowButtons ? 6 : 5} />}
-                    {!loading && visible.length === 0 && (
+                    {!loading && !unknown && visible.length === 0 && (
                       <tr>
                         <td colSpan={rowButtons ? 6 : 5} className="cell-muted">
                           {query.trim() ? 'Ingen bokning matchar.' : 'Inga bokningar.'}

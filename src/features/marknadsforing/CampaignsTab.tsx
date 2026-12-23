@@ -16,6 +16,7 @@ import {
   audienceSize,
   audienceText,
   cancelCampaign,
+  pausedText,
   createCampaign,
   deleteCampaign,
   discountErrors,
@@ -37,6 +38,7 @@ import type { TabId } from './MarknadsforingPage'
 import { useEscape } from '../../shared/useEscape'
 import { DateTimeInput } from '../../shared/DateInput'
 import { SkelRows } from '../../shared/Skeleton'
+import { useModalFocus } from '../../shared/useModalFocus'
 import ModalOverlay from '../../shared/ModalOverlay'
 import { ErrorNote } from '../../shared/ErrorNote'
 import { InfoTooltip } from '../../shared/InfoTooltip'
@@ -61,6 +63,7 @@ export function CampaignForm({
   onSaved: (c: Campaign) => void
   onClose: () => void
 }) {
+  const dialogRef = useModalFocus()
   const { tenant } = useTenant()
   const locations = tenant?.locations ?? []
   const [name, setName] = useState(campaign?.name ?? '')
@@ -144,7 +147,7 @@ export function CampaignForm({
   return (
     <>
     <ModalOverlay onPointerDown={(e) => e.target === e.currentTarget && requestClose()}>
-      <form className="modal mk-modal" noValidate role="dialog" aria-modal="true" aria-label="Kampanj" onSubmit={(e) => void submit(e)}>
+      <form ref={dialogRef} className="modal mk-modal" noValidate role="dialog" aria-modal="true" aria-label="Kampanj" onSubmit={(e) => void submit(e)}>
         <h2>{campaign ? 'Redigera kampanj' : 'Ny kampanj'}</h2>
         <div className="form-field">
           <label htmlFor="mk-c-name">Namn (syns i statistiken och länkarna)</label>
@@ -266,6 +269,7 @@ function toLocalInput(d: Date): string {
 }
 
 function SendDialog({ campaign, templates, onDone, onClose }: { campaign: Campaign; templates: Template[]; onDone: (msg: string, later: boolean) => void; onClose: () => void }) {
+  const dialogRef = useModalFocus()
   const [when, setWhen] = useState<'now' | 'later'>('now')
   const [at, setAt] = useState(() => {
     const d = new Date(Date.now() + 24 * 3600 * 1000)
@@ -320,7 +324,7 @@ function SendDialog({ campaign, templates, onDone, onClose }: { campaign: Campai
 
   return (
     <ModalOverlay onPointerDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="modal mk-modal" role="dialog" aria-modal="true" aria-label="Skicka kampanjen">
+      <div ref={dialogRef} className="modal mk-modal" role="dialog" aria-modal="true" aria-label="Skicka kampanjen">
         <h2>Skicka {campaign.name}?</h2>
         <p className="modal-text">
           {count === null
@@ -496,6 +500,7 @@ export function CampaignsTab({ onOpen, support = false }: { onOpen: (tab: TabId)
                         <span className={`status-badge ${CAMPAIGN_STATUS_CLASS[c.status]}`}>{CAMPAIGN_STATUS_LABEL[c.status]}</span>
                         {c.status === 'scheduled' && <div className="cell-muted">{formatDateTime(c.scheduledAt)}</div>}
                         {c.status === 'sent' && <div className="cell-muted">{formatDateTime(c.sentAt ?? c.finishedAt)}</div>}
+                        {c.status === 'paused' && <div className="cell-muted mk-paused">{pausedText(c.pausedReason)}</div>}
                       </td>
                       <td>
                         <Num>{sent}</Num>
@@ -546,7 +551,7 @@ export function CampaignsTab({ onOpen, support = false }: { onOpen: (tab: TabId)
                         {!support && c.status === 'paused_limit' && (
                           <button type="button" className="link-action" disabled={isBusy('resume')} onClick={() => void act(c, 'resume')}>Fortsätt</button>
                         )}
-                        {(c.status === 'scheduled' || c.status === 'sending' || c.status === 'paused_limit') && (
+                        {(c.status === 'scheduled' || c.status === 'sending' || c.status === 'paused_limit' || c.status === 'paused') && (
                           <button type="button" className="link-action danger" disabled={isBusy('cancel')} onClick={() => void act(c, 'cancel')}>Stoppa utskicket</button>
                         )}
                       </RowActions></td>

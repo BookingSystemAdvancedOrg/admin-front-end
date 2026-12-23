@@ -907,3 +907,8 @@
     min-height: 44px;
   }
 }
+
+/* Orsaken till ett stoppat utskick får inte bli ett ord per rad. */
+.mk-paused {
+  min-width: 11rem;
+}

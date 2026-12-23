@@ -347,3 +347,91 @@ describe('BestallningarPage', () => {
   })
 })
 
+
+describe('Betalda för sent', () => {
+  const late = (extra: Partial<Order> = {}) => order({
+    orderId: 'e'.repeat(32), number: 31, date: '2026-10-10', paidLate: true, paymentStatus: 'paid',
+    refundable: 28550, readyEstimate: undefined, ...extra,
+  })
+  /** Dagens lista utan den; den ligger på sin egen dag. */
+  const onItsDay = (o: Order, today: Order[] = []) =>
+    listOrders.mockImplementation(async (_loc: string, date?: string) => ({
+      ...list(!date ? today : date === o.date ? [o] : []), date: date ?? '2026-10-12',
+    }))
+
+  it('finds one from an earlier day, never as food to cook, and refunds it the ordinary way', async () => {
+    const user = userEvent.setup()
+    onItsDay(late(), [order()])
+    refundOrder.mockResolvedValue(late({ refund: { amount: 28550 }, refundable: 0, paymentStatus: 'refunded' }))
+    render(<BestallningarPage />)
+    const section = await screen.findByRole('region', { name: 'Betalda för sent' })
+    expect(within(section).getByText('#31')).toBeInTheDocument()
+    expect(within(section).getByText(/^10 oktober/)).toBeInTheDocument()
+    expect(section).toHaveTextContent('Betald för sent. Tillagas inte. Betala tillbaka till gästen.')
+    expect(within(section).queryByRole('button', { name: /Påbörja|Klar|Hämtad/ })).toBeNull()
+    expect(within(screen.getByRole('region', { name: 'Nya' })).queryByText('#31')).toBeNull()
+    expect(document.title).toBe('(1) Beställningar')
+
+    await user.click(within(section).getByRole('button', { name: 'Återbetala' }))
+    await user.click(screen.getByRole('button', { name: 'Återbetala 285,50 kr' }))
+    expect(refundOrder).toHaveBeenCalledWith('loc-1', expect.objectContaining({ orderId: 'e'.repeat(32) }),
+      expect.objectContaining({ amount: 28550 }))
+    expect(screen.queryByRole('region', { name: 'Betalda för sent' })).toBeNull()
+  })
+
+  it('keeps one in today\'s list out of Nya', async () => {
+    listOrders.mockResolvedValue(list([late()]))
+    render(<BestallningarPage />)
+    const section = await screen.findByRole('region', { name: 'Betalda för sent' })
+    expect(within(section).getAllByText('#31')).toHaveLength(1)
+    expect(within(screen.getByRole('region', { name: 'Nya' })).getByText('Inga nya.')).toBeInTheDocument()
+    expect(document.title).toBe('Beställningar')
+  })
+
+  it('stays until the gift card part is back too, and leaves when cancelled', async () => {
+    const user = userEvent.setup()
+    onItsDay(late({ refundable: 0, refund: { amount: 18550 }, giftCard: { debitedOre: 10000 } }))
+    moveOrder.mockResolvedValue(late({ status: 'cancelled', refundable: 0 }))
+    render(<BestallningarPage />)
+    const section = await screen.findByRole('region', { name: 'Betalda för sent' })
+    await user.click(within(section).getByRole('button', { name: 'Avbryt' }))
+    await user.click(within(section).getByRole('button', { name: /^Bekräfta: avbryt och återbetala 100 kr/ }))
+    expect(moveOrder).toHaveBeenCalledWith('loc-1', expect.anything(), 'cancelled')
+    expect(screen.queryByRole('region', { name: 'Betalda för sent' })).toBeNull()
+  })
+
+  const failed = [{ amount: 28550, at: '2026-10-11T09:00:00Z', refundId: 're_1', method: 'swish' }]
+
+  it('leaves once the owner has paid a failed refund back another way', async () => {
+    const user = userEvent.setup()
+    const stuck = late({ refundable: 0, refund: { amount: 28550 }, paymentStatus: 'refunded', refundFailed: failed })
+    onItsDay(stuck)
+    moveOrder.mockResolvedValue({ ...stuck, status: 'cancelled', cancelledAt: '2026-10-12T10:00:00Z' })
+    render(<BestallningarPage />)
+    const section = await screen.findByRole('region', { name: 'Betalda för sent' })
+    expect(section).toHaveTextContent(/kom inte fram \(Swish\)/)
+    expect(within(section).queryByRole('button', { name: 'Avbryt' })).toBeNull()
+    await user.click(within(section).getByRole('button', { name: 'Återbetald på annat sätt' }))
+    expect(moveOrder).not.toHaveBeenCalled()
+    await user.click(within(section).getByRole('button', { name: 'Bekräfta: återbetald på annat sätt' }))
+    expect(moveOrder).toHaveBeenCalledWith('loc-1', expect.anything(), 'cancelled')
+    expect(screen.queryByRole('region', { name: 'Betalda för sent' })).toBeNull()
+  })
+
+  it('still shows a cancelled one whose own refund came back afterwards', async () => {
+    onItsDay(late({ status: 'cancelled', cancelledAt: '2026-10-11T08:59:00Z', refundable: 0, refundFailed: failed }))
+    render(<BestallningarPage />)
+    const section = await screen.findByRole('region', { name: 'Betalda för sent' })
+    expect(section).toHaveTextContent(/kom inte fram \(Swish\)/)
+  })
+
+  it('shows nothing when older answers lack the field', async () => {
+    onItsDay(late({ paidLate: undefined }), [order()])
+    render(<BestallningarPage />)
+    await screen.findByText('#7')
+    await vi.waitFor(() => expect(listOrders.mock.calls.length).toBeGreaterThan(7))
+    await act(async () => {})
+    expect(screen.queryByRole('region', { name: 'Betalda för sent' })).toBeNull()
+    expect(screen.queryByText('#31')).toBeNull()
+  })
+})

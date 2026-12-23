@@ -38,8 +38,8 @@ import {
 } from './cart'
 import type { CartLine, LineExtra } from './cart'
 import { COURSE_LABEL, defaultHold } from './courses'
-import { clearDraft, loadDraft, loadPickerView, saveDraft, savePickerView } from './draft'
-import type { Draft, PickerView } from './draft'
+import { clearDraft, loadDraft, loadPickerView, saveDraft, saveDraftJob, savePickerView } from './draft'
+import type { Draft, DraftJob, PickerView } from './draft'
 import { elapsed } from './FloorMap'
 import { ItemEditor } from './ItemEditor'
 import { addToTabPath, boardPath, DROP_IN_PATH, newOrderPath } from './links'
@@ -95,6 +95,12 @@ interface Done {
   stationNames: string[]
   held: { course: Course; quantity: number }[]
 }
+
+const storedJob = (job: Inflight): DraftJob => ({ ...job, sent: [...job.sent] })
+
+/** Would a send to this party go out as that unanswered one (same table, same booking)? */
+const answers = (job: Pick<DraftJob, 'tableId' | 'reservationId'>, p: Party) =>
+  job.tableId === p.tableId && (job.reservationId ?? null) === p.reservationId
 
 function covered(lines: CartLine[], sent: Map<string, number>): CartLine[] {
   return lines
@@ -196,6 +202,12 @@ export default function TakeOrderPage() {
   const [width, setWidth] = useState(1200)
   const [frame, setFrame] = useState<{ left: number; width: number } | null>(null)
 
+  /** A definite answer, or a change that voids the unanswered send: the next one is new. */
+  const forgetJob = useCallback(() => {
+    inflight.current = null
+    if (locationId) saveDraftJob(draftAt(locationId), null)
+  }, [locationId, draftAt])
+
   /* --- Data ---------------------------------------------------------------- */
 
   /** Poll replies in order: the number of the last request sent, and of the last answer taken. */
@@ -224,9 +236,11 @@ export default function TakeOrderPage() {
   useEffect(() => {
     if (!locationId) return
     if (lastLocation.current && lastLocation.current !== locationId) {
-      // Another location: its tables are other tables, nothing unsent follows.
+      // Another location: its tables are other tables, nothing unsent follows
+      // (the old location's saved draft keeps its own unanswered send).
       dirty.current = false
       inflight.current = null
+      setRetry(false)
       setLines([])
       setBound(null)
     }
@@ -372,9 +386,12 @@ export default function TakeOrderPage() {
   const blocked = Boolean(table && !current && !checking)
   /** Unsent dishes that belong to nobody yet (an old draft): a table is picked first. */
   const unbound = lines.length > 0 && !bound
-  const mismatch = lines.length > 0 && bound && current && !sameParty(bound, current) ? { from: bound, to: current } : null
+  /** The open order there now may be the one our unanswered first send made (a walk-up has no name to tell). */
+  const ownSend = Boolean(bound && !bound.tabId && current && inflight.current?.kind === 'open'
+    && answers(inflight.current, bound) && answers(inflight.current, current))
+  const mismatch = lines.length > 0 && bound && current && !ownSend && !sameParty(bound, current) ? { from: bound, to: current } : null
   /** ?bord= without &bokning= (a bookmark, an old address): the guest is confirmed first. */
-  const unconfirmed = !routeTabId && !bokning && !mismatch && current && (tab || guest) ? current : null
+  const unconfirmed = !routeTabId && !bokning && !mismatch && !ownSend && current && (tab || guest) ? current : null
   const step: 'table' | 'menu' = !table || changingTable || blocked || unconfirmed || unbound ? 'table' : 'menu'
 
   // The same customer's order opened or moved: the unsent dishes follow it.
@@ -400,6 +417,8 @@ export default function TakeOrderPage() {
 
   function drop() {
     if (locationId) clearDraft(draftAt(locationId))
+    inflight.current = null
+    setRetry(false)
     dirty.current = false
     setDraft(null)
     setLines([])
@@ -412,8 +431,11 @@ export default function TakeOrderPage() {
     setChangingTable(false)
     setSeat(null)
     setSwitching(null)
-    inflight.current = null
-    setRetry(false)
+    // The unanswered send survives a way back to where it went: its requestId is reused.
+    if (inflight.current && !(unsent === 'keep' && answers(inflight.current, to))) {
+      forgetJob()
+      setRetry(false)
+    }
     setError(null)
     setNotice(null)
     setDone(null)
@@ -479,6 +501,7 @@ export default function TakeOrderPage() {
       guestName,
       lines,
       holds: holdOverride,
+      ...(inflight.current ? { job: storedJob(inflight.current) } : {}),
     })
   }, [locationId, lines, holdOverride, covers, guestName, bound, draftAt])
 
@@ -505,7 +528,7 @@ export default function TakeOrderPage() {
       // Taking away something a failed send carried: that send is void, the next is new.
       const job = inflight.current
       if (job && [...job.sent].some(([key, q]) => (out.find((l) => l.key === key)?.quantity ?? 0) < q)) {
-        inflight.current = null
+        forgetJob()
         setRetry(false)
       }
       return out
@@ -545,6 +568,9 @@ export default function TakeOrderPage() {
     // Not the guest the table list shows: the booking itself decides (?bokning=).
     if (!to && at && !at.tabId && from.reservationId) to = { ...from, tableId: at.tableId, tabId: null }
     if (!to && !arrivals && at && !at.tabId && !from.tabId && !from.reservationId) to = walkUpParty(at)
+    // A walk-up table has an order now, maybe from the unanswered send itself: send that again
+    // first (the server answers for its requestId, or says the table is taken).
+    if (!to && !arrivals && at?.tabId && !from.tabId && draft.job?.kind === 'open' && answers(draft.job, from)) to = walkUpParty(at)
     // An old draft that says neither booking, order nor name: the waiter picks the table.
     const nameless = !from.reservationId && !from.tabId && !from.name
     if (!to && draft.tableId && !nameless) {
@@ -552,6 +578,11 @@ export default function TakeOrderPage() {
       return
     }
     dirty.current = true
+    // An unanswered send comes back with its requestId: Försök igen, never a second ticket.
+    if (draft.job) {
+      inflight.current = { ...draft.job, sent: new Map(draft.job.sent) }
+      setRetry(true)
+    }
     setLines(draft.lines)
     setHoldOverride(draft.holds ?? {})
     setCovers(draft.covers)
@@ -587,6 +618,8 @@ export default function TakeOrderPage() {
       }
       inflight.current = job
     }
+    // Saved before it goes out: the app can be closed or reload mid-send.
+    saveDraftJob(draftAt(locationId), storedJob(job))
     sendingRef.current = true
     setSending(true)
     setError(null)
@@ -603,7 +636,7 @@ export default function TakeOrderPage() {
         })
         : await addItems(locationId, job.tabId!, { requestId: job.requestId, items: job.items })
       const sent = job.sent
-      inflight.current = null
+      forgetJob()
       setRetry(false)
       // The ticket flies to where it went (the "Skickas till" chips), before they leave the screen.
       const from = sendButton.current
@@ -633,14 +666,14 @@ export default function TakeOrderPage() {
       const code = err instanceof ApiError ? err.code : ''
       if (code === 'table_has_open_order' && info.tab) {
         // Another waiter opened this table a moment ago: add to theirs, keep every tap.
-        inflight.current = null
+        forgetJob()
         setRetry(false)
         mergeTab(info.tab)
         navigate(addToTabPath(info.tab.tabId), { replace: true })
         setNotice(`${tableTitle(info.tab.tableLabel)} har redan en öppen beställning. Tryck Skicka så läggs rätterna till på den.`)
       } else if (code === 'tab_closed' || code === 'tab_parked') {
         // Closed, or parked as Ej betald by someone else: the cart stays, a new order takes it.
-        inflight.current = null
+        forgetJob()
         setRetry(false)
         if (info.tab) mergeTab(info.tab)
         setBound((b) => (b ? { ...b, tabId: null } : b))
@@ -653,7 +686,7 @@ export default function TakeOrderPage() {
         setRetry(true)
         setError(info.text)
       } else {
-        inflight.current = null
+        forgetJob()
         setRetry(false)
         setError(info.text)
         if (code === 'menu_item_unavailable' && err instanceof ApiError) {
@@ -851,7 +884,7 @@ export default function TakeOrderPage() {
         // (or hold) it against the waiter's choice, so the next send is new.
         const job = inflight.current
         if (job && job.items.some((i) => i.course === course && Boolean(i.hold) !== h)) {
-          inflight.current = null
+          forgetJob()
           setRetry(false)
           setError(null)
         }

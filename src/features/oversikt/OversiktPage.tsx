@@ -80,8 +80,12 @@ const SUPPORT_HIDDEN_STEPS: string[] = ['stripe', 'dpa', 'staff']
 interface OverviewData {
   /** Platsen datan gäller - en annan plats betyder att ny data hämtas. */
   forLocation: string | null
+  /** Platsens dag när datan hämtades (ÅÅÅÅ-MM-DD). */
+  day: string | null
   /** Felet när dagens bokningar eller Kom igång inte gick att hämta (errorText avgör vem som gör något). */
   errors: { today?: unknown; setup?: unknown }
+  /** Anropen som misslyckades (till skillnad från null för det som inte ingår). */
+  failed: FetchedKey[]
   /** Kom igång från servern (alla platser); null = inte ägare eller kunde inte hämtas. */
   setup: SetupChecklist | null
   /** Dagens bokningar (alla statusar); null = kunde inte hämtas. */
@@ -96,9 +100,27 @@ interface OverviewData {
   print: PrintStatus | null
 }
 
+type FetchedKey = 'setup' | 'today' | 'orders' | 'ordersLastWeek' | 'catering' | 'print'
+
+/** Gäller bara sin egen dag: gårdagens siffror visas aldrig som dagens. */
+const DAILY: FetchedKey[] = ['today', 'orders', 'ordersLastWeek']
+
+/** En tyst omhämtning som delvis misslyckas behåller det som redan syns. */
+function keepKnown(prev: OverviewData, next: OverviewData): OverviewData {
+  const merged: OverviewData = { ...next, errors: { ...next.errors } }
+  for (const key of next.failed) {
+    if (prev[key] === null || (prev.day !== next.day && DAILY.includes(key))) continue
+    Object.assign(merged, { [key]: prev[key] })
+    if (key === 'today' || key === 'setup') delete merged.errors[key]
+  }
+  return merged
+}
+
 const EMPTY: OverviewData = {
   forLocation: null,
+  day: null,
   errors: {},
+  failed: [],
   setup: null,
   today: null,
   orders: null,
@@ -174,13 +196,14 @@ export default function OversiktPage() {
   const fetchOverview = useCallback((locationId: string): Promise<OverviewData> => {
     // När hämtningen startade: ett svar som är äldre än ett larm tar inte bort dess rad.
     const startedAt = Date.now()
+    const day = todayIn(timezoneSetting)
     return Promise.all([
       // Kom igång: servern avgör (samma regel som Booqy Console), bara för ägaren.
       isOwner ? settle(getSetup()) : NONE,
-      seeBookings ? settle(listReservations(locationId, todayIn(timezoneSetting))) : NONE,
+      seeBookings ? settle(listReservations(locationId, day)) : NONE,
       hasOrdering ? settle(listOrders(locationId)) : NONE,
       hasCatering ? settle(listRequests(locationId)) : NONE,
-      hasOrdering && !support ? settle(listOrders(locationId, addDays(todayIn(timezoneSetting), -7))) : NONE,
+      hasOrdering && !support ? settle(listOrders(locationId, addDays(day, -7))) : NONE,
       hasOrdering ? settle(getPrintStatus(locationId)) : NONE,
     ]).then(([setup, today, orders, catering, lastWeek, print]) => {
       // Samma lista som beställningslarmet: det som syns här larmar också (shared/orderAlert).
@@ -188,7 +211,11 @@ export default function OversiktPage() {
       if (catering.value) feedCatering(locationId, catering.value, 'other', { startedAt })
       return {
         forLocation: locationId,
+        day,
         errors: { today: today.error, setup: setup.error },
+        failed: Object.entries({ setup, today, orders, ordersLastWeek: lastWeek, catering, print })
+          .filter(([, result]) => 'error' in result)
+          .map(([key]) => key as FetchedKey),
         setup: setup.value,
         today: today.value,
         orders: orders.value ? orders.value.orders : null,
@@ -222,7 +249,8 @@ export default function OversiktPage() {
     setRetrying(true)
     void fetchOverview(locationId)
       .then((d) => {
-        if (d.forLocation === locationIdRef.current) setFetched(d)
+        // Går ett annat anrop fel den här gången behålls det som redan syns.
+        if (d.forLocation === locationIdRef.current) setFetched((prev) => (prev.forLocation === d.forLocation ? keepKnown(prev, d) : d))
       })
       .finally(() => setRetrying(false))
   }
@@ -230,7 +258,13 @@ export default function OversiktPage() {
   useLiveRefresh(async () => {
     if (!locationId) return
     const d = await fetchOverview(locationId)
-    setFetched((prev) => (prev.forLocation === d.forLocation && !sameData(prev, d) ? d : prev))
+    setFetched((prev) => {
+      if (prev.forLocation !== d.forLocation) return prev
+      const next = keepKnown(prev, d)
+      return sameData(prev, next) ? prev : next
+    })
+    // false = längre väntan till nästa försök.
+    return d.failed.length === 0
   }, { enabled: Boolean(locationId) && !loading && !sample })
 
   const timezone = location?.timezone ?? null

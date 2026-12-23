@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { errorText } from '../../shared/errors'
 import { Icon } from '../../shared/Icon'
+import { useModalFocus } from '../../shared/useModalFocus'
 import ModalOverlay from '../../shared/ModalOverlay'
 import { useConfirm } from '../../shared/ConfirmDialog'
 import { defaultCourse } from './data'
@@ -121,6 +122,7 @@ export function CategoriesModal({
   /** Platsens tidszon; serveringstiderna gäller den. */
   timeZone?: string
 }) {
+  const dialogRef = useModalFocus()
   const [routeError, setRouteError] = useState<string | null>(null)
   const [routePending, setRoutePending] = useState<Record<string, string>>({})
   async function route(categoryId: string, next: string) {
@@ -344,7 +346,7 @@ export function CategoriesModal({
   return (
     <>
     <ModalOverlay onPointerDown={(e) => e.target === e.currentTarget && closeRef.current()}>
-      <div className="modal meny-categories" role="dialog" aria-modal="true" aria-label="Kategorier">
+      <div ref={dialogRef} className="modal meny-categories" role="dialog" aria-modal="true" aria-label="Kategorier">
         <div className="title-info">
           <h2>Kategorier</h2>
           {routing ? (

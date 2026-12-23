@@ -64,6 +64,24 @@
   font: 600 18px/1.2 var(--serif);
 }
 
+/* Betalda för sent: egen rad ovanför tavlan, tillagas aldrig. */
+.orders-late {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.orders-late-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
+  gap: 20px;
+  align-items: start;
+}
+
+.order-late {
+  margin: 0;
+}
+
 .order-card {
   display: flex;
   flex-direction: column;

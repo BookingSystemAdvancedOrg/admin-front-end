@@ -962,14 +962,45 @@ export function diffOnto(
 }
 
 /**
- * Sparar hela layouten med våningar. Med `base` (layouten som den lästes in)
- * skrivs bara det du ändrat, ovanpå det som sparats på annat håll under
- * tiden (diffOnto); utan den blir servern exakt som editorn.
+ * En sparning som avbröts efter att ha börjat: vad som hann skapas (lokalt id
+ * -> elementId) och `base` med allt som hann skrivas (skapat, ändrat och
+ * borttaget). Felet som stoppade den ligger i `cause`.
+ */
+export class PartialSaveError extends Error {
+  readonly idMap: Map<string, string>
+  readonly base: LayoutElement[]
+
+  constructor(cause: unknown, idMap: Map<string, string>, base: LayoutElement[]) {
+    super(cause instanceof Error ? cause.message : 'Layouten sparades inte.', { cause })
+    this.idMap = idMap
+    this.base = base
+  }
+}
+
+/** Editorns våningar med serverns id i stället för de lokala, även i referenserna. */
+export function withServerIds(floors: Floor[], idMap: Map<string, string>): Floor[] {
+  const id = (local: string) => idMap.get(local) ?? local
+  const all = <T extends { id: string }>(list: T[]) => list.map((e) => ({ ...e, id: id(e.id) }))
+  return floors.map((f) => ({
+    ...f,
+    id: id(f.id),
+    grounds: all(f.grounds),
+    walls: all(f.walls),
+    openings: all(f.openings).map((o) => ({ ...o, wallId: id(o.wallId) })),
+    tables: all(f.tables),
+  }))
+}
+
+/**
+ * Sparar hela layouten med våningar. Bara det du ändrat mot `base` (layouten
+ * som den lästes in) skrivs, ovanpå det som sparats på annat håll under tiden
+ * (diffOnto). `base` är obligatorisk: utan den hade allt på servern som saknas
+ * i editorn raderats.
  */
 export function saveLayout(
   locationId: string,
   floors: Floor[],
-  base?: LayoutElement[],
+  base: LayoutElement[],
 ): Promise<LayoutSaveResult> {
   return saveElements(locationId, toApiLayout(floors), base)
 }
@@ -987,52 +1018,88 @@ export function saveLayout(
 async function saveElements(
   locationId: string,
   desired: Map<string, LayoutElementCreate>,
-  base?: LayoutElement[],
+  base: LayoutElement[],
 ): Promise<LayoutSaveResult> {
   const stored = await listLayoutElements(locationId)
-  const diff = base ? diffOnto(desired, base, stored) : diffLayout(desired, stored)
-
-  for (const elementId of diff.deleted) {
-    await deleteLayoutElement(locationId, elementId)
-  }
+  const diff = diffOnto(desired, base, stored)
 
   // Lokalt id -> serverns elementId för allt som just skapats.
   const idMap = new Map<string, string>()
+  // `base` med det som hunnit skrivas, så en avbruten sparning vet vad som gick fram.
+  let written = base
+  const wasDeleted = (id: string) => {
+    written = written.filter((e) => e.elementId !== id)
+  }
+  // Bara fälten vi skickade: det en kollega ändrat i samma element är inte vårt.
+  const wasUpdated = (id: string, updates: LayoutElementUpdate, saved: LayoutElement) => {
+    const { updatedAt, updatedBy } = saved
+    written = written.map((e) => (e.elementId === id ? { ...e, ...updates, updatedAt, updatedBy } : e))
+  }
+  /** Skrivningen som pågår: tappas svaret kan den ändå ha gått fram. */
+  let pending: { id: string; updates?: LayoutElementUpdate } | null = null
+  // Ett skapande vars svar tappades bort står redan på servern: ett likadant
+  // element som inte fanns i `base` tas över i stället för att skapas igen.
+  const known = new Set(base.map((e) => e.elementId))
+  const unclaimed = stored.filter((e) => !known.has(e.elementId))
+  const create = async (localId: string, element: LayoutElementCreate) => {
+    const at = unclaimed.findIndex(
+      (e) => e.type === element.type && Object.keys(changedFields(element, e)).length === 0,
+    )
+    const saved = at >= 0 ? unclaimed.splice(at, 1)[0] : await createLayoutElement(locationId, element)
+    idMap.set(localId, saved.elementId)
+    written = [...written.filter((e) => e.elementId !== localId), saved]
+  }
   const ofType = (match: (t: ApiElementType) => boolean) =>
     diff.created.filter(([, el]) => match(el.type))
 
-  for (const [localId, element] of ofType((t) => t === 'floor')) {
-    const saved = await createLayoutElement(locationId, element)
-    idMap.set(localId, saved.elementId)
-  }
-  for (const [localId, element] of ofType((t) => t === 'wall')) {
-    const saved = await createLayoutElement(
-      locationId,
-      withMappedRefs(element, idMap),
-    )
-    idMap.set(localId, saved.elementId)
-  }
-  for (const [localId, element] of ofType((t) => t !== 'floor' && t !== 'wall')) {
-    const saved = await createLayoutElement(
-      locationId,
-      withMappedRefs(element, idMap),
-    )
-    idMap.set(localId, saved.elementId)
-  }
-  for (const [elementId, updates] of diff.updated) {
-    await updateLayoutElement(
-      locationId,
-      elementId,
-      withMappedRefs(updates, idMap),
-    )
-  }
+  try {
+    for (const id of diff.deleted) {
+      pending = { id }
+      await deleteLayoutElement(locationId, id)
+      wasDeleted(id)
+    }
+    pending = null
+    for (const [localId, element] of ofType((t) => t === 'floor')) {
+      await create(localId, element)
+    }
+    for (const [localId, element] of ofType((t) => t === 'wall')) {
+      await create(localId, withMappedRefs(element, idMap))
+    }
+    for (const [localId, element] of ofType((t) => t !== 'floor' && t !== 'wall')) {
+      await create(localId, withMappedRefs(element, idMap))
+    }
+    // En vägg eller våning som skapats igen har fått ett nytt id: det som står kvar på den pekas om.
+    const updated = new Map(diff.updated)
+    for (const { elementId } of stored) {
+      const { wallId, floorId } = desired.get(elementId) ?? {}
+      if (idMap.has(elementId) || !(idMap.has(wallId ?? '') || idMap.has(floorId ?? ''))) continue
+      updated.set(elementId, { ...updated.get(elementId), ...(wallId && { wallId }), ...(floorId && { floorId }) })
+    }
+    for (const [id, changes] of updated) {
+      const updates = withMappedRefs(changes, idMap)
+      pending = { id, updates }
+      wasUpdated(id, updates, await updateLayoutElement(locationId, id, updates))
+    }
+    pending = null
 
-  return {
-    created: diff.created.length,
-    updated: diff.updated.length,
-    deleted: diff.deleted.length,
-    elements: await listLayoutElements(locationId),
-    idMap,
+    return {
+      created: diff.created.length,
+      updated: updated.size,
+      deleted: diff.deleted.length,
+      elements: await listLayoutElements(locationId),
+      idMap,
+    }
+  } catch (err) {
+    const lost = pending && err instanceof ApiError && (err.status === 0 || err.status >= 500)
+      ? await listLayoutElements(locationId).catch(() => null)
+      : null
+    if (pending && lost) {
+      const { id, updates } = pending
+      const now = lost.find((e) => e.elementId === id)
+      if (!now) wasDeleted(id)
+      else if (updates && Object.keys(changedFields({ ...now, ...updates }, now)).length === 0) wasUpdated(id, updates, now)
+    }
+    throw new PartialSaveError(err, idMap, written)
   }
 }
 

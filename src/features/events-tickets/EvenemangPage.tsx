@@ -21,6 +21,7 @@ import InslappPage from './InslappPage'
 import { eventUrl, printPoster } from './posterPrint'
 import './evenemang.css'
 import { BackButton } from '../../shared/BackButton'
+import { fetchAll } from '../../shared/fetchAll'
 import { RowActions } from '../../shared/RowActions'
 import { useDeleteEvent } from './DeleteEvent'
 
@@ -58,8 +59,16 @@ export default function EvenemangPage() {
   )
 }
 
+/** Fler än en sida: hela listan hämtas om mer sällan (varje sida läser allt på servern). */
+const BIG_LIST = 50
+const BIG_LIST_MS = 60_000
+
+const allEvents = (loc: string) => fetchAll((c) => listEvents(loc, c), (r) => r.events)
+const allOrders = (loc: string, id: string) => fetchAll((c) => listOrders(loc, id, c), (r) => r.orders)
+
 function EventList({ locationId, isOwner, support }: { locationId: string; isOwner: boolean; support: boolean }) {
-  const [events, setEvents] = useState<EventSummary[] | null>(null)
+  const [list, setList] = useState<{ items: EventSummary[]; capped: boolean } | null>(null)
+  const events = list?.items ?? null
   const [creating, setCreating] = useState(false)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [attempt, setAttempt] = useState(0)
@@ -72,12 +81,14 @@ function EventList({ locationId, isOwner, support }: { locationId: string; isOwn
   useEffect(() => {
     let live = true
     setLoadError(null)
-    listEvents(locationId).then((r) => { if (live) setEvents(r.events) })
+    allEvents(locationId).then((r) => { if (live) setList(r) })
       .catch((err) => { if (live) setLoadError(errorText(err, 'Evenemangen kunde inte visas.', ERRORS)) })
     return () => { live = false }
   }, [locationId, attempt])
   // Levande: försäljning och ändringar från en annan plats syns av sig själva.
-  useLiveRefresh(async () => setEvents((await listEvents(locationId)).events), { enabled: events !== null && !creating })
+  useLiveRefresh(async () => setList(await allEvents(locationId)), {
+    enabled: events !== null && !creating, everyMs: (events?.length ?? 0) > BIG_LIST ? BIG_LIST_MS : undefined,
+  })
 
   if (creating) {
     return <EventEditor locationId={locationId} support={support} onCancel={() => setCreating(false)}
@@ -122,6 +133,7 @@ function EventList({ locationId, isOwner, support }: { locationId: string; isOwn
           </table>
         </div>
       ) : null}
+      {list?.capped ? <p className="cell-muted">Visar de första {list.items.length.toLocaleString('sv-SE')} evenemangen.</p> : null}
       {deleteEl}
     </Card>
   )
@@ -414,7 +426,8 @@ function CancelModal({ locationId, event, occurrence, onClose }: { locationId: s
 }
 
 function Orders({ locationId, eventId, onChanged }: { locationId: string; eventId: string; onChanged: () => void }) {
-  const [orders, setOrders] = useState<Order[] | null>(null)
+  const [all, setAll] = useState<{ items: Order[]; capped: boolean } | null>(null)
+  const orders = all?.items ?? null
   const [refunding, setRefunding] = useState<Ticket | null>(null)
   const [reason, setReason] = useState('')
   const [busy, setBusy] = useState(false)
@@ -424,7 +437,7 @@ function Orders({ locationId, eventId, onChanged }: { locationId: string; eventI
 
   const load = useCallback(async () => {
     try {
-      setOrders((await listOrders(locationId, eventId)).orders)
+      setAll(await allOrders(locationId, eventId))
       setLoadError(null)
     } catch (err) {
       const text = errorText(err, 'Köpen kunde inte visas.', ERRORS)
@@ -435,7 +448,9 @@ function Orders({ locationId, eventId, onChanged }: { locationId: string; eventI
   }, [eventId, locationId])
 
   useEffect(() => { void load() }, [load])
-  useLiveRefresh(async () => setOrders((await listOrders(locationId, eventId)).orders), { enabled: orders !== null && !busy })
+  useLiveRefresh(async () => setAll(await allOrders(locationId, eventId)), {
+    enabled: orders !== null && !busy, everyMs: (orders?.length ?? 0) > BIG_LIST ? BIG_LIST_MS : undefined,
+  })
 
   const totals = orderTotals(orders ?? [])
 
@@ -468,6 +483,9 @@ function Orders({ locationId, eventId, onChanged }: { locationId: string; eventI
             <StatTile label="Sålda biljetter" value={String(totals.tickets)} index={0} />
             <StatTile label="Intäkt" value={kr(totals.revenueOre)} index={1} />
           </div>
+          {all?.capped ? (
+            <p className="cell-muted">Visar de {orders.length.toLocaleString('sv-SE')} senaste köpen. Summorna räknar bara dem.</p>
+          ) : null}
           <div className="evenemang-orders" role="table" aria-label="Köp">
             <div className="evenemang-orders-head" role="row">
               <span role="columnheader">Köpare</span>

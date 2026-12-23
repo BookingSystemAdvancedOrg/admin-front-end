@@ -66,6 +66,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // Ingen kontakt med servern: sessionen finns kvar, appen försöker igen.
   const [connectionLost, setConnectionLost] = useState(isAuthUnreachable)
 
+  // Utan nät hämtar de levande sidorna ingenting, så inget anrop misslyckas: säg det.
+  const [offline, setOffline] = useState(() => navigator.onLine === false)
+  useEffect(() => {
+    const update = () => setOffline(navigator.onLine === false)
+    window.addEventListener('online', update)
+    window.addEventListener('offline', update)
+    return () => {
+      window.removeEventListener('online', update)
+      window.removeEventListener('offline', update)
+    }
+  }, [])
+
   const applySession = useCallback((session: StoredSession) => {
     setEmail(session.email)
     setSub(session.sub || null)
@@ -201,7 +213,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }}
     >
       {children}
-      {connectionLost && status !== 'signed-out' ? <ConnectionNotice /> : null}
+      {(connectionLost || offline) && status !== 'signed-out' ? <ConnectionNotice /> : null}
     </AuthContext.Provider>
   )
 }

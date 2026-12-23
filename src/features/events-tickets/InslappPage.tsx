@@ -5,11 +5,14 @@ import { ErrorNote } from '../../shared/ErrorNote'
 import { ERRORS, TICKET_LABEL, getGuestList, newId, sendCheckIns, type CheckIn, type Ticket } from './api'
 import { clearScan, loadScan, parseCode, saveScan, signature, type ScanState } from './scanStore'
 import { BackButton } from '../../shared/BackButton'
+import { useLiveRefresh } from '../../shared/live'
 
 interface Detector { detect: (source: HTMLVideoElement) => Promise<{ rawValue: string }[]> }
 type DetectorCtor = new (opts: { formats: string[] }) => Detector
 
 const SYNC_MS = 15000
+/** Så länge ignorerar kameran en kod som inte fanns i listan, innan den provas igen. */
+const RESCAN_MS = 3000
 
 function time(iso?: string): string {
   return iso ? new Date(iso).toLocaleTimeString('sv-SE', { hour: '2-digit', minute: '2-digit' }) : ''
@@ -36,6 +39,9 @@ export default function InslappPage({ locationId, eventId, occurrenceId }: { loc
   /** Senaste sync, för att skicka det som köades under en pågående sändning direkt efteråt. */
   const syncRef = useRef<() => Promise<void>>(async () => {})
   const videoRef = useRef<HTMLVideoElement | null>(null)
+  /** Gästlistans hämtningar i ordning: ett äldre svar skriver aldrig över ett nyare. */
+  const asked = useRef(0)
+  const applied = useRef(0)
 
   const update = useCallback(async (next: ScanState) => {
     stateRef.current = next
@@ -43,6 +49,7 @@ export default function InslappPage({ locationId, eventId, occurrenceId }: { loc
     await saveScan(occurrenceId, next)
   }, [occurrenceId])
 
+  /** false = listan kunde inte hämtas. */
   const refresh = useCallback(async () => {
     const saved = stateRef.current ?? await loadScan(occurrenceId)
     if (!stateRef.current) {
@@ -50,12 +57,17 @@ export default function InslappPage({ locationId, eventId, occurrenceId }: { loc
       setState(saved)
     }
     try {
+      const mine = ++asked.current
       const list = await getGuestList(locationId, eventId, occurrenceId)
+      if (mine < applied.current) return true
+      applied.current = mine
       // Insläpp som gjordes medan listan hämtades ligger i stateRef, inte i `saved`.
       await update({ ...(stateRef.current ?? saved), list })
       setLoadError(null)
+      return true
     } catch (err) {
       if (!stateRef.current?.list) setLoadError(errorText(err, 'Gästlistan kunde inte visas.', ERRORS))
+      return false
     }
   }, [eventId, locationId, occurrenceId, update])
 
@@ -71,12 +83,29 @@ export default function InslappPage({ locationId, eventId, occurrenceId }: { loc
       const already = results.filter((r) => r.status === 'already')
       for (const r of already) {
         const item = batch.find((c) => c.clientId === r.clientId)
-        if (item && current.local[item.ticketId] !== r.at) {
+        // Serverns tid saknar millisekunder: jämför på sekunden, så ett eget omförsök inte varnar.
+        if (item && Math.floor(Date.parse(current.local[item.ticketId] ?? '') / 1000) !== Math.floor(Date.parse(r.at ?? '') / 1000)) {
           setNotice({ tone: 'warning', text: `Redan insläppt ${time(r.at)}${r.by ? ` av ${r.by}` : ''}.` })
         }
       }
       const latest = stateRef.current ?? current
-      await update({ ...latest, queue: latest.queue.filter((c) => !sent.has(c.clientId)) })
+      // Återbetald, överlåten eller falsk biljett: den är inte insläppt, stoppa gästen.
+      const local = { ...latest.local }
+      const stopped: string[] = []
+      const refused = new Set<string>()
+      for (const r of results) {
+        const item = r.status === 'void' || r.status === 'invalid' ? batch.find((c) => c.clientId === r.clientId) : undefined
+        if (!item) continue
+        delete local[item.ticketId]
+        refused.add(item.ticketId)
+        stopped.push(latest.list?.tickets.find((t) => t.ticketId === item.ticketId)?.holderName || 'okänd gäst')
+      }
+      if (stopped.length) setNotice({ tone: 'danger', text: `Biljetten gäller inte, stoppa gästen: ${stopped.join(', ')}.` })
+      // Även i den sparade listan: går den inte att hämta om nu ska samma kod inte ge Välkommen igen.
+      const list = latest.list && refused.size
+        ? { ...latest.list, tickets: latest.list.tickets.map((t) => (refused.has(t.ticketId) ? { ...t, status: 'void' as const } : t)) }
+        : latest.list
+      await update({ ...latest, list, local, queue: latest.queue.filter((c) => !sent.has(c.clientId)) })
       await refresh()
       const done = stateRef.current
       const ended = done?.list && done.queue.length === 0 && Date.now() > Date.parse(occurrenceEnd(occurrenceId)) + 86400000
@@ -111,36 +140,59 @@ export default function InslappPage({ locationId, eventId, occurrenceId }: { loc
     }
   }, [refresh, sync])
 
+  // Biljetter köps, återbetalas och släpps in vid en annan dörr medan sidan är öppen.
+  // Städat efter evenemanget hämtas inget mer (det skulle spara listan igen).
+  const ended = Date.now() > Date.parse(occurrenceEnd(occurrenceId)) + 86400000
+  useLiveRefresh(() => (syncingRef.current ? true : refresh()), { enabled: !ended, everyMs: SYNC_MS })
+
+  /** false = biljetten finns inte i den sparade listan och en ny gick inte att hämta (kan provas igen). */
   const admit = useCallback(async (ticketId: string, sig: string | null) => {
     const current = stateRef.current
     // Utan scan-nyckel (Booqy-support får ingen) går insläpp inte att signera.
-    if (!current?.list?.scanKey) return
-    const ticket = current.list.tickets.find((t) => t.ticketId === ticketId)
-    const realSig = sig ?? await signature(current.list.scanKey, ticketId)
-    if (!ticket || realSig !== await signature(current.list.scanKey, ticketId)) {
+    if (!current?.list?.scanKey) return true
+    const expected = await signature(current.list.scanKey, ticketId)
+    const realSig = sig ?? expected
+    if (realSig !== expected) {
       setNotice({ tone: 'danger', text: 'Biljetten gäller inte för det här tillfället.' })
-      return
+      return true
+    }
+    const find = () => stateRef.current?.list?.tickets.find((t) => t.ticketId === ticketId)
+    let ticket = find()
+    if (!ticket) {
+      // Äkta kod men okänd här: troligen köpt efter att listan hämtades.
+      const fetched = await refresh()
+      ticket = find()
+      if (!ticket && fetched) {
+        // Färsk lista utan biljetten: servern utelämnar den som lämnats över. Provas inte igen.
+        setNotice({ tone: 'danger', text: 'Biljetten gäller inte. Den kan ha lämnats över till någon annan.' })
+        return true
+      }
+    }
+    if (!ticket) {
+      setNotice({ tone: 'danger', text: 'Biljetten finns inte i den sparade gästlistan. Kontrollera uppkopplingen och försök igen.' })
+      return false
     }
     if (ticket.status !== 'valid' || current.local[ticketId]) {
       const at = current.local[ticketId] ?? ticket.checkedInAt
       setNotice(ticket.status === 'checked_in' || current.local[ticketId]
         ? { tone: 'warning', text: `Redan insläppt ${time(at)}.` }
         : { tone: 'danger', text: `Biljetten gäller inte (${TICKET_LABEL[ticket.status].toLowerCase()}).` })
-      return
+      return true
     }
     // Efter väntan på signaturen: utgå från det senaste läget, så ett annat insläpp
     // eller en uppdaterad gästlista under tiden inte skrivs över.
     const now = stateRef.current ?? current
     if (now.local[ticketId]) {
       setNotice({ tone: 'warning', text: `Redan insläppt ${time(now.local[ticketId])}.` })
-      return
+      return true
     }
     const at = new Date().toISOString()
     const item: CheckIn = { ticketId, sig: realSig, at, clientId: newId() }
     await update({ ...now, queue: [...now.queue, item], local: { ...now.local, [ticketId]: at } })
     setNotice({ tone: 'success', text: `Välkommen, ${ticket.holderName || 'gäst'}! ${ticket.typeName}` })
     void sync()
-  }, [sync, update])
+    return true
+  }, [refresh, sync, update])
 
   async function submitCode(e: React.FormEvent) {
     e.preventDefault()
@@ -149,8 +201,8 @@ export default function InslappPage({ locationId, eventId, occurrenceId }: { loc
       setNotice({ tone: 'danger', text: 'Koden känns inte igen. Skriv av hela koden under QR-koden.' })
       return
     }
-    await admit(parsed.ticketId, parsed.sig)
-    setCode('')
+    // Koden står kvar om biljetten inte fanns i listan, så den kan provas igen.
+    if (await admit(parsed.ticketId, parsed.sig)) setCode('')
   }
 
   useEffect(() => {
@@ -179,7 +231,9 @@ export default function InslappPage({ locationId, eventId, occurrenceId }: { loc
           const parsed = raw && raw !== last ? parseCode(raw) : null
           if (parsed) {
             last = raw
-            await admit(parsed.ticketId, parsed.sig)
+            if (!(await admit(parsed.ticketId, parsed.sig))) {
+              window.setTimeout(() => { if (last === raw) last = '' }, RESCAN_MS)
+            }
           }
         } catch {
           // en bild som inte gick att läsa: nästa
@@ -220,10 +274,14 @@ export default function InslappPage({ locationId, eventId, occurrenceId }: { loc
           {canAdmit ? <Card title="Insläpp">
             <Bar variant="meter" value={checkedIn} max={Math.max(sold, 1)} label="Insläppta"
               valueText={`${checkedIn} insläppta av ${sold} sålda (${list?.counters.capacity ?? 0} platser)`} />
+            {/* Före fältet och kameran: på telefonen hamnade "stoppa gästen" annars bakom menyn längst ner. */}
+            <div className="evenemang-door-notice" aria-live="polite">
+              {notice ? <Bar variant="banner" tone={notice.tone} onDismiss={() => setNotice(null)} dismissLabel="Stäng">{notice.text}</Bar> : null}
+            </div>
             <div className="evenemang-scan">
               <form onSubmit={(e) => { void submitCode(e) }} className="evenemang-code">
                 <Field label="Biljettkod" hint="Står under QR-koden på biljetten.">
-                  <Input value={code} onChange={(e) => setCode(e.target.value)} autoComplete="off" spellCheck={false} />
+                  <Input className="evenemang-door-input" value={code} onChange={(e) => setCode(e.target.value)} autoComplete="off" spellCheck={false} />
                 </Field>
                 <Button type="submit" variant="primary" disabled={!list}>Släpp in</Button>
               </form>
@@ -232,13 +290,10 @@ export default function InslappPage({ locationId, eventId, occurrenceId }: { loc
               </Button>
             </div>
             {camera ? <video ref={videoRef} className="evenemang-video" muted playsInline aria-label="Kamerabild för QR-koder" /> : null}
-            <div aria-live="polite">
-              {notice ? <Bar variant="banner" tone={notice.tone} onDismiss={() => setNotice(null)} dismissLabel="Stäng">{notice.text}</Bar> : null}
-            </div>
           </Card> : null}
           <Card title="Gästlista">
             <Field label="Sök på namn">
-              <Input value={search} onChange={(e) => setSearch(e.target.value)} />
+              <Input className="evenemang-door-input" value={search} onChange={(e) => setSearch(e.target.value)} />
             </Field>
             {list && rows.length === 0 ? <p className="admin-empty">Inga biljetter.</p> : null}
             {rows.length ? (

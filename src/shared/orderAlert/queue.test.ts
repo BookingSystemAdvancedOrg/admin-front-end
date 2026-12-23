@@ -183,4 +183,10 @@ describe('order alert queue', () => {
     expect(orderSummary({ lines: [line('A'), line('B'), line('C'), line('D'), line('E')] })).toBe('A, B, C +2')
     expect(orderSummary({ lines: [] })).toBe('')
   })
+
+  it('never alerts for an order paid too late: nobody cooks it', () => {
+    const { state, alerts } = run([[order(1)], [order(1), order(2, { paidLate: true }), order(3)]])
+    expect(alerts).toEqual([[], ['order-3']])
+    expect(ids(state.open)).toEqual(['order-3'])
+  })
 })

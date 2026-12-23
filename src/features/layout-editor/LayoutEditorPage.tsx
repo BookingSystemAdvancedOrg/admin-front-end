@@ -2,6 +2,7 @@ import type { LayoutElement } from './layoutApi'
 import { describeError, errorText, rememberError } from '../../shared/errors'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { sameData, useLiveRefresh } from '../../shared/live'
+import { useFirstLoad } from '../../shared/useFirstLoad'
 import { tableTitle } from '../../shared/tables'
 import { LayoutPrep } from './LayoutPrep'
 import type { PointerEvent as ReactPointerEvent, ReactNode } from 'react'
@@ -34,7 +35,9 @@ import {
   listLayoutElements,
   listLayoutVersions,
   publishLayout,
+  PartialSaveError,
   saveLayout,
+  withServerIds,
   toFloors,
 } from './layoutApi'
 import type { PublishedLayoutSnapshot } from './layoutApi'
@@ -323,8 +326,6 @@ function LayoutEditor() {
   const [waitingNotice, setWaitingNotice] = useState<string | null>(null)
   // Publiceringens fel "bokningar på borttagna bord": listan hör till just den texten.
   const [removedBookings, setRemovedBookings] = useState<{ text: string; locationId: string; bookings: RemovedTableBooking[] } | null>(null)
-  // Vilken plats vars sparade layout är inläst; tills dess ligger planen bakom glaset (LayoutPrep).
-  const [loadedFor, setLoadedFor] = useState<string | null>(null)
   // "Se live": byter tillfälligt ut `floors`/`currentFloorId` mot den
   // aktiva publicerade versionens innehåll, skrivskyddat. `draftBackup`
   // minns utkastet så det går att växla tillbaka utan att förlora något.
@@ -336,6 +337,8 @@ function LayoutEditor() {
     null,
   )
   const readOnly = viewMode === 'live'
+  // Medan utkastet sparas ersätts ritytan av serverns svar: en ändring då hade försvunnit.
+  const locked = readOnly || saving
   const sceneRef = useRef<HTMLDivElement>(null)
   const warnTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const nextId = useRef(1)
@@ -393,6 +396,14 @@ function LayoutEditor() {
   // mot den, så det en kollega sparat under tiden står kvar när du sparar.
   const baseElements = useRef<LayoutElement[] | null>(null)
   const savedFloors = useRef<Floor[] | null>(null)
+  // Dit "Ångra ändringar" går: samma som savedFloors, utom efter en sparning som
+  // avbröts halvvägs. Då är det utkastet från före den, och servern är på väg ifrån det.
+  const revertFloors = useRef<Floor[] | null>(null)
+  function setSaved(elements: LayoutElement[], floors: Floor[]) {
+    baseElements.current = elements
+    savedFloors.current = floors
+    revertFloors.current = floors
+  }
   /** Utkastet sparades på annat håll medan du hade osparade ändringar. */
   const [changedThere, setChangedThere] = useState(false)
 
@@ -402,43 +413,40 @@ function LayoutEditor() {
     if (!locationId && !resolvingLocation) setStatusText((t) => (t === 'Hämtar layout…' ? 'Ingen plats än' : t))
   }, [locationId, resolvingLocation])
 
-  useEffect(() => {
-    if (!locationId) return
-    let cancelled = false
-    listLayoutElements(locationId)
-      .then((elements) => {
-        if (cancelled) return
-        const loaded = toFloors(elements)
-        baseElements.current = elements
-        savedFloors.current = loaded
+  // Går inläsningen inte försöker editorn igen av sig själv (useFirstLoad).
+  const [loadError, setLoadError] = useState<string | null>(null)
+  const { loaded: draftLoaded, retry: retryLoad } = useFirstLoad(
+    locationId,
+    listLayoutElements,
+    (elements, id) => {
+      const loaded = toFloors(elements)
+      setSaved(elements, loaded)
+      setLoadError(null)
+      // I "Se live" är ritytan den publicerade versionen: utkastet läggs
+      // undan tills "Se utkast", annars hade det ersatts av det gamla innehållet.
+      if (readOnly) {
+        draftBackup.current = { floors: loaded, currentFloorId: loaded[0].id }
+      } else {
         setFloors(loaded)
         setCurrentFloorId(loaded[0].id)
         setSelection(null)
-        resetHistory(loaded)
         fitTo(loaded[0])
-        setLoadedFor(locationId)
-        const drawn = elements.filter((e) => e.type !== 'floor').length
-        setStatusText(
-          drawn === 0
-            ? 'Tom layout'
-            : `Utkast hämtat: ${drawn} element på ${loaded.length} ` +
-                (loaded.length === 1 ? 'våning.' : 'våningar.'),
-        )
-        void versionLabelFor(locationId).then((label) => {
-          if (!cancelled) setVersionLabel(label)
-        })
-      })
-      .catch((err) => {
-        if (!cancelled) {
-          setLayoutError(
-            errorText(err, 'Layouten kunde inte visas.'),
-          )
-        }
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [locationId])
+      }
+      resetHistory(loaded)
+      const drawn = elements.filter((e) => e.type !== 'floor').length
+      setStatusText(
+        drawn === 0
+          ? 'Tom layout'
+          : `Utkast hämtat: ${drawn} element på ${loaded.length} ` +
+              (loaded.length === 1 ? 'våning.' : 'våningar.'),
+      )
+      void versionLabelFor(id).then(setVersionLabel)
+    },
+    (err) => setLoadError(errorText(err, 'Layouten kunde inte visas.')),
+  )
+  // Platsens utkast är inte inläst: inget får ändras, sparas eller publiceras.
+  // En tom editor hade annars raderat alla sparade bord.
+  const awaitingDraft = Boolean(locationId) && !draftLoaded
 
   // Levande: utan osparade ändringar följer utkastet med det som sparas på
   // annat håll; med osparade ändringar visas bara en rad (de läggs ovanpå när du sparar).
@@ -446,25 +454,32 @@ function LayoutEditor() {
     if (!locationId || drag.current) return
     const elements = await listLayoutElements(locationId)
     if (sameData(elements, baseElements.current)) return
-    const clean = savedFloors.current !== null && sameData(floorsRef.current, savedFloors.current)
+    // Öppnades "Se live" medan hämtningen pågick visar ritytan den publicerade
+    // versionen: utkastet är det undanlagda, och det nya läggs där.
+    const backup = draftBackup.current
+    const clean = savedFloors.current !== null && sameData(backup?.floors ?? floorsRef.current, savedFloors.current)
     if (!clean) {
       setChangedThere(true)
       return
     }
     const loaded = toFloors(elements)
-    baseElements.current = elements
-    savedFloors.current = loaded
-    setFloors(loaded)
+    setSaved(elements, loaded)
     resetHistory(loaded)
-    setCurrentFloorId((id) => (loaded.some((f) => f.id === id) ? id : loaded[0].id))
+    const keepFloor = (id: string) => (loaded.some((f) => f.id === id) ? id : loaded[0].id)
+    if (backup) {
+      draftBackup.current = { floors: loaded, currentFloorId: keepFloor(backup.currentFloorId) }
+      return
+    }
+    setFloors(loaded)
+    setCurrentFloorId(keepFloor)
     setSelection(null)
-  }, { enabled: Boolean(locationId) && loadedFor === locationId && !readOnly && !saving })
+  }, { enabled: draftLoaded && !readOnly && !saving })
 
   function patchFloor(patch: (f: Floor) => Partial<Floor>) {
     // Nästan all redigering går via den här funktionen - en enda spärr här
     // stoppar ritning, flytt, storleksändring och radering i skrivskyddat
     // "Se live"-läge, utan att varje enskild åtgärd behöver kolla själv.
-    if (readOnly) return
+    if (locked || awaitingDraft) return
     setFloors((prev) =>
       prev.map((f) => (f.id === floor.id ? { ...f, ...patch(f) } : f)),
     )
@@ -488,6 +503,7 @@ function LayoutEditor() {
       : null
 
   function markDirty() {
+    if (saving || awaitingDraft) return
     setStatusText('Osparade ändringar (utkast, ej publicerat)')
     commitRequested.current = true
     setCommitTick((t) => t + 1)
@@ -514,7 +530,7 @@ function LayoutEditor() {
   }
 
   function applyHistory(h: History | null) {
-    if (!h || readOnly || drag.current) return
+    if (!h || locked || drag.current) return
     history.current = h
     setFloors(h.present)
     if (!h.present.some((f) => f.id === currentFloorId)) {
@@ -536,10 +552,17 @@ function LayoutEditor() {
     [floors, readOnly],
   )
 
+  const canDiscard = useMemo(
+    () => !readOnly && revertFloors.current !== null && !sameData(floors, revertFloors.current),
+    // som draftDirty
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [floors, readOnly],
+  )
+
   /** Ångra ändringar: tillbaka till det sparade utkastet. */
   function discardDraft() {
-    const saved = savedFloors.current
-    if (!saved || readOnly) return
+    const saved = revertFloors.current
+    if (!saved || locked) return
     setFloors(saved)
     resetHistory(saved)
     setCurrentFloorId((id) => (saved.some((f) => f.id === id) ? id : saved[0].id))
@@ -548,11 +571,16 @@ function LayoutEditor() {
     setOpeningDraft(null)
     setGroundDraft(null)
     setLayoutError(null)
-    setStatusText('Ändringarna är ångrade.')
+    // Efter en avbruten sparning måste även servern tillbaka: utkastet är fortfarande osparat.
+    setStatusText(
+      sameData(saved, savedFloors.current)
+        ? 'Ändringarna är ångrade.'
+        : 'Osparade ändringar (utkast, ej publicerat)',
+    )
   }
 
-  const canUndo = !readOnly && history.current.past.length > 0
-  const canRedo = !readOnly && history.current.future.length > 0
+  const canUndo = !locked && history.current.past.length > 0
+  const canRedo = !locked && history.current.future.length > 0
 
   function warn(message: string) {
     setDrawWarning(message)
@@ -694,7 +722,7 @@ function LayoutEditor() {
       ;(e.currentTarget as Element).setPointerCapture?.(e.pointerId)
       return
     }
-    if (e.button !== 0) return
+    if (e.button !== 0 || (saving && isDrawTool)) return
     const p = unproject(e.clientX, e.clientY)
     const px = clamp(snap(p.x), -HALF_W, HALF_W)
     const py = clamp(snap(p.y), -HALF_H, HALF_H)
@@ -1182,7 +1210,7 @@ function LayoutEditor() {
       return
     }
     e.stopPropagation()
-    if (tool === 'erase' && !readOnly) {
+    if (tool === 'erase' && !locked) {
       removeByKind(kind, id)
       return
     }
@@ -1198,7 +1226,7 @@ function LayoutEditor() {
     }
     const inGroup = selected.length > 1 && isSel(kind, id)
     if (!inGroup) setSelected([item])
-    if (inGroup && !readOnly && GROUPABLE.includes(kind)) {
+    if (inGroup && !locked && GROUPABLE.includes(kind)) {
       // Dra i ett av flera valda element = flytta alla valda.
       const pick = (k: SelItem['kind']) => new Set(selected.filter((s) => s.kind === k).map((s) => s.id))
       const ts = pick('table')
@@ -1217,7 +1245,7 @@ function LayoutEditor() {
     // spärren hade ett drag känts trasigt (elementet rör sig inte, eftersom
     // patchFloor redan stoppar själva ändringen) i stället för att tydligt
     // inte gå att göra.
-    if (readOnly) return
+    if (locked) return
     if (kind === 'ground') return
     const p = unproject(e.clientX, e.clientY)
     if (kind === 'wall') {
@@ -1246,7 +1274,7 @@ function LayoutEditor() {
     id: string,
     end: 'a' | 'b',
   ) {
-    if (isPanGesture(e) || e.altKey || readOnly) return
+    if (isPanGesture(e) || e.altKey || locked) return
     e.stopPropagation()
     drag.current =
       kind === 'wall' ? { kind: 'wall-end', id, end } : { kind: 'op-end', id, end }
@@ -1259,7 +1287,7 @@ function LayoutEditor() {
     id: string,
     edge: 'n' | 's' | 'e' | 'w',
   ) {
-    if (isPanGesture(e) || e.altKey || readOnly) return
+    if (isPanGesture(e) || e.altKey || locked) return
     e.stopPropagation()
     drag.current = { kind: 'table-resize', id, edge }
     ;(e.currentTarget as Element).setPointerCapture?.(e.pointerId)
@@ -1386,7 +1414,7 @@ function LayoutEditor() {
       ]) },
       { label: 'Zooma till allt', shortcut: 'Shift+1', run: () => fitTo(floor) },
     ]
-    if (readOnly) return [view]
+    if (locked) return [view]
     const canPaste = Boolean(clipboard.current?.length)
     if (!target) {
       return [
@@ -1451,7 +1479,7 @@ function LayoutEditor() {
    */
   const suppressToolClick = useRef(false)
   function onTableToolPointerDown(e: ReactPointerEvent, shape: TableShape) {
-    if (readOnly || e.button !== 0) return
+    if (locked || e.button !== 0) return
     const startX = e.clientX
     const startY = e.clientY
     let active = false
@@ -1516,7 +1544,7 @@ function LayoutEditor() {
   }
 
   function addTable(shape: TableShape, at?: { x: number; y: number }) {
-    if (readOnly) return
+    if (locked) return
     // Nästa lediga nummer över alla våningar - tidigare började den på T14
     // och kunde krocka med bord som redan fanns.
     const n = nextTableNumber(floors)
@@ -1545,7 +1573,7 @@ function LayoutEditor() {
   }
 
   function addFloor() {
-    if (readOnly) return
+    if (locked || awaitingDraft) return
     const f = emptyFloor(floors.length + 1)
     setFloors((prev) => [...prev, f])
     setCurrentFloorId(f.id)
@@ -1568,7 +1596,7 @@ function LayoutEditor() {
   }
 
   function removeCurrentFloor() {
-    if (readOnly || floors.length <= 1) return
+    if (locked || floors.length <= 1) return
     const rest = floors.filter((f) => f.id !== floor.id)
     setFloors(rest.map((f, i) => ({ ...f, name: `Våning ${i + 1}` })))
     setCurrentFloorId(rest[0].id)
@@ -1595,7 +1623,7 @@ function LayoutEditor() {
 
   /** Klistrar in (eller duplicerar) klippen på den här våningen och väljer kopiorna. */
   function pasteOnFloor(clips: Clip[], times: number) {
-    if (readOnly || clips.length === 0) return
+    if (locked || clips.length === 0) return
     let n = nextTableNumber(floors)
     const outs = clips.map((clip) =>
       pasteClip(
@@ -1621,7 +1649,7 @@ function LayoutEditor() {
 
   /** Pilknapparna: flytta allt valt ett rutsteg (Shift: fem) i skärmens riktning. */
   function nudgeSelection(dx: number, dy: number, big: boolean) {
-    if (selected.length === 0 || readOnly) return
+    if (selected.length === 0 || locked) return
     const d = nudgeDelta(dx, dy, spin, GRID * (big ? 5 : 1))
     const ids = (k: SelItem['kind']) => new Set(selected.filter((s) => s.kind === k).map((s) => s.id))
     const ts = ids('table')
@@ -1660,14 +1688,14 @@ function LayoutEditor() {
 
   /** Tar bort allt valt i ett enda ångra-steg. */
   function removeSelected() {
-    if (readOnly || selected.length === 0) return
+    if (locked || selected.length === 0) return
     for (const s of selected) removeByKind(s.kind, s.id)
     setSelected([])
   }
 
   /** Vrider de valda borden 90° (Shift+R). */
   function turnSelectedTables() {
-    if (readOnly) return
+    if (locked) return
     const ts = new Set(selected.filter((s) => s.kind === 'table').map((s) => s.id))
     if (ts.size === 0) {
       if (selected.length > 0) warn('Bara bord går att vrida.')
@@ -1679,7 +1707,7 @@ function LayoutEditor() {
 
   /** "Upprepa i rad": nya bord efter det valda, åt höger eller nedåt på skärmen. */
   function addRow(screenDir: 'right' | 'down') {
-    if (readOnly || !selectedTable) return
+    if (locked || !selectedTable) return
     const unit = nudgeDelta(screenDir === 'right' ? 1 : 0, screenDir === 'down' ? 1 : 0, spin, 1)
     let n = nextTableNumber(floors)
     const row = tableRow(
@@ -1711,7 +1739,7 @@ function LayoutEditor() {
         applyHistory(redo(history.current))
         return
       case 'delete':
-        if (selected.length === 0 || readOnly) return
+        if (selected.length === 0 || locked) return
         e.preventDefault()
         removeSelected()
         return
@@ -1752,7 +1780,7 @@ function LayoutEditor() {
         return
       }
       case 'paste':
-        if (!clipboard.current || readOnly) return
+        if (!clipboard.current || locked) return
         e.preventDefault()
         pasteCount.current += 1
         pasteOnFloor(clipboard.current, pasteCount.current)
@@ -1803,7 +1831,7 @@ function LayoutEditor() {
       pickTool('select')
       return
     }
-    if (readOnly) return
+    if (locked) return
     if (t === 'add-square') addTable('square')
     else if (t === 'add-round') addTable('round')
     else pickTool(t)
@@ -1879,7 +1907,9 @@ function LayoutEditor() {
    * undan utkastet i `draftBackup` så "Se utkast" kan återställa det exakt.
    */
   async function showLive() {
-    if (!locationId) return
+    // Utan inläst utkast finns inget att lägga undan: platshållaren hade
+    // annars kommit tillbaka som utkast och raderat alla sparade bord.
+    if (!locationId || awaitingDraft) return
     setLiveError(null)
     setLiveLoading(true)
     try {
@@ -1893,7 +1923,8 @@ function LayoutEditor() {
         return
       }
       const liveFloors = toFloors(current.elements)
-      draftBackup.current = { floors, currentFloorId }
+      // floorsRef: utkastet kan ha ändrats medan versionerna hämtades.
+      draftBackup.current = { floors: floorsRef.current, currentFloorId }
       setFloors(liveFloors)
       setCurrentFloorId(liveFloors[0].id)
       setSelection(null)
@@ -1940,18 +1971,19 @@ function LayoutEditor() {
     if (readOnly) return false
     const loc = requireLocation()
     if (!loc) return false
+    const base = baseElements.current
+    if (!draftLoaded || !base) return false
     setLayoutError(null)
     setWaitingNotice(null)
     setSaving(true)
     try {
-      const result = await saveLayout(loc, floors, baseElements.current ?? undefined)
+      const result = await saveLayout(loc, floors, base)
       const serverId = (localId: string) => result.idMap.get(localId) ?? localId
       // Läs in serverns svar igen: nyskapade element (och våningar) får sina
       // riktiga elementId, vilket nästa sparning behöver för att se dem som
       // befintliga istället för att skapa dubbletter.
       const reloaded = toFloors(result.elements)
-      baseElements.current = result.elements
-      savedFloors.current = reloaded
+      setSaved(result.elements, reloaded)
       setChangedThere(false)
       setFloors(reloaded)
       // Elementen har fått serverns id:n - äldre ångra-steg har de lokala
@@ -1967,13 +1999,43 @@ function LayoutEditor() {
       )
       return true
     } catch (err) {
+      if (err instanceof PartialSaveError) adoptWritten(err)
       setLayoutError(
-        errorText(err, 'Utkastet sparades inte.'),
+        errorText(err instanceof PartialSaveError ? err.cause : err, 'Utkastet sparades inte.'),
       )
       return false
     } finally {
       setSaving(false)
     }
+  }
+
+  function stopIfCrowded(list: Floor[]): boolean {
+    const crowded = list.filter((f) => overlappingTableIds(f.tables).size > 0)
+    if (crowded.length === 0) return false
+    setLayoutError(
+      `${OVERLAP_ERROR} (${crowded.map((f) => f.name).join(', ')}). ` +
+        'De är markerade med rött: flytta isär dem och publicera igen.',
+    )
+    return true
+  }
+
+  /**
+   * En sparning som avbröts halvvägs: det som hann skrivas räknas som sparat,
+   * så nästa försök varken skapar det en gång till eller missar att återställa
+   * det du ångrar. Det som skapades byter till serverns id.
+   */
+  function adoptWritten({ idMap, base }: PartialSaveError) {
+    if (base === baseElements.current) return
+    const next = withServerIds(floorsRef.current, idMap)
+    baseElements.current = base
+    savedFloors.current = toFloors(base)
+    revertFloors.current = revertFloors.current && withServerIds(revertFloors.current, idMap)
+    setFloors(next)
+    if (idMap.size === 0) return
+    // Äldre ångra-steg har de lokala id:n och skulle skapa dubbletter.
+    resetHistory(next)
+    setCurrentFloorId((id) => idMap.get(id) ?? id)
+    setSelected((cur) => cur.map((s) => ({ ...s, id: idMap.get(s.id) ?? s.id })))
   }
 
   /**
@@ -1992,19 +2054,15 @@ function LayoutEditor() {
    * med i versionen.
    */
   async function publish() {
+    if (awaitingDraft) return
     // Bord som står ovanpå varandra går inte att boka rätt - stoppa här, före
     // sparningen, och peka ut var det är.
-    const crowded = floors.filter((f) => overlappingTableIds(f.tables).size > 0)
-    if (crowded.length > 0) {
-      setLayoutError(
-        `${OVERLAP_ERROR} (${crowded.map((f) => f.name).join(', ')}). ` +
-          'De är markerade med rött: flytta isär dem och publicera igen.',
-      )
-      return
-    }
+    if (stopIfCrowded(floors)) return
     const loc = requireLocation()
     if (!loc) return
     if (!(await saveDraft())) return
+    // Det som publiceras är utkastet på servern, med det andra sparat under tiden.
+    if (stopIfCrowded(savedFloors.current ?? [])) return
     setPublishing(true)
     try {
       const snapshot = await publishLayout(loc)
@@ -2062,7 +2120,9 @@ function LayoutEditor() {
       : layoutError
 
   // Raden under ritytan: en kort hjälp medan något pågår, annars inget
-  const sceneHint = drawWarning
+  const sceneHint = saving
+    ? 'Sparar utkastet…'
+    : drawWarning
     ? drawWarning
     : overlapping.size > 0 && !readOnly
       ? 'Röda bord står ovanpå varandra - flytta isär dem innan du publicerar'
@@ -2100,14 +2160,14 @@ function LayoutEditor() {
             <button
               type="button"
               className="btn outline"
-              disabled={!locationId || liveLoading}
+              disabled={!locationId || liveLoading || saving || publishing || (!readOnly && awaitingDraft)}
               onClick={readOnly ? showDraft : showLive}
             >
               {liveLoading ? 'Hämtar…' : readOnly ? 'Se utkast' : 'Se live'}
             </button>
             {!readOnly && (
               <>
-                {draftDirty && (
+                {canDiscard && (
                   <button type="button" className="btn outline" disabled={saving || publishing} onClick={discardDraft}>
                     Ångra ändringar
                   </button>
@@ -2115,7 +2175,7 @@ function LayoutEditor() {
                 <button
                   type="button"
                   className="btn outline"
-                  disabled={saving || publishing || !draftDirty}
+                  disabled={saving || publishing || liveLoading || !draftDirty}
                   onClick={saveDraft}
                 >
                   {saving && !publishing ? 'Sparar…' : 'Spara utkast'}
@@ -2124,7 +2184,7 @@ function LayoutEditor() {
                   type="button"
                   className="btn primary"
                   data-tour="layout-publish"
-                  disabled={saving || publishing || !canActivate}
+                  disabled={saving || publishing || liveLoading || !canActivate || awaitingDraft}
                   title={
                     canActivate
                       ? undefined
@@ -2145,6 +2205,7 @@ function LayoutEditor() {
             Layouten kan inte sparas än, för restaurangen har ingen plats. Lägg till platsen under Inställningar först.
           </p>
         )}
+        <ErrorNote text={loadError} onRetry={retryLoad} alwaysRetry />
         {shownLayoutError && (
           <ErrorNote text={shownLayoutError} />
         )}
@@ -2183,19 +2244,20 @@ function LayoutEditor() {
             <ToolButton icon="tool-select" caption="Välj" title="Välj, flytta och ändra storlek (3D: dra på tom yta för att vrida vyn)" shortcut={keyForTool('select')} active={tool === 'select' && !handMode} onClick={() => chooseTool('select')} />
             <ToolButton icon="tool-hand" caption="Hand" title="Hand - dra för att panorera (eller håll inne mellanslag)" shortcut={keyForTool('hand')} active={handMode} onClick={() => (handMode ? chooseTool('select') : chooseTool('hand'))} />
             <span className="tool-sep" aria-hidden="true" />
-            <ToolButton icon="tool-floor" caption="Mark" title="Rita mark - väggar skapas runt om automatiskt" shortcut={keyForTool('ground')} active={tool === 'ground'} disabled={readOnly} onClick={() => chooseTool('ground')} />
-            <ToolButton icon="tool-wall" caption="Vägg" title="Rita väggar - klicka per hörn (dubbelklick avslutar), eller dra för en enskild vägg" shortcut={keyForTool('wall')} active={tool === 'wall'} disabled={readOnly} onClick={() => chooseTool('wall')} />
-            <ToolButton icon="tool-window" caption="Fönster" title="Fönster - placeras på en vägg" shortcut={keyForTool('window')} active={tool === 'window'} disabled={readOnly} onClick={() => chooseTool('window')} />
-            <ToolButton icon="tool-entrance" caption="Entré" title="Entré - placeras på en vägg" shortcut={keyForTool('entrance')} active={tool === 'entrance'} disabled={readOnly} onClick={() => chooseTool('entrance')} />
-            <ToolButton icon="tool-kitchen" caption="Kök" title="Kökets ingång - placeras på en vägg" shortcut={keyForTool('kitchen')} active={tool === 'kitchen'} disabled={readOnly} onClick={() => chooseTool('kitchen')} />
-            <ToolButton icon="trash" caption="Radera" title="Radera - klicka på ett element (eller välj och tryck Delete)" active={tool === 'erase'} disabled={readOnly} onClick={() => { setHandMode(false); setTool((t) => (t === 'erase' ? 'select' : 'erase')) }} />
+            <ToolButton icon="tool-floor" caption="Mark" title="Rita mark - väggar skapas runt om automatiskt" shortcut={keyForTool('ground')} active={tool === 'ground'} disabled={locked} onClick={() => chooseTool('ground')} />
+            <ToolButton icon="tool-wall" caption="Vägg" title="Rita väggar - klicka per hörn (dubbelklick avslutar), eller dra för en enskild vägg" shortcut={keyForTool('wall')} active={tool === 'wall'} disabled={locked} onClick={() => chooseTool('wall')} />
+            <ToolButton icon="tool-window" caption="Fönster" title="Fönster - placeras på en vägg" shortcut={keyForTool('window')} active={tool === 'window'} disabled={locked} onClick={() => chooseTool('window')} />
+            <ToolButton icon="tool-entrance" caption="Entré" title="Entré - placeras på en vägg" shortcut={keyForTool('entrance')} active={tool === 'entrance'} disabled={locked} onClick={() => chooseTool('entrance')} />
+            <ToolButton icon="tool-kitchen" caption="Kök" title="Kökets ingång - placeras på en vägg" shortcut={keyForTool('kitchen')} active={tool === 'kitchen'} disabled={locked} onClick={() => chooseTool('kitchen')} />
+            <ToolButton icon="trash" caption="Radera" title="Radera - klicka på ett element (eller välj och tryck Delete)" active={tool === 'erase'} disabled={locked} onClick={() => { setHandMode(false); setTool((t) => (t === 'erase' ? 'select' : 'erase')) }} />
             <span className="tool-sep" aria-hidden="true" />
-            <ToolButton icon="table-square" caption="Fyrkant" title="Fyrkantigt bord - klicka, eller dra ut det på planen" shortcut={keyForTool('add-square')} active={placing?.shape === 'square'} disabled={readOnly} onPointerDown={(e) => onTableToolPointerDown(e, 'square')} onClick={() => !suppressToolClick.current && chooseTool('add-square')} />
-            <ToolButton icon="table-round" caption="Runt" title="Runt bord - klicka, eller dra ut det på planen" shortcut={keyForTool('add-round')} active={placing?.shape === 'round'} disabled={readOnly} onPointerDown={(e) => onTableToolPointerDown(e, 'round')} onClick={() => !suppressToolClick.current && chooseTool('add-round')} />
+            <ToolButton icon="table-square" caption="Fyrkant" title="Fyrkantigt bord - klicka, eller dra ut det på planen" shortcut={keyForTool('add-square')} active={placing?.shape === 'square'} disabled={locked} onPointerDown={(e) => onTableToolPointerDown(e, 'square')} onClick={() => !suppressToolClick.current && chooseTool('add-square')} />
+            <ToolButton icon="table-round" caption="Runt" title="Runt bord - klicka, eller dra ut det på planen" shortcut={keyForTool('add-round')} active={placing?.shape === 'round'} disabled={locked} onPointerDown={(e) => onTableToolPointerDown(e, 'round')} onClick={() => !suppressToolClick.current && chooseTool('add-round')} />
           </div>
 
           <div
             ref={sceneRef}
+            aria-busy={saving}
             className={[
               'floor-scene',
               isDrawTool && !handMode && !spaceDown ? 'tool-draw' : '',
@@ -2209,7 +2271,7 @@ function LayoutEditor() {
             onPointerLeave={onScenePointerUp}
             onContextMenu={onSceneContextMenu}
           >
-            <LayoutPrep done={!resolvingLocation && (!locationId || loadedFor === locationId || Boolean(layoutError))} />
+            <LayoutPrep done={!resolvingLocation && !awaitingDraft} />
             <div className="floor-tabs" onPointerDown={(e) => e.stopPropagation()}>
               {floors.map((f) => (
                 <button
@@ -2221,7 +2283,7 @@ function LayoutEditor() {
                   {f.name}
                 </button>
               ))}
-              <button type="button" className="add" title="Lägg till våning (börjar tom)" onClick={addFloor}>
+              <button type="button" className="add" title="Lägg till våning (börjar tom)" disabled={saving} onClick={addFloor}>
                 +
               </button>
             </div>
@@ -2350,7 +2412,7 @@ function LayoutEditor() {
                     selected={isSel('wall', w.id)}
                     selId={w.draft ? undefined : w.id}
                     showHandles={
-                      !readOnly &&
+                      !locked &&
                       tool === 'select' &&
                       selection?.kind === 'wall' &&
                       selection.id === w.id
@@ -2373,7 +2435,7 @@ function LayoutEditor() {
                       lowered={loweredById.get(host.id) ?? false}
                       selected={isSel('opening', o.id)}
                       showHandles={
-                        !readOnly &&
+                        !locked &&
                         tool === 'select' &&
                         selection?.kind === 'opening' &&
                         selection.id === o.id
@@ -2397,7 +2459,7 @@ function LayoutEditor() {
                       onPointerDown: (e) => onElementPointerDown(e, 'table', t.id, t.x, t.y),
                     }}
                   >
-                    {!readOnly &&
+                    {!locked &&
                       tool === 'select' &&
                       selection?.kind === 'table' &&
                       selection.id === t.id && (
@@ -2498,7 +2560,7 @@ function LayoutEditor() {
               />
             )}
 
-            {floorIsEmpty && (
+            {floorIsEmpty && !awaitingDraft && (
               <div className="scene-empty">
                 <p>
                   <strong>{floor.name} är tom.</strong>
@@ -2538,7 +2600,7 @@ function LayoutEditor() {
                 `disabled={readOnly}` på vart och ett av de ~15 reglagen
                 nedan. `display:contents` gör att den inte påverkar layouten. */}
             <fieldset
-              disabled={readOnly}
+              disabled={locked}
               className="props-fieldset"
             >
 

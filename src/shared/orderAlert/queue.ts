@@ -84,7 +84,7 @@ export interface AlertKind<T> {
 
 export const ORDER_KIND: AlertKind<Order> = {
   id: (o) => o.orderId,
-  isNew: (o) => o.status === 'confirmed',
+  isNew: (o) => o.status === 'confirmed' && !o.paidLate,
   order: newestFirst,
 }
 

@@ -120,6 +120,14 @@
   align-items: end;
   gap: var(--bq-space-2);
 }
+/* Kortet har samma färg som fältet och kanterna är genomskinliga (edges.css):
+   en svag fyllnad visar var man skriver. */
+.bq-input.evenemang-door-input {
+  background: var(--field-bg);
+}
+.evenemang-door-notice:not(:empty) {
+  margin-top: var(--bq-space-3);
+}
 .evenemang-video {
   width: 100%;
   max-width: 28rem;
@@ -336,8 +344,9 @@
 
 /* Köp: en platt lista. Telefon och smalt kort: varje köp är en rad med köparen
    överst och tre rubricerade värden under. Från 600 px (kortets bredd): en tabell. */
+/* Telefon: en i bredd, så en stor intäkt inte kapas. */
 .evenemang-order-tiles {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
 }
 .evenemang-orders {
   container-type: inline-size;

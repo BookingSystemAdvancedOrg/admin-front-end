@@ -7,6 +7,7 @@ import type { SlotValue } from './SlotTablePicker'
 import { lastBookableDate, partySizeOk } from './bookingsApi'
 import type { Reservation } from './bookingsApi'
 import { PartySizeField, StaffBookingError, StaffGuestFields, useStaffBookingForm } from './StaffBookingFields'
+import { useModalFocus } from '../../shared/useModalFocus'
 import ModalOverlay from '../../shared/ModalOverlay'
 import { useUnsavedGuard } from '../../shared/unsaved'
 
@@ -50,6 +51,7 @@ export function NewReservationModal({
   onCreated: (r: Reservation) => void
   onCancel: () => void
 }) {
+  const dialogRef = useModalFocus()
   const [source, setSource] = useState<StaffChannel>(initialSource)
   const [partySize, setPartySize] = useState('2')
   const [slot, setSlot] = useState<SlotValue>({
@@ -153,7 +155,7 @@ export function NewReservationModal({
   }
   return (
     <ModalOverlay onPointerDown={(e) => e.target === e.currentTarget && onCancel()}>
-      <div className="modal booking-modal" role="dialog" aria-modal="true" aria-label="Ny bokning">
+      <div ref={dialogRef} className="modal booking-modal" role="dialog" aria-modal="true" aria-label="Ny bokning">
         <h2>Ny bokning</h2>
         {formBody}
       </div>

@@ -59,7 +59,7 @@ export function PlanCard({ tenant }: { tenant: PlanTenant }) {
           {tenant.smsUsage && <SmsUsageLine usage={tenant.smsUsage} />}
         </div>
       </div>
-      <SmsNotice usage={tenant.smsUsage} className="plan-card-sms" />
+      <SmsNotice usage={tenant.smsUsage} className="plan-card-sms" link={false} />
       {isOwner && billing && <PaymentSection billing={billing} cardDone={cardDone} />}
     </section>
   )

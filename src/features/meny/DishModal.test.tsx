@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
@@ -195,5 +196,46 @@ describe('DishModal pause', () => {
     open({ ...DISH, active: false, inactiveUntil: '2026-11-01T10:00:00Z' })
     expect(screen.getByRole('switch', { name: 'Aktiv' })).toHaveAttribute('aria-checked', 'true')
     expect(screen.queryByRole('radiogroup', { name: 'Avaktivera till' })).toBeNull()
+  })
+})
+
+describe('DishModal keyboard focus', () => {
+  function Host() {
+    const [open, setOpen] = useState(false)
+    return (
+      <>
+        <button type="button" onClick={() => setOpen(true)}>Öppna</button>
+        {open && <DishModal title="Redigera rätt" initial={DISH} latest={DISH} timeZone="Europe/Stockholm" categories={CATS}
+          onSave={vi.fn()} onCancel={() => setOpen(false)} />}
+      </>
+    )
+  }
+
+  it('moves focus in, keeps Tab inside and gives it back to the opener', async () => {
+    const user = userEvent.setup()
+    render(<Host />)
+    await user.click(screen.getByRole('button', { name: 'Öppna' }))
+    const dialog = screen.getByRole('dialog', { name: 'Redigera rätt' })
+    expect(dialog).toContainElement(document.activeElement as HTMLElement)
+    await user.tab({ shift: true })
+    expect(dialog).toContainElement(document.activeElement as HTMLElement)
+    const last = document.activeElement
+    await user.tab()
+    expect(dialog).toContainElement(document.activeElement as HTMLElement)
+    expect(document.activeElement).not.toBe(last)
+    await user.keyboard('{Escape}')
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(screen.getByRole('button', { name: 'Öppna' })).toHaveFocus()
+  })
+
+  it('gives focus back to the opener after the discard confirm', async () => {
+    const user = userEvent.setup()
+    render(<Host />)
+    await user.click(screen.getByRole('button', { name: 'Öppna' }))
+    await user.type(screen.getByLabelText('Namn'), 'x')
+    await user.keyboard('{Escape}')
+    await user.click(screen.getByRole('button', { name: 'Släng' }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(screen.getByRole('button', { name: 'Öppna' })).toHaveFocus()
   })
 })

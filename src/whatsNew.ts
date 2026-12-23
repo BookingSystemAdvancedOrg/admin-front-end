@@ -215,6 +215,11 @@ export const WHATS_NEW: WhatsNewEntry[] = [
   { n: 209, text: 'Listor i dialoger' },
   { n: 210, text: 'SMS i månaden, Översikt' },
   { n: 211, text: 'Cateringkalkyl BankID' },
+  { n: 212, text: 'Nytt biträdesavtal' },
+  { n: 213, text: 'Insläpp och återbetalningar' },
+  { n: 214, text: 'Offlinenotis, insläpp och kampanjer' },
+  { n: 215, text: 'Beställningar betalda för sent' },
+  { n: 216, text: 'Layout under sparning' },
 ]
 
 declare const __WHATS_NEW_N__: number | undefined

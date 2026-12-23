@@ -42,8 +42,8 @@
 
 .sms-notice .link-action { margin-left: auto; }
 
-.sms-usage-card {
-  padding-block: 12px;
+.admin-card.sms-usage-card {
+  padding: 12px 20px;
 }
 
 .sms-usage-card .sms-usage {

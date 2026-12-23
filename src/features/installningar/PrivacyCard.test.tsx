@@ -1,7 +1,8 @@
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { PrivacyCard } from './PrivacyCard'
+import { resetMockPrivacy } from './privacyApi'
 import { ApiError } from '../../shared/api'
 
 const fail = vi.hoisted(() => ({ erase: null as Error | null, notice: null as Error | null }))
@@ -21,6 +22,7 @@ vi.mock('./privacyApi', async (orig) => {
 // Utan VITE_API_BASE_URL kör kortet på mockdata (privacyApi.ts).
 
 describe('PrivacyCard', () => {
+  beforeEach(resetMockPrivacy)
   afterEach(() => {
     vi.restoreAllMocks()
     fail.erase = null

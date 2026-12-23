@@ -12,6 +12,12 @@ export interface Card {
 export interface Tx { txId: string; kind: string; amountOre: number; balanceAfterOre: number; channel: string; at: string }
 export interface CardDetail extends Card {
   recipientEmail?: string; message?: string; transactions: Tx[]
+  /** Saknas tills servern skickar dem. Makulerat kort vars återbetalning aldrig gick igenom hos Stripe. */
+  refundPending?: boolean
+  /** Redan återbetalat i Stripe, vid sidan av Booqy. */
+  partialRefundOre?: number
+  /** Vad en återbetalning skickar till köparen nu. */
+  refundAmountOre?: number
 }
 export interface Listing { cards: Card[]; liabilitySek: number; liabilityOre: number; cursor: string | null }
 

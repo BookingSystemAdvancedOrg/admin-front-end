@@ -37,6 +37,7 @@ export function DishImageField({
   value,
   onChange,
   onLightboxChange,
+  canUpload = true,
 }: {
   /** Rättens namn, för bildens alt-text. */
   name: string
@@ -48,6 +49,8 @@ export function DishImageField({
   onChange: (next: DishImageValue) => void
   /** Bilden i stort öppnas eller stängs (Escape stänger då bara den). */
   onLightboxChange?: (open: boolean) => void
+  /** Uppladdningen är bara ägarens (GET /menu-images/presigned-url): erbjud den inte till personal. */
+  canUpload?: boolean
 }) {
   // Förhandsvisning: befintlig CDN-bild eller data-URL för nyvald fil.
   const [preview, setPreview] = useState<string | null>(initialImage)
@@ -64,6 +67,7 @@ export function DishImageField({
 
   /** En vald eller släppt fil: samma kontroll och förhandsvisning för båda. */
   function takeFile(file: File) {
+    if (!canUpload) return
     const problem = menuImageFileError(file)
     setFileError(problem)
     if (problem) {
@@ -91,7 +95,7 @@ export function DishImageField({
     <div className="form-field">
       <label>Bild (frivilligt)</label>
       <div className={drop.className('dish-upload')} {...drop.handlers} data-testid="dish-image-drop">
-        <FileDropHint show={drop.dragging} />
+        <FileDropHint show={canUpload && drop.dragging} />
         {preview ? (
           <FocusFrame
             src={preview}
@@ -107,15 +111,17 @@ export function DishImageField({
         )}
         <div className="dish-upload-actions">
           <div className="dish-upload-buttons">
-            <button
-              ref={pickRef}
-              type="button"
-              className="btn outline square"
-              data-help="meny:byt-bild"
-              onClick={() => fileRef.current?.click()}
-            >
-              {preview ? 'Byt bild' : 'Ladda upp bild'}
-            </button>
+            {canUpload && (
+              <button
+                ref={pickRef}
+                type="button"
+                className="btn outline square"
+                data-help="meny:byt-bild"
+                onClick={() => fileRef.current?.click()}
+              >
+                {preview ? 'Byt bild' : 'Ladda upp bild'}
+              </button>
+            )}
             {preview && (
               <button
                 type="button"
@@ -141,6 +147,7 @@ export function DishImageField({
               </button>
             )}
           </div>
+          {!canUpload && <p className="cell-muted">Bara ägaren kan lägga till eller byta bild.</p>}
           {preview && (
             <div className="dish-focus-help">
               <img

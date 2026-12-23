@@ -433,3 +433,31 @@ describe('TakeOrderPage', () => {
     expect(openTab.mock.calls[0][1].reservationId).toBeUndefined()
   })
 })
+
+describe('an unanswered send survives leaving the page', () => {
+  it('sends again with the same requestId after unmount and restore', async () => {
+    const user = userEvent.setup()
+    openTab.mockRejectedValueOnce(new NetworkError())
+    const first = renderAt('/bestallningar/bord/ny?bord=mock-t4&bokning=mockres8')
+    await user.click(await screen.findByRole('button', { name: /^Cola, / }))
+    await user.click(within(summary()).getByRole('button', { name: /^Skicka/ }))
+    await screen.findByText(/Vi når inte Booqy just nu/)
+    first.unmount()
+    renderAt('/bestallningar/bord/ny')
+    await user.click(await screen.findByRole('button', { name: /Fortsätt där du var/ }))
+    await user.click(await within(summary()).findByRole('button', { name: /^Försök igen/ }))
+    await waitFor(() => expect(openTab).toHaveBeenCalledTimes(2))
+    expect(openTab.mock.calls[1][1].requestId).toBe(openTab.mock.calls[0][1].requestId)
+  })
+
+  it('forgets the requestId after a definite answer', async () => {
+    const user = userEvent.setup()
+    openTab.mockRejectedValueOnce(new ApiError(400, 'invalid_request', { code: 'invalid_request', fromServer: true }))
+    const first = renderAt('/bestallningar/bord/ny?bord=mock-t4&bokning=mockres8')
+    await user.click(await screen.findByRole('button', { name: /^Cola, / }))
+    await user.click(within(summary()).getByRole('button', { name: /^Skicka/ }))
+    await waitFor(() => expect(openTab).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(Object.values(localStorage).join('')).not.toContain('requestId'))
+    first.unmount()
+  })
+})

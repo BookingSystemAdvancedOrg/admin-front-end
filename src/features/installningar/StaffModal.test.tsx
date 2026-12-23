@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import { StaffModal } from './StaffModal'
@@ -166,5 +166,26 @@ describe('StaffModal - edit mode', () => {
     renderInvite({ title: 'Redigera användare', initial: existingStaff, lockRole: true })
     expect(screen.getByLabelText('Roll')).toBeDisabled()
     expect(screen.getByText('Du kan inte ändra din egen roll.')).toBeInTheDocument()
+  })
+})
+
+describe('StaffModal - closing by mistake', () => {
+  it('asks before Escape throws typed changes away, and takes focus', async () => {
+    const onCancel = vi.fn()
+    renderInvite({ onCancel })
+    expect(screen.getByRole('dialog')).toContainElement(document.activeElement as HTMLElement)
+    fireEvent.change(screen.getByLabelText('Namn'), { target: { value: 'Eva Ek' } })
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(await screen.findByText('Släng ändringarna?')).toBeInTheDocument()
+    expect(onCancel).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Släng' }))
+    await waitFor(() => expect(onCancel).toHaveBeenCalledTimes(1))
+  })
+
+  it('closes at once when nothing changed', () => {
+    const onCancel = vi.fn()
+    renderInvite({ onCancel })
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(onCancel).toHaveBeenCalledTimes(1)
   })
 })

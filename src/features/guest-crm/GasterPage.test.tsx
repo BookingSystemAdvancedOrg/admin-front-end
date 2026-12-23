@@ -30,6 +30,8 @@ const detail = {
 }
 
 beforeEach(() => {
+  // Anrop från andra tester räknas inte (testerna kör i valfri ordning).
+  vi.clearAllMocks()
   vi.mocked(api.listGuests).mockResolvedValue({ guests: [anna], cursor: null })
   vi.mocked(api.getGuest).mockResolvedValue(detail as unknown as api.GuestDetail)
 })

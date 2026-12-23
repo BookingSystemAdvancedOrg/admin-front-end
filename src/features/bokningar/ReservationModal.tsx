@@ -3,7 +3,7 @@ import { useSupport } from '../../shared/support'
 import { canComeBack, stillSeated } from '../bestallningar/table-order/tableState'
 import { setGuestLeft, tabErrorText } from '../bestallningar/table-order/tableOrderApi'
 import { serverChanges } from '../../shared/merge'
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import { SlotTablePicker } from './SlotTablePicker'
 import type { SlotValue } from './SlotTablePicker'
@@ -56,6 +56,7 @@ import { TableLinks } from '../../shared/TableLinks'
 import { PhoneInput } from '../../shared/PhoneInput'
 import { ApiError } from '../../shared/api'
 import { minutesLabel } from '../installningar/bookingTime'
+import { useModalFocus } from '../../shared/useModalFocus'
 import ModalOverlay from '../../shared/ModalOverlay'
 import { useSheetDrag, useSheetExit } from '../../shared/motion/sheet'
 import { ErrorNote } from '../../shared/ErrorNote'
@@ -289,6 +290,11 @@ export function ReservationModal({
   // Stäng, Escape, ett tryck utanför och handtaget stänger med en rörelse.
   const exit = useSheetExit(onClose)
   const close = exit.close
+  const focusRef = useModalFocus()
+  const panelRef = useCallback((el: HTMLDivElement | null) => {
+    exit.panel.current = el
+    return focusRef(el)
+  }, [exit.panel, focusRef])
   const sheetDrag = useSheetDrag(close)
   // Escape: från bokningen stängs lådan; i en ruta (avboka, no-show ...) går
   // den tillbaka till bokningen. Inte i Ändra (där kan det finnas inskrivet)
@@ -319,7 +325,7 @@ export function ReservationModal({
       {/* En bokning som går att flytta har bordskartan under Ändra: samma bredd från början.
           Datorn: en låda från höger, listan syns bredvid. Telefonen: ett ark som går att dra ned. */}
       <div
-        ref={exit.panel}
+        ref={panelRef}
         tabIndex={-1}
         className={`modal booking-modal${actions.edit && canMoveTables(r) ? ' has-map' : ''}`}
         role="dialog"

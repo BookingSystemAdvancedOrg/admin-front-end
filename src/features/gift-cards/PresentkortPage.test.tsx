@@ -146,3 +146,68 @@ describe('ERRORS', () => {
       .toMatch(/rapportera det till Booqy\.$/)
   })
 })
+
+describe('PresentkortPage refunds and pages', () => {
+  beforeEach(() => {
+    tenant = { role: 'owner_user', entitlements: { maxLocations: null, features: { giftCards: true } } }
+  })
+  const open = async (detail: Partial<api.CardDetail>) => {
+    vi.mocked(api.getCard).mockResolvedValue({ ...card, transactions: [], ...detail })
+    render(<PresentkortPage />)
+    fireEvent.click(await screen.findByRole('button', { name: '****QRST' }))
+  }
+
+  it('offers to finish a refund that never reached the buyer on a void card', async () => {
+    vi.mocked(api.refundCard).mockResolvedValue(undefined as never)
+    await open({ status: 'void', balanceOre: 0, refundPending: true })
+    fireEvent.click(await screen.findByRole('button', { name: 'Försök återbetala igen' }))
+    await waitFor(() => expect(api.refundCard).toHaveBeenCalledWith('gc1', expect.any(String)))
+  })
+
+  it('offers no retry on an ordinary void card, or when the server does not send the field', async () => {
+    await open({ status: 'void', balanceOre: 0 })
+    expect(await screen.findByText('Makulerat')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Försök återbetala igen' })).toBeNull()
+  })
+
+  it('reads the card again after a failed refund, so the retry shows at once', async () => {
+    vi.mocked(api.getCard).mockResolvedValueOnce({ ...card, transactions: [] })
+      .mockResolvedValue({ ...card, status: 'void', balanceOre: 0, refundPending: true, transactions: [] })
+    vi.mocked(api.refundCard).mockRejectedValue(new ApiError(502, 'stripe_unavailable', { code: 'stripe_unavailable', fromServer: true }))
+    render(<PresentkortPage />)
+    fireEvent.click(await screen.findByRole('button', { name: '****QRST' }))
+    fireEvent.change(await screen.findByLabelText(/Anledning/), { target: { value: 'Stängt' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Återbetala' }))
+    await screen.findByText('Återbetala 380 kr?')
+    fireEvent.click(screen.getAllByRole('button', { name: 'Återbetala' }).at(-1)!)
+    expect(await screen.findByRole('button', { name: 'Försök återbetala igen' })).toBeInTheDocument()
+  })
+
+  it('confirms the amount that will actually be sent and mentions the earlier refund', async () => {
+    await open({ partialRefundOre: 20000, refundAmountOre: 18000 })
+    fireEvent.change(await screen.findByLabelText(/Anledning/), { target: { value: 'Stängt' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Återbetala' }))
+    expect(await screen.findByText('Återbetala 180 kr?')).toBeInTheDocument()
+    expect(screen.getByText(/200 kr av köpet har redan återbetalats/)).toBeInTheDocument()
+  })
+
+  it('counts and lists cards past the first page', async () => {
+    vi.mocked(api.listCards).mockImplementation(async (_s, cursor) => ({
+      cards: [cursor ? { ...card, cardId: 'gc2', last4: 'PAGE' } : card], liabilitySek: 760, liabilityOre: 76000, cursor: cursor ? null : 'c1',
+    }))
+    render(<PresentkortPage />)
+    expect(await screen.findByRole('button', { name: '****PAGE' })).toBeInTheDocument()
+    expect(screen.getByText('Aktiva kort').closest('div')!.parentElement).toHaveTextContent('2')
+  })
+
+  it('says when the page cap is hit', async () => {
+    let n = 0
+    vi.mocked(api.listCards).mockImplementation(async () => {
+      n += 1
+      return { cards: [{ ...card, cardId: `gc${n}`, last4: `N${n}` }], liabilitySek: 1, liabilityOre: 100, cursor: `c${n}` }
+    })
+    render(<PresentkortPage />)
+    expect(await screen.findByText(/Visar de 20 senaste korten/)).toBeInTheDocument()
+    expect(screen.getByText('20+')).toBeInTheDocument()
+  })
+})

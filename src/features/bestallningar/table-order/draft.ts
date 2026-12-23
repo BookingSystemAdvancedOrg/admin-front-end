@@ -1,5 +1,5 @@
 import { TABLE_ORDER_DRAFT_KEY_PREFIX } from '../../../shared/storageRegistry'
-import type { Course } from './types'
+import type { Course, NewItem } from './types'
 import type { CartLine } from './cart'
 
 /**
@@ -13,6 +13,23 @@ export const DRAFT_MAX_AGE_MS = 12 * 60 * 60 * 1000
 
 export type PickerView = 'karta' | 'lista'
 
+/**
+ * A send without a definite answer: it may have arrived, so the next send must
+ * carry the same requestId (the server keeps them 24 h, a draft lasts 12 h).
+ */
+export interface DraftJob {
+  requestId: string
+  kind: 'open' | 'add'
+  tabId: string | null
+  tableId: string
+  items: NewItem[]
+  covers?: number
+  guestName?: string
+  reservationId?: string
+  /** [line key, quantity sent] */
+  sent: [string, number][]
+}
+
 export interface Draft {
   savedAt: number
   tableId: string | null
@@ -25,6 +42,7 @@ export interface Draft {
   tableLabel?: string
   lines: CartLine[]
   holds: Partial<Record<Course, boolean>>
+  job?: DraftJob
 }
 
 interface Stored {
@@ -64,6 +82,14 @@ function validLine(l: unknown): l is CartLine {
     && line.quantity > 0 && typeof line.course === 'string' && Array.isArray(line.options)
 }
 
+function validJob(j: unknown): j is DraftJob {
+  const job = j as DraftJob
+  return Boolean(job) && typeof job.requestId === 'string' && /^[0-9a-f]{32}$/.test(job.requestId)
+    && (job.kind === 'open' || (job.kind === 'add' && typeof job.tabId === 'string'))
+    && typeof job.tableId === 'string' && Array.isArray(job.items) && job.items.length > 0
+    && Array.isArray(job.sent) && job.sent.every((s) => Array.isArray(s) && typeof s[0] === 'string' && Number.isInteger(s[1]))
+}
+
 /** The saved draft, or null when there is none, it is empty or older than 12 hours. */
 export function loadDraft(locationId: string, now = Date.now()): Draft | null {
   const draft = read(locationId).draft
@@ -74,7 +100,7 @@ export function loadDraft(locationId: string, now = Date.now()): Draft | null {
   }
   const lines = draft.lines.filter(validLine)
   if (lines.length === 0) return null
-  return { ...draft, lines }
+  return { ...draft, lines, job: validJob(draft.job) ? draft.job : undefined }
 }
 
 export function saveDraft(locationId: string, draft: Omit<Draft, 'savedAt'>, now = Date.now()): void {
@@ -84,6 +110,15 @@ export function saveDraft(locationId: string, draft: Omit<Draft, 'savedAt'>, now
   } else {
     stored.draft = { ...draft, savedAt: now }
   }
+  write(locationId, stored)
+}
+
+/** Writes (or with null removes) the unanswered send on the saved draft. */
+export function saveDraftJob(locationId: string, job: DraftJob | null): void {
+  const stored = read(locationId)
+  if (!stored.draft) return
+  if (job) stored.draft.job = job
+  else delete stored.draft.job
   write(locationId, stored)
 }
 

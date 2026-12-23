@@ -1,5 +1,5 @@
 import { Fragment, StrictMode, type ComponentType, type ReactNode } from 'react'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError } from '../../shared/api'
@@ -549,5 +549,86 @@ describe('EventsStats', () => {
     rerender(<EventsStats insights={{ events: [{ day: '2026-12-04', occurrences: 1, ticketsSold: 10, revenueOre: 895000, checkedIn: 8 }] }} />)
     expect(screen.getByText('Sålda biljetter')).toBeInTheDocument()
     expect(screen.getByText('80 %')).toBeInTheDocument()
+  })
+})
+
+describe('tickets sold while the door is open', () => {
+  const ticket = (ticketId: string, holderName: string) => ({ ticketId, typeId: 'T1', typeName: 'Middag', holderName, status: 'valid' as const })
+  const guests = (...tickets: ReturnType<typeof ticket>[]) =>
+    ({ scanKey: SCAN_KEY, counters: { sold: tickets.length, checkedIn: 0, capacity: 40 }, tickets })
+  const LATE = 'TLATE0123456789ABCDEF'
+  const type = async (ticketId: string) => {
+    fireEvent.change(screen.getByLabelText(/Biljettkod/), { target: { value: `${ticketId}.${await signature(SCAN_KEY, ticketId)}` } })
+    fireEvent.click(screen.getAllByRole('button', { name: 'Släpp in' })[0])
+  }
+
+  it('fetches the list again before rejecting a genuine ticket it does not know', async () => {
+    tenant = STAFF
+    vi.mocked(api.getGuestList).mockResolvedValueOnce(guests(ticket('TA', 'Ada'))).mockResolvedValue(guests(ticket('TA', 'Ada'), ticket(LATE, 'Sen Gäst')))
+    vi.mocked(api.sendCheckIns).mockResolvedValue({ results: [] })
+    at('/evenemang/EVENT1AAAAAAAA/inslapp/EVENT1AAAAAAAA-20991207T1800Z')
+    expect(await screen.findByText('Ada')).toBeInTheDocument()
+    await type(LATE)
+    expect(await screen.findByText(/Välkommen, Sen Gäst!/)).toBeInTheDocument()
+  })
+
+  it('says the ticket is not in the saved list, not that it is invalid, when the list cannot be fetched', async () => {
+    tenant = STAFF
+    vi.mocked(api.getGuestList).mockResolvedValueOnce(guests(ticket('TA', 'Ada'))).mockRejectedValue(new Error('offline'))
+    at('/evenemang/EVENT1AAAAAAAA/inslapp/EVENT1AAAAAAAA-20991208T1800Z')
+    expect(await screen.findByText('Ada')).toBeInTheDocument()
+    await type(LATE)
+    expect(await screen.findByText(/finns inte i den sparade gästlistan/)).toBeInTheDocument()
+    expect(screen.queryByText('Biljetten gäller inte för det här tillfället.')).toBeNull()
+    // the code stays, so it can be tried again
+    expect((screen.getByLabelText(/Biljettkod/) as HTMLInputElement).value).toContain(LATE)
+  })
+
+  it('polls the guest list while nothing is queued', async () => {
+    tenant = STAFF
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      vi.mocked(api.getGuestList).mockResolvedValueOnce(guests(ticket('TA', 'Ada'))).mockResolvedValue(guests(ticket('TA', 'Ada'), ticket(LATE, 'Sen Gäst')))
+      at('/evenemang/EVENT1AAAAAAAA/inslapp/EVENT1AAAAAAAA-20991209T1800Z')
+      expect(await screen.findByText('Ada')).toBeInTheDocument()
+      await act(() => vi.advanceTimersByTimeAsync(16_000))
+      expect(await screen.findByText('Sen Gäst')).toBeInTheDocument()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+})
+
+describe('totals over every page', () => {
+  const order = (i: number): api.Order => ({ orderId: `o${i}`, occurrenceId: OCC, qty: 1, amountOre: 10000, refundedOre: 0, status: 'paid',
+    buyerName: `Köpare ${i}`, createdAt: '2026-11-01T10:00:00Z',
+    tickets: [{ ticketId: `t${i}`, typeId: 'T1', typeName: 'Middag', holderName: `Gäst ${i}`, status: 'valid' }] })
+
+  it('follows the cursor, so the tiles and refunds cover orders past the first page', async () => {
+    tenant = OWNER
+    vi.mocked(api.listOrders).mockImplementation(async (_l, _e, cursor) => cursor
+      ? { orders: [order(2)], cursor: null } : { orders: [order(1)], cursor: 'c1' })
+    at('/evenemang/EVENT1AAAAAAAA')
+    expect(await screen.findByText('Köpare 2')).toBeInTheDocument()
+    expect(screen.getByText('Intäkt').closest('div')!.parentElement).toHaveTextContent('200 kr')
+    expect(screen.queryByText(/senaste köpen/)).toBeNull()
+  })
+
+  it('stops at the page cap and says so', async () => {
+    tenant = OWNER
+    let n = 0
+    vi.mocked(api.listOrders).mockImplementation(async () => ({ orders: [order(++n)], cursor: `c${n}` }))
+    at('/evenemang/EVENT1AAAAAAAA')
+    expect(await screen.findByText(/Visar de 20 senaste köpen/)).toBeInTheDocument()
+    expect(api.listOrders).toHaveBeenCalledTimes(20)
+  })
+
+  it('lists events past the first page', async () => {
+    tenant = OWNER
+    const event = { eventId: 'E2', title: 'Quizkväll', status: 'published' as const, nextOccurrence: null, sold: 0, capacity: 1 }
+    vi.mocked(api.listEvents).mockImplementation(async (_l, cursor) => cursor
+      ? { events: [event], cursor: null } : { events: [{ ...event, eventId: 'E1', title: 'Vinmiddag' }], cursor: 'c1' })
+    at('/evenemang')
+    expect(await screen.findByText('Quizkväll')).toBeInTheDocument()
   })
 })

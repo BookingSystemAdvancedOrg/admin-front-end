@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { rangesOverlap } from './data'
 import type { DiscountTier } from './data'
+import { useModalFocus } from '../../shared/useModalFocus'
 import ModalOverlay from '../../shared/ModalOverlay'
 import { ErrorNote } from '../../shared/ErrorNote'
 import { useConfirm } from '../../shared/ConfirmDialog'
@@ -45,6 +46,7 @@ export function DiscountTierModal({
   onCancel: () => void
   onDelete?: () => void
 }) {
+  const dialogRef = useModalFocus()
   const [name, setName] = useState(initial?.name ?? '')
   const [fromPortions, setFromPortions] = useState(
     initial ? String(initial.fromPortions) : '',
@@ -149,7 +151,7 @@ export function DiscountTierModal({
     <ModalOverlay
       onPointerDown={(e) => e.target === e.currentTarget && closeRef.current()}
     >
-      <div className="modal" role="dialog" aria-modal="true" aria-label={title}>
+      <div ref={dialogRef} className="modal" role="dialog" aria-modal="true" aria-label={title}>
         <h2>{title}</h2>
 
         <div className="form-field">

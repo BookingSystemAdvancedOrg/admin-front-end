@@ -63,7 +63,9 @@ const base = (loc: string) => `/locations/${encodeURIComponent(loc)}/events`
 const ev = (loc: string, id: string) => `${base(loc)}/${encodeURIComponent(id)}`
 const occ = (loc: string, id: string, occId: string) => `${ev(loc, id)}/occurrences/${encodeURIComponent(occId)}`
 
-export const listEvents = (loc: string) => apiFetch<{ events: EventSummary[]; cursor: string | null }>(base(loc))
+const after = (cursor?: string | null) => (cursor ? `?cursor=${encodeURIComponent(cursor)}` : '')
+export const listEvents = (loc: string, cursor?: string | null) =>
+  apiFetch<{ events: EventSummary[]; cursor: string | null }>(`${base(loc)}${after(cursor)}`)
 export const createEvent = (loc: string, body: NewEvent) =>
   apiFetch<EventDetail>(base(loc), { method: 'POST', body: JSON.stringify(body) })
 export const getEvent = (loc: string, id: string) => apiFetch<EventDetail>(ev(loc, id))
@@ -85,7 +87,8 @@ export const getJob = (loc: string, jobId: string) =>
 export const getGuestList = (loc: string, id: string, occId: string) => apiFetch<GuestList>(`${occ(loc, id, occId)}/guest-list`)
 export const sendCheckIns = (loc: string, id: string, occId: string, checkIns: CheckIn[]) =>
   apiFetch<{ results: CheckInResult[] }>(`${occ(loc, id, occId)}/check-ins`, { method: 'POST', body: JSON.stringify({ checkIns }) })
-export const listOrders = (loc: string, id: string) => apiFetch<{ orders: Order[]; cursor: string | null }>(`${ev(loc, id)}/orders`)
+export const listOrders = (loc: string, id: string, cursor?: string | null) =>
+  apiFetch<{ orders: Order[]; cursor: string | null }>(`${ev(loc, id)}/orders${after(cursor)}`)
 /**
  * En återbetalning per biljett: txId härleds ur biljettens id, så ett nytt
  * försök (Stripe nere, tappad anslutning) är samma återbetalning för servern

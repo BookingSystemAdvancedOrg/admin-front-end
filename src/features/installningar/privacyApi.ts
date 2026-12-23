@@ -53,18 +53,25 @@ const MOCK_TEMPLATE = [
   'Du har rätt att få veta vilka uppgifter vi har om dig, få dem rättade eller raderade. Kontakta oss på hej@demo.se.',
 ].join('\n')
 
-let mockNotice: PrivacyNotice = { body: MOCK_TEMPLATE, version: 0, updatedAt: null, custom: false }
-const mockLog: Record<string, ConsentRecord[]> = {
-  'email:anna@example.se': [{
-    at: '2026-09-14T18:02:11.000Z', action: 'grant', channel: 'email', source: 'booking', by: 'guest',
-    textVersion: 'offers_v1',
-    text: 'Ja, Demorestaurangen får skicka mig erbjudanden och nyheter. Frivilligt, och jag kan ta tillbaka samtycket när jag vill.',
-  }],
-  'sms:+46701234567': [{
-    at: '2026-09-14T18:02:11.000Z', action: 'grant', channel: 'sms', source: 'booking', by: 'guest',
-    textVersion: 'offers_v1',
-    text: 'Ja, Demorestaurangen får skicka mig erbjudanden och nyheter. Frivilligt, och jag kan ta tillbaka samtycket när jag vill.',
-  }],
+let mockNotice: PrivacyNotice
+let mockLog: Record<string, ConsentRecord[]>
+resetMockPrivacy()
+
+/** Mockdatan som vid start (testerna kör i valfri ordning). */
+export function resetMockPrivacy(): void {
+  mockNotice = { body: MOCK_TEMPLATE, version: 0, updatedAt: null, custom: false }
+  mockLog = {
+    'email:anna@example.se': [{
+      at: '2026-09-14T18:02:11.000Z', action: 'grant', channel: 'email', source: 'booking', by: 'guest',
+      textVersion: 'offers_v1',
+      text: 'Ja, Demorestaurangen får skicka mig erbjudanden och nyheter. Frivilligt, och jag kan ta tillbaka samtycket när jag vill.',
+    }],
+    'sms:+46701234567': [{
+      at: '2026-09-14T18:02:11.000Z', action: 'grant', channel: 'sms', source: 'booking', by: 'guest',
+      textVersion: 'offers_v1',
+      text: 'Ja, Demorestaurangen får skicka mig erbjudanden och nyheter. Frivilligt, och jag kan ta tillbaka samtycket när jag vill.',
+    }],
+  }
 }
 
 function mockLookup(email?: string, phone?: string): ConsentLookup {

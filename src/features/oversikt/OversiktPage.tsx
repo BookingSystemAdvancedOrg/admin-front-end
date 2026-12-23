@@ -241,7 +241,8 @@ export default function OversiktPage() {
     setRetrying(true)
     void fetchOverview(locationId)
       .then((d) => {
-        if (d.forLocation === locationIdRef.current) setFetched(d)
+        // Går ett annat anrop fel den här gången behålls det som redan syns.
+        if (d.forLocation === locationIdRef.current) setFetched((prev) => (prev.forLocation === d.forLocation ? keepKnown(prev, d) : d))
       })
       .finally(() => setRetrying(false))
   }

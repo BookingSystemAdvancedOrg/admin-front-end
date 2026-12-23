@@ -17,6 +17,15 @@
   pointer-events: none;
 }
 
+/* Fråga Booqy and the toasts rest in the same corner: they stand above the
+   notice (dodge.ts cannot see it, since the notice lets clicks through). */
+@media (min-width: 601px) and (min-height: 501px), (min-width: 601px) and (pointer: fine) {
+  body:has(.connection-notice) .help-launcher,
+  body:has(.connection-notice) .bq-toaster {
+    bottom: calc(max(16px, env(safe-area-inset-bottom, 0px)) + 46px);
+  }
+}
+
 .connection-notice__dot {
   flex: none;
   width: 8px;
@@ -41,6 +50,11 @@
     left: 50%;
     transform: translateX(-50%);
     width: max-content;
+  }
+
+  /* Rows of its own above the page: the header's name and buttons stay in view. */
+  body:has(.connection-notice) .admin-shell {
+    margin-top: 60px;
   }
 }
 

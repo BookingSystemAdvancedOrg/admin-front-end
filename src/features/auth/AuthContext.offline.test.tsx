@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { act, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { AuthProvider } from './AuthContext'
@@ -26,5 +27,16 @@ describe('AuthProvider offline', () => {
     expect(notice()).not.toBeNull()
     setOnline(true)
     expect(notice()).toBeNull()
+  })
+
+  it('makes room for itself on a phone instead of covering the header', () => {
+    const css = readFileSync('src/features/auth/connection-notice.css', 'utf8')
+    const phone = css.slice(css.indexOf('@media (max-width: 600px)'), css.indexOf('@media (prefers-reduced-motion'))
+    expect(phone).toMatch(/body:has\(\.connection-notice\) \.admin-shell\s*\{\s*margin-top:\s*60px/)
+  })
+
+  it('lifts the help button and the toasts above itself instead of covering them', () => {
+    const css = readFileSync('src/features/auth/connection-notice.css', 'utf8')
+    expect(css).toMatch(/body:has\(\.connection-notice\) \.help-launcher,\s*body:has\(\.connection-notice\) \.bq-toaster\s*\{\s*bottom:/)
   })
 })

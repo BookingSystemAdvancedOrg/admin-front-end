@@ -66,6 +66,8 @@ describe('Översikt live refresh', () => {
     renderPage()
     expect(await screen.findByText('Lägg in menyn')).toBeInTheDocument()
     expect(screen.queryByText(/kunde inte visas/)).toBeNull()
+    // Pulsen börjar lyssna när första hämtningen är inlagd.
+    await act(async () => {})
     const before = document.body.textContent
     listReservations.mockRejectedValueOnce(new ApiError(503, 'x', { code: 'service_unavailable' }))
     getSetup.mockRejectedValueOnce(new ApiError(503, 'x', { code: 'service_unavailable' }))
@@ -74,5 +76,20 @@ describe('Översikt live refresh', () => {
     expect(listReservations).toHaveBeenCalledTimes(2)
     expect(screen.queryByText(/kunde inte visas/)).toBeNull()
     expect(document.body.textContent).toBe(before)
+  })
+
+  it('keeps the loaded bookings when Försök igen for Kom igång fails on them', async () => {
+    features = { reservations: true, ordering: true, catering: true }
+    const down = new ApiError(503, 'x', { code: 'service_unavailable' })
+    listReservations.mockResolvedValueOnce([{
+      reservationId: 'r1', customerName: 'Åsa Öberg', partySize: 2, startTime: '18:00', status: 'reserved', tableIds: [], date: '2026-12-23',
+    }]).mockRejectedValue(down)
+    getSetup.mockRejectedValueOnce(down)
+    renderPage()
+    expect(await screen.findByText(/Åsa Öberg/)).toBeInTheDocument()
+    await act(async () => { screen.getByRole('button', { name: 'Försök igen' }).click() })
+    expect(await screen.findByText('Lägg in menyn')).toBeInTheDocument()
+    expect(screen.getByText(/Åsa Öberg/)).toBeInTheDocument()
+    expect(screen.queryByText(/kunde inte visas/)).toBeNull()
   })
 })

@@ -144,7 +144,8 @@ describe('SlotTablePicker', () => {
     await waitFor(() => expect(screen.getByLabelText('Tid')).toHaveValue('18:30'))
     expect(screen.getByLabelText('Tid')).toBeDisabled()
     expect(screen.queryByRole('combobox')).toBeNull()
-    expect(onChange).toHaveBeenCalledWith({ date: TODAY, startTime: '18:30', tableIds: [] })
+    // The field shows the time one render before the form is told.
+    await waitFor(() => expect(onChange).toHaveBeenCalledWith({ date: TODAY, startTime: '18:30', tableIds: [] }))
     expect(getAvailability).toHaveBeenLastCalledWith('loc-1', TODAY, { walkIn: true })
     expect(await screen.findByRole('group', { name: 'Bordskarta' })).toBeInTheDocument()
   })
@@ -592,8 +593,7 @@ describe('dayNotice', () => {
     const { rerender } = render(
       <SlotTablePicker locationId="loc-1" date={TODAY} startTime="18:00" tableIds={[]} partySize={4} today={TODAY} onChange={() => {}} />,
     )
-    await screen.findByRole('group', { name: 'Bordskarta' })
-    expect(table(/^Bord 1, 2 pl, för litet$/)).toHaveAttribute('aria-disabled', 'true')
+    expect(await screen.findByRole('button', { name: /^Bord 1, 2 pl, för litet$/ })).toHaveAttribute('aria-disabled', 'true')
     expect(table(/^Bord 2, 4 pl, ledigt$/)).not.toHaveAttribute('aria-disabled')
     // The orange table has a legend entry.
     expect(screen.getByText('För litet')).toHaveClass('legend-small')
@@ -607,8 +607,7 @@ describe('dayNotice', () => {
     const { rerender } = render(
       <SlotTablePicker locationId="loc-1" date={TODAY} startTime="18:00" tableIds={[]} partySize={4} today={TODAY} onChange={() => {}} />,
     )
-    await screen.findByRole('group', { name: 'Bordskarta' })
-    expect(screen.getByText('Ett ledigt bord rymmer sällskapet. Välj det först.')).toBeInTheDocument()
+    expect(await screen.findByText('Ett ledigt bord rymmer sällskapet. Välj det först.')).toBeInTheDocument()
     // Redigering: bokningens eget bord är förvalt, då går de andra att välja (och slå ihop).
     rerender(<SlotTablePicker locationId="loc-1" date={TODAY} startTime="18:00" tableIds={['a-uuid']} partySize={6} today={TODAY} onChange={() => {}} />)
     expect(table(/^Bord 2, 4 pl, ledigt$/)).not.toHaveAttribute('aria-disabled')

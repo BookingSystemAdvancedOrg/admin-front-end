@@ -101,13 +101,13 @@ describe('PlanCard SMS i månaden', () => {
     expect(screen.queryByRole('status')).toBeNull()
   })
 
-  it('warns at 80 % and says guests get e-mail at 100 %, with a way to the plans', () => {
+  it('warns at 80 % and says guests get e-mail at 100 %, without a link to where you already are', () => {
     const first = show(240)
     expect(screen.getByRole('status')).toHaveTextContent('Nästan slut på SMS i månaden.')
     first.unmount()
     show(300)
     expect(screen.getByRole('status')).toHaveTextContent('Gästmeddelanden går med e-post till den 1:a')
-    expect(screen.getByRole('link', { name: 'Se abonnemang' })).toHaveAttribute('href', '/installningar#abonnemang')
+    expect(screen.queryByRole('link')).toBeNull()
   })
 
   it('shows nothing when the API sends no usage', () => {

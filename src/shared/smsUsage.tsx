@@ -30,8 +30,8 @@ export function SmsUsageLine({ usage }: { usage: SmsUsage }) {
   )
 }
 
-/** Notisen vid 80 % och 100 %; inget alls under det. Länken leder till abonnemanget. */
-export function SmsNotice({ usage, className }: { usage: SmsUsage | null | undefined; className?: string }) {
+/** Notisen vid 80 % och 100 %; inget alls under det. Länken leder till abonnemanget (`link={false}` där man redan är). */
+export function SmsNotice({ usage, className, link = true }: { usage: SmsUsage | null | undefined; className?: string; link?: boolean }) {
   const level = smsLevel(usage)
   if (level === 'ok') return null
   const text = level === 'full'
@@ -40,7 +40,7 @@ export function SmsNotice({ usage, className }: { usage: SmsUsage | null | undef
   return (
     <div className={`sms-notice sms-notice--${level}${className ? ` ${className}` : ''}`} role="status">
       <span>{text}</span>
-      <Link className="link-action" to="/installningar#abonnemang">Se abonnemang</Link>
+      {link && <Link className="link-action" to="/installningar#abonnemang">Se abonnemang</Link>}
     </div>
   )
 }

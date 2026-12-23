@@ -92,4 +92,37 @@ describe('Översikt live refresh', () => {
     expect(screen.getByText(/Åsa Öberg/)).toBeInTheDocument()
     expect(screen.queryByText(/kunde inte visas/)).toBeNull()
   })
+
+  it("never shows yesterday's bookings and orders as today's when the call fails after midnight", async () => {
+    features = { reservations: true, ordering: true, catering: true }
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-23T20:00:00Z') })
+    try {
+      const down = new ApiError(503, 'x', { code: 'service_unavailable' })
+      listReservations.mockResolvedValueOnce([{
+        reservationId: 'r1', customerName: 'Åsa Öberg', partySize: 2, startTime: '18:00', status: 'reserved', tableIds: [], date: '2026-12-23',
+      }])
+      listOrders.mockResolvedValue({ orders: [{
+        orderId: 'o1', locationId: 'loc-1', status: 'completed', paymentStatus: 'paid', mode: 'pickup', lines: [], totalAmount: 77700,
+        confirmedAt: '2026-12-23T17:00:00Z',
+      }] })
+      renderPage()
+      expect(await screen.findByText(/Åsa Öberg/)).toBeInTheDocument()
+      await act(async () => {})
+      expect(document.body.textContent).toContain('777')
+
+      vi.setSystemTime(new Date('2026-12-23T23:30:00Z')) // 00:30 den 24:e i Stockholm
+      listReservations.mockRejectedValue(down)
+      listOrders.mockRejectedValue(down)
+      await act(async () => { refreshNow() })
+      await act(async () => {})
+      expect(listReservations).toHaveBeenLastCalledWith('loc-1', '2026-12-24')
+      expect(screen.queryByText(/Åsa Öberg/)).toBeNull()
+      expect(screen.getByRole('button', { name: 'Försök igen' })).toBeInTheDocument()
+      expect(document.body.textContent).not.toContain('777')
+      // Det som inte hör till en dag står kvar.
+      expect(screen.getByText('Lägg in menyn')).toBeInTheDocument()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
 })

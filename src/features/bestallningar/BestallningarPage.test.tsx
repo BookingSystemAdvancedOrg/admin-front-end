@@ -400,6 +400,31 @@ describe('Betalda för sent', () => {
     expect(screen.queryByRole('region', { name: 'Betalda för sent' })).toBeNull()
   })
 
+  const failed = [{ amount: 28550, at: '2026-10-11T09:00:00Z', refundId: 're_1', method: 'swish' }]
+
+  it('leaves once the owner has paid a failed refund back another way', async () => {
+    const user = userEvent.setup()
+    const stuck = late({ refundable: 0, refund: { amount: 28550 }, paymentStatus: 'refunded', refundFailed: failed })
+    onItsDay(stuck)
+    moveOrder.mockResolvedValue({ ...stuck, status: 'cancelled', cancelledAt: '2026-10-12T10:00:00Z' })
+    render(<BestallningarPage />)
+    const section = await screen.findByRole('region', { name: 'Betalda för sent' })
+    expect(section).toHaveTextContent(/kom inte fram \(Swish\)/)
+    expect(within(section).queryByRole('button', { name: 'Avbryt' })).toBeNull()
+    await user.click(within(section).getByRole('button', { name: 'Återbetald på annat sätt' }))
+    expect(moveOrder).not.toHaveBeenCalled()
+    await user.click(within(section).getByRole('button', { name: 'Bekräfta: återbetald på annat sätt' }))
+    expect(moveOrder).toHaveBeenCalledWith('loc-1', expect.anything(), 'cancelled')
+    expect(screen.queryByRole('region', { name: 'Betalda för sent' })).toBeNull()
+  })
+
+  it('still shows a cancelled one whose own refund came back afterwards', async () => {
+    onItsDay(late({ status: 'cancelled', cancelledAt: '2026-10-11T08:59:00Z', refundable: 0, refundFailed: failed }))
+    render(<BestallningarPage />)
+    const section = await screen.findByRole('region', { name: 'Betalda för sent' })
+    expect(section).toHaveTextContent(/kom inte fram \(Swish\)/)
+  })
+
   it('shows nothing when older answers lack the field', async () => {
     onItsDay(late({ paidLate: undefined }), [order()])
     render(<BestallningarPage />)

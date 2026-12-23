@@ -511,7 +511,7 @@ export default function BestallningarPage() {
               )}
               <button type="button" className="btn outline square order-cancel" disabled={isBusy}
                 onClick={() => setConfirmCancel(order.orderId)}>
-                Avbryt
+                {paidBackByHand(order) ? 'Återbetald på annat sätt' : 'Avbryt'}
               </button>
             </>
           )}
@@ -787,16 +787,30 @@ export function cancelRefund(order: Order): { card: number; gift: number } {
   return { card, gift }
 }
 
-/** Betald för sent och inte uppklarad: pengar kvar att betala tillbaka, eller en återbetalning som inte kom fram. */
+/**
+ * Betald för sent och inte uppklarad: pengar kvar att betala tillbaka, eller en
+ * återbetalning som inte kom fram. Avbruten = uppklarad, utom när en återbetalning
+ * kom tillbaka efter avbokningen: den har ingen sett än.
+ */
 function lateUnsettled(order: Order): boolean {
+  if (order.status === 'cancelled') {
+    const cancelled = Date.parse(order.cancelledAt ?? '')
+    return Boolean(order.refundFailed?.some((f) => Date.parse(f.at ?? '') >= cancelled))
+  }
   if (order.refundFailed?.length) return true
-  if (order.status === 'cancelled') return false
   const { card, gift } = cancelRefund(order)
   // Booqy-support får inga belopp (NaN): beställningen syns ändå.
   return !(card + gift <= 0)
 }
 
+/** Bara en återbetalning som inte kom fram är kvar: att avbryta betyder att gästen fått pengarna på annat sätt. */
+function paidBackByHand(order: Order): boolean {
+  const { card, gift } = cancelRefund(order)
+  return Boolean(order.paidLate && order.refundFailed?.length) && card + gift <= 0
+}
+
 function cancelConfirmLabel(order: Order) {
+  if (paidBackByHand(order)) return 'Bekräfta: återbetald på annat sätt'
   const { card, gift } = cancelRefund(order)
   if (card + gift <= 0) return 'Bekräfta: avbryt'
   // Beloppet bryts aldrig mitt i ("1 234 / 567 kr").

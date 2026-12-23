@@ -120,6 +120,14 @@
   align-items: end;
   gap: var(--bq-space-2);
 }
+/* Kortet har samma färg som fältet och kanterna är genomskinliga (edges.css):
+   en svag fyllnad visar var man skriver. */
+.bq-input.evenemang-door-input {
+  background: var(--field-bg);
+}
+.evenemang-door-notice:not(:empty) {
+  margin-top: var(--bq-space-3);
+}
 .evenemang-video {
   width: 100%;
   max-width: 28rem;

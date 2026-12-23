@@ -92,14 +92,20 @@ export default function InslappPage({ locationId, eventId, occurrenceId }: { loc
       // Återbetald, överlåten eller falsk biljett: den är inte insläppt, stoppa gästen.
       const local = { ...latest.local }
       const stopped: string[] = []
+      const refused = new Set<string>()
       for (const r of results) {
         const item = r.status === 'void' || r.status === 'invalid' ? batch.find((c) => c.clientId === r.clientId) : undefined
         if (!item) continue
         delete local[item.ticketId]
+        refused.add(item.ticketId)
         stopped.push(latest.list?.tickets.find((t) => t.ticketId === item.ticketId)?.holderName || 'okänd gäst')
       }
       if (stopped.length) setNotice({ tone: 'danger', text: `Biljetten gäller inte, stoppa gästen: ${stopped.join(', ')}.` })
-      await update({ ...latest, local, queue: latest.queue.filter((c) => !sent.has(c.clientId)) })
+      // Även i den sparade listan: går den inte att hämta om nu ska samma kod inte ge Välkommen igen.
+      const list = latest.list && refused.size
+        ? { ...latest.list, tickets: latest.list.tickets.map((t) => (refused.has(t.ticketId) ? { ...t, status: 'void' as const } : t)) }
+        : latest.list
+      await update({ ...latest, list, local, queue: latest.queue.filter((c) => !sent.has(c.clientId)) })
       await refresh()
       const done = stateRef.current
       const ended = done?.list && done.queue.length === 0 && Date.now() > Date.parse(occurrenceEnd(occurrenceId)) + 86400000
@@ -263,10 +269,14 @@ export default function InslappPage({ locationId, eventId, occurrenceId }: { loc
           {canAdmit ? <Card title="Insläpp">
             <Bar variant="meter" value={checkedIn} max={Math.max(sold, 1)} label="Insläppta"
               valueText={`${checkedIn} insläppta av ${sold} sålda (${list?.counters.capacity ?? 0} platser)`} />
+            {/* Före fältet och kameran: på telefonen hamnade "stoppa gästen" annars bakom menyn längst ner. */}
+            <div className="evenemang-door-notice" aria-live="polite">
+              {notice ? <Bar variant="banner" tone={notice.tone} onDismiss={() => setNotice(null)} dismissLabel="Stäng">{notice.text}</Bar> : null}
+            </div>
             <div className="evenemang-scan">
               <form onSubmit={(e) => { void submitCode(e) }} className="evenemang-code">
                 <Field label="Biljettkod" hint="Står under QR-koden på biljetten.">
-                  <Input value={code} onChange={(e) => setCode(e.target.value)} autoComplete="off" spellCheck={false} />
+                  <Input className="evenemang-door-input" value={code} onChange={(e) => setCode(e.target.value)} autoComplete="off" spellCheck={false} />
                 </Field>
                 <Button type="submit" variant="primary" disabled={!list}>Släpp in</Button>
               </form>
@@ -275,13 +285,10 @@ export default function InslappPage({ locationId, eventId, occurrenceId }: { loc
               </Button>
             </div>
             {camera ? <video ref={videoRef} className="evenemang-video" muted playsInline aria-label="Kamerabild för QR-koder" /> : null}
-            <div aria-live="polite">
-              {notice ? <Bar variant="banner" tone={notice.tone} onDismiss={() => setNotice(null)} dismissLabel="Stäng">{notice.text}</Bar> : null}
-            </div>
           </Card> : null}
           <Card title="Gästlista">
             <Field label="Sök på namn">
-              <Input value={search} onChange={(e) => setSearch(e.target.value)} />
+              <Input className="evenemang-door-input" value={search} onChange={(e) => setSearch(e.target.value)} />
             </Field>
             {list && rows.length === 0 ? <p className="admin-empty">Inga biljetter.</p> : null}
             {rows.length ? (

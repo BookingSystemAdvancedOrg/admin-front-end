@@ -141,4 +141,10 @@ describe('no edges', () => {
     expect(layer).toMatch(/\.bq-check::after\s*\{[^}]*border-color:\s*var\(--on-accent\)\s*!important/)
     expect(layer).toMatch(/\.admin-nav-chevron[^{]*\{[^}]*border-color:\s*currentColor\s*!important/)
   })
+
+  it('gives the door fields a fill, since the card has the same colour', () => {
+    expect(stripComments(read('features/events-tickets/evenemang.css')))
+      .toMatch(/\.bq-input\.evenemang-door-input\s*\{[^}]*background:\s*var\(--field-bg\)/)
+    expect(read('features/events-tickets/InslappPage.tsx').match(/<Input className="evenemang-door-input"/g)).toHaveLength(2)
+  })
 })

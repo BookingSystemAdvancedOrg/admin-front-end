@@ -98,6 +98,10 @@ interface Done {
 
 const storedJob = (job: Inflight): DraftJob => ({ ...job, sent: [...job.sent] })
 
+/** Would a send to this party go out as that unanswered one (same table, same booking)? */
+const answers = (job: Pick<DraftJob, 'tableId' | 'reservationId'>, p: Party) =>
+  job.tableId === p.tableId && (job.reservationId ?? null) === p.reservationId
+
 function covered(lines: CartLine[], sent: Map<string, number>): CartLine[] {
   return lines
     .map((l) => (sent.has(l.key) ? { ...l, quantity: l.quantity - sent.get(l.key)! } : l))
@@ -382,9 +386,12 @@ export default function TakeOrderPage() {
   const blocked = Boolean(table && !current && !checking)
   /** Unsent dishes that belong to nobody yet (an old draft): a table is picked first. */
   const unbound = lines.length > 0 && !bound
-  const mismatch = lines.length > 0 && bound && current && !sameParty(bound, current) ? { from: bound, to: current } : null
+  /** The open order there now may be the one our unanswered first send made (a walk-up has no name to tell). */
+  const ownSend = Boolean(bound && !bound.tabId && current && inflight.current?.kind === 'open'
+    && answers(inflight.current, bound) && answers(inflight.current, current))
+  const mismatch = lines.length > 0 && bound && current && !ownSend && !sameParty(bound, current) ? { from: bound, to: current } : null
   /** ?bord= without &bokning= (a bookmark, an old address): the guest is confirmed first. */
-  const unconfirmed = !routeTabId && !bokning && !mismatch && current && (tab || guest) ? current : null
+  const unconfirmed = !routeTabId && !bokning && !mismatch && !ownSend && current && (tab || guest) ? current : null
   const step: 'table' | 'menu' = !table || changingTable || blocked || unconfirmed || unbound ? 'table' : 'menu'
 
   // The same customer's order opened or moved: the unsent dishes follow it.
@@ -424,8 +431,11 @@ export default function TakeOrderPage() {
     setChangingTable(false)
     setSeat(null)
     setSwitching(null)
-    forgetJob()
-    setRetry(false)
+    // The unanswered send survives a way back to where it went: its requestId is reused.
+    if (inflight.current && !(unsent === 'keep' && answers(inflight.current, to))) {
+      forgetJob()
+      setRetry(false)
+    }
     setError(null)
     setNotice(null)
     setDone(null)
@@ -558,6 +568,9 @@ export default function TakeOrderPage() {
     // Not the guest the table list shows: the booking itself decides (?bokning=).
     if (!to && at && !at.tabId && from.reservationId) to = { ...from, tableId: at.tableId, tabId: null }
     if (!to && !arrivals && at && !at.tabId && !from.tabId && !from.reservationId) to = walkUpParty(at)
+    // A walk-up table has an order now, maybe from the unanswered send itself: send that again
+    // first (the server answers for its requestId, or says the table is taken).
+    if (!to && !arrivals && at?.tabId && !from.tabId && draft.job?.kind === 'open' && answers(draft.job, from)) to = walkUpParty(at)
     // An old draft that says neither booking, order nor name: the waiter picks the table.
     const nameless = !from.reservationId && !from.tabId && !from.name
     if (!to && draft.tableId && !nameless) {

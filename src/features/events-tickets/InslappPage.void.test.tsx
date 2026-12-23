@@ -60,3 +60,34 @@ describe('Insläpp: serverns svar', () => {
     expect(text.compareDocumentPosition(field) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 })
+
+describe('Insläpp: äkta kod som inte finns i gästlistan', () => {
+  async function scan(refreshFails: boolean) {
+    const list = { scanKey: KEY, counters: { sold: 1, checkedIn: 0, capacity: 40 },
+      tickets: [{ ticketId: 'TICKETAAA', typeId: 't', typeName: 'Entré', holderName: 'Bo', status: 'valid' as const }] }
+    vi.mocked(api.sendCheckIns).mockReset()
+    vi.mocked(api.getGuestList).mockReset().mockResolvedValue(list)
+    if (refreshFails) vi.mocked(api.getGuestList).mockResolvedValueOnce(list).mockRejectedValue(new TypeError('Failed to fetch'))
+    const user = userEvent.setup()
+    render(<MemoryRouter><InslappPage locationId="loc" eventId="ev" occurrenceId={`2026-12-01T18:00:00Z-gone${refreshFails}`} /></MemoryRouter>)
+    await screen.findByText('Bo')
+    const field = screen.getByRole('textbox', { name: /kod/i })
+    await user.type(field, `TICKETOLD.${await signature(KEY, 'TICKETOLD')}{Enter}`)
+    await waitFor(() => expect(api.getGuestList).toHaveBeenCalledTimes(2))
+    return field
+  }
+
+  it('refuses a ticket given to someone else when the fresh list lacks it', async () => {
+    const field = await scan(false)
+    expect(await screen.findByText('Biljetten gäller inte. Den kan ha lämnats över till någon annan.')).toBeInTheDocument()
+    expect(screen.queryByText(/uppkopplingen/)).toBeNull()
+    // Färdigt svar: fältet töms, och kameran provar inte samma kod igen.
+    await waitFor(() => expect(field).toHaveValue(''))
+  })
+
+  it('keeps the code to try again when the list could not be fetched', async () => {
+    const field = await scan(true)
+    expect(await screen.findByText(/Kontrollera uppkopplingen och försök igen/)).toBeInTheDocument()
+    expect(field).not.toHaveValue('')
+  })
+})

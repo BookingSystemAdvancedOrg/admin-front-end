@@ -145,7 +145,7 @@ export default function InslappPage({ locationId, eventId, occurrenceId }: { loc
   const ended = Date.now() > Date.parse(occurrenceEnd(occurrenceId)) + 86400000
   useLiveRefresh(() => (syncingRef.current ? true : refresh()), { enabled: !ended, everyMs: SYNC_MS })
 
-  /** false = biljetten finns inte i den sparade listan (kan provas igen). */
+  /** false = biljetten finns inte i den sparade listan och en ny gick inte att hämta (kan provas igen). */
   const admit = useCallback(async (ticketId: string, sig: string | null) => {
     const current = stateRef.current
     // Utan scan-nyckel (Booqy-support får ingen) går insläpp inte att signera.
@@ -160,8 +160,13 @@ export default function InslappPage({ locationId, eventId, occurrenceId }: { loc
     let ticket = find()
     if (!ticket) {
       // Äkta kod men okänd här: troligen köpt efter att listan hämtades.
-      await refresh()
+      const fetched = await refresh()
       ticket = find()
+      if (!ticket && fetched) {
+        // Färsk lista utan biljetten: servern utelämnar den som lämnats över. Provas inte igen.
+        setNotice({ tone: 'danger', text: 'Biljetten gäller inte. Den kan ha lämnats över till någon annan.' })
+        return true
+      }
     }
     if (!ticket) {
       setNotice({ tone: 'danger', text: 'Biljetten finns inte i den sparade gästlistan. Kontrollera uppkopplingen och försök igen.' })

@@ -47,6 +47,8 @@ let listGate: Promise<void> | null
 let postGate: Promise<void> | null
 /** Vilket POST i ordningen som går fel, och om det hann sparas innan svaret tappades. */
 let failPost: { nth: number; stored: boolean } | null
+/** Ett PUT eller DELETE på elementet som går fel, och om det hann gå fram innan svaret tappades. */
+let failWrite: { id: string; stored: boolean } | null
 
 beforeEach(() => {
   vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
@@ -58,6 +60,7 @@ beforeEach(() => {
   posts = 0
   listFails = false
   failPost = null
+  failWrite = null
   versionsGate = null
   listGate = null
   liveElements = null
@@ -83,8 +86,12 @@ beforeEach(() => {
       return saved
     }
     const id = path.split('/layout-elements/items/')[1]
+    const lost = id && method !== 'GET' && failWrite?.id === id ? failWrite : null
+    if (lost && !lost.stored) throw new api.ApiError(504, 'timeout')
     if (id && method === 'DELETE') server = server.filter((e) => e.elementId !== id)
     if (id && method === 'PUT') server = server.map((e) => (e.elementId === id ? { ...e, ...JSON.parse(String(init?.body)) } : e))
+    if (lost) throw new api.ApiError(504, 'timeout')
+    if (id && method === 'PUT') return server.find((e) => e.elementId === id)
     if (path.endsWith('/layout/versions')) {
       await versionsGate
       return { items: [{ version: 1, label: 'Version 1', isCurrent: true, elements: liveElements ?? [...server] }] }
@@ -302,5 +309,131 @@ describe('LayoutEditorPage, sparningen avbröts halvvägs', () => {
     await user.click(button('Publicera layout'))
     await screen.findAllByText(/publicera igen/)
     expect(calls.filter((c) => c.includes('/layout/publish'))).toEqual([])
+  })
+})
+
+describe('LayoutEditorPage, ångra efter en sparning som avbröts halvvägs', () => {
+  const tableEl = (id: string) => document.querySelector(`[data-sel-id="${id}"]`)!
+  const remove = (id: string) => {
+    fireEvent.pointerDown(tableEl(id), { button: 0 })
+    fireEvent.pointerUp(tableEl(id))
+    fireEvent.keyDown(window, { key: 'Delete' })
+  }
+  const moveAll = () => {
+    fireEvent.keyDown(window, { key: 'a', metaKey: true })
+    fireEvent.keyDown(window, { key: 'ArrowRight' })
+  }
+  const ready = async () => {
+    // Som editorn själv sparar borden: annars skrivs de om av varje sparning och döljer felet.
+    server = server.map((e) => (e.type === 'table' ? { ...e, height: 0.75, zone: 'Mitten' } : e))
+    open()
+    await waitFor(() => expect(button('Publicera layout')).toBeEnabled())
+  }
+  const saveFails = async () => {
+    fireEvent.click(button('Spara utkast'))
+    await screen.findAllByRole('alert')
+    await waitFor(() => expect(button('Publicera layout')).toBeEnabled())
+    failPost = null
+    failWrite = null
+  }
+  const publishNow = async () => {
+    fireEvent.click(button('Publicera layout'))
+    await waitFor(() => expect(calls.some((c) => c.endsWith('/layout/publish'))).toBe(true))
+  }
+  const spots = () => tables().map((t) => [t.x, t.z]).sort()
+
+  it('publishes the deleted table again when the owner undid the change', async () => {
+    await ready()
+    remove('t-old')
+    addTable()
+    failPost = { nth: 1, stored: false }
+    await saveFails()
+    expect(tables()).toEqual([])
+
+    fireEvent.click(button('Ångra ändringar'))
+    expect(drawnTables()).toBe(1)
+    await publishNow()
+    expect(spots()).toEqual([[4, 4]])
+    const order = writes()
+    expect(order.findLastIndex((c) => c.endsWith('/items'))).toBeLessThan(order.findIndex((c) => c.endsWith('/layout/publish')))
+  })
+
+  it('keeps the undone table through a live refresh, as an unsaved change', async () => {
+    await ready()
+    remove('t-old')
+    addTable()
+    failPost = { nth: 1, stored: false }
+    await saveFails()
+    fireEvent.click(button('Ångra ändringar'))
+    fireEvent(window, new Event('online'))
+    await act(() => new Promise<void>((r) => setTimeout(r, 0)))
+    expect(drawnTables()).toBe(1)
+    expect(button('Spara utkast')).toBeEnabled()
+    expect(screen.queryByRole('button', { name: 'Ångra ändringar' })).toBeNull()
+    fireEvent.click(button('Spara utkast'))
+    await waitFor(() => expect(button('Spara utkast')).toBeDisabled())
+    expect(spots()).toEqual([[4, 4]])
+  })
+
+  it.each([false, true])('moves the first table back when the second one failed (its answer lost: %s)', async (stored) => {
+    server.push(element({ elementId: 't-two', x: 8, z: 8, shape: 'rect', seats: 4, floorId: 'floor-s' }))
+    await ready()
+    moveAll()
+    failWrite = { id: 't-two', stored }
+    await saveFails()
+    expect(spots()).not.toEqual([[4, 4], [8, 8]])
+    fireEvent.click(button('Ångra ändringar'))
+    await publishNow()
+    expect(spots()).toEqual([[4, 4], [8, 8]])
+  })
+
+  it('restores a table whose DELETE went through without an answer', async () => {
+    await ready()
+    remove('t-old')
+    failWrite = { id: 't-old', stored: true }
+    await saveFails()
+    expect(tables()).toEqual([])
+    fireEvent.click(button('Ångra ändringar'))
+    await publishNow()
+    expect(spots()).toEqual([[4, 4]])
+  })
+
+  it('still finishes the deletion when the owner saves again instead', async () => {
+    await ready()
+    remove('t-old')
+    addTable()
+    failWrite = { id: 't-old', stored: false }
+    await saveFails()
+    expect(tables()).toHaveLength(1)
+    fireEvent.click(button('Spara utkast'))
+    await waitFor(() => expect(button('Spara utkast')).toBeDisabled())
+    expect(tables().map((t) => t.elementId)).toEqual(['new-1'])
+  })
+})
+
+describe('LayoutEditorPage, medan utkastet sparas', () => {
+  it('takes no edits, so none can vanish when the save lands', async () => {
+    let release = () => {}
+    open()
+    await waitFor(() => expect(button('Publicera layout')).toBeEnabled())
+    addTable()
+    postGate = new Promise((r) => (release = r))
+    fireEvent.click(button('Spara utkast'))
+    await screen.findByRole('button', { name: 'Sparar…' })
+    expect(screen.getAllByRole('button', { name: /^Fyrkant/ })[0]).toBeDisabled()
+    expect(button('Ångra')).toBeDisabled()
+    expect(screen.getByTitle(/^Lägg till våning/)).toBeDisabled()
+    // Kortkommandon går förbi knapparna.
+    fireEvent.keyDown(window, { key: 't' })
+    fireEvent.keyDown(window, { key: 'Delete' })
+    fireEvent.keyDown(window, { key: 'z', metaKey: true })
+    expect(drawnTables()).toBe(2)
+    release()
+    await waitFor(() => expect(button('Spara utkast')).toBeDisabled())
+    await waitFor(() => expect(screen.getAllByRole('button', { name: /^Fyrkant/ })[0]).toBeEnabled())
+    expect(drawnTables()).toBe(2)
+    expect(tables()).toHaveLength(2)
+    addTable()
+    expect(drawnTables()).toBe(3)
   })
 })

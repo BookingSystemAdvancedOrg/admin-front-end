@@ -462,6 +462,21 @@ describe('saveLayout', () => {
     })
   })
 
+  it('points what still stands on a recreated floor to its new id', async () => {
+    // Våningen togs bort i en avbruten sparning; bordet på den hann inte tas bort.
+    const table = element({ elementId: 't1', type: 'table', floorId: 'gone' })
+    const [upper] = toFloors([element({ elementId: 'gone', type: 'floor', name: 'Över', level: 0 }), table])
+    mockedApiFetch
+      .mockResolvedValueOnce({ items: [table] })
+      .mockResolvedValueOnce(element({ elementId: 'server-floor', type: 'floor' }))
+      .mockResolvedValueOnce({ ...table, floorId: 'server-floor' })
+      .mockResolvedValueOnce({ items: [] })
+    await saveLayout('loc-1', [upper], [table])
+    const [path, init] = mockedApiFetch.mock.calls[2]
+    expect([init?.method, path]).toEqual(['PUT', '/locations/loc-1/layout-elements/items/t1'])
+    expect(JSON.parse(String(init?.body))).toMatchObject({ floorId: 'server-floor' })
+  })
+
   it('never retries flat on a 400: the error surfaces and nothing else is deleted', async () => {
     mockedApiFetch
       .mockResolvedValueOnce({ items: [] })

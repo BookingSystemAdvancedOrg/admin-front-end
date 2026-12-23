@@ -100,6 +100,7 @@ export function DishModal({
   onSave,
   onCancel,
   latest = null,
+  canUploadImage = true,
 }: {
   title: string
   initial: Dish | null
@@ -117,6 +118,8 @@ export function DishModal({
    * ändrat den under tiden: fälten får en rad med det nya värdet, ditt står kvar.
    */
   latest?: Dish | null
+  /** Bara ägaren får ladda upp en ny bild. */
+  canUploadImage?: boolean
 }) {
   const dialogRef = useModalFocus()
   const support = useSupport() !== null
@@ -290,6 +293,7 @@ export function DishModal({
         <h2>{title}</h2>
 
         <DishImageField
+          canUpload={canUploadImage}
           name={name}
           initialImage={initial?.image ?? null}
           hadStoredKey={Boolean(initial?.imageKey)}

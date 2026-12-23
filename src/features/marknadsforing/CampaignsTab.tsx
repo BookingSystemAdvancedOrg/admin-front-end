@@ -16,6 +16,7 @@ import {
   audienceSize,
   audienceText,
   cancelCampaign,
+  pausedText,
   createCampaign,
   deleteCampaign,
   discountErrors,
@@ -499,6 +500,7 @@ export function CampaignsTab({ onOpen, support = false }: { onOpen: (tab: TabId)
                         <span className={`status-badge ${CAMPAIGN_STATUS_CLASS[c.status]}`}>{CAMPAIGN_STATUS_LABEL[c.status]}</span>
                         {c.status === 'scheduled' && <div className="cell-muted">{formatDateTime(c.scheduledAt)}</div>}
                         {c.status === 'sent' && <div className="cell-muted">{formatDateTime(c.sentAt ?? c.finishedAt)}</div>}
+                        {c.status === 'paused' && <div className="cell-muted mk-paused">{pausedText(c.pausedReason)}</div>}
                       </td>
                       <td>
                         <Num>{sent}</Num>
@@ -549,7 +551,7 @@ export function CampaignsTab({ onOpen, support = false }: { onOpen: (tab: TabId)
                         {!support && c.status === 'paused_limit' && (
                           <button type="button" className="link-action" disabled={isBusy('resume')} onClick={() => void act(c, 'resume')}>Fortsätt</button>
                         )}
-                        {(c.status === 'scheduled' || c.status === 'sending' || c.status === 'paused_limit') && (
+                        {(c.status === 'scheduled' || c.status === 'sending' || c.status === 'paused_limit' || c.status === 'paused') && (
                           <button type="button" className="link-action danger" disabled={isBusy('cancel')} onClick={() => void act(c, 'cancel')}>Stoppa utskicket</button>
                         )}
                       </RowActions></td>

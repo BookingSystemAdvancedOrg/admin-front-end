@@ -82,6 +82,8 @@ interface OverviewData {
   forLocation: string | null
   /** Felet när dagens bokningar eller Kom igång inte gick att hämta (errorText avgör vem som gör något). */
   errors: { today?: unknown; setup?: unknown }
+  /** Anropen som misslyckades (till skillnad från null för det som inte ingår). */
+  failed: FetchedKey[]
   /** Kom igång från servern (alla platser); null = inte ägare eller kunde inte hämtas. */
   setup: SetupChecklist | null
   /** Dagens bokningar (alla statusar); null = kunde inte hämtas. */
@@ -96,9 +98,23 @@ interface OverviewData {
   print: PrintStatus | null
 }
 
+type FetchedKey = 'setup' | 'today' | 'orders' | 'ordersLastWeek' | 'catering' | 'print'
+
+/** En tyst omhämtning som delvis misslyckas behåller det som redan syns. */
+function keepKnown(prev: OverviewData, next: OverviewData): OverviewData {
+  const merged: OverviewData = { ...next, errors: { ...next.errors } }
+  for (const key of next.failed) {
+    if (prev[key] === null) continue
+    Object.assign(merged, { [key]: prev[key] })
+    if (key === 'today' || key === 'setup') delete merged.errors[key]
+  }
+  return merged
+}
+
 const EMPTY: OverviewData = {
   forLocation: null,
   errors: {},
+  failed: [],
   setup: null,
   today: null,
   orders: null,
@@ -189,6 +205,9 @@ export default function OversiktPage() {
       return {
         forLocation: locationId,
         errors: { today: today.error, setup: setup.error },
+        failed: Object.entries({ setup, today, orders, ordersLastWeek: lastWeek, catering, print })
+          .filter(([, result]) => 'error' in result)
+          .map(([key]) => key as FetchedKey),
         setup: setup.value,
         today: today.value,
         orders: orders.value ? orders.value.orders : null,
@@ -230,7 +249,13 @@ export default function OversiktPage() {
   useLiveRefresh(async () => {
     if (!locationId) return
     const d = await fetchOverview(locationId)
-    setFetched((prev) => (prev.forLocation === d.forLocation && !sameData(prev, d) ? d : prev))
+    setFetched((prev) => {
+      if (prev.forLocation !== d.forLocation) return prev
+      const next = keepKnown(prev, d)
+      return sameData(prev, next) ? prev : next
+    })
+    // false = längre väntan till nästa försök.
+    return d.failed.length === 0
   }, { enabled: Boolean(locationId) && !loading && !sample })
 
   const timezone = location?.timezone ?? null

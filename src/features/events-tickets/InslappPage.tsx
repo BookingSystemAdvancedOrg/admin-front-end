@@ -83,12 +83,23 @@ export default function InslappPage({ locationId, eventId, occurrenceId }: { loc
       const already = results.filter((r) => r.status === 'already')
       for (const r of already) {
         const item = batch.find((c) => c.clientId === r.clientId)
-        if (item && current.local[item.ticketId] !== r.at) {
+        // Serverns tid saknar millisekunder: jämför på sekunden, så ett eget omförsök inte varnar.
+        if (item && Math.floor(Date.parse(current.local[item.ticketId] ?? '') / 1000) !== Math.floor(Date.parse(r.at ?? '') / 1000)) {
           setNotice({ tone: 'warning', text: `Redan insläppt ${time(r.at)}${r.by ? ` av ${r.by}` : ''}.` })
         }
       }
       const latest = stateRef.current ?? current
-      await update({ ...latest, queue: latest.queue.filter((c) => !sent.has(c.clientId)) })
+      // Återbetald, överlåten eller falsk biljett: den är inte insläppt, stoppa gästen.
+      const local = { ...latest.local }
+      const stopped: string[] = []
+      for (const r of results) {
+        const item = r.status === 'void' || r.status === 'invalid' ? batch.find((c) => c.clientId === r.clientId) : undefined
+        if (!item) continue
+        delete local[item.ticketId]
+        stopped.push(latest.list?.tickets.find((t) => t.ticketId === item.ticketId)?.holderName || 'okänd gäst')
+      }
+      if (stopped.length) setNotice({ tone: 'danger', text: `Biljetten gäller inte, stoppa gästen: ${stopped.join(', ')}.` })
+      await update({ ...latest, local, queue: latest.queue.filter((c) => !sent.has(c.clientId)) })
       await refresh()
       const done = stateRef.current
       const ended = done?.list && done.queue.length === 0 && Date.now() > Date.parse(occurrenceEnd(occurrenceId)) + 86400000

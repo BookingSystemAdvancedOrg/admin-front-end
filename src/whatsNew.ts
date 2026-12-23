@@ -217,6 +217,7 @@ export const WHATS_NEW: WhatsNewEntry[] = [
   { n: 211, text: 'Cateringkalkyl BankID' },
   { n: 212, text: 'Nytt biträdesavtal' },
   { n: 213, text: 'Insläpp och återbetalningar' },
+  { n: 214, text: 'Offlinenotis, insläpp och kampanjer' },
 ]
 
 declare const __WHATS_NEW_N__: number | undefined

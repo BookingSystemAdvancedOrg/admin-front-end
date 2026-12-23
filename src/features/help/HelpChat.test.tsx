@@ -71,7 +71,8 @@ describe('HelpChat', () => {
     await openPanel(user)
     await user.type(screen.getByRole('textbox', { name: 'Din fråga' }), 'Hur många gäster har vi haft idag?{Enter}')
     await waitFor(() => expect(screen.getByRole('list', { name: 'Samtal' })).toHaveTextContent(/Idag har ni \d+ gäster i bokningarna/))
-    expect(screen.getByTestId('where')).toHaveTextContent('/statistik')
+    // The answer is printed before the page changes.
+    await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent('/statistik'))
     await waitFor(() => expect(document.querySelector('[data-help="kpi:gaster-idag"]')).toHaveClass('help-spotlight'))
     // Panelen står kvar och sidan lämnas där den är.
     expect(screen.getByRole('dialog', { name: 'Hjälpassistenten' })).toBeInTheDocument()

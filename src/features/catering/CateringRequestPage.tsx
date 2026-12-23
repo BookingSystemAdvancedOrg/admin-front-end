@@ -216,7 +216,14 @@ function OwnerCateringRequestPage() {
   const [menuError, setMenuError] = useState<string | null>(null)
   const [menuTry, setMenuTry] = useState(0)
 
-  const load = useCallback(async (isActive: () => boolean = () => true) => {
+  const requestRef = useRef(request)
+  const offerRef = useRef(offer)
+  useEffect(() => {
+    requestRef.current = request
+    offerRef.current = offer
+  })
+  /** `keepDraft`: en offert du har ändrat i står kvar (efter ett misslyckat sparande). */
+  const load = useCallback(async (isActive: () => boolean = () => true, keepDraft = false) => {
     try {
       const startedAt = Date.now()
       const r = await getRequest(locationId, requestId)
@@ -224,9 +231,14 @@ function OwnerCateringRequestPage() {
       // Nekad, offert skickad eller granskad: raden i larmrutan går bort direkt
       // (inte en rad som larmade medan hämtningen pågick).
       settleCatering(locationId, [r], startedAt)
+      const prev = requestRef.current
+      const draft = offerRef.current
+      const clean = !prev || !draft || sameData(draft, offerFromRequest(prev))
       setRequest(r)
-      setOffer(offerFromRequest(r))
-      setOfferBase(r)
+      if (!keepDraft || clean) {
+        setOffer(offerFromRequest(r))
+        setOfferBase(r)
+      }
       setLoadError(null)
     } catch (err) {
       if (isActive()) setLoadError(errorText(err, 'Förfrågan kunde inte visas.'))
@@ -244,12 +256,6 @@ function OwnerCateringRequestPage() {
   // Levande: kundens svar, signeringar och ändringar från en kollega syns av sig
   // själva. Offerten du håller på med skrivs inte över: bara en orörd offert
   // följer med; annars visas en rad om att den ändrats på annat håll.
-  const requestRef = useRef(request)
-  const offerRef = useRef(offer)
-  useEffect(() => {
-    requestRef.current = request
-    offerRef.current = offer
-  })
   useLiveRefresh(async () => {
     const startedAt = Date.now()
     const r = await getRequest(locationId, requestId)
@@ -290,7 +296,7 @@ function OwnerCateringRequestPage() {
       setRequest(r)
       setOffer(offerFromRequest(r))
       setOfferBase(r)
-    } else void load()
+    } else void load(undefined, true)
   }, [load, locationId])
 
   async function openDocument(docId: 'offer' | 'signed' | 'signature') {
@@ -314,7 +320,7 @@ function OwnerCateringRequestPage() {
     } catch (err) {
       setSendError(errorText(err, 'Offerten skickades inte.'))
     } finally {
-      await load()
+      await load(undefined, true)
       setBusy(false)
     }
   }
@@ -336,7 +342,7 @@ function OwnerCateringRequestPage() {
       // Ett fel i ett fält: behåll det som skrivits, markera fältet och ge det fokus.
       onField = focusErrorField(err, OFFER_FIELD_IDS)
     } finally {
-      if (!onField) await load()
+      if (!onField) await load(undefined, !ok)
       setBusy(false)
       if (ok) onOk?.(result as T)
     }
@@ -385,7 +391,7 @@ function OwnerCateringRequestPage() {
         <AdminTopbar title="Catering" />
         <main className="admin-main">
           <div className="back-row"><BackButton to="/catering">Tillbaka till förfrågningarna</BackButton></div>
-          <ErrorNote text={loadError} onRetry={() => { setLoadError(null); void load() }} />
+          <ErrorNote text={loadError} onRetry={() => { setLoadError(null); void load(undefined, true) }} />
         </main>
       </>
     )

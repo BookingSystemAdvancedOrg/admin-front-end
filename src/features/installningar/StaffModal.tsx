@@ -1,5 +1,5 @@
 import { errorText, focusErrorField } from '../../shared/errors'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import type { CognitoGroup, User } from './usersApi'
 import {
@@ -20,6 +20,8 @@ import { personSource, togglePerson } from '../../shared/access'
 import type { StaffAccessConfig, StaffAccessPerson } from '../../shared/access'
 import type { Tenant } from '../../shared/tenant'
 import { useDirtyForm } from '../../shared/dirtyForm'
+import { useConfirm } from '../../shared/ConfirmDialog'
+import { useModalFocus } from '../../shared/useModalFocus'
 import './staffModal.css'
 
 export interface StaffFormValues {
@@ -70,6 +72,7 @@ export function StaffModal({
   onSave: (values: StaffFormValues) => Promise<void>
   onCancel: () => void
 }) {
+  const dialogRef = useModalFocus()
   const [name, setName] = useState(initial?.name ?? '')
   const [email, setEmail] = useState(initial?.email ?? '')
   const [phone, setPhone] = useState(initial?.phone ?? '')
@@ -94,14 +97,6 @@ export function StaffModal({
   const draftConfig = access ? { defaults: access.defaults, users: { ...access.users, [personSub]: person } } : null
   const accessChanged =
     person.add.join() !== savedPerson.add.join() || person.remove.join() !== savedPerson.remove.join()
-
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onCancel()
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [onCancel])
 
   // Bara roller caller får sätta (plus den nuvarande, så den syns).
   const selectableGroups = ALL_GROUPS.filter(
@@ -131,6 +126,26 @@ export function StaffModal({
     opened,
   )
 
+  // Ändrat något? Då frågar Escape och ett klick utanför först (som i rätternas dialog).
+  const [confirmEl, ask] = useConfirm()
+  const closeRef = useRef<() => void>(() => {})
+  closeRef.current = () => {
+    if (!dirty) {
+      onCancel()
+      return
+    }
+    void ask({ title: 'Släng ändringarna?', confirmLabel: 'Släng', cancelLabel: 'Fortsätt redigera', danger: true }).then(
+      (ok) => ok && onCancel(),
+    )
+  }
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') closeRef.current()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
+
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (busy || !valid || !dirty) return
@@ -156,10 +171,11 @@ export function StaffModal({
   }
 
   return (
+    <>
     <ModalOverlay
-      onPointerDown={(e) => e.target === e.currentTarget && onCancel()}
+      onPointerDown={(e) => e.target === e.currentTarget && closeRef.current()}
     >
-      <div className="modal" role="dialog" aria-modal="true" aria-label={title}>
+      <div ref={dialogRef} className="modal" role="dialog" aria-modal="true" aria-label={title}>
         <h2>{title}</h2>
         <form className="staff-form" onSubmit={handleSubmit}>
           <div className="form-field">
@@ -274,6 +290,8 @@ export function StaffModal({
         </form>
       </div>
     </ModalOverlay>
+    {confirmEl}
+    </>
   )
 }
 

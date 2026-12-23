@@ -11,7 +11,9 @@ import type * as Bookings from '../../bokningar/bookingsApi'
 import { mockOpen, resetMockStore } from './tableOrderMock'
 
 const h = vi.hoisted(() => ({ real: null as unknown as typeof Api, phone: false, features: null as Record<string, boolean> | null }))
-const { openTab, addItems, getReservation } = vi.hoisted(() => ({ openTab: vi.fn(), addItems: vi.fn(), getReservation: vi.fn() }))
+const { openTab, addItems, getReservation, listTabsSpy } = vi.hoisted(() => ({
+  openTab: vi.fn(), addItems: vi.fn(), getReservation: vi.fn(), listTabsSpy: vi.fn(),
+}))
 const realBookings = vi.hoisted(() => ({ get: null as unknown as typeof Bookings.getReservation }))
 
 vi.mock('../../bokningar/bookingsApi', async (orig) => {
@@ -25,6 +27,7 @@ vi.mock('./tableOrderApi', async (orig) => {
   h.real = mod
   return {
     ...mod,
+    listTabs: (...a: Parameters<typeof mod.listTabs>) => listTabsSpy(...a),
     openTab: (...a: Parameters<typeof mod.openTab>) => openTab(...a),
     addItems: (...a: Parameters<typeof mod.addItems>) => addItems(...a),
   }
@@ -81,6 +84,8 @@ beforeEach(() => {
   localStorage.clear()
   openTab.mockReset()
   addItems.mockReset()
+  listTabsSpy.mockReset()
+  listTabsSpy.mockImplementation((...a: Parameters<typeof h.real.listTabs>) => h.real.listTabs(...a))
   openTab.mockImplementation((...a: Parameters<typeof h.real.openTab>) => h.real.openTab(...a))
   addItems.mockImplementation((...a: Parameters<typeof h.real.addItems>) => h.real.addItems(...a))
 })
@@ -431,5 +436,89 @@ describe('TakeOrderPage', () => {
     await user.click(within(summary()).getByRole('button', { name: /^Skicka/ }))
     expect(openTab.mock.calls[0][1]).toMatchObject({ tableId: 'mock-t1' })
     expect(openTab.mock.calls[0][1].reservationId).toBeUndefined()
+  })
+})
+
+describe('an unanswered send survives leaving the page', () => {
+  it('sends again with the same requestId after unmount and restore', async () => {
+    const user = userEvent.setup()
+    openTab.mockRejectedValueOnce(new NetworkError())
+    const first = renderAt('/bestallningar/bord/ny?bord=mock-t4&bokning=mockres8')
+    await user.click(await screen.findByRole('button', { name: /^Cola, / }))
+    await user.click(within(summary()).getByRole('button', { name: /^Skicka/ }))
+    await screen.findByText(/Vi når inte Booqy just nu/)
+    first.unmount()
+    renderAt('/bestallningar/bord/ny')
+    await user.click(await screen.findByRole('button', { name: /Fortsätt där du var/ }))
+    await user.click(await within(summary()).findByRole('button', { name: /^Försök igen/ }))
+    await waitFor(() => expect(openTab).toHaveBeenCalledTimes(2))
+    expect(openTab.mock.calls[1][1].requestId).toBe(openTab.mock.calls[0][1].requestId)
+  })
+
+  it('forgets the requestId after a definite answer', async () => {
+    const user = userEvent.setup()
+    openTab.mockRejectedValueOnce(new ApiError(400, 'invalid_request', { code: 'invalid_request', fromServer: true }))
+    const first = renderAt('/bestallningar/bord/ny?bord=mock-t4&bokning=mockres8')
+    await user.click(await screen.findByRole('button', { name: /^Cola, / }))
+    await user.click(within(summary()).getByRole('button', { name: /^Skicka/ }))
+    await waitFor(() => expect(openTab).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(Object.values(localStorage).join('')).not.toContain('requestId'))
+    first.unmount()
+  })
+
+  // Walk-up tables: the server takes the order without a seated guest and the tab has no name.
+  describe('without bookings, when the lost send did arrive', () => {
+    const nameless = <T extends { guestName?: string | null; reservationId?: string | null }>(tab: T) =>
+      ({ ...tab, guestName: null, reservationId: null })
+
+    async function sendAndLoseTheAnswer(user: ReturnType<typeof userEvent.setup>) {
+      h.features = { ordering: true }
+      // The mock only takes orders for seated guests: store it for one, then hide the guest.
+      const stored = (body: Parameters<typeof h.real.openTab>[1]) =>
+        h.real.openTab('loc-1', { ...body, reservationId: 'mockres8' })
+      openTab.mockImplementation(async (_loc: string, body: Parameters<typeof h.real.openTab>[1]) => {
+        const res = await stored(body)
+        return { ...res, tab: nameless(res.tab) }
+      })
+      openTab.mockImplementationOnce(async (_loc: string, body: Parameters<typeof h.real.openTab>[1]) => {
+        await stored(body)
+        throw new NetworkError()
+      })
+      listTabsSpy.mockImplementation(async (...a: Parameters<typeof h.real.listTabs>) => {
+        const res = await h.real.listTabs(...a)
+        if ('unchanged' in res) return res
+        return { ...res, tabs: res.tabs.map(nameless), tables: res.tables.map((t) => ({ ...t, guest: null })) }
+      })
+      const view = renderAt('/bestallningar/bord/ny?bord=mock-t4')
+      await user.click(await screen.findByRole('button', { name: /^Cola, / }))
+      await user.click(within(summary()).getByRole('button', { name: /^Skicka/ }))
+      await screen.findByText(/Vi når inte Booqy just nu/)
+      return view
+    }
+
+    async function retrySends(user: ReturnType<typeof userEvent.setup>) {
+      await within(summary()).findByText(/Redan skickat/)
+      await user.click(within(summary()).getByRole('button', { name: /^Försök igen/ }))
+      await waitFor(() => expect(openTab).toHaveBeenCalledTimes(2))
+      expect(openTab.mock.calls[1][1].requestId).toBe(openTab.mock.calls[0][1].requestId)
+      expect(addItems).not.toHaveBeenCalled()
+      await waitFor(() => expect(screen.getByTestId('where').textContent).toMatch(/lagg-till$/))
+    }
+
+    it('restoring the draft sends the same request again, never a second ticket', async () => {
+      const user = userEvent.setup()
+      const first = await sendAndLoseTheAnswer(user)
+      first.unmount()
+      renderAt('/bestallningar/bord/ny')
+      await user.click(await screen.findByRole('button', { name: /Fortsätt där du var/ }))
+      await retrySends(user)
+    })
+
+    it('staying on the page while the new order shows up keeps the same request', async () => {
+      const user = userEvent.setup()
+      await sendAndLoseTheAnswer(user)
+      window.dispatchEvent(new Event('focus'))
+      await retrySends(user)
+    })
   })
 })

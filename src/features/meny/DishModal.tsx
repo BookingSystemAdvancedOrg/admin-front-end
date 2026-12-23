@@ -21,6 +21,7 @@ import { normalizeServing, periodsValid, servingLabel } from './serving'
 import type { ServingPeriod } from './serving'
 import { Slot } from '../../shared/slots'
 import { useSupport } from '../../shared/support'
+import { useModalFocus } from '../../shared/useModalFocus'
 import ModalOverlay from '../../shared/ModalOverlay'
 import { DishImageField } from './DishImageField'
 import type { DishImageValue } from './DishImageField'
@@ -117,6 +118,7 @@ export function DishModal({
    */
   latest?: Dish | null
 }) {
+  const dialogRef = useModalFocus()
   const support = useSupport() !== null
   const [name, setName] = useState(initial?.name ?? '')
   const [description, setDescription] = useState(initial?.description ?? '')
@@ -284,7 +286,7 @@ export function DishModal({
     <ModalOverlay
       onPointerDown={(e) => e.target === e.currentTarget && closeRef.current()}
     >
-      <div className="modal meny-dish-modal" role="dialog" aria-modal="true" aria-label={title}>
+      <div ref={dialogRef} className="modal meny-dish-modal" role="dialog" aria-modal="true" aria-label={title}>
         <h2>{title}</h2>
 
         <DishImageField

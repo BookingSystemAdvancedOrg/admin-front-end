@@ -5,11 +5,14 @@ import { ErrorNote } from '../../shared/ErrorNote'
 import { ERRORS, TICKET_LABEL, getGuestList, newId, sendCheckIns, type CheckIn, type Ticket } from './api'
 import { clearScan, loadScan, parseCode, saveScan, signature, type ScanState } from './scanStore'
 import { BackButton } from '../../shared/BackButton'
+import { useLiveRefresh } from '../../shared/live'
 
 interface Detector { detect: (source: HTMLVideoElement) => Promise<{ rawValue: string }[]> }
 type DetectorCtor = new (opts: { formats: string[] }) => Detector
 
 const SYNC_MS = 15000
+/** Så länge ignorerar kameran en kod som inte fanns i listan, innan den provas igen. */
+const RESCAN_MS = 3000
 
 function time(iso?: string): string {
   return iso ? new Date(iso).toLocaleTimeString('sv-SE', { hour: '2-digit', minute: '2-digit' }) : ''
@@ -36,6 +39,9 @@ export default function InslappPage({ locationId, eventId, occurrenceId }: { loc
   /** Senaste sync, för att skicka det som köades under en pågående sändning direkt efteråt. */
   const syncRef = useRef<() => Promise<void>>(async () => {})
   const videoRef = useRef<HTMLVideoElement | null>(null)
+  /** Gästlistans hämtningar i ordning: ett äldre svar skriver aldrig över ett nyare. */
+  const asked = useRef(0)
+  const applied = useRef(0)
 
   const update = useCallback(async (next: ScanState) => {
     stateRef.current = next
@@ -43,6 +49,7 @@ export default function InslappPage({ locationId, eventId, occurrenceId }: { loc
     await saveScan(occurrenceId, next)
   }, [occurrenceId])
 
+  /** false = listan kunde inte hämtas. */
   const refresh = useCallback(async () => {
     const saved = stateRef.current ?? await loadScan(occurrenceId)
     if (!stateRef.current) {
@@ -50,12 +57,17 @@ export default function InslappPage({ locationId, eventId, occurrenceId }: { loc
       setState(saved)
     }
     try {
+      const mine = ++asked.current
       const list = await getGuestList(locationId, eventId, occurrenceId)
+      if (mine < applied.current) return true
+      applied.current = mine
       // Insläpp som gjordes medan listan hämtades ligger i stateRef, inte i `saved`.
       await update({ ...(stateRef.current ?? saved), list })
       setLoadError(null)
+      return true
     } catch (err) {
       if (!stateRef.current?.list) setLoadError(errorText(err, 'Gästlistan kunde inte visas.', ERRORS))
+      return false
     }
   }, [eventId, locationId, occurrenceId, update])
 
@@ -111,36 +123,54 @@ export default function InslappPage({ locationId, eventId, occurrenceId }: { loc
     }
   }, [refresh, sync])
 
+  // Biljetter köps, återbetalas och släpps in vid en annan dörr medan sidan är öppen.
+  // Städat efter evenemanget hämtas inget mer (det skulle spara listan igen).
+  const ended = Date.now() > Date.parse(occurrenceEnd(occurrenceId)) + 86400000
+  useLiveRefresh(() => (syncingRef.current ? true : refresh()), { enabled: !ended, everyMs: SYNC_MS })
+
+  /** false = biljetten finns inte i den sparade listan (kan provas igen). */
   const admit = useCallback(async (ticketId: string, sig: string | null) => {
     const current = stateRef.current
     // Utan scan-nyckel (Booqy-support får ingen) går insläpp inte att signera.
-    if (!current?.list?.scanKey) return
-    const ticket = current.list.tickets.find((t) => t.ticketId === ticketId)
-    const realSig = sig ?? await signature(current.list.scanKey, ticketId)
-    if (!ticket || realSig !== await signature(current.list.scanKey, ticketId)) {
+    if (!current?.list?.scanKey) return true
+    const expected = await signature(current.list.scanKey, ticketId)
+    const realSig = sig ?? expected
+    if (realSig !== expected) {
       setNotice({ tone: 'danger', text: 'Biljetten gäller inte för det här tillfället.' })
-      return
+      return true
+    }
+    const find = () => stateRef.current?.list?.tickets.find((t) => t.ticketId === ticketId)
+    let ticket = find()
+    if (!ticket) {
+      // Äkta kod men okänd här: troligen köpt efter att listan hämtades.
+      await refresh()
+      ticket = find()
+    }
+    if (!ticket) {
+      setNotice({ tone: 'danger', text: 'Biljetten finns inte i den sparade gästlistan. Kontrollera uppkopplingen och försök igen.' })
+      return false
     }
     if (ticket.status !== 'valid' || current.local[ticketId]) {
       const at = current.local[ticketId] ?? ticket.checkedInAt
       setNotice(ticket.status === 'checked_in' || current.local[ticketId]
         ? { tone: 'warning', text: `Redan insläppt ${time(at)}.` }
         : { tone: 'danger', text: `Biljetten gäller inte (${TICKET_LABEL[ticket.status].toLowerCase()}).` })
-      return
+      return true
     }
     // Efter väntan på signaturen: utgå från det senaste läget, så ett annat insläpp
     // eller en uppdaterad gästlista under tiden inte skrivs över.
     const now = stateRef.current ?? current
     if (now.local[ticketId]) {
       setNotice({ tone: 'warning', text: `Redan insläppt ${time(now.local[ticketId])}.` })
-      return
+      return true
     }
     const at = new Date().toISOString()
     const item: CheckIn = { ticketId, sig: realSig, at, clientId: newId() }
     await update({ ...now, queue: [...now.queue, item], local: { ...now.local, [ticketId]: at } })
     setNotice({ tone: 'success', text: `Välkommen, ${ticket.holderName || 'gäst'}! ${ticket.typeName}` })
     void sync()
-  }, [sync, update])
+    return true
+  }, [refresh, sync, update])
 
   async function submitCode(e: React.FormEvent) {
     e.preventDefault()
@@ -149,8 +179,8 @@ export default function InslappPage({ locationId, eventId, occurrenceId }: { loc
       setNotice({ tone: 'danger', text: 'Koden känns inte igen. Skriv av hela koden under QR-koden.' })
       return
     }
-    await admit(parsed.ticketId, parsed.sig)
-    setCode('')
+    // Koden står kvar om biljetten inte fanns i listan, så den kan provas igen.
+    if (await admit(parsed.ticketId, parsed.sig)) setCode('')
   }
 
   useEffect(() => {
@@ -179,7 +209,9 @@ export default function InslappPage({ locationId, eventId, occurrenceId }: { loc
           const parsed = raw && raw !== last ? parseCode(raw) : null
           if (parsed) {
             last = raw
-            await admit(parsed.ticketId, parsed.sig)
+            if (!(await admit(parsed.ticketId, parsed.sig))) {
+              window.setTimeout(() => { if (last === raw) last = '' }, RESCAN_MS)
+            }
           }
         } catch {
           // en bild som inte gick att läsa: nästa

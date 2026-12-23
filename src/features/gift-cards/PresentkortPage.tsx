@@ -33,6 +33,7 @@ import { PlanLocked } from '../../shared/PlanLocked'
 import { SkelCard } from '../../shared/Skeleton'
 import { SaveBar } from '../../shared/SaveBar'
 import { useDirtyForm } from '../../shared/dirtyForm'
+import { fetchAll } from '../../shared/fetchAll'
 import './presentkort.css'
 
 /**
@@ -60,15 +61,26 @@ export default function PresentkortPage() {
   )
 }
 
+/** Fler än en sida: hela listan hämtas om mer sällan (varje sida läser allt på servern). */
+const BIG_LIST = 50
+const BIG_LIST_MS = 60_000
+
+/** Alla kort (eller alla träffar), inte bara första sidan. Skulden står på första svaret. */
+const allCards = async (term?: string) => {
+  const { items, capped, first } = await fetchAll<Listing, GiftCard>((c) => listCards(undefined, c, term), (r) => r.cards)
+  return { cards: items, capped, liabilityOre: first.liabilityOre }
+}
+type AllCards = Awaited<ReturnType<typeof allCards>>
+
 function GiftCards({ owner }: { owner: boolean }) {
-  const [listing, setListing] = useState<Listing | null>(null)
+  const [listing, setListing] = useState<AllCards | null>(null)
   const [search, setSearch] = useState('')
   const [openId, setOpenId] = useState<string | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
 
   const load = useCallback(async () => {
     try {
-      setListing(await listCards())
+      setListing(await allCards())
       setLoadError(null)
     } catch (err) {
       setLoadError(errorText(err, 'Presentkorten kunde inte visas.', ERRORS))
@@ -78,14 +90,14 @@ function GiftCards({ owner }: { owner: boolean }) {
   useEffect(() => { void load() }, [load])
   // Sökningen görs av servern (alla kort, inte bara första sidan); senaste sökningen vinner.
   const term = searchText(search)
-  const [found, setFound] = useState<{ term: string; cards: GiftCard[] } | null>(null)
+  const [found, setFound] = useState<(AllCards & { term: string }) | null>(null)
   const [searchError, setSearchError] = useState<string | null>(null)
   const latest = useRef('')
   const runSearch = useCallback(async (t: string) => {
     latest.current = t
     try {
-      const res = await listCards(undefined, null, t)
-      if (latest.current === t) { setFound({ term: t, cards: res.cards }); setSearchError(null) }
+      const res = await allCards(t)
+      if (latest.current === t) { setFound({ term: t, ...res }); setSearchError(null) }
     } catch (err) {
       if (latest.current === t) setSearchError(errorText(err, 'Sökningen misslyckades.', ERRORS))
     }
@@ -97,9 +109,9 @@ function GiftCards({ owner }: { owner: boolean }) {
   }, [term, runSearch])
   // Levande: kort som säljs eller löses in på en annan plats syns av sig själva.
   useLiveRefresh(async () => {
-    setListing(await listCards())
+    setListing(await allCards())
     if (latest.current) await runSearch(latest.current)
-  })
+  }, { everyMs: (listing?.cards.length ?? 0) > BIG_LIST ? BIG_LIST_MS : undefined })
 
   const searching = term !== ''
   const searchDone = searching && found?.term === term
@@ -109,7 +121,7 @@ function GiftCards({ owner }: { owner: boolean }) {
       <div className="presentkort-tiles">
         <StatTile label="Presentkortsskuld" value={listing ? kr(listing.liabilityOre) : '-'} loading={!listing}
           index={0} />
-        <StatTile label="Aktiva kort" value={listing ? String(listing.cards.filter((c) => c.status === 'active').length) : '-'}
+        <StatTile label="Aktiva kort" value={listing ? `${listing.cards.filter((c) => c.status === 'active').length}${listing.capped ? '+' : ''}` : '-'}
           loading={!listing} index={1} />
       </div>
       {owner && <SettingsCard />}
@@ -141,6 +153,9 @@ function GiftCards({ owner }: { owner: boolean }) {
               </tbody>
             </table>
           </div>
+        ) : null}
+        {(searching ? searchDone && found.capped : listing?.capped) ? (
+          <p className="cell-muted">Visar de {cards.length.toLocaleString('sv-SE')} senaste korten. Sök på kod, namn eller e-post för att hitta äldre.</p>
         ) : null}
       </Card>
       {openId ? <CardModal cardId={openId} owner={owner} onClose={() => setOpenId(null)} onChanged={() => void load()} /> : null}
@@ -174,11 +189,12 @@ function CardModal({ cardId, owner, onClose, onChanged }: { cardId: string; owne
     try {
       await fn()
       toast(ok, { tone: 'success' })
-      await load()
-      onChanged()
     } catch (err) {
       toast(errorText(err, 'Ändringen av presentkortet gick inte.', ERRORS), { tone: 'danger' })
     } finally {
+      // Även efter ett fel: kortet kan redan vara makulerat fast pengarna inte gick iväg.
+      await load()
+      onChanged()
       setBusy(null)
     }
   }
@@ -203,6 +219,17 @@ function CardModal({ cardId, owner, onClose, onChanged }: { cardId: string; owne
               </li>
             ))}
           </ul>
+          {owner && card.status === 'void' && card.refundPending ? (
+            <div className="presentkort-confirm">
+              <p role="status">Kortet är makulerat, men pengarna har inte nått köparen.</p>
+              <Bar variant="action" label="Återbetalningen">
+                <Button variant="primary" busy={busy === 'retry'}
+                  onClick={() => void run('retry', () => refundCard(card.cardId, 'Nytt försök att återbetala'), 'Återbetalningen är skickad till köparen.')}>
+                  Försök återbetala igen
+                </Button>
+              </Bar>
+            </div>
+          ) : null}
           {card.status === 'active' ? (
             <div className="form-grid">
               <Field label="Förläng till"><DateInput inputClassName="bq-input" value={extendTo} onChange={(e) => setExtendTo(e.target.value)} /></Field>
@@ -219,14 +246,21 @@ function CardModal({ cardId, owner, onClose, onChanged }: { cardId: string; owne
                 )}
                 {owner && <Button variant="danger" disabled={!reason.trim()} busy={busy === 'refund'}
                   onClick={async () => {
+                    // Äldre server utan fältet: hela saldot går tillbaka.
+                    const amount = card.refundAmountOre ?? card.balanceOre
+                    const earlier = card.partialRefundOre
+                      ? `${kr(card.partialRefundOre)} av köpet har redan återbetalats. ` : ''
                     const ok = await ask({
-                      title: `Återbetala ${kr(card.balanceOre)}?`,
-                      text: 'Saldot återbetalas till köparen och kortet slutar gälla. Det går inte att ångra.',
-                      confirmLabel: 'Återbetala',
+                      title: amount > 0 ? `Återbetala ${kr(amount)}?` : 'Makulera kortet?',
+                      text: earlier + (amount > 0
+                        ? `${kr(amount)} återbetalas till köparen och kortet slutar gälla. Det går inte att ångra.`
+                        : 'Inget mer betalas tillbaka. Kortet slutar gälla och det går inte att ångra.'),
+                      confirmLabel: amount > 0 ? 'Återbetala' : 'Makulera',
                       cancelLabel: 'Behåll kortet',
                       danger: true,
                     })
-                    if (ok) await run('refund', () => refundCard(card.cardId, reason.trim()), 'Det som var kvar är återbetalt till köparen.')
+                    if (ok) await run('refund', () => refundCard(card.cardId, reason.trim()),
+                      amount > 0 ? 'Pengarna är återbetalda till köparen.' : 'Kortet är makulerat.')
                   }}>
                   Återbetala
                 </Button>}

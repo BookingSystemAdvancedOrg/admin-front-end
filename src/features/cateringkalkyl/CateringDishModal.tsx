@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { useModalFocus } from '../../shared/useModalFocus'
 import ModalOverlay from '../../shared/ModalOverlay'
 import { ErrorNote } from '../../shared/ErrorNote'
 import { InfoTooltip } from '../../shared/InfoTooltip'
@@ -42,6 +43,7 @@ export function CateringDishModal({
   onSave: (values: CateringDishFormValues) => Promise<void>
   onCancel: () => void
 }) {
+  const dialogRef = useModalFocus()
   const [name, setName] = useState(dish?.name ?? '')
   const [description, setDescription] = useState(dish?.description ?? '')
   const [price, setPrice] = useState(dish ? String(dish.pricePerPortion).replace('.', ',') : '')
@@ -115,7 +117,7 @@ export function CateringDishModal({
   return (
     <>
       <ModalOverlay onPointerDown={(e) => e.target === e.currentTarget && closeRef.current()}>
-        <div className="modal meny-dish-modal cm-dish-modal" role="dialog" aria-modal="true" aria-label={title}>
+        <div ref={dialogRef} className="modal meny-dish-modal cm-dish-modal" role="dialog" aria-modal="true" aria-label={title}>
           <h2>{title}</h2>
 
           <DishImageField

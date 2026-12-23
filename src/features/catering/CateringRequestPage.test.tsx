@@ -1068,3 +1068,18 @@ describe('CateringPage', () => {
     expect(clean).not.toHaveTextContent('ej rengjord retur')
   })
 })
+
+describe('a failed save', () => {
+  it.each([[500, 'internal_error'], [409, 'changed_retry']])('keeps the typed offer after a %i on Spara utkast', async (status, code) => {
+    const user = userEvent.setup()
+    getRequest.mockResolvedValue(request())
+    saveDraft.mockRejectedValue(new ApiError(status, code, { code, fromServer: true }))
+    renderAt()
+    const message = await screen.findByLabelText(/Meddelande/)
+    await user.type(message, 'Vi lagar gärna maten')
+    await user.click(screen.getByRole('button', { name: 'Spara utkast' }))
+    await waitFor(() => expect(getRequest).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Spara utkast' })).toBeEnabled())
+    expect(screen.getByLabelText(/Meddelande/)).toHaveValue('Vi lagar gärna maten')
+  })
+})

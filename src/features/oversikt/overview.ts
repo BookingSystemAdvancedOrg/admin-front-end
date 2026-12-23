@@ -119,12 +119,13 @@ export function bookingsToday(
 }
 
 /** Dagens omsättning i öre: betalda beställningar som inte avbrutits eller
- * återbetalats helt; en delvis återbetald räknas med det som är kvar. */
+ * återbetalats helt; en delvis återbetald räknas med det som är kvar. Betald
+ * för sent ska tillbaka till gästen och räknas inte. */
 export function revenueToday(orders: Order[] | null): { amount: number; count: number } | null {
   if (!orders) return null
   const paid = orders.filter(
     (o) => (o.paymentStatus === 'paid' || o.paymentStatus === 'partly_refunded')
-      && o.status !== 'cancelled' && o.status !== 'failed',
+      && o.status !== 'cancelled' && o.status !== 'failed' && !o.paidLate,
   )
   return { amount: paid.reduce((sum, o) => sum + o.totalAmount - (o.refund?.amount ?? 0), 0), count: paid.length }
 }
@@ -148,7 +149,7 @@ export function activeOrders(
   orders: Order[] | null,
 ): { count: number; fresh: number; preparing: number; ready: number } | null {
   if (!orders) return null
-  const active = orders.filter((o) => IN_PROGRESS.has(o.status))
+  const active = orders.filter((o) => IN_PROGRESS.has(o.status) && !o.paidLate)
   return {
     count: active.length,
     fresh: active.filter((o) => o.status === 'confirmed').length,

@@ -80,4 +80,10 @@ describe('Översiktens nyckeltal', () => {
     expect(clockIn('Europe/Stockholm', new Date('2026-10-15T15:05:00Z'))).toBe('17:05')
     expect(clockIn('Not/AZone', new Date('2026-10-15T15:05:00Z'))).toBe('17:05')
   })
+
+  it('betald för sent är varken aktiv eller omsättning: den ska tillbaka till gästen', () => {
+    const orders = [order({ totalAmount: 46000 }), order({ totalAmount: 25000, paidLate: true })]
+    expect(revenueToday(orders)).toEqual({ amount: 46000, count: 1 })
+    expect(activeOrders(orders)).toEqual({ count: 1, fresh: 1, preparing: 0, ready: 0 })
+  })
 })

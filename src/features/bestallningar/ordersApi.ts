@@ -76,6 +76,8 @@ export interface Order {
   giftCard?: { last4?: string; debitedOre?: number; refundedOre?: number }
   /** Hur resten (utöver presentkortet) betalades: kort, Apple Pay, Swish ... */
   paidWith?: PaidWith
+  /** Betald efter beställningens dag: tillagas aldrig, restaurangen betalar tillbaka. Saknas annars. */
+  paidLate?: boolean
   /** Återbetalningar som inte kom fram (Swish): restaurangen betalar tillbaka själv. */
   refundFailed?: RefundFailure[]
 }

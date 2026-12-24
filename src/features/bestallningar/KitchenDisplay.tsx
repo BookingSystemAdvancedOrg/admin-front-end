@@ -1,5 +1,5 @@
 import { SERVICE_MAX_BACKOFF_MS, useLiveRefresh } from '../../shared/live'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { clock } from './ordersApi'
 import { OrderTableLink } from '../../shared/TableLinks'
 import { orderTable, tableTitle } from '../../shared/tables'
@@ -91,12 +91,21 @@ export function KitchenDisplay({ locationId, station, onStation, labels = null, 
   /** När listan hämtades: klara bongar ligger kvar en kvart räknat härifrån. */
   const [fetchedAt, setFetchedAt] = useState(0)
 
+  // Ett svar som hämtades före en ändring, eller före en nyare hämtning, skriver inte över den.
+  const edits = useRef(0)
+  const seq = useRef(0)
   const refresh = useCallback(async () => {
+    const mine = ++seq.current
+    const at = edits.current
+    const stale = () => mine !== seq.current || at !== edits.current
     try {
-      setTickets(await listTickets(locationId))
+      const list = await listTickets(locationId)
+      if (stale()) return
+      setTickets(list)
       setFetchedAt(Date.now())
       setLoadError(null)
     } catch (err) {
+      if (stale()) return
       setLoadError(errorText(err, 'Bongarna kunde inte visas.'))
       return false
     }
@@ -147,7 +156,9 @@ export function KitchenDisplay({ locationId, station, onStation, labels = null, 
 
   function move(ticket: StationTicket, status: 'preparing' | 'ready' | 'sent') {
     void act(ticket, async () => {
+      edits.current += 1
       const next = await setTicketStatus(locationId, ticket, status)
+      edits.current += 1
       setTickets((prev) => (prev ?? []).map((t) => (key(t) === key(ticket) ? { ...t, ...next } : t)))
     })
   }

@@ -1,0 +1,101 @@
+import { act, render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import BestallningarPage from './BestallningarPage'
+import { KitchenDisplay } from './KitchenDisplay'
+import type { Order, OrderList } from './ordersApi'
+import type { StationTicket } from './printApi'
+import { resetOrderAlerts } from '../../shared/orderAlert/store'
+
+const playOrderAlert = vi.fn(() => Promise.resolve('played'))
+vi.mock('../../shared/orderAlert/alertSound', () => ({ playOrderAlert: () => playOrderAlert(), onOrderAudioUnlocked: () => () => {} }))
+const listOrders = vi.fn()
+const moveOrder = vi.fn()
+vi.mock('./ordersApi', async (orig) => ({
+  ...(await orig<typeof import('./ordersApi')>()),
+  listOrders: (...a: unknown[]) => listOrders(...a),
+  moveOrder: (...a: unknown[]) => moveOrder(...a),
+}))
+const listTickets = vi.fn()
+const setTicketStatus = vi.fn()
+vi.mock('./printApi', async (orig) => ({
+  ...(await orig<typeof import('./printApi')>()),
+  getRouting: async () => ({ stations: [{ stationId: 'kok', name: 'Kök', printerIds: [] }] }),
+  getPrintStatus: async () => null,
+  listTickets: () => listTickets(),
+  setTicketStatus: (...a: unknown[]) => setTicketStatus(...a),
+}))
+vi.mock('../../shared/tenant', async (orig) => ({
+  ...(await orig<typeof import('../../shared/tenant')>()),
+  useTenant: () => ({ tenant: { role: 'owner_user' } }),
+  useFeatureOn: () => true,
+}))
+vi.mock('../../shared/tables', async (orig) => ({
+  ...(await orig<typeof import('../../shared/tables')>()),
+  useTables: () => ({ tables: null, labels: null, error: false }),
+}))
+vi.mock('../../shared/AdminTopbar', () => ({ AdminTopbar: () => null }))
+vi.mock('../auth/useAuth', () => ({ useAuth: () => ({ sub: 'owner' }) }))
+vi.mock('../../shared/location', () => ({ useLocationId: () => ({ locationId: 'loc-1', resolving: false }) }))
+
+const order = (n: number, status: Order['status'] = 'confirmed'): Order => ({
+  orderId: `order-${n}`, locationId: 'loc-1', number: n, status, mode: 'pickup', lines: [], totalAmount: 100,
+})
+const list = (orders: Order[]): OrderList => ({ date: '2026-10-12', ordering: { open: true }, orders })
+
+/** Nästa hämtning står kvar tills testet svarar. */
+function slow<T>(mock: ReturnType<typeof vi.fn>) {
+  let answer!: (value: T) => void
+  mock.mockReturnValueOnce(new Promise<T>((resolve) => { answer = resolve }))
+  return (value: T) => act(async () => answer(value))
+}
+const poll = () => act(async () => { window.dispatchEvent(new Event('online')) })
+
+beforeEach(() => {
+  window.history.replaceState(null, '', '/bestallningar?vy=ordrar')
+  sessionStorage.clear()
+  resetOrderAlerts()
+  playOrderAlert.mockClear()
+  listOrders.mockReset()
+  moveOrder.mockReset()
+  listTickets.mockReset()
+  setTicketStatus.mockReset()
+})
+afterEach(() => resetOrderAlerts())
+
+describe('ett svar som hämtades före en ändring', () => {
+  it('flyttar inte tillbaka kortet, och en ny beställning i det ljuder vid nästa hämtning', async () => {
+    const user = userEvent.setup()
+    listOrders.mockResolvedValue(list([order(7)]))
+    moveOrder.mockResolvedValue(order(7, 'preparing'))
+    render(<BestallningarPage />)
+    await screen.findByRole('region', { name: 'Nya' })
+    const answer = slow<OrderList>(listOrders)
+    await poll()
+    await user.click(screen.getByRole('button', { name: 'Påbörja - skicka sms' }))
+    await answer(list([order(8), order(7)]))
+    expect(within(screen.getByRole('region', { name: 'Tillagas' })).getByText('#7')).toBeInTheDocument()
+    expect(playOrderAlert).not.toHaveBeenCalled()
+    listOrders.mockResolvedValue(list([order(8), order(7, 'preparing')]))
+    await poll()
+    expect(within(screen.getByRole('region', { name: 'Nya' })).getByText('#8')).toBeInTheDocument()
+    expect(playOrderAlert).toHaveBeenCalledTimes(1)
+  })
+
+  it('flyttar inte tillbaka bongen på köksskärmen', async () => {
+    const user = userEvent.setup()
+    const ticket: StationTicket = {
+      sourceId: 'o1', orderId: 'o1', stationId: 'kok', stationName: 'Kök', status: 'sent', number: 12, mode: 'pickup',
+      entries: [{ name: 'Soppa', quantity: 1 }],
+    }
+    listTickets.mockResolvedValue([ticket])
+    setTicketStatus.mockResolvedValue({ ...ticket, status: 'preparing' })
+    render(<KitchenDisplay locationId="loc-1" station="kok" onStation={() => {}} />)
+    await screen.findByRole('button', { name: 'Påbörja' })
+    const answer = slow<StationTicket[]>(listTickets)
+    await poll()
+    await user.click(screen.getByRole('button', { name: 'Påbörja' }))
+    await answer([ticket])
+    expect(screen.queryByRole('button', { name: 'Påbörja' })).toBeNull()
+  })
+})

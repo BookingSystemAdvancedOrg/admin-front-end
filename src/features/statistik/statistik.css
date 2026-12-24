@@ -1153,11 +1153,6 @@
   flex: none;
 }
 
-.sk-card-head .info-tooltip-panel {
-  left: auto;
-  right: 0;
-}
-
 .sk-kpi-head {
   display: flex;
   align-items: center;
@@ -1200,11 +1195,6 @@
 .sk-kpi-head .info-tooltip-trigger {
   width: 20px;
   height: 20px;
-}
-
-.sk-kpi-head .info-tooltip-panel {
-  left: auto;
-  right: 0;
 }
 
 .sk-deep-head {

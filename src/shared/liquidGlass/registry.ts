@@ -42,7 +42,6 @@ export const ADMIN_GLASS: NonNullable<LiquidGlassOptions['registry']> = {
     scrim('.to-sheet'),
     scrim('.bq-more'),
     scrim('.lightbox'),
-    content('.info-tooltip-panel'),
     content('.row-menu-list'),
     content('.b-select-pop'),
     content('.date-cal'),

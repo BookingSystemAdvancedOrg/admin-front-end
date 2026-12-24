@@ -39,6 +39,8 @@ export const MOTION_SEEN_KEY = 'booqy-motion-seen'
 export const THEME_KEY = 'booqy-theme'
 export const APP_HINT_KEY = 'booqy-app-hint'
 export const GLASS_BACKDROP_KEY = 'booqy-glass-backdrop'
+/** Hur mycket glaset förenklats för att sidan ska rulla mjukt på den här enheten (liquidGlass/engine.ts). */
+export const GLASS_LEVEL_KEY = 'booqy-glass-level'
 export const SOUND_KEY = 'booqy-sound'
 export const SOUND_VOLUME_KEY = 'booqy-sound-volume'
 /** Ljudet för nya onlinebeställningar på den här enheten (shared/orderAlert). */
@@ -123,6 +125,14 @@ export const STORAGE_REGISTRY: readonly StorageEntry[] = [
     setBy: 'Booqy',
     purpose: 'Vilken bakgrund du valt bakom glaset på den här enheten: en färg eller "egen bild" (Inställningar, Den här enheten, Utseende och ljud). Själva bilden sparas på servern under ditt konto och tas bort när du tar bort den eller ditt konto. Utan val är skrivbordsappen genomskinlig och webbläsaren har Booqys bakgrund.',
     lifetime: 'Tills du byter tillbaka eller rensar webbläsaren',
+    category: 'nödvändig',
+  },
+  {
+    name: GLASS_LEVEL_KEY,
+    kind: 'localStorage',
+    setBy: 'Booqy',
+    purpose: 'Att glaset har förenklats för att sidan ska rulla mjukt på den här enheten, så att den slipper hacka igen nästa gång. Inga personuppgifter.',
+    lifetime: '7 dagar, eller tills en ny version av appen',
     category: 'nödvändig',
   },
   {

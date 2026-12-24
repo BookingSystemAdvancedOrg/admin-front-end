@@ -1,5 +1,5 @@
-/* Spara-raden (SaveBar.tsx). Orörd: stilla sist i formuläret. Ändrad: glas
-   som följer med längst ner i bild, över telefonens meny (--dock-space).
+/* Spara-raden (SaveBar.tsx). Orörd: stilla sist i formuläret. Ändrad: en
+   täckande rad som följer med längst ner i bild, över telefonens meny (--dock-space).
    Fråga Booqy lyfter sig själv över raden (features/help/dodge.ts). */
 
 .save-bar {
@@ -41,7 +41,7 @@
   border-radius: var(--radius-pill);
   /* Opaque: fields that scroll under the bar never show through it. */
   background: var(--bq-surface);
-  box-shadow: var(--glass-edge), var(--elev-2);
+  box-shadow: var(--lit-edge), var(--elev-3);
   animation: save-bar-in var(--dur-base, 220ms) var(--ease-out) both;
 }
 

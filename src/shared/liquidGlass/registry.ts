@@ -4,12 +4,15 @@ import type { LiquidGlassOptions } from './engine'
  * Every glass surface in admin, by CSS selector (the engine tags matching
  * elements with data-glass, also ones React or the update notice add later).
  *
- * over: 'content'  the surface floats over scrolling content (menus, sticky
- *                  bars, tooltips): Chromium bends the real content, WebKit
+ * over: 'content'  the surface floats over scrolling content (filters, lists,
+ *                  tooltips): Chromium bends the real content, WebKit
  *                  shows flat glass (tint, rim, RGB edge; no lens, no blur).
  * on: 'scrim'      a dialog over a scrim: the mirrored wallpaper is dimmed.
  *
- * Not glass on purpose: receipts (.auth-card, .stat-tile) are opaque white
+ * Not glass on purpose: what people read or type in, and every bar that
+ * floats over the page (.help-panel, .modal and its pinned buttons, .bq-dock,
+ * .bq-bar--stuck, .row-menu-list, the order bars and sheets) is solid
+ * var(--bq-surface), see ds.css. Receipts (.auth-card, .stat-tile) are opaque white
  * paper; scrims (.modal-overlay, .palette-backdrop, .tab-detail-scrim,
  * .booqy-curtain) are a plain tint; sticky table header cells are a solid
  * tint (dozens of lenses per table would cost too much).
@@ -18,7 +21,7 @@ const content = (selector: string) => ({ selector, over: 'content' as const })
 const scrim = (selector: string) => ({ selector, on: 'scrim' as const })
 
 export const ADMIN_GLASS: NonNullable<LiquidGlassOptions['registry']> = {
-  panel: ['.admin-main', '.help-panel', '.layout-prep', '.bq-card--glass', '.bq-glass'],
+  panel: ['.admin-main', '.layout-prep', '.bq-card--glass', '.bq-glass'],
   bar: [
     '.admin-sidebar',
     '.admin-topbar',
@@ -26,23 +29,14 @@ export const ADMIN_GLASS: NonNullable<LiquidGlassOptions['registry']> = {
     '.role-notice',
     '.dpa-banner',
     '.auth-logo',
-    content('.bq-dock'),
-    content('.bq-bar--stuck'),
-    content('.modal-actions--pinned'),
-    content('.to-menu-bar'),
-    content('.to-sendbar'),
     content('.sk-filterbar'),
     content('.editor-toolbar'),
     content('.connection-notice'),
   ],
   pop: [
     scrim('.palette'),
-    scrim('.modal'),
-    scrim('.tab-detail'),
-    scrim('.to-sheet'),
     scrim('.bq-more'),
     scrim('.lightbox'),
-    content('.row-menu-list'),
     content('.b-select-pop'),
     content('.date-cal'),
     content('.chart-tip'),

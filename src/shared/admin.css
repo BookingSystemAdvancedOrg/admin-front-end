@@ -246,7 +246,6 @@
 /* --- Kort och rader ---------------------------------------------------- */
 
 .admin-card {
-  background: var(--glass-surface);
   border-radius: var(--r-lg);
   box-shadow: var(--shadow);
 }
@@ -928,7 +927,6 @@ dialog.modal-layer::backdrop {
   max-height: calc(100svh - 48px);
   overflow-y: auto;
   padding: var(--modal-pad);
-  background: var(--glass-surface);
   border-radius: var(--r-lg);
   box-shadow: var(--shadow-lg);
 }
@@ -952,6 +950,7 @@ dialog.modal-layer::backdrop {
    dem. Ogenomskinlig, så att rader som skrollar under inte syns igenom. */
 .modal:has(.modal-actions--pinned) {
   padding-bottom: 0;
+  scroll-padding-bottom: 88px;
 }
 
 .modal-actions--pinned {
@@ -960,8 +959,7 @@ dialog.modal-layer::backdrop {
   z-index: 5;
   margin: 0 calc(-1 * var(--modal-pad, 24px));
   padding: 12px var(--modal-pad, 24px) var(--modal-pad, 24px);
-  /* Glass inside the dialog (liquidGlass, bar): rows that scroll under it bend at the rim. */
-  box-shadow: 0 -10px 18px -14px rgba(26, 18, 14, 0.35);
+  box-shadow: 0 -1px 0 var(--wash-strong), 0 -10px 18px -14px rgba(26, 18, 14, 0.35);
 }
 
 /* Korta ja/nej-frågor (t.ex. "Vill du logga ut?"). */
@@ -1765,7 +1763,7 @@ dialog.modal-layer::backdrop {
 /* Spara-rader (Bar variant="action"): ingen egen ruta, bara knapparna till
    höger under formuläret. I ett form-grid tar raden hela bredden och följer
    inte grannfältets höjd (ägaren 2026-11-14: Telefon > Inställningar).
-   Den klistrade raden (sticky) behåller glaset eftersom den
+   Den klistrade raden (sticky) behåller sin yta eftersom den
    ligger ovanpå innehållet. */
 .bq-bar--action:not(.bq-bar--stuck) {
   padding: 0;
@@ -1778,9 +1776,6 @@ dialog.modal-layer::backdrop {
   align-self: start;
 }
 
-/* The sticky save bar (Bar sticky) floats over the page as glass
-   (liquidGlass, bar): a dense centre so the text under it never shows
-   through, the rim bends it. */
 /* Room under the last thing on every page, so nothing ends up stuck behind
    the floating Fråga Booqy button. */
 .admin-main {
@@ -1807,12 +1802,12 @@ dialog.modal-layer::backdrop {
 }
 
 /* Brand cards (Card from @booqy/brand, surface "paper" by default) on admin
-   pages look like every other admin card: tinted glass with the liquid edge,
+   pages look like every other admin card: near solid with the liquid edge,
    and stacked cards keep the same space as the rest of the page (owner
    2026-11-14, Personalliggare). Cards inside cards keep their own look. */
 .admin-main .bq-card--paper:not(.bq-card .bq-card) {
   border-radius: var(--radius-card);
-  background: var(--glass-text-bg) var(--liquid-sheen);
+  background: var(--card-bg);
   box-shadow: var(--liquid-edge), var(--elev-1);
   padding: var(--space-6);
 }
@@ -1821,7 +1816,7 @@ dialog.modal-layer::backdrop {
 }
 @media (prefers-reduced-transparency: reduce) {
   .admin-main .bq-card--paper:not(.bq-card .bq-card) {
-    background: var(--glass-surface);
+    background: var(--bq-surface);
   }
 }
 

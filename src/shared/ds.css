@@ -66,6 +66,10 @@
   --glass-border: transparent;
   --glass-highlight: rgb(var(--bq-snow-rgb) / 0.85);
   --glass-text-bg: rgb(var(--bq-snow-rgb) / 0.5);
+  /* Innehållskort: nästan täckande, tabellkorten helt (se Täckande ytor). */
+  --card-bg: color-mix(in srgb, var(--bq-surface) 94%, transparent);
+  /* Den tända överkanten på rader som svävar över sidan. */
+  --lit-edge: inset 0 1.5px 0 0 rgb(255 255 255 / 0.95);
   /* Flytande glas: tänd överkant, mjukt inre sken, glans uppifrån och djup
      under. Samma värden i console, kundsidan och booqy.se. */
   --liquid-edge: inset 0 1px 0 transparent, inset 0 0 0 1px transparent, inset 0 -1px 0 transparent, inset 0 12px 28px -18px rgb(var(--bq-snow-rgb) / 0.7);
@@ -109,13 +113,14 @@
   --dock-wine: var(--cta);
   --on-dock-wine: var(--on-cta);
   /* Täckande: Safari lät sidans text lysa igenom även vid 95 %. */
-  --dock-sheet: rgb(var(--bq-snow-rgb));
+  --dock-sheet: var(--bq-surface);
 }
 
 :root[data-theme='dark'] {
   --elev-1: 0 1px 2px rgba(0, 0, 0, 0.35), 0 8px 20px -14px rgba(0, 0, 0, 0.6);
   --elev-2: 0 2px 6px -2px rgba(0, 0, 0, 0.4), 0 22px 44px -26px rgba(0, 0, 0, 0.7);
-  --elev-3: 0 4px 12px -4px rgba(0, 0, 0, 0.5), 0 40px 80px -32px rgba(0, 0, 0, 0.8);
+  /* Panelen har kortens färg: en skugga runt om skiljer dem åt. */
+  --elev-3: 0 0 28px rgba(0, 0, 0, 0.5), 0 4px 12px -4px rgba(0, 0, 0, 0.5), 0 40px 80px -32px rgba(0, 0, 0, 0.8);
   --hairline: transparent;
   --hairline-strong: transparent;
   --wash: rgba(213, 196, 174, 0.12);
@@ -128,6 +133,7 @@
   --glass-border: transparent;
   --glass-highlight: rgba(213, 196, 174, 0.22);
   --glass-text-bg: rgba(26, 18, 14, 0.58);
+  --lit-edge: inset 0 1.5px 0 0 rgb(255 240 225 / 0.3);
   --liquid-edge: inset 0 1px 0 transparent, inset 0 0 0 1px transparent, inset 0 12px 28px -18px rgb(246 241 234 / 0.14);
   --liquid-sheen: linear-gradient(180deg, rgb(246 241 234 / 0.12), rgb(246 241 234 / 0.02) 40%, rgb(246 241 234 / 0) 62%);
   --liquid-depth: 0 30px 70px -30px rgb(0 0 0 / 0.75), 0 2px 8px -3px rgb(0 0 0 / 0.4);
@@ -149,7 +155,6 @@
   --dock-scrim: var(--dim);
   --dock-wine: var(--cta);
   --on-dock-wine: var(--on-cta);
-  --dock-sheet: rgb(36, 25, 19);
 }
 
 @media (max-width: 600px), (pointer: coarse) and (max-height: 500px) {
@@ -847,9 +852,54 @@
   gap: var(--space-1);
 }
 
-/* Popup och dialog: samma glas, ett lager tätare än sidan under. */
+/* --- Täckande ytor ---------------------------------------------------------
+   Allt man läser eller skriver i, och varje rad eller panel som svävar över
+   sidan, är täckande: ingen text bakom syns igenom. Glas är bara menyn,
+   sidhuvudet och arbetsytan (liquidGlass/registry.ts). */
+.modal,
+.tab-detail,
+.to-sheet,
+.row-menu-list,
+.modal-actions--pinned,
+html .bq-dock,
+html .bq-bar--stuck,
+html .to-menu-bar,
+html .to-sendbar {
+  background: var(--bq-surface);
+  color: var(--ink);
+}
+:where(.modal, .tab-detail) {
+  position: relative;
+  isolation: isolate;
+}
 .modal {
-  box-shadow: var(--glass-edge), var(--elev-3);
+  box-shadow: var(--lit-edge), var(--glass-edge), var(--elev-3);
+}
+html .bq-dock,
+html .bq-bar--stuck,
+html .to-menu-bar,
+html .to-sendbar {
+  box-shadow: var(--lit-edge), var(--elev-3);
+}
+
+/* Knappar, chips och hovring i de glasljusa tonerna syns inte på en täckande
+   yta i samma färg: där är de en svag ton av bläcket. */
+.admin-card,
+.table-card,
+.bookings-card,
+.bq-card,
+.bq-modal,
+.modal,
+.help-panel,
+.tab-detail,
+.to-sheet,
+.to-sendbar,
+.to-menu-bar,
+.row-menu-list,
+.bq-bar--stuck,
+.save-bar--dirty {
+  --glass-surface: color-mix(in srgb, var(--ink) 8%, transparent);
+  --glass-fill: color-mix(in srgb, var(--ink) 6%, transparent);
 }
 
 /* --- Smala skärmar: menyn blir en glaslåda --------------------------------- */
@@ -1153,12 +1203,14 @@
    tjock kant; ingen oskärpa. Samma i webbläsaren och i skrivbordsappen.
    ========================================================================== */
 
-/* Korten ligger på arbetsytans glas med en tätare ton för brödtext och
-   tabeller (AA). */
+/* Korten ligger på arbetsytans glas: nästan täckande, tabellerna helt. */
 .admin-card,
-.table-card,
 .bookings-card {
-  background: var(--glass-text-bg) var(--liquid-sheen);
+  background: var(--card-bg);
+  box-shadow: var(--liquid-edge), var(--elev-1);
+}
+.table-card {
+  background: var(--bq-surface);
   box-shadow: var(--liquid-edge), var(--elev-1);
 }
 
@@ -1175,9 +1227,8 @@
 /* Minskad genomskinlighet: hela kort. */
 @media (prefers-reduced-transparency: reduce) {
   .admin-card,
-  .table-card,
   .bookings-card {
-    background: var(--glass-surface);
+    background: var(--bq-surface);
   }
 }
 

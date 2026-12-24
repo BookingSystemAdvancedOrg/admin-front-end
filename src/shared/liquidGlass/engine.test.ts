@@ -1,19 +1,25 @@
-import { describe, expect, it } from 'vitest'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   bucket,
   buildFilterGraph,
   createFilterElement,
   fillPieceMap,
   fillWholeMap,
+  installLiquidGlass,
   isChromiumUA,
   lensParams,
   pieceSize,
+  savedGlassLevel,
+  saveGlassLevel,
   snapSeam,
   texel,
   wantsSlices,
   withAlpha,
 } from './engine'
 import { ADMIN_GLASS } from './registry'
+import { GLASS_LEVEL_KEY } from '../storageRegistry'
 
 function px(d: Uint8ClampedArray, cw: number, x: number, y: number) {
   const i = (y * cw + x) * 4
@@ -151,6 +157,34 @@ describe('withAlpha', () => {
 })
 
 describe('admin registry', () => {
+  it('never turns reading surfaces and floating bars into glass (solid, ds.css)', () => {
+    const solid = ['help-panel', 'modal', 'modal-actions--pinned', 'row-menu-list', 'bq-dock', 'bq-bar--stuck', 'to-menu-bar', 'to-sendbar', 'tab-detail', 'to-sheet']
+    class Observer {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    }
+    vi.stubGlobal('ResizeObserver', Observer)
+    vi.stubGlobal('IntersectionObserver', Observer)
+    document.body.innerHTML = `<main class="admin-main"></main>${solid.map((c) => `<div class="${c}"></div>`).join('')}`
+    const glass = installLiquidGlass({ registry: ADMIN_GLASS })
+    try {
+      expect(document.querySelector('.admin-main')).toHaveAttribute('data-glass', 'panel')
+      for (const c of solid) expect(document.querySelector(`.${c}`), c).not.toHaveAttribute('data-glass')
+    } finally {
+      glass.destroy()
+      document.body.innerHTML = ''
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('gives every one of them the solid surface', () => {
+    const css = ['../ds.css', '../../features/help/helpChat.css'].map((f) => readFileSync(join(__dirname, f), 'utf8')).join('\n')
+    for (const c of ['help-panel', 'modal', 'modal-actions--pinned', 'row-menu-list', 'bq-dock', 'bq-bar--stuck', 'to-menu-bar', 'to-sendbar', 'tab-detail', 'to-sheet']) {
+      expect(css, c).toMatch(new RegExp(`\\.${c}(,[^{}]*)?\\s*\\{[^{}]*background: var\\(--bq-surface\\)`))
+    }
+  })
+
   it('has no receipt or scrim in it (those are paper and plain tint)', () => {
     const selectors = Object.values(ADMIN_GLASS)
       .flat()
@@ -182,5 +216,26 @@ describe('sliced seams on device pixels (WebKit mirror)', () => {
   it('leaves an aligned seam alone', () => {
     expect(snapSeam(200, 46, 1)).toBe(46)
     expect(snapSeam(200.5, 46, 2)).toBe(46)
+  })
+})
+
+describe('frame governor level per device', () => {
+  const DAY = 24 * 60 * 60 * 1000
+  beforeEach(() => localStorage.clear())
+
+  it('is kept for the same version and forgotten after 7 days', () => {
+    saveGlassLevel(1, 'a.js', 0)
+    saveGlassLevel(2, 'a.js', 5 * DAY)
+    expect(savedGlassLevel('a.js', 6 * DAY)).toBe(2)
+    expect(savedGlassLevel('a.js', 7 * DAY)).toBe(0)
+    expect(localStorage).toHaveLength(0)
+  })
+
+  it('starts over with a new app version, or a broken value', () => {
+    saveGlassLevel(3, 'a.js', 0)
+    expect(savedGlassLevel('b.js', 1)).toBe(0)
+    expect(localStorage).toHaveLength(0)
+    localStorage.setItem(GLASS_LEVEL_KEY, '{')
+    expect(savedGlassLevel('b.js', 1)).toBe(0)
   })
 })

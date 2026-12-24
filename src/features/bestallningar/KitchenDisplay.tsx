@@ -1,4 +1,4 @@
-import { useLiveRefresh } from '../../shared/live'
+import { SERVICE_MAX_BACKOFF_MS, useLiveRefresh } from '../../shared/live'
 import { useCallback, useEffect, useState } from 'react'
 import { clock } from './ordersApi'
 import { OrderTableLink } from '../../shared/TableLinks'
@@ -117,7 +117,7 @@ export function KitchenDisplay({ locationId, station, onStation, labels = null, 
     void refresh()
   }, [loadStations, refresh])
   // Levande: var femte sekund medan skärmen syns, direkt vid fokus och efter egna ändringar.
-  useLiveRefresh(refresh, { everyMs: KDS_POLL_MS })
+  useLiveRefresh(refresh, { everyMs: KDS_POLL_MS, maxBackoffMs: SERVICE_MAX_BACKOFF_MS })
 
   // Webbläsarens utskrift: bara bongen syns på papperet (bestallningar.css @media print).
   useEffect(() => {

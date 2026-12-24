@@ -1,4 +1,4 @@
-import { useLiveRefresh } from '../../shared/live'
+import { SERVICE_MAX_BACKOFF_MS, useLiveRefresh } from '../../shared/live'
 import { feedOrders, onOrderFocus, takeOrderFocus } from '../../shared/orderAlert/store'
 import { reducedMotion } from '../../shared/motion/countUp'
 import { errorText } from '../../shared/errors'
@@ -193,7 +193,7 @@ export default function BestallningarPage() {
     void refresh()
   }, [locationId, refresh])
   // Levande: var tionde sekund medan fliken syns, direkt vid fokus och efter egna ändringar.
-  useLiveRefresh(refresh, { enabled: Boolean(locationId), everyMs: POLL_MS })
+  useLiveRefresh(refresh, { enabled: Boolean(locationId), everyMs: POLL_MS, maxBackoffMs: SERVICE_MAX_BACKOFF_MS })
 
   // Rutan Ny beställning: en rad öppnar tavlan (alla bord, ingen annan vy) med beställningen markerad.
   useEffect(() => {

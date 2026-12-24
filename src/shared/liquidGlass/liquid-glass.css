@@ -245,9 +245,10 @@ html[data-lg='off'] [data-glass][data-glass] { background: var(--lg-solid); }
 .lg-scrim { background: var(--lg-scrim); }
 [data-glass-on='scrim'] { --lg-wall-tint: var(--lg-scrim); }
 
-/* Keyboard focus stays visible on glass (the glass rule owns box-shadow). */
+/* Keyboard focus stays visible on glass: the app's own ring. */
 :root [data-glass][data-glass]:focus-visible {
-  box-shadow: var(--lg-rim), 0 0 0 3px var(--focus), var(--lg-shadow);
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
 }
 
 /* Pops float over text, and without blur 10 % of a dark line behind still

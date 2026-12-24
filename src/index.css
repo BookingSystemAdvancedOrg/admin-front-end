@@ -256,9 +256,10 @@
   color: var(--surface);
 }
 
+/* En fokusring överallt: 2 px bläck med 2 px luft, ingen skugga till. */
 :focus-visible {
-  outline: none;
-  box-shadow: 0 0 0 4px var(--focus);
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
 }
 
 h1,

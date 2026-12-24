@@ -36,10 +36,9 @@
 .help-launcher:focus-visible,
 .help-icon-btn:focus-visible,
 .help-chip:focus-visible,
-.help-send:focus-visible,
-.help-input:focus-visible {
-  outline: none;
-  box-shadow: inset 0 0 0 1px transparent, 0 0 0 3px var(--focus);
+.help-send:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
 }
 
 .help-panel {
@@ -400,8 +399,8 @@
 }
 
 .help-context__clear:focus-visible {
-  outline: none;
-  box-shadow: 0 0 0 3px var(--focus);
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
 }
 
 .help-context-ask {

@@ -1,6 +1,20 @@
-/* Farlig bekräftelse (useConfirm danger): röd, platt knapp i alla teman. */
+/* Farlig bekräftelse (useConfirm danger): röd, platt knapp i alla teman, också
+   med pekaren över och medan den trycks (annars vann huvudknappens blå). */
 .btn[data-danger='true']:not(:disabled) {
   background: var(--danger);
   color: var(--on-accent);
   box-shadow: none;
+}
+.btn.primary[data-danger='true']:not(:disabled) {
+  --danger-press: #000;
+  background: var(--danger);
+}
+:root[data-theme='dark'] .btn.primary[data-danger='true']:not(:disabled) {
+  --danger-press: #fff;
+}
+.btn.primary[data-danger='true']:not(:disabled):hover {
+  background: color-mix(in srgb, var(--danger) 88%, var(--danger-press));
+}
+.btn.primary[data-danger='true']:not(:disabled):active {
+  background: color-mix(in srgb, var(--danger) 76%, var(--danger-press));
 }

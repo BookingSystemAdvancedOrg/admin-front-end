@@ -549,6 +549,12 @@
   filter: none;
 }
 
+/* Huvudknappen behåller sin form när den är avstängd: tätare än den lugna
+   knappen bredvid, så att den syns som en knapp. */
+.btn.primary:disabled {
+  background: color-mix(in srgb, var(--ink) 14%, transparent);
+}
+
 /* Radåtgärder (shared/RowActions.tsx) och alla små textåtgärder: en lugn
    knapp utan kant. Glas bara vid hovring och fokus, tydlig fokusring, ta
    bort i varningsrött. Samma i varje tabell och lista, och i Booqy Console. */
@@ -581,8 +587,8 @@
 
 .link-action:focus-visible,
 .row-action:focus-visible {
-  outline: none;
-  box-shadow: 0 0 0 3px var(--field-ring);
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
 }
 
 .link-action:disabled,
@@ -679,8 +685,8 @@
 
 /* Tabellen rullar i sidled också med tangentbordet (fokus, sedan pilarna). */
 .table-scroll:focus-visible {
-  outline: none;
-  box-shadow: 0 0 0 3px var(--focus);
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
 }
 
 .data-table {
@@ -977,7 +983,7 @@ dialog.modal-layer::backdrop {
   padding-top: 12px;
 }
 
-@media (max-width: 480px) {
+@media (max-width: 599px) {
   .modal--confirm .modal-actions {
     flex-direction: column-reverse;
   }
@@ -1875,8 +1881,8 @@ dialog.modal-layer::backdrop {
    brand.css) satte box-shadow: none, och det tog bort ringen för tangentbordet. */
 .admin-nav-item.active:focus-visible,
 .admin-sidebar .admin-nav-item.active:focus-visible {
-  outline: none;
-  box-shadow: 0 0 0 3px var(--focus);
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
 }
 .admin-sidebar.has-pill .admin-nav-item:not(.active):not(:hover) {
   transition-delay: 0s, 100ms;

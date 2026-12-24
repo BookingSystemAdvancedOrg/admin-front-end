@@ -77,7 +77,7 @@
 }
 .stree-row:focus-visible,
 .stree-branch:focus-visible {
-  box-shadow: 0 0 0 2px var(--focus);
+  outline-offset: 0;
 }
 
 .stree-group {

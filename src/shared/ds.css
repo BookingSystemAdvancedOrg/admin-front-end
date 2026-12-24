@@ -216,8 +216,8 @@
 }
 
 .admin-nav-toggle:focus-visible {
-  outline: none;
-  box-shadow: 0 0 0 3px var(--focus);
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
 }
 
 .admin-nav-chevron,
@@ -258,8 +258,8 @@
 }
 
 .admin-nav-item:focus-visible {
-  outline: none;
-  box-shadow: 0 0 0 3px var(--focus);
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
 }
 
 /* Vald sida: en mörk rad med en tunn markering till vänster om ikonen. */
@@ -344,8 +344,8 @@
 }
 
 .admin-app-hint-close:focus-visible {
-  outline: none;
-  box-shadow: 0 0 0 3px var(--focus);
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
 }
 
 /* Telefonens rad överst: bara på smala skärmar (se längre ned). */
@@ -406,8 +406,8 @@
 }
 
 .palette-trigger:focus-visible {
-  outline: none;
-  box-shadow: inset 0 0 0 1px transparent, 0 0 0 3px var(--focus);
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
 }
 
 .palette-trigger-text {
@@ -496,6 +496,19 @@
 
 .btn.primary {
   box-shadow: none;
+}
+
+/* Märkespaketets knappar har samma fokusring som appens (index.css). */
+html :is(.bq-btn, .bq-bar__item, .bq-bar__dismiss, .bq-modal__close):focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+  box-shadow: none;
+}
+
+/* Avstängd huvudknapp i märkespaketet: som .btn.primary (admin.css). */
+.bq-btn--primary:disabled {
+  background: color-mix(in srgb, var(--ink) 14%, transparent);
+  color: var(--muted);
 }
 
 /* Huvudknappen: texten byts mot en vinnarfras och planet flyger i slinga. */
@@ -633,8 +646,8 @@
 }
 
 .ds-acc-head:focus-visible {
-  outline: none;
-  box-shadow: 0 0 0 3px var(--focus);
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
 }
 
 .ds-acc-title {
@@ -1066,8 +1079,8 @@ html .to-sendbar {
 }
 
 .topbar-tool:focus-visible {
-  outline: none;
-  box-shadow: 0 0 0 3px var(--focus);
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
 }
 
 .topbar-tool.sound-toggle[aria-pressed='false'] {

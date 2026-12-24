@@ -1357,8 +1357,8 @@ html.is-saving .btn:disabled {
   color: var(--on-slip);
 }
 .backdrop-segment button:focus-visible {
-  outline: none;
-  box-shadow: 0 0 0 3px var(--field-ring);
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
 }
 .backdrop-swatches {
   display: flex;
@@ -1385,8 +1385,8 @@ html.is-saving .btn:disabled {
 }
 .backdrop-swatch:focus-visible,
 .backdrop-swatch--custom:has(input:focus-visible) {
-  outline: none;
-  box-shadow: 0 0 0 3px var(--field-ring);
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
 }
 .backdrop-swatch--brand {
   background: radial-gradient(60% 60% at 25% 25%, #a88462, transparent 70%), radial-gradient(60% 60% at 80% 80%, #8ec5ff, transparent 70%), #f2e8da;
@@ -1478,8 +1478,8 @@ html.is-saving .btn:disabled {
   object-fit: cover;
 }
 .bg-thumb:focus-visible {
-  outline: none;
-  box-shadow: 0 0 0 3px var(--field-ring);
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
 }
 .bg-tile.is-selected .bg-thumb {
   box-shadow: none;
@@ -1506,8 +1506,8 @@ html.is-saving .btn:disabled {
   inset: -0.5rem;
 }
 .bg-check:focus-visible {
-  outline: none;
-  box-shadow: 0 0 0 3px var(--field-ring);
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
 }
 .bg-check svg {
   inline-size: 60%;
@@ -1542,8 +1542,8 @@ html.is-saving .btn:disabled {
   pointer-events: auto;
 }
 .bg-tile-more:focus-visible {
-  outline: none;
-  box-shadow: 0 0 0 3px var(--field-ring);
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
 }
 /* Menyn öppnas inuti rutan, så att den aldrig sticker ut ur kortet. */
 .bg-menu {
@@ -1577,7 +1577,8 @@ html.is-saving .btn:disabled {
   text-align: center;
 }
 .bg-tile--upload:has(.bg-upload-input:focus-visible) {
-  box-shadow: inset 0 0 0 1px transparent, 0 0 0 3px var(--field-ring);
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
 }
 .bg-tile--upload.is-disabled {
   opacity: 0.6;
@@ -1702,8 +1703,8 @@ html.is-saving .btn:disabled {
   inset-inline-end: var(--space-2);
 }
 .bg-preview-nav:focus-visible {
-  outline: none;
-  box-shadow: 0 0 0 3px var(--field-ring);
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
 }
 .bg-preview-meta {
   margin: 0;
@@ -1796,8 +1797,8 @@ html.is-saving .btn:disabled {
   background: none;
 }
 .admin-avatar-btn:focus-visible {
-  outline: none;
-  box-shadow: 0 0 0 3px var(--field-ring);
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
 }
 /* Bilden i en rad är en knapp som visar profilbilden i stort (AvatarLightbox). */
 .avatar-btn {
@@ -1810,8 +1811,8 @@ html.is-saving .btn:disabled {
   color: inherit;
 }
 .avatar-btn:focus-visible {
-  outline: none;
-  box-shadow: 0 0 0 3px var(--field-ring);
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
 }
 /* Profilbilden i stort: samma glasruta som rätternas bilder, med namnet under. */
 :root {
@@ -1928,7 +1929,8 @@ a.email-line {
   opacity: 0;
 }
 .profile-picture-choose:has(.profile-picture-input:focus-visible) {
-  box-shadow: 0 0 0 3px var(--field-ring);
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
 }
 .avatar-crop {
   display: grid;
@@ -1944,8 +1946,8 @@ a.email-line {
   box-shadow: var(--liquid-edge), 0 0 0 1px transparent;
   touch-action: none;
 }.avatar-crop-view:focus-visible {
-  outline: none;
-  box-shadow: 0 0 0 3px var(--field-ring);
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
 }
 .avatar-crop-view img {
   position: absolute;

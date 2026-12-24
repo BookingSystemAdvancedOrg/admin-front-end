@@ -852,10 +852,6 @@
   box-shadow: var(--glass-edge), var(--elev-3);
 }
 
-.info-tooltip-panel {
-  box-shadow: var(--glass-edge), var(--elev-2);
-}
-
 /* --- Smala skärmar: menyn blir en glaslåda --------------------------------- */
 
 @media (max-width: 600px), (pointer: coarse) and (max-height: 500px) {

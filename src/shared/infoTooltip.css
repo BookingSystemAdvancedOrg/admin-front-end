@@ -1,0 +1,74 @@
+/* Infobubblan (shared/InfoTooltip.tsx): ligger i webbläsarens översta lager,
+   placerad av infoPlace.ts. Helt täckande yta, aldrig glas: texten ska gå att
+   läsa över vad som helst, i ljust och mörkt läge. */
+.info-tooltip-panel {
+  position: fixed;
+  inset: auto;
+  /* Bara där popover saknas: över dialoger (280), kalendern (1000) och listor (1100). */
+  z-index: 1200;
+  box-sizing: border-box;
+  display: flex;
+  width: max-content;
+  height: auto;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  background: var(--lg-solid);
+  color: var(--ink);
+  box-shadow: var(--lg-rim), var(--elev-3);
+  text-align: left;
+  /* Skärmens säkra yta, läses av InfoTooltip.tsx. */
+  scroll-margin: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px)
+    env(safe-area-inset-left, 0px);
+}
+
+.info-tooltip-body {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 14px 40px 14px 16px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  overflow-wrap: break-word;
+  font: 500 14px/1.5 var(--font);
+  letter-spacing: 0;
+  text-transform: none;
+  white-space: normal;
+  color: var(--ink);
+}
+
+.info-tooltip-close {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 28px;
+  height: 28px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  font: 400 18px/1 var(--font);
+  color: var(--ink);
+}
+
+.info-tooltip-close:hover {
+  background: var(--glass-well);
+}
+
+@media (max-width: 600px), (pointer: coarse) {
+  .info-tooltip-body {
+    padding: 14px 48px 14px 16px;
+    font-size: 16px;
+  }
+
+  .info-tooltip-close {
+    top: 2px;
+    right: 2px;
+    width: 44px;
+    height: 44px;
+  }
+}

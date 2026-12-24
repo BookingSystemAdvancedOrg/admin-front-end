@@ -886,45 +886,6 @@
   color: var(--accent-ink);
 }
 
-.info-tooltip-panel {
-  position: absolute;
-  top: calc(100% + 8px);
-  left: 0;
-  z-index: 20;
-  width: min(300px, calc(100vw - 16px));
-  padding: 14px 16px;
-  border-radius: var(--r-md);
-  border: 1px solid var(--border);
-  box-shadow: var(--shadow-lg);
-}
-
-.info-tooltip-panel p {
-  padding-right: 16px;
-  font: 400 13px/1.5 var(--font);
-  color: var(--ink);
-}
-
-.info-tooltip-close {
-  position: absolute;
-  top: 6px;
-  right: 6px;
-  width: 28px;
-  height: 28px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border: 0;
-  border-radius: 50%;
-  background: none;
-  font: 400 16px/1 var(--font);
-  color: var(--muted);
-}
-
-.info-tooltip-close:hover {
-  color: var(--ink);
-  background: var(--glass-well);
-}
-
 /* --- Modal / popup ------------------------------------------------------ */
 
 /* Eget översta lager när en ruta öppnas ovanpå en <dialog> (ModalOverlay). */

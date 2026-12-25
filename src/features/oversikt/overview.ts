@@ -86,6 +86,15 @@ export function stepsFromServer(checklist: SetupChecklist | null, locationId: st
   })
 }
 
+/**
+ * Steget knappen i Kom igång leder till: det första som är kvar. På en liten
+ * skärm går planen inte att rita, så då väljs hellre ett annat steg.
+ */
+export function nextSetupStep(steps: readonly SetupStep[], smallScreen: boolean): SetupStep | undefined {
+  const open = steps.filter((s) => s.done === false)
+  return (smallScreen ? open.find((s) => s.id !== 'layout') : undefined) ?? open[0] ?? steps.find((s) => s.done === null)
+}
+
 /* --- Nyckeltalen överst på Översikt ---------------------------------------- */
 
 /** "HH:MM" just nu i platsens tidszon. */

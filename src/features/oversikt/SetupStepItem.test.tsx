@@ -2,12 +2,27 @@ import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { describe, expect, it, vi } from 'vitest'
-import { stepsFromServer } from './overview'
+import { nextSetupStep, stepsFromServer } from './overview'
 import { serverChecklist } from './setupFixture'
 import { SetupStepItem } from './SetupStepItem'
 
 const steps = (state = {}, skippedHere: string[] = []) => stepsFromServer(serverChecklist(state, { skippedHere }), 'loc-1')
 const one = (id: string, state = {}, skippedHere: string[] = []) => steps(state, skippedHere).find((s) => s.id === id)!
+
+describe('Kom igång på telefonen', () => {
+  it('says that the floor plan needs a larger screen, and offers another step first', () => {
+    const list = steps({ dpa: 'done', hours: 'done', menu: 'done', printers: 'done' })
+    expect(nextSetupStep(list, false)?.id).toBe('layout')
+    expect(nextSetupStep(list, true)?.id).toBe('stripe')
+    // Only the plan left: the button still leads there.
+    expect(nextSetupStep(list.filter((s) => s.id === 'layout'), true)?.id).toBe('layout')
+    const layout = one('layout')
+    const { rerender } = render(<MemoryRouter><SetupStepItem step={layout} askOn={false} smallScreen /></MemoryRouter>)
+    expect(screen.getByText('På en större skärm')).toBeInTheDocument()
+    rerender(<MemoryRouter><SetupStepItem step={layout} askOn={false} /></MemoryRouter>)
+    expect(screen.getByText('Att göra')).toBeInTheDocument()
+  })
+})
 
 describe('Kom igång: Hoppa över och Ångra', () => {
   it('skips an open step at this location', async () => {

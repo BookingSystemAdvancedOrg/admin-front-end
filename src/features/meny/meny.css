@@ -675,7 +675,7 @@ button.meny-icon-btn:focus-visible {
   height: 1px;
   min-height: 0 !important;
   margin: 4px 8px;
-  background: var(--border);
+  background: color-mix(in srgb, currentColor 20%, transparent);
 }
 
 .dish-sendto {

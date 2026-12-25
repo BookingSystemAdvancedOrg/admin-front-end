@@ -67,7 +67,7 @@ import { paidWithLabel } from '../../shared/paidWith'
 import { Select } from '../../shared/Select'
 import { RefundDialog } from '../../shared/RefundDialog'
 import { BackButton } from '../../shared/BackButton'
-import { useUnsavedGuard } from '../../shared/unsaved'
+import { requestLeave, useUnsavedGuard } from '../../shared/unsaved'
 import { Icon } from '../../shared/Icon'
 
 type Panel = null | 'no_show' | 'cancel' | 'remove' | 'edit' | 'extend' | 'party'
@@ -295,7 +295,17 @@ export function ReservationModal({
 
   // Stäng, Escape, ett tryck utanför och handtaget stänger med en rörelse.
   const exit = useSheetExit(onClose)
-  const close = exit.close
+  // Med något ändrat men inte sparat frågar adminen först; arket går då tillbaka upp.
+  const leaveSheet = exit.close
+  const panelEl = exit.panel
+  const close = useCallback(() => {
+    let left = false
+    requestLeave(() => {
+      left = true
+      leaveSheet()
+    })
+    if (!left && panelEl.current) panelEl.current.style.translate = ''
+  }, [leaveSheet, panelEl])
   const focusRef = useModalFocus()
   const panelRef = useCallback((el: HTMLDivElement | null) => {
     exit.panel.current = el
@@ -882,7 +892,8 @@ function PanelButtons({
       )}
       <button
         type="button"
-        className={`btn ${danger ? 'danger-outline' : 'primary'} square`}
+        className="btn primary square"
+        data-danger={danger || undefined}
         disabled={busy}
         onClick={onConfirm}
       >

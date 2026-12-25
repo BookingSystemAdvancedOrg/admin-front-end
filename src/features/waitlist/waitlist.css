@@ -69,6 +69,13 @@
   gap: var(--bq-space-2);
   padding: 2px 12px;
 }
+/* Hel yta: kön läses, tapeten ska inte synas igenom. */
+.admin-card.queue-card {
+  background: var(--bq-surface);
+}
+.queue-card .table-chip-link {
+  vertical-align: middle;
+}
 /* Med mer än raden får kortet luft även nedtill. */
 .queue-card:has(> :nth-child(2)) {
   padding-bottom: 12px;

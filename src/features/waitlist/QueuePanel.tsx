@@ -81,7 +81,8 @@ export default function QueuePanel({ locationId, date }: { locationId: string; d
   const firstEntry = first ? byId.get(first.entryId) : undefined
 
   const offered = open.find((e) => e.status === 'offered')
-  const next = open[0]
+  // Raden visar den som väntar på ett bord; erbjudna står på raden under.
+  const next = open.find((e) => e.status === 'waiting') ?? open[0]
   const waited = next ? Math.max(0, Math.floor((now.getTime() - Date.parse(next.joinedAt)) / 60_000)) : 0
 
   async function remove(e: Entry) {
@@ -137,7 +138,7 @@ export default function QueuePanel({ locationId, date }: { locationId: string; d
                 </span>
               </div>
               <div className="queue-actions-row">
-                <Button busy={busy === `seat-${e.entryId}`}
+                <Button variant="primary" busy={busy === `seat-${e.entryId}`}
                   onClick={() => (e.status === 'offered'
                     ? void run(`seat-${e.entryId}`, () => seatNow(locationId, e), 'Gästen placerades inte.')
                     : setPicking({ entry: e, mode: 'seat' }))}>
@@ -187,7 +188,7 @@ function TablePickModal({ locationId, date, entry, mode, suggested, onClose, onP
       footer={
         <Bar variant="action" label="Välj bord">
           <Button variant="ghost" onClick={onClose}>Avbryt</Button>
-          <Button disabled={!value.startTime || value.tableIds.length === 0} onClick={() => onPicked(value)}>
+          <Button variant="primary" disabled={!value.startTime || value.tableIds.length === 0} onClick={() => onPicked(value)}>
             {mode === 'offer' ? 'Erbjud' : 'Placera'}
           </Button>
         </Bar>

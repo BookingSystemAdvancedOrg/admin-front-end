@@ -1,4 +1,4 @@
-import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
+import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -501,5 +501,47 @@ describe('BokningarPage, late guests and opening from elsewhere', () => {
     page('/bokningar?bokning=gone')
     expect(await screen.findByText('Bokningen finns inte längre.')).toBeInTheDocument()
     expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('answers again when the same missing booking is opened twice, and the notice goes with the day', async () => {
+    const user = userEvent.setup()
+    listReservations.mockResolvedValue([])
+    getReservation.mockRejectedValue(new ApiError(404, 'reservation not found', { fromServer: true }))
+    function Again() {
+      const go = useNavigate()
+      return <button type="button" onClick={() => go('/bokningar', { state: { open: 'gone' } })}>Igen</button>
+    }
+    render(<MemoryRouter initialEntries={['/bokningar?bokning=gone']}><BokningarPage /><Again /></MemoryRouter>)
+    await screen.findByText('Bokningen finns inte längre.')
+    await user.click(screen.getByRole('button', { name: 'Nästa dag' }))
+    await waitFor(() => expect(screen.queryByText('Bokningen finns inte längre.')).toBeNull())
+    await user.click(screen.getByRole('button', { name: 'Föregående dag' }))
+    await user.click(screen.getByRole('button', { name: 'Igen' }))
+    expect(await screen.findByText('Bokningen finns inte längre.')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Igen' }))
+    await waitFor(() => expect(getReservation).toHaveBeenCalledTimes(3))
+    expect(await screen.findByText('Bokningen finns inte längre.')).toBeInTheDocument()
+  })
+
+  it('Back goes to the page the guest was opened from', async () => {
+    const user = userEvent.setup()
+    listReservations.mockResolvedValue([booking()])
+    function Back() {
+      const go = useNavigate()
+      return <button type="button" onClick={() => go(-1)}>Bakåt</button>
+    }
+    render(
+      <MemoryRouter initialEntries={['/telefon', '/bokningar?bokning=r1']} initialIndex={1}>
+        <Routes>
+          <Route path="/bokningar" element={<BokningarPage />} />
+          <Route path="*" element={<p>annan sida</p>} />
+        </Routes>
+        <Back />
+        <Where />
+      </MemoryRouter>,
+    )
+    await screen.findByRole('dialog', { name: 'Bokning' })
+    await user.click(screen.getByRole('button', { name: 'Bakåt' }))
+    await waitFor(() => expect(screen.getByTestId('at')).toHaveTextContent(/^\/telefon$/))
   })
 })

@@ -178,6 +178,11 @@
   font: 700 17px/1.4 var(--font);
 }
 
+/* Knappens luft ska inte se ut som ett hål efter punkten. */
+.booking-summary .table-chip-link {
+  margin-left: -6px;
+}
+
 .booking-row-actions {
   display: grid;
   flex: 1 0 100%;
@@ -226,7 +231,7 @@
   flex: 1 0 100%;
   margin: 4px 0;
   border: 0;
-  border-top: 1px solid var(--border);
+  border-top: 1px solid color-mix(in srgb, var(--ink) 18%, transparent);
 }
 
 .booking-details {
@@ -398,6 +403,7 @@
 }
 
 .booking-form .field-hint.error {
+  font-size: 14px;
   color: var(--danger);
 }
 
@@ -1110,6 +1116,7 @@
 
   .data-table.bookings-table:not(.keep-table) tr.booking-row > td.bk-tables {
     grid-area: tables;
+    margin-left: -8px;
   }
 
   .data-table.bookings-table:not(.keep-table) tr.booking-row > td.bk-status {

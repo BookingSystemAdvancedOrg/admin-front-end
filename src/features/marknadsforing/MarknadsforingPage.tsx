@@ -4,6 +4,7 @@ import { PlanLocked } from '../../shared/PlanLocked'
 import { useTenant } from '../../shared/tenant'
 import { canOpen } from '../../shared/access'
 import { Slot, slotVisible } from '../../shared/slots'
+import { Select } from '../../shared/Select'
 import { OverviewTab } from './OverviewTab'
 import { TemplatesTab } from './TemplatesTab'
 import { CampaignsTab } from './CampaignsTab'
@@ -12,23 +13,24 @@ import { LinksTab } from './LinksTab'
 import { OfferTab } from './OfferTab'
 import './marknadsforing.css'
 
+/**
+ * Flikarna i ordning, grupperade i telefonens rullista. Utan `slot` kräver
+ * fliken "marketing"; med `slot` sin egen planfunktion (CONTRACTS.md 8.2).
+ */
 const TABS = [
-  { id: 'oversikt', label: 'Översikt' },
-  { id: 'kampanjer', label: 'Kampanjer' },
-  { id: 'mallar', label: 'Mallar' },
-  { id: 'erbjudande', label: 'Välkomsterbjudande' },
-  { id: 'mottagare', label: 'Mottagare' },
-  { id: 'lankar', label: 'Länkar och QR' },
+  { id: 'oversikt', label: 'Översikt', group: 'Resultat' },
+  { id: 'kampanjer', label: 'Kampanjer', group: 'Utskick' },
+  { id: 'mallar', label: 'Mallar', group: 'Utskick' },
+  { id: 'mottagare', label: 'Mottagare', group: 'Utskick' },
+  { id: 'erbjudande', label: 'Välkomsterbjudande', group: 'Webbplats' },
+  { id: 'lankar', label: 'Länkar och QR', group: 'Webbplats' },
+  { id: 'omdomen', label: 'Omdömen', group: 'Google och sociala medier', slot: 'marketing.tab.omdomen' },
+  { id: 'inlagg', label: 'Inlägg', group: 'Google och sociala medier', slot: 'marketing.tab.inlagg' },
+  { id: 'annonser', label: 'Annonser', group: 'Google och sociala medier', slot: 'marketing.tab.annonser' },
 ] as const
 
-/** Flikar från planfunktionerna (CONTRACTS.md 8.2), var och en bara när den ingår. */
-const SLOT_TABS = [
-  { id: 'annonser', label: 'Annonser', slot: 'marketing.tab.annonser' },
-  { id: 'omdomen', label: 'Omdömen', slot: 'marketing.tab.omdomen' },
-  { id: 'inlagg', label: 'Inlägg', slot: 'marketing.tab.inlagg' },
-] as const
-
-type TabId = (typeof TABS)[number]['id'] | (typeof SLOT_TABS)[number]['id']
+type Tab = (typeof TABS)[number]
+type TabId = Tab['id']
 
 /**
  * Marknadsföring (planfunktionen "marketing", bara ägare).
@@ -52,13 +54,16 @@ export default function MarknadsforingPage() {
   // De sex vanliga flikarna kräver "marketing"; de övriga sin egen funktion.
   // Booqy-support: inget välkomsterbjudande (rabatt) och inga annonser (kostnad); servern vägrar dem.
   const support = Boolean(tenant?.support)
-  const tabs: { id: TabId; label: string }[] = [
-    ...(marketing ? TABS.filter((t) => !support || t.id !== 'erbjudande') : []),
-    ...SLOT_TABS.filter((t) => slotVisible(tenant, t.slot) && !(support && t.id === 'annonser')),
-  ]
+  const tabs: Tab[] = TABS.filter((t) =>
+    'slot' in t
+      ? slotVisible(tenant, t.slot) && !(support && t.id === 'annonser')
+      : marketing && !(support && t.id === 'erbjudande'),
+  )
   const requested = params.get('flik') as TabId | null
-  const fallback: TabId = tabs[0]?.id ?? 'oversikt'
+  // Utan "marketing" är Annonser förvald.
+  const fallback: TabId = (!marketing && tabs.find((t) => t.id === 'annonser')?.id) || (tabs[0]?.id ?? 'oversikt')
   const tab: TabId = tabs.some((t) => t.id === requested) ? (requested as TabId) : fallback
+  const groups = [...new Set(tabs.map((t) => t.group))]
   // Samma "någon av" som menyn (AdminLayout): sidan finns när minst en ingår.
   const enabled = (['marketing', 'metaAds', 'googleBusiness', 'socialPosting'] as const).some((k) =>
     Boolean(tenant?.entitlements?.features?.[k]),
@@ -93,7 +98,18 @@ export default function MarknadsforingPage() {
     <>
       <AdminTopbar title="Marknadsföring" />
       <main className="admin-main">
-        <nav className="mk-tabs" role="tablist" aria-label="Marknadsföring">
+        {/* Telefonen har en rullista i stället för flikarna (marknadsforing.css). */}
+        {tabs.length > 1 && (
+          <Select className="mk-tab-select" aria-label="Del av marknadsföringen" value={tab}
+            onChange={(e) => select(e.target.value as TabId)}>
+            {groups.map((g) => (
+              <optgroup key={g} label={g}>
+                {tabs.filter((t) => t.group === g).map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
+              </optgroup>
+            ))}
+          </Select>
+        )}
+        <nav className={tabs.length > 1 ? 'mk-tabs mk-tabs--select' : 'mk-tabs'} role="tablist" aria-label="Marknadsföring">
           {tabs.map((t) => (
             <button
               key={t.id}
@@ -118,7 +134,7 @@ export default function MarknadsforingPage() {
           {tab === 'mottagare' && <Slot id="marketing.mottagare.segments" props={{}} />}
           {tab === 'mottagare' && <SubscribersTab support={support} staff={tenant?.role !== 'owner_user'} />}
           {tab === 'lankar' && <LinksTab primaryDomain={tenant?.primaryDomain ?? null} />}
-          {SLOT_TABS.map((t) => tab === t.id && <Slot key={t.id} id={t.slot} props={{}} />)}
+          {tabs.map((t) => 'slot' in t && tab === t.id && <Slot key={t.id} id={t.slot} props={{}} />)}
         </div>
       </main>
     </>

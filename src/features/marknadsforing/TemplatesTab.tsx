@@ -11,9 +11,8 @@ import {
   updateTemplate,
 } from './marketingApi'
 import type { Starter, Template, TemplateInput } from './marketingApi'
-import { useEscape } from '../../shared/useEscape'
+import { useConfirm } from '../../shared/ConfirmDialog'
 import { SkelRows } from '../../shared/Skeleton'
-import ModalOverlay from '../../shared/ModalOverlay'
 import { ErrorNote } from '../../shared/ErrorNote'
 
 type Editing = { mode: 'new'; initial: TemplateInput; title: string } | { mode: 'edit'; template: Template }
@@ -35,7 +34,7 @@ export function TemplatesTab() {
   const [error, setError] = useState<string | null>(null)
   const [editing, setEditing] = useState<Editing | null>(null)
   const [saving, setSaving] = useState(false)
-  const [confirmDelete, setConfirmDelete] = useState<Template | null>(null)
+  const [confirmEl, ask] = useConfirm()
   const [notice, setNotice] = useState<string | null>(null)
 
   const load = useCallback(() => {
@@ -48,8 +47,6 @@ export function TemplatesTab() {
   }, [])
 
   useEffect(load, [load])
-  const closeConfirm = useCallback(() => setConfirmDelete(null), [])
-  useEscape(closeConfirm, confirmDelete !== null)
 
   const save = async (input: TemplateInput) => {
     if (!editing) return
@@ -69,7 +66,14 @@ export function TemplatesTab() {
   }
 
   const remove = async (t: Template) => {
-    setConfirmDelete(null)
+    setNotice(null)
+    const ok = await ask({
+      title: `Ta bort ${t.name}?`,
+      text: 'Kampanjer som redan skickats påverkas inte. Utkast som använder mallen kan inte skickas.',
+      confirmLabel: 'Ta bort',
+      danger: true,
+    })
+    if (!ok) return
     setError(null)
     try {
       await deleteTemplate(t.templateId)
@@ -151,7 +155,7 @@ export function TemplatesTab() {
                       >
                         Kopiera
                       </button>
-                      <button type="button" className="link-action danger" onClick={() => setConfirmDelete(t)}>
+                      <button type="button" className="link-action danger" onClick={() => void remove(t)}>
                         Ta bort
                       </button>
                     </RowActions></td>
@@ -187,18 +191,7 @@ export function TemplatesTab() {
         </section>
       )}
 
-      {confirmDelete && (
-        <ModalOverlay onPointerDown={(e) => e.target === e.currentTarget && setConfirmDelete(null)}>
-          <div className="modal modal--confirm" role="dialog" aria-modal="true" aria-label="Ta bort mallen">
-            <h2>Ta bort {confirmDelete.name}?</h2>
-            <p className="modal-text">Kampanjer som redan skickats påverkas inte. Utkast som använder mallen kan inte skickas.</p>
-            <div className="modal-actions">
-              <button type="button" className="btn outline square" autoFocus onClick={() => setConfirmDelete(null)}>Avbryt</button>
-              <button type="button" className="btn danger-outline square" onClick={() => void remove(confirmDelete)}>Ta bort</button>
-            </div>
-          </div>
-        </ModalOverlay>
-      )}
+      {confirmEl}
     </div>
   )
 }

@@ -284,34 +284,14 @@
 }
 
 @media (min-width: 601px) {
-  /* listan ryms alltid, så "..."-menyn får sväva ovanför raderna utan att klippas */
-  .mk-sub-scroll.table-scroll {
-    overflow: visible;
-  }
-
   @container mk-sub-list (max-width: 1000px) {
     .mk-sub-table .row-actions.row-actions--inline {
       display: none;
     }
 
     .mk-sub-table .row-menu {
-      position: relative;
       display: inline-grid;
       justify-items: end;
-    }
-
-    .mk-sub-table .row-menu-list {
-      position: absolute;
-      top: 100%;
-      right: 0;
-      z-index: 30;
-      box-shadow: var(--liquid-edge), var(--elev-2, 0 8px 24px rgb(0 0 0 / 0.18));
-    }
-
-    .mk-sub-table .row-menu-list > * {
-      justify-content: flex-start;
-      width: 100%;
-      text-align: left;
     }
   }
 
@@ -911,4 +891,192 @@
 /* Orsaken till ett stoppat utskick får inte bli ett ord per rad. */
 .mk-paused {
   min-width: 11rem;
+}
+
+/* Utskicksrutan: mottagare, ämne, rabatt och själva mejlet innan man skickar. */
+.mk-send-facts {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 4px 10px;
+  margin: 0;
+  font: 400 14px/1.4 var(--font);
+  color: var(--ink);
+}
+
+.mk-send-facts dt {
+  color: var(--muted);
+}
+
+.mk-send-facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.mk-send-preview {
+  flex: none;
+  width: 100%;
+  height: 280px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+}
+
+iframe.mk-send-preview {
+  background: #f4f2ee;
+}
+
+p.mk-send-preview {
+  display: grid;
+  place-items: center;
+}
+
+.mk-send-test {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  font-size: 14px;
+}
+
+.mk-send-test .link-btn {
+  min-height: 44px;
+}
+
+.mk-modal .modal-actions--pinned {
+  flex-wrap: wrap;
+}
+
+
+/* Telefonen: en rullista på 48 px i stället för flikraderna. */
+.b-select.mk-tab-select {
+  display: none;
+}
+
+@media (max-width: 599px) {
+  .b-select.mk-tab-select {
+    display: flex;
+    width: 100%;
+    min-height: 48px;
+    font-weight: 600;
+  }
+
+  .mk-tabs.mk-tabs--select,
+  .mk-tabs.mk-tabs--select[data-glide='track'] {
+    display: none !important;
+  }
+
+  .mk-tab-select ~ .mk-panel {
+    margin-top: 0;
+  }
+}
+
+/* Smalt kort (telefon och surfplatta): en kampanj är ett litet kort, siffrorna två och två. */
+.mk-camp-scroll {
+  container: mk-campaigns / inline-size;
+}
+
+.mk-c-actions {
+  white-space: nowrap;
+}
+
+.mk-c-actions .row-actions-box {
+  margin-left: 8px;
+}
+
+@container mk-campaigns (max-width: 800px) {
+  .data-table.mk-campaigns {
+    display: block;
+    min-width: 0 !important;
+  }
+
+  .data-table.mk-campaigns thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .data-table.mk-campaigns tbody {
+    display: block;
+  }
+
+  .data-table.mk-campaigns tr {
+    display: grid !important;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: start;
+    gap: 6px 12px;
+    padding: 14px 0;
+    border-top: 1px solid var(--border);
+  }
+
+  .data-table.mk-campaigns tbody tr:first-child {
+    border-top: 0;
+  }
+
+  .data-table.mk-campaigns td {
+    display: block;
+    min-width: 0;
+    padding: 0 !important;
+    border: 0 !important;
+    background: none !important;
+    text-align: left;
+  }
+
+  .data-table.mk-campaigns .mk-c-status {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    text-align: right;
+  }
+
+  .data-table.mk-campaigns td.mk-c-status::before {
+    display: none;
+  }
+
+  .data-table.mk-campaigns .mk-c-num {
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* "Skickade 238" på en rad */
+  .data-table.mk-campaigns td:is(.mk-c-num, .mk-c-codes)::before {
+    content: attr(data-label);
+    display: inline;
+    margin-right: 0.4em;
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--muted);
+  }
+
+  .mk-campaigns .mk-c-rate {
+    display: inline;
+    margin-left: 0.3em;
+  }
+
+  .mk-campaigns .mk-c-rate::before {
+    content: '(';
+  }
+
+  .mk-campaigns .mk-c-rate::after {
+    content: ')';
+  }
+
+  .data-table.mk-campaigns :is(.mk-c-codes, .mk-c-actions) {
+    grid-column: 1 / -1;
+  }
+
+  .data-table.mk-campaigns .mk-c-actions {
+    display: flex;
+    justify-content: flex-end;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .data-table.mk-campaigns :is(.mk-c-none, .mk-c-actions:empty),
+  .data-table.mk-campaigns tr[data-status='draft'] :is(.mk-c-num, .mk-c-codes) {
+    display: none;
+  }
+
+  .data-table.mk-campaigns td.mk-c-actions::before {
+    display: none;
+  }
 }

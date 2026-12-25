@@ -88,6 +88,7 @@ describe('Marknadsföring for Booqy-support', () => {
     api.updateCampaign.mockResolvedValue(draft)
     renderAt('/marknadsforing?flik=kampanjer')
     await screen.findByText('Vårutskick')
+    await user.click(screen.getAllByRole('button', { name: 'Åtgärder' })[0])
     await user.click(screen.getByRole('button', { name: 'Redigera' }))
     await user.clear(screen.getByLabelText(/Namn/))
     await user.type(screen.getByLabelText(/Namn/), 'Nytt namn')

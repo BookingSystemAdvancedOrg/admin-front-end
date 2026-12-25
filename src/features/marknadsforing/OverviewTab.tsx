@@ -142,7 +142,7 @@ export function OverviewTab({ onOpen }: { onOpen: (tab: TabId) => void }) {
   const tiles = t && p
     ? [
         { label: 'Besök', value: t.visits.toLocaleString('sv-SE'), trend: trendOf(t.visits, p.visits, 'visits', against) },
-        bookings && { label: 'Bokningar via webbplatsen', value: t.bookings.toLocaleString('sv-SE'), trend: trendOf(t.bookings, p.bookings, 'bookings', against) },
+        bookings && { label: 'Webbokningar', value: t.bookings.toLocaleString('sv-SE'), trend: trendOf(t.bookings, p.bookings, 'bookings', against) },
         orders && { label: 'Beställningar', value: t.orders.toLocaleString('sv-SE'), trend: trendOf(t.orders, p.orders, 'orders', against) },
         { label: 'Prenumeranter', value: data.subscribers.toLocaleString('sv-SE'), trend: undefined },
       ].filter((x) => x !== false)

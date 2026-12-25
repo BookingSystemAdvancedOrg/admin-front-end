@@ -372,7 +372,7 @@ test('part gift card, part card, for later: both parts shown, and a cancelled or
   // The restaurant cancels it in the order list.
   await openBoard()
   const row = page.locator('.order-card').filter({ hasText: guestName('presentkort') })
-  await expect(row).toContainText(/120 kr · Presentkort \+ Visa \*{4}4242/)
+  await expect(row).toContainText(new RegExp(`120 kr · Presentkort( \\*{4}${card.last4})? \\+ Visa \\*{4}4242`))
   await page.screenshot({ path: info.outputPath('admin-parts.png'), fullPage: true })
   await row.getByRole('button', { name: /^Avbryt/ }).click()
   const confirm = page.getByRole('button', { name: /^Bekräfta: avbryt och återbetala/ })

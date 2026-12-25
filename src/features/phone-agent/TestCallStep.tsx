@@ -39,7 +39,8 @@ export default function TestCallStep({ locationId, loc, restaurantPhone, test, h
   const [round, setRound] = useState(0)
   const [saveError, setSaveError] = useState<string | null>(null)
   const dev = Boolean(loc.simulated)
-  const target = dev ? (loc.testNumber ?? loc.number) : (restaurantPhone ?? loc.number)
+  // Utan Booqy-nummer når inget samtal assistenten, inte ens till restaurangens eget nummer.
+  const target = !loc.number ? null : dev ? (loc.testNumber ?? loc.number) : (restaurantPhone ?? loc.number)
 
   function start() {
     onTest({ since: Date.now() - EARLY_MS, status: 'waiting' })
@@ -186,7 +187,10 @@ export default function TestCallStep({ locationId, loc, restaurantPhone, test, h
         </>
       ) : null}
       {!target ? (
-        <Button type="button" variant="secondary" onClick={() => onGoStep('nummer')}>Skaffa ert Booqy-nummer först</Button>
+        <>
+          <p className="telefon-line">Skaffa ert Booqy-nummer först.</p>
+          <Button type="button" variant="primary" onClick={() => onGoStep('nummer')}>Skaffa Booqy-nummer</Button>
+        </>
       ) : null}
 
       {status === 'waiting' && target ? (

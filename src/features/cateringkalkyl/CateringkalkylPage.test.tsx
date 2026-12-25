@@ -1,4 +1,5 @@
 import { render, screen, within } from '@testing-library/react'
+import { MemoryRouter } from 'react-router-dom'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError } from '../../shared/api'
@@ -74,17 +75,28 @@ beforeEach(() => {
 
 describe('CateringkalkylPage', () => {
   it('loads saved settings and tiers from the API', async () => {
-    render(<CateringkalkylPage />)
+    render(<CateringkalkylPage />, { wrapper: MemoryRouter })
     expect(await screen.findByText('Nivå 1')).toBeInTheDocument()
     expect(screen.getByLabelText('Minsta antal gäster')).toHaveValue('15')
     expect(screen.getByLabelText('Nya förfrågningar till e-post')).toHaveValue('boss@example.se')
     expect(screen.queryByText(/MOCK|exempeldata/i)).not.toBeInTheDocument()
   })
 
+  it('has the cards in order, portions per order and per day together', async () => {
+    render(<CateringkalkylPage />, { wrapper: MemoryRouter })
+    await screen.findByText('Nivå 1')
+    expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual(
+      ['Meny', 'Rabatter', 'Beställning', 'Avhämtning och leverans', 'Offert och betalning', 'Påminnelser och notiser'])
+    const card = screen.getByRole('heading', { name: 'Beställning' }).closest('section') as HTMLElement
+    expect(within(card).getByLabelText('Högsta antal portioner (totalt)')).toBeInTheDocument()
+    expect(within(card).getByLabelText('Max portioner per dag (tomt = ingen gräns)')).toBeInTheDocument()
+    expect(screen.queryByText('Rabatten gäller')).toBeNull()
+  })
+
   it('turns the calculator on and saves', async () => {
     const user = userEvent.setup()
     saveSettings.mockImplementation((_l: string, s: object) => Promise.resolve(s))
-    render(<CateringkalkylPage />)
+    render(<CateringkalkylPage />, { wrapper: MemoryRouter })
     await screen.findByText('Nivå 1')
     // Spara följer ändringarna: avstängd när inget är ändrat, och igen efter att man ändrat tillbaka.
     const save = screen.getByRole('button', { name: 'Spara inställningar' })
@@ -102,7 +114,7 @@ describe('CateringkalkylPage', () => {
   it('saves the delivery origin and warns when the map cannot find it', async () => {
     const user = userEvent.setup()
     saveSettings.mockImplementation((_l: string, s: object) => Promise.resolve({ ...s, originFound: false }))
-    render(<CateringkalkylPage />)
+    render(<CateringkalkylPage />, { wrapper: MemoryRouter })
     await screen.findByText('Nivå 1')
     await user.type(screen.getByLabelText('Leveranser utgår från'), 'Okänd väg 1')
     await user.click(screen.getByRole('button', { name: 'Spara inställningar' }))
@@ -114,7 +126,7 @@ describe('CateringkalkylPage', () => {
   it('changes the price per bleck (99 kr by default) and saves it, keeping the old fixed fee untouched', async () => {
     const user = userEvent.setup()
     saveSettings.mockImplementation((_l: string, s: object) => Promise.resolve(s))
-    render(<CateringkalkylPage />)
+    render(<CateringkalkylPage />, { wrapper: MemoryRouter })
     await screen.findByText('Nivå 1')
     expect(screen.queryByText(/Rengöringsavgift, ej rengjord/)).toBeNull()
     const fee = screen.getByLabelText('Pris per bleck (kr)')
@@ -128,7 +140,7 @@ describe('CateringkalkylPage', () => {
 
   it('names the three date defaults plainly and refuses a price per bleck above 10 000 kr', async () => {
     const user = userEvent.setup()
-    render(<CateringkalkylPage />)
+    render(<CateringkalkylPage />, { wrapper: MemoryRouter })
     await screen.findByText('Nivå 1')
     expect(screen.getByLabelText('Sista dag att signera, dagar efter att offerten skickas')).toHaveValue('7')
     expect(screen.getByLabelText('Fakturan ska vara betald, dagar efter leverans')).toHaveValue('30')
@@ -143,7 +155,7 @@ describe('CateringkalkylPage', () => {
   it('toggles a tier through the API', async () => {
     const user = userEvent.setup()
     updateTier.mockResolvedValue({ ...TIER, active: false })
-    render(<CateringkalkylPage />)
+    render(<CateringkalkylPage />, { wrapper: MemoryRouter })
     await user.click(await screen.findByRole('switch', { name: 'Nivå 1 aktiv' }))
     expect(updateTier).toHaveBeenCalledWith('loc-1', 't1', expect.objectContaining({ active: false }))
   })
@@ -151,7 +163,7 @@ describe('CateringkalkylPage', () => {
   it('creates a catering dish with allergens', async () => {
     const user = userEvent.setup()
     saveCateringDish.mockResolvedValue({ ...DISH, dishId: 'd2' })
-    render(<CateringkalkylPage />)
+    render(<CateringkalkylPage />, { wrapper: MemoryRouter })
     expect(await screen.findByText('Laxtallrik')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: '+ Ny rätt' }))
     await user.type(screen.getByLabelText('Namn'), 'Pannacotta')
@@ -165,7 +177,7 @@ describe('CateringkalkylPage', () => {
   it('sends the version when a dish is switched off', async () => {
     const user = userEvent.setup()
     saveCateringDish.mockResolvedValue({ ...DISH, active: false })
-    render(<CateringkalkylPage />)
+    render(<CateringkalkylPage />, { wrapper: MemoryRouter })
     await user.click(await screen.findByRole('switch', { name: 'Laxtallrik aktiv' }))
     expect(saveCateringDish).toHaveBeenCalledWith('loc-1', expect.objectContaining({ active: false }), DISH)
   })
@@ -173,27 +185,28 @@ describe('CateringkalkylPage', () => {
   it('asks before deleting a dish', async () => {
     const user = userEvent.setup()
     deleteCateringDish.mockResolvedValue(undefined)
-    render(<CateringkalkylPage />)
+    render(<CateringkalkylPage />, { wrapper: MemoryRouter })
     await screen.findByText('Laxtallrik')
     await user.click(screen.getAllByRole('button', { name: 'Radera' })[0])
     expect(deleteCateringDish).not.toHaveBeenCalled()
-    await user.click(screen.getByRole('dialog', { name: 'Radera Laxtallrik' }).querySelector('.danger-outline')!)
+    const confirm = screen.getByRole('alertdialog', { name: 'Radera Laxtallrik?' })
+    await user.click(within(confirm).getByRole('button', { name: 'Radera' }))
     expect(deleteCateringDish).toHaveBeenCalledWith('loc-1', 'd1')
   })
 
   it('saves delivery bands and lead time, and stops a gap before saving', async () => {
     const user = userEvent.setup()
     saveSettings.mockImplementation((_l: string, s: object) => Promise.resolve(s))
-    render(<CateringkalkylPage />)
+    render(<CateringkalkylPage />, { wrapper: MemoryRouter })
     await screen.findByText('Nivå 1')
-    await user.click(screen.getAllByRole('button', { name: '+ Lägg till intervall' })[1])
+    await user.click(screen.getAllByRole('button', { name: '+ Lägg till intervall' })[0])
     await user.click(screen.getByRole('button', { name: 'Spara inställningar' }))
     expect(saveSettings).toHaveBeenCalledWith('loc-1', expect.objectContaining({
       deliveryBands: [{ upToKm: 25, price: 395 }], maxDeliveryKm: 25,
       leadTimeRules: [{ fromGuests: 15, toGuests: null, days: 5 }], defaultServiceIncluded: true }))
     saveSettings.mockClear()
     const from = screen.getByLabelText('Intervall 1, från antal gäster')
-    await user.click(screen.getAllByRole('button', { name: '+ Lägg till intervall' })[1])
+    await user.click(screen.getAllByRole('button', { name: '+ Lägg till intervall' })[0])
     await user.clear(screen.getByLabelText('Intervall 2, från antal gäster'))
     await user.type(screen.getByLabelText('Intervall 2, från antal gäster'), '90')
     await user.click(screen.getByRole('button', { name: 'Spara inställningar' }))
@@ -205,7 +218,7 @@ describe('CateringkalkylPage', () => {
   it('shows a skeleton until the settings are loaded, not the defaults', async () => {
     let finish: (v: unknown[]) => void = () => {}
     listTiers.mockReturnValue(new Promise((r) => { finish = r }))
-    render(<CateringkalkylPage />)
+    render(<CateringkalkylPage />, { wrapper: MemoryRouter })
     expect(screen.getByRole('status', { name: 'Hämtar cateringinställningarna' })).toBeInTheDocument()
     expect(screen.queryByLabelText('Minsta antal gäster')).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Spara inställningar' })).not.toBeInTheDocument()
@@ -216,7 +229,7 @@ describe('CateringkalkylPage', () => {
   it('loads again on Försök igen when the first load fails', async () => {
     const user = userEvent.setup()
     listTiers.mockRejectedValueOnce(new ApiError(503, 'service_unavailable')).mockResolvedValue([TIER])
-    render(<CateringkalkylPage />)
+    render(<CateringkalkylPage />, { wrapper: MemoryRouter })
     await user.click(await screen.findByRole('button', { name: /Försök igen/ }))
     expect(await screen.findByText('Nivå 1')).toBeInTheDocument()
   })
@@ -224,7 +237,7 @@ describe('CateringkalkylPage', () => {
   it('keeps the unit outside the field: what is shown is what is saved, and Backspace deletes digits', async () => {
     const user = userEvent.setup()
     saveSettings.mockImplementation((_l: string, s: object) => Promise.resolve(s))
-    render(<CateringkalkylPage />)
+    render(<CateringkalkylPage />, { wrapper: MemoryRouter })
     await screen.findByText('Nivå 1')
     const price = screen.getByLabelText(/Intervall 1, pris/)
     expect(price).toHaveValue('395')
@@ -242,7 +255,7 @@ describe('CateringkalkylPage', () => {
   })
 
   it('shows the skeleton again when the location changes, so the old settings cannot be saved there', async () => {
-    const { rerender } = render(<CateringkalkylPage />)
+    const { rerender } = render(<CateringkalkylPage />, { wrapper: MemoryRouter })
     expect(await screen.findByLabelText('Minsta antal gäster')).toHaveValue('15')
     let finish: (v: unknown) => void = () => {}
     getLocation.mockReturnValueOnce(new Promise((r) => { finish = r }))
@@ -256,7 +269,7 @@ describe('CateringkalkylPage', () => {
 
   it('drops an old load error when another location loads', async () => {
     listTiers.mockRejectedValueOnce(new ApiError(503, 'service_unavailable'))
-    const { rerender } = render(<CateringkalkylPage />)
+    const { rerender } = render(<CateringkalkylPage />, { wrapper: MemoryRouter })
     await screen.findByRole('button', { name: /Försök igen/ })
     loc.id = 'loc-2'
     rerender(<CateringkalkylPage />)
@@ -266,7 +279,7 @@ describe('CateringkalkylPage', () => {
 
   it('refuses 7,5 % in a discount tier instead of saving 75 %', async () => {
     const user = userEvent.setup()
-    render(<CateringkalkylPage />)
+    render(<CateringkalkylPage />, { wrapper: MemoryRouter })
     await screen.findByText('Nivå 1')
     await user.click(screen.getByRole('button', { name: '+ Ny rabattnivå' }))
     const dialog = screen.getByRole('dialog', { name: 'Ny rabattnivå' })
@@ -284,7 +297,7 @@ describe('CateringkalkylPage', () => {
     const user = userEvent.setup()
     let fail: (e: unknown) => void = () => {}
     createTier.mockReturnValueOnce(new Promise((_r, j) => { fail = j }))
-    render(<CateringkalkylPage />)
+    render(<CateringkalkylPage />, { wrapper: MemoryRouter })
     await screen.findByText('Nivå 1')
     await user.click(screen.getByRole('button', { name: '+ Ny rabattnivå' }))
     const dialog = screen.getByRole('dialog', { name: 'Ny rabattnivå' })
@@ -303,7 +316,7 @@ describe('CateringkalkylPage', () => {
   it('says the tier is gone when a colleague deleted it', async () => {
     const user = userEvent.setup()
     updateTier.mockRejectedValueOnce(new ApiError(404, 'not_found', { fromServer: true }))
-    render(<CateringkalkylPage />)
+    render(<CateringkalkylPage />, { wrapper: MemoryRouter })
     await screen.findByText('Nivå 1')
     const row = screen.getByText('Nivå 1').closest('tr')!
     await user.click(within(row).getByRole('button', { name: 'Redigera' }))
@@ -319,7 +332,7 @@ describe('CateringkalkylPage', () => {
   it('keeps the tier dialog open with the error when the save fails', async () => {
     const user = userEvent.setup()
     createTier.mockRejectedValueOnce(new ApiError(503, 'service_unavailable')).mockResolvedValue({ ...TIER, tierId: 't2' })
-    render(<CateringkalkylPage />)
+    render(<CateringkalkylPage />, { wrapper: MemoryRouter })
     await screen.findByText('Nivå 1')
     await user.click(screen.getByRole('button', { name: '+ Ny rabattnivå' }))
     const dialog = screen.getByRole('dialog', { name: 'Ny rabattnivå' })
@@ -341,7 +354,7 @@ describe('CateringkalkylPage', () => {
     const user = userEvent.setup()
     const native = vi.spyOn(window, 'confirm')
     deleteTier.mockResolvedValue(undefined)
-    render(<CateringkalkylPage />)
+    render(<CateringkalkylPage />, { wrapper: MemoryRouter })
     await screen.findByText('Nivå 1')
     const row = screen.getByText('Nivå 1').closest('tr')!
     await user.click(within(row).getByRole('button', { name: 'Radera' }))

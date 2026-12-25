@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react'
+import { cleanup, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import { DishRow } from './DishRow'
@@ -33,8 +33,6 @@ function setup(over: Partial<Parameters<typeof DishRow>[0]> = {}) {
     onToggle: vi.fn(),
     onDelete: vi.fn(),
     onPreview: vi.fn(),
-    categoryLabel: 'Förrätter',
-    categoryTone: 0,
     ...over,
   }
   render(
@@ -57,6 +55,15 @@ describe('DishRow', () => {
     await user.click(toggle)
     expect(onToggle).not.toHaveBeenCalled()
     expect(onOpen).toHaveBeenCalledWith(expired)
+  })
+
+  it('never lets unanswered allergens look like none', () => {
+    const { row } = setup()
+    expect(within(row).getByText('Allergener saknas')).toHaveClass('is-missing')
+    cleanup()
+    expect(within(setup({ dish: { ...dish, allergensNone: true } }).row).getByText('Inga allergener')).not.toHaveClass('is-missing')
+    cleanup()
+    expect(within(setup({ dish: { ...dish, allergens: ['fish', 'milk', 'eggs'] } }).row).getByText('Fisk, mjölk, ägg')).toBeInTheDocument()
   })
 
   it('keeps the switch on for a dish whose end time is still ahead', () => {
@@ -89,9 +96,12 @@ describe('DishRow', () => {
 
   it('Redigera opens once and Radera only deletes', async () => {
     const { user, onOpen, onDelete } = setup()
-    await user.click(screen.getAllByRole('button', { name: 'Redigera' })[0])
+    const menu = () => user.click(screen.getByRole('button', { name: 'Åtgärder för rätten' }))
+    await menu()
+    await user.click(screen.getByRole('button', { name: 'Redigera' }))
     expect(onOpen).toHaveBeenCalledTimes(1)
-    await user.click(screen.getAllByRole('button', { name: 'Radera' })[0])
+    await menu()
+    await user.click(screen.getByRole('button', { name: 'Radera' }))
     expect(onDelete).toHaveBeenCalledWith(dish)
     expect(onOpen).toHaveBeenCalledTimes(1)
   })

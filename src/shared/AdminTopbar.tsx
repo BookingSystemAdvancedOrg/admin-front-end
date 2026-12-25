@@ -5,6 +5,10 @@ import { NavLink } from 'react-router-dom'
 import { Icon } from './Icon'
 import { SoundToggle } from './SoundToggle'
 import { ThemeToggle } from './ThemeToggle'
+import { openHelpChat, useHelpChatEnabled } from '../features/help/chatState'
+
+/** Postnumret (118 46) delas aldrig av en radbrytning. */
+const POSTCODE = /\b(\d{3}) (\d{2})\b/
 
 /** Formaterar dagens datum som "Idag, mån 17 augusti 2026". */
 function todayLabel(): string {
@@ -22,15 +26,18 @@ export function AdminTopbar({
   title,
   subtitle,
   actions,
+  keepDate = false,
 }: {
   title: string
   subtitle?: string
   actions?: ReactNode
+  /** Datumet står kvar även med en knapp i sidhuvudet (Översikt). */
+  keepDate?: boolean
 }) {
   // Underrubriken är den valda platsen från API:t, tom innan någon plats finns.
   const location = useLocationSummary()
   // Bara delarna som finns: en plats utan adress får inget hängande " ·".
-  const text = subtitle ?? (location ? [location.name, location.address].filter(Boolean).join(' · ') : '')
+  const text = subtitle ?? (location ? [location.name, location.address].filter(Boolean).join(' · ') : '').replace(POSTCODE, '$1\u00a0$2')
 
   return (
     <header className="admin-topbar">
@@ -39,16 +46,16 @@ export function AdminTopbar({
         {/* En egen underrubrik (t.ex. "2 väntar på dig") står kvar på telefonen; platsraden göms där (ds.css). */}
         {text && <p className={subtitle ? 'admin-topbar-sub--keep' : undefined}>{text}</p>}
       </div>
-      {/* Datum och knappar hålls ihop till höger på datorn. På surfplatta och
-          telefon (ds.css) står datumet på egen rad och knappraden radbryts
-          aldrig mitt i. */}
+      {/* Datum, verktyg och knappar hålls ihop till höger på datorn. På
+          surfplattan (ds.css) står verktygen som ikoner bredvid rubriken och
+          sidans knappar på raden under, med datumet till höger. */}
       <div className="admin-topbar-side">
-        {!actions && <span className="admin-topbar-date">{todayLabel()}</span>}
-        <div className="admin-topbar-actions">
+        {(!actions || keepDate) && <span className="admin-topbar-date">{todayLabel()}</span>}
+        <div className="admin-topbar-tools">
           <PaletteTrigger />
           <TopbarTools />
-          {actions}
         </div>
+        {actions && <div className="admin-topbar-actions">{actions}</div>}
       </div>
     </header>
   )
@@ -73,12 +80,21 @@ export function MobilebarTools() {
  * ljudvalet i press.ts); varje knapp har ett verktygstips som säger vad den gör.
  */
 export function TopbarTools() {
+  // En enda väg till hjälp: assistenten när den är på, annars Hjälp-sidan.
+  const askOn = useHelpChatEnabled()
   return (
     <span className="topbar-tools" role="group" aria-label="Hjälp, ljud och utseende">
-      <NavLink to="/hjalp" className="topbar-tool topbar-help" title="Hjälp och guider">
-        <Icon name="help" size={18} />
-        <span className="topbar-tool-text">Hjälp</span>
-      </NavLink>
+      {askOn ? (
+        <button type="button" className="topbar-tool topbar-help" title="Fråga Booqy" aria-label="Fråga Booqy" aria-haspopup="dialog" onClick={() => openHelpChat()}>
+          <Icon name="help" size={18} />
+          <span className="topbar-tool-text">Fråga Booqy</span>
+        </button>
+      ) : (
+        <NavLink to="/hjalp" className="topbar-tool topbar-help" title="Hjälp och guider">
+          <Icon name="help" size={18} />
+          <span className="topbar-tool-text">Hjälp</span>
+        </NavLink>
+      )}
       <SoundToggle className="topbar-tool" />
       <ThemeToggle className="topbar-tool" />
     </span>

@@ -1,5 +1,10 @@
-import { useLiveRefresh } from '../../shared/live'
-import { useCallback, useEffect, useState } from 'react'
+import { SERVICE_MAX_BACKOFF_MS, useLiveRefresh } from '../../shared/live'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import type { ReactNode } from 'react'
+import { onOrderAudioUnlocked, playTicketStrike, unlockOrderAudio } from '../../shared/orderAlert/alertSound'
+import { Icon } from '../../shared/Icon'
+import { RowActions } from '../../shared/RowActions'
+import { byDue, PromisedTime, TicketAge, useNow } from './ticketTime'
 import { clock } from './ordersApi'
 import { OrderTableLink } from '../../shared/TableLinks'
 import { orderTable, tableTitle } from '../../shared/tables'
@@ -7,6 +12,7 @@ import { errorText } from '../../shared/errors'
 import { byCourse, getRouting, isTabTicket, listTickets, printErrorText, reprintTicket, setTicketStatus, tabCourseText, TICKET_TEXT } from './printApi'
 import type { Station, StationTicket } from './printApi'
 import { SkelBlock, SkelBox } from '../../shared/Skeleton'
+import { EmptyReceipt } from '../../shared/EmptyReceipt'
 import { ErrorNote } from '../../shared/ErrorNote'
 
 /**
@@ -30,6 +36,8 @@ const SOURCES: { id: TicketSource | null; label: string }[] = [
   { id: 'bord', label: 'Bord' },
   { id: 'avhamtning', label: 'Avhämtning' },
 ]
+
+const STATE_TEXT: Record<string, string> = { sent: 'Ny', preparing: 'Tillagas', ready: 'Klar' }
 
 const VOID_TEXT: Record<string, string> = {
   wrong: 'Fel registrerad',
@@ -66,7 +74,7 @@ function key(t: StationTicket): string {
   return `${t.sourceId}/${t.stationId}`
 }
 
-export function KitchenDisplay({ locationId, station, onStation, labels = null, tableIds, date, source = null, onSource }: {
+export function KitchenDisplay({ locationId, station, onStation, labels = null, tableIds, date, source = null, onSource, readyTimes, collected, tools, muted = false }: {
   locationId: string
   station: string | null
   onStation: (stationId: string) => void
@@ -79,9 +87,19 @@ export function KitchenDisplay({ locationId, station, onStation, labels = null, 
   tableIds?: Map<string, string>
   /** Dagen bordskartan ska visa. */
   date?: string
+  /** Utlovad hämttid per orderId (avhämtningens bongar). */
+  readyTimes?: Map<string, string>
+  /** Hämtade beställningar (orderId): bongen är klar även om köket aldrig tryckte Klar. */
+  collected?: ReadonlySet<string>
+  /** Det som står sist i stationsraden (Pausa, Helskärm, klockan). */
+  tools?: ReactNode
+  /** Orderlarmet kunde inte höras (helskärmen har ingen larmruta). */
+  muted?: boolean
 }) {
   const [stations, setStations] = useState<Station[] | null>(null)
-  const [tickets, setTickets] = useState<StationTicket[] | null>(null)
+  const [fetched, setTickets] = useState<StationTicket[] | null>(null)
+  // Bara bongar som väntar: en klar ligger kvar sin kvart under Klara, med Ångra klar och utskrift.
+  const tickets = useMemo(() => fetched?.filter((t) => t.status === 'ready' || isTabTicket(t) || !t.orderId || !collected?.has(t.orderId)) ?? null, [fetched, collected])
   const [loadError, setLoadError] = useState<string | null>(null)
   const [routingError, setRoutingError] = useState<string | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
@@ -91,16 +109,54 @@ export function KitchenDisplay({ locationId, station, onStation, labels = null, 
   /** När listan hämtades: klara bongar ligger kvar en kvart räknat härifrån. */
   const [fetchedAt, setFetchedAt] = useState(0)
 
+  const clockNow = useNow()
+  /** Bongar som setts (null före första hämtningen), de som kom sedan dess och de som glider in nu. */
+  const seen = useRef<Set<string> | null>(null)
+  const [fresh, setFresh] = useState<ReadonlySet<string>>(new Set())
+  const [arriving, setArriving] = useState<ReadonlySet<string>>(new Set())
+  const [locked, setLocked] = useState(false)
+  /** Vad skärmen visar just nu: bara det får signal. */
+  const view = useRef<{ station?: string; source: string | null }>({ source: null })
+
+  useEffect(() => (locked ? onOrderAudioUnlocked(() => setLocked(false)) : undefined), [locked])
+
+  const signal = useCallback((list: StationTicket[]) => {
+    const before = seen.current
+    seen.current = new Set([...(before ?? []), ...list.map(key)])
+    if (!before) return
+    const added = list.filter((t) => !before.has(key(t)) && t.kind !== 'tab_move' && t.status !== 'cancelled')
+    if (!added.length) return
+    setFresh((prev) => new Set([...prev, ...added.map(key)]))
+    const { station: at, source: from } = view.current
+    // Ingen station vald än (stationerna gick inte att hämta och skärmen var tom): allt hörs.
+    const here = added.filter((t) => (!at || t.stationId === at) && (!from || (from === 'bord') === isTabTicket(t)))
+    setArriving(new Set(here.map(key)))
+    // Onlinebeställningar har redan orderlarmet; bordens bongar, MAKULERAD och SKICKA NU får ett slag.
+    if (here.some((t) => isTabTicket(t) || t.kind === 'tab_void' || t.fire)) {
+      void playTicketStrike().then((result) => setLocked(result === 'locked'))
+    }
+  }, [])
+
+  // Ett svar som hämtades före en ändring, eller före en nyare hämtning, skriver inte över den.
+  const edits = useRef(0)
+  const seq = useRef(0)
   const refresh = useCallback(async () => {
+    const mine = ++seq.current
+    const at = edits.current
+    const stale = () => mine !== seq.current || at !== edits.current
     try {
-      setTickets(await listTickets(locationId))
+      const list = await listTickets(locationId)
+      if (stale()) return
+      signal(list)
+      setTickets(list)
       setFetchedAt(Date.now())
       setLoadError(null)
     } catch (err) {
+      if (stale()) return
       setLoadError(errorText(err, 'Bongarna kunde inte visas.'))
       return false
     }
-  }, [locationId])
+  }, [locationId, signal])
 
   const loadStations = useCallback(() => {
     getRouting(locationId)
@@ -117,7 +173,7 @@ export function KitchenDisplay({ locationId, station, onStation, labels = null, 
     void refresh()
   }, [loadStations, refresh])
   // Levande: var femte sekund medan skärmen syns, direkt vid fokus och efter egna ändringar.
-  useLiveRefresh(refresh, { everyMs: KDS_POLL_MS })
+  useLiveRefresh(refresh, { everyMs: KDS_POLL_MS, maxBackoffMs: SERVICE_MAX_BACKOFF_MS })
 
   // Webbläsarens utskrift: bara bongen syns på papperet (bestallningar.css @media print).
   useEffect(() => {
@@ -147,7 +203,9 @@ export function KitchenDisplay({ locationId, station, onStation, labels = null, 
 
   function move(ticket: StationTicket, status: 'preparing' | 'ready' | 'sent') {
     void act(ticket, async () => {
+      edits.current += 1
       const next = await setTicketStatus(locationId, ticket, status)
+      edits.current += 1
       setTickets((prev) => (prev ?? []).map((t) => (key(t) === key(ticket) ? { ...t, ...next } : t)))
     })
   }
@@ -164,6 +222,13 @@ export function KitchenDisplay({ locationId, station, onStation, labels = null, 
   const current = list.find((s) => s.stationId === station) ?? list[0]
   const now = fetchedAt
   const kind: TicketSource | null = source === 'bord' || source === 'avhamtning' ? source : null
+  const currentId = current?.stationId
+  useEffect(() => {
+    view.current = { station: currentId, source: kind }
+    // Byte av station eller källa spelar aldrig om inglidningen.
+    return () => setArriving(new Set())
+  }, [currentId, kind])
+  const promised = (t: StationTicket) => (!isTabTicket(t) && t.mode !== 'table' && t.orderId ? readyTimes?.get(t.orderId) : undefined)
   const fromSource = (t: StationTicket) => !kind || (kind === 'bord') === isTabTicket(t)
   const ofStation = (tickets ?? []).filter((t) => t.stationId === current?.stationId && t.status !== 'cancelled' && fromSource(t))
   // Flyttlappar är bara information: små kort överst i tio minuter (eller tills OK).
@@ -173,6 +238,7 @@ export function KitchenDisplay({ locationId, station, onStation, labels = null, 
   })
   const mine = ofStation.filter((t) => t.kind !== 'tab_move')
   const open = mine.filter((t) => t.status !== 'ready')
+    .sort((a, b) => byDue(promised(a) ?? a.placedAt ?? a.createdAt, promised(b) ?? b.placedAt ?? b.createdAt))
   const ready = mine.filter((t) => {
     const at = Date.parse(t.updatedAt ?? t.createdAt ?? '')
     return t.status === 'ready' && (Number.isNaN(at) || now - at < READY_KEEP_MS)
@@ -187,11 +253,17 @@ export function KitchenDisplay({ locationId, station, onStation, labels = null, 
     const tableId = tableIdOf(t)
     const tab = isTabTicket(t)
     const voided = t.kind === 'tab_void'
+    const isNew = t.status === 'sent' && fresh.has(key(t))
+    const allergies = [...new Set(t.entries.flatMap((e) => (e.allergy ? [e.allergy] : [])))].join(', ')
+    const placed = t.placedAt ?? t.createdAt
+    const due = promised(t)
+    const timed = t.status !== 'ready' && !voided
     return (
       <article key={key(t)}
-        className={`kds-ticket kds-ticket--${t.status}${t.allergy ? ' kds-ticket--allergy' : ''}${tab ? ' kds-ticket--tab' : ''}${voided ? ' kds-ticket--void' : ''}`}
+        className={`kds-ticket kds-ticket--${t.status}${t.allergy ? ' kds-ticket--allergy' : ''}${tab ? ' kds-ticket--tab' : ''}${voided ? ' kds-ticket--void' : ''}${isNew && arriving.has(key(t)) ? ' is-arriving' : ''}`}
         aria-label={`Bong ${ticketName(t, labels, tableId)}, ${voided ? 'makulerad' : TICKET_TEXT[t.status]}`}>
         <header className="kds-ticket-head">
+          <span className={isNew ? 'ticket-state ticket-state--stamp' : 'ticket-state'}>{isNew ? 'NY' : STATE_TEXT[t.status]}</span>
           {tab ? <span className="order-number kds-round">R{t.round ?? ''}</span> : <span className="order-number">{t.number != null ? `#${t.number}` : null}</span>}
           {t.mode === 'table' || tab ? (
             <OrderTableLink tableId={tableId} tableLabel={t.tableLabel} labels={labels} date={date}
@@ -199,7 +271,9 @@ export function KitchenDisplay({ locationId, station, onStation, labels = null, 
           ) : (
             <span className="order-place">Avhämtning</span>
           )}
-          <span className="order-time">{clock(t.placedAt ?? t.createdAt)}</span>
+          {timed && due ? <PromisedTime at={due} now={clockNow} />
+            : timed && placed ? <TicketAge at={placed} now={clockNow} />
+              : <span className="order-time">{clock(placed)}</span>}
         </header>
         {tab && (t.waiter || t.covers) ? (
           <p className="kds-tab-meta">
@@ -208,7 +282,11 @@ export function KitchenDisplay({ locationId, station, onStation, labels = null, 
         ) : null}
         {voided && <p className="kds-void" role="note">MAKULERAD{voidText(t) ? `: ${voidText(t)}` : ''}</p>}
         {t.fire && <p className="kds-fire" role="note">SKICKA NU: {tabCourseText(t.fire).toUpperCase()}</p>}
-        {t.allergy && <p className="kds-allergy" role="note">Allergi: kontrollera innan maten går ut</p>}
+        {t.allergy && (
+          <p className="kds-allergy" role="note">
+            {allergies ? `Allergi: ${allergies}, kontrollera innan maten går ut` : 'Allergi: kontrollera innan maten går ut'}
+          </p>
+        )}
         {byCourse(t.entries).map((group) => (
           <div key={group.course ?? 'all'} className="kds-course">
             {group.course && <p className="kds-course-title">{group.course}</p>}
@@ -239,8 +317,12 @@ export function KitchenDisplay({ locationId, station, onStation, labels = null, 
           {t.status === 'ready' && (
             <button type="button" className="btn outline square" disabled={isBusy} onClick={() => move(t, 'preparing')}>Ångra klar</button>
           )}
-          <button type="button" className="btn outline square" disabled={isBusy} onClick={() => reprint(t)}>Skriv ut</button>
-          <button type="button" className="btn outline square" onClick={() => setPrinting(t)}>Skriv ut här</button>
+          <span className="kds-print">
+            <RowActions label="Skriv ut bongen" menu="always" icon="printer">
+              <button type="button" className="row-action" disabled={isBusy} onClick={() => reprint(t)}>Skriv ut i {t.stationName}</button>
+              <button type="button" className="row-action" onClick={() => setPrinting(t)}>Skriv ut här</button>
+            </RowActions>
+          </span>
         </div>
       </article>
     )
@@ -248,25 +330,34 @@ export function KitchenDisplay({ locationId, station, onStation, labels = null, 
 
   return (
     <div className="kds">
-      {list.length > 1 && (
-        <div className="kds-stations" role="group" aria-label="Station">
-          {list.map((s) => (
-            <button key={s.stationId} type="button" aria-pressed={s.stationId === current?.stationId}
-              className={s.stationId === current?.stationId ? 'active' : ''} onClick={() => onStation(s.stationId!)}>
-              {s.name} <span className="kds-count">{count(s.stationId)}</span>
-            </button>
-          ))}
-        </div>
-      )}
-      {onSource && (
-        <div className="kds-sources" role="group" aria-label="Visa bongar från">
-          {SOURCES.map((s) => (
-            <button key={s.label} type="button" aria-pressed={kind === s.id} className={kind === s.id ? 'active' : ''}
-              onClick={() => onSource(s.id)}>
-              {s.label}
-            </button>
-          ))}
-        </div>
+      <div className="kds-bar">
+        {list.length > 1 && (
+          <div className="kds-stations" role="group" aria-label="Station">
+            {list.map((s) => (
+              <button key={s.stationId} type="button" aria-pressed={s.stationId === current?.stationId}
+                className={s.stationId === current?.stationId ? 'active' : ''} onClick={() => onStation(s.stationId!)}>
+                {s.name} <span className="kds-count">{count(s.stationId)}</span>
+              </button>
+            ))}
+          </div>
+        )}
+        {onSource && (
+          <div className="kds-sources" role="group" aria-label="Visa bongar från">
+            {SOURCES.map((s) => (
+              <button key={s.label} type="button" aria-pressed={kind === s.id} className={kind === s.id ? 'active' : ''}
+                onClick={() => onSource(s.id)}>
+                {s.label}
+              </button>
+            ))}
+          </div>
+        )}
+        {tools}
+      </div>
+      {(muted || locked) && (
+        <button type="button" className="kds-sound" onClick={() => { unlockOrderAudio(); setLocked(false) }}>
+          <Icon name="sound" size={20} />
+          Tryck för att slå på ljudet
+        </button>
       )}
       <ErrorNote text={error} />
       {notice && <p className="save-notice" role="status">{notice}</p>}
@@ -297,8 +388,8 @@ export function KitchenDisplay({ locationId, station, onStation, labels = null, 
         </div>
       ) : (
         <>
-          <h2 className="orders-column-title">{current?.name ?? 'Bongar'} <span className="cell-muted">{open.length}</span></h2>
-          {open.length ? <div className="kds-grid">{open.map(card)}</div> : <p className="cell-muted">Inga bongar just nu.</p>}
+          <h2 className={list.length > 1 ? 'orders-column-title sr-only' : 'orders-column-title'}>{current?.name ?? 'Bongar'} <span className="cell-muted">{open.length}</span></h2>
+          {open.length ? <div className="kds-grid">{open.map(card)}</div> : <EmptyReceipt label="Inga bongar just nu." live={false} />}
           {ready.length > 0 && (
             <>
               <h2 className="orders-column-title">Klara <span className="cell-muted">{ready.length}</span></h2>

@@ -3,6 +3,7 @@ import { useModalFocus } from '../../shared/useModalFocus'
 import ModalOverlay from '../../shared/ModalOverlay'
 import { ErrorNote } from '../../shared/ErrorNote'
 import { InfoTooltip } from '../../shared/InfoTooltip'
+import { useFormCheck } from '../../shared/useFormCheck'
 import { useConfirm } from '../../shared/ConfirmDialog'
 import { focusErrorField } from '../../shared/errors'
 import { ALLERGENS, ALLERGEN_LABEL, DIETARY, DIETARY_LABEL } from '../catering/cateringApi'
@@ -59,7 +60,11 @@ export function CateringDishModal({
 
   const parsed = parseKronor(price)
   const priceError = price.trim() !== '' && parsed === null
-  const valid = name.trim() !== '' && parsed !== null
+  // Ny rätt: knappen går alltid att trycka på, felen visas då under fälten.
+  const check = useFormCheck({
+    name: { name: '', value: name, required: false, fault: !name.trim() && 'Skriv ett namn' },
+    price: { name: '', value: price, required: false, fault: !price.trim() ? 'Skriv ett pris' : priceError && 'Ange 0-10 000 kr, högst två decimaler.' },
+  })
 
   // Ändrat något? Då frågar Escape eller ett klick utanför först.
   const snapshot = JSON.stringify([
@@ -92,7 +97,7 @@ export function CateringDishModal({
   }, [])
 
   async function save() {
-    if (busy || !dirty || !valid || parsed === null) return
+    if (busy || parsed === null) return
     setError(null)
     setBusy(true)
     try {
@@ -118,6 +123,7 @@ export function CateringDishModal({
     <>
       <ModalOverlay onPointerDown={(e) => e.target === e.currentTarget && closeRef.current()}>
         <div ref={dialogRef} className="modal meny-dish-modal cm-dish-modal" role="dialog" aria-modal="true" aria-label={title}>
+          <form {...check.form(() => void save())}>
           <h2>{title}</h2>
 
           <DishImageField
@@ -131,8 +137,9 @@ export function CateringDishModal({
 
           <div className="form-field">
             <label htmlFor="cm-dish-name">Namn</label>
-            <input id="cm-dish-name" maxLength={120} value={name} placeholder="t.ex. Laxtallrik med dillsås"
+            <input {...check.field('name')} id="cm-dish-name" maxLength={120} value={name} placeholder="t.ex. Laxtallrik med dillsås"
               onChange={(e) => setName(e.target.value)} />
+            {check.errors.name && <p {...check.message('name')}>{check.errors.name}</p>}
           </div>
 
           <div className="form-field">
@@ -146,11 +153,12 @@ export function CateringDishModal({
             <label htmlFor="cm-dish-price">Pris per portion (kr inkl. moms)</label>
             <input id="cm-dish-price" inputMode="decimal" placeholder="t.ex. 145" value={price}
               onChange={(e) => setPrice(e.target.value)}
-              aria-invalid={priceError ? true : undefined}
-              aria-describedby={priceError ? 'cm-dish-price-error' : undefined} />
+              {...check.field('price')}
+              {...(priceError ? { 'aria-invalid': true, 'aria-describedby': 'cm-dish-price-error' } : {})} />
             {priceError && (
               <p id="cm-dish-price-error" className="form-error">Ange 0-10 000 kr, högst två decimaler.</p>
             )}
+            {check.errors.price && !priceError && <p {...check.message('price')}>{check.errors.price}</p>}
           </div>
 
           <fieldset className="cm-fieldset">
@@ -194,11 +202,11 @@ export function CateringDishModal({
 
           <div className="modal-actions modal-actions--pinned">
             <button type="button" className="btn outline square" onClick={onCancel}>Avbryt</button>
-            <button type="button" className="btn primary square" disabled={!dirty || !valid || busy}
-              onClick={() => void save()}>
+            <button type="submit" className="btn primary square" disabled={busy || (Boolean(dish) && !dirty)}>
               {busy ? 'Sparar…' : error ? 'Spara igen' : dish ? 'Spara ändringar' : 'Lägg till rätt'}
             </button>
           </div>
+          </form>
         </div>
       </ModalOverlay>
       {confirmEl}

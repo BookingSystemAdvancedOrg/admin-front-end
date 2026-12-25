@@ -87,7 +87,7 @@ test('"Skickas till": drinks default to Dryck, never to the kitchen ticket, unle
 test('a paid pickup order prints: food on Kök, the drink on Dryck, none crossed', async ({}, info) => {
   const list = await (await api.get('/orders')).json()
   const orders: { orderId: string; customerName?: string; paymentStatus?: string; lines?: { name?: string }[]; items?: { name?: string }[] }[] = list.orders ?? list.items ?? list
-  const mine = orders.find((o) => /E2E/.test(o.customerName ?? '') && (o.paymentStatus === 'paid' || o.paymentStatus === 'partly_refunded' || !o.paymentStatus))
+  const mine = orders.find((o) => /^E2E Gäst/.test(o.customerName ?? '') && (o.paymentStatus === 'paid' || o.paymentStatus === 'partly_refunded' || !o.paymentStatus))
   test.skip(!mine, 'no paid E2E order on the board (run 60-orders first)')
   const devs = ((await (await api.get('/print')).json()).devices as Device[]).filter((d) => made.includes(d.deviceId))
   const byName = (n: string) => devs.find((d) => d.name === n)!

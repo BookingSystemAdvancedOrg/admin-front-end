@@ -12,9 +12,20 @@ export interface BooqyInvoice {
   description: string | null
 }
 
+/** En betald faktura, med Stripes kvitto. */
+export interface BooqyPaidInvoice {
+  number?: string | null
+  amountSek?: number
+  date?: string | null
+  url?: string | null
+  description?: string | null
+}
+
 export interface BooqyBilling {
   billing: TenantBilling
   invoices: BooqyInvoice[]
+  /** De 12 senast betalda. Saknas i äldre API-versioner. */
+  paid?: BooqyPaidInvoice[]
 }
 
 /** Påhittade fakturor för lokal utveckling utan API (aldrig när API:t finns). */
@@ -29,6 +40,7 @@ const MOCK: BooqyBilling = {
       url: null, description: 'Booqy, 1 dec till 31 dec 2026, betalas i förskott',
     },
   ],
+  paid: [{ number: 'DEMO-0000', amountSek: 5868.75, date: '2026-11-03', url: null, description: null }],
 }
 
 /** GET /tenant/billing (bara ägare): öppna fakturor från Booqy. */

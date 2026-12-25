@@ -1,11 +1,15 @@
 import { test, expect } from '@playwright/test'
 import { watch } from '../lib/watch'
 import { ready } from '../lib/ui'
+import { cancelBookings, watchBookings } from '../lib/cleanup'
 import { bookedBack, openNewBooking } from '../lib/booking'
 import { Api, stockholmDate } from '../lib/api'
 import { PHONE, RUN } from '../lib/data'
 
 test.describe('Chaos', () => {
+  test.beforeEach(({ page }) => watchBookings(page))
+  test.afterEach(({ page }) => cancelBookings(page))
+
   test('rapid random clicks across the menu do not crash the app', async ({ page }, info) => {
     const w = watch(page)
     await page.goto('/')
@@ -91,15 +95,22 @@ test.describe('Chaos', () => {
     await page.getByRole('row', { name: /E2E Toast Skagen/ }).first().click()
     const dlg = page.getByRole('dialog')
     const price = dlg.getByLabel('Pris (kr)')
-    await price.fill((await price.inputValue()) === '153' ? '154' : '153') // an unchanged price sends nothing
+    const next = (await price.inputValue()) === '153' ? '154' : '153' // an unchanged price sends nothing
+    await price.fill(next)
     await context.setOffline(true)
     await dlg.getByRole('button', { name: 'Spara ändringar' }).click()
     await page.waitForTimeout(5000)
     const err = await page.locator('.form-error, [role=alert], .toast').allInnerTexts()
     info.annotations.push({ type: 'offline message', description: err.join(' | ') || '(none)' })
     expect.soft(err.join(' '), 'a clear offline / network message').toMatch(/nät|internet|anslutning|offline|uppkoppling|wifi|mobildata|når inte Booqy/i)
+    // Nothing typed is lost: the dialog stays with the new price, and the button now says "Spara igen".
+    await expect(dlg).toBeVisible()
+    await expect(price).toHaveValue(next)
     await context.setOffline(false)
-    if (await dlg.isVisible()) await dlg.getByRole('button', { name: 'Spara ändringar' }).click()
+    await dlg.getByRole('button', { name: 'Spara igen' }).click()
     await expect(dlg).toBeHidden({ timeout: 30000 })
+    await page.reload()
+    await ready(page, 'Meny')
+    await expect(page.getByRole('row', { name: /E2E Toast Skagen/ }).first()).toContainText(next)
   })
 })

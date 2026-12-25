@@ -72,6 +72,65 @@ describe('AdminTopbar tools', () => {
     expect(screen.getByText('Demo · Storgatan 1')).not.toHaveClass('admin-topbar-sub--keep')
     summary.value = null
   })
+
+  it('keeps the tools apart from the page buttons, and draws no empty button row', () => {
+    const { container, unmount } = render(
+      <MemoryRouter>
+        <AdminTopbar title="Bokningar" subtitle="Sole" actions={<button type="button">Ny bokning</button>} />
+      </MemoryRouter>,
+    )
+    const tools = container.querySelector('.admin-topbar-tools')!
+    const actions = container.querySelector('.admin-topbar-actions')!
+    expect(tools).toContainElement(screen.getByRole('group', { name: 'Hjälp, ljud och utseende' }))
+    expect(actions).toContainElement(screen.getByRole('button', { name: 'Ny bokning' }))
+    expect(actions.contains(tools) || tools.contains(actions)).toBe(false)
+    unmount()
+    const bare = render(
+      <MemoryRouter>
+        <AdminTopbar title="Kunder" subtitle="Sole" />
+      </MemoryRouter>,
+    )
+    expect(bare.container.querySelector('.admin-topbar-tools')).not.toBeNull()
+    expect(bare.container.querySelector('.admin-topbar-actions')).toBeNull()
+  })
+
+  it('never breaks the line inside the postcode', () => {
+    summary.value = { name: 'Demo', address: 'Storgatan 1, 118 46 Stockholm' }
+    const { container } = render(
+      <MemoryRouter>
+        <AdminTopbar title="Kunder" />
+      </MemoryRouter>,
+    )
+    expect(container.querySelector('.admin-topbar-titles p')?.textContent).toBe('Demo · Storgatan 1, 118\u00a046 Stockholm')
+    summary.value = null
+  })
+})
+
+describe('tablet header CSS (ds.css)', () => {
+  const css = readFileSync(resolve(__dirname, 'ds.css'), 'utf8')
+  const from = css.indexOf('@media (min-width: 601px) and (max-width: 1100px) {\n  .admin-right > .admin-topbar {')
+  const tablet = css.slice(from, css.indexOf('\n}\n', from))
+  const rule = (sel: string) => tablet.split('}').find((r) => r.split('{')[0].includes(sel)) ?? ''
+
+  it('puts the tools beside the title and the page buttons on one row below', () => {
+    expect(from).toBeGreaterThan(-1)
+    const order = (sel: string) => Number(/order:\s*(\d)/.exec(rule(sel))?.[1])
+    expect(['.admin-topbar-titles h1', '.admin-topbar-tools', '.admin-topbar-titles p', '.admin-topbar-actions', '.admin-topbar-date'].map(order)).toEqual([1, 2, 3, 4, 5])
+    expect(rule('.admin-topbar-titles p')).toMatch(/flex:\s*1 0 100%/)
+  })
+
+  it('moves the tools to the next row when the title does not fit, instead of splitting the word (iPad mini)', () => {
+    expect(tablet).toMatch(/^@media[^{]*\{\s*\.admin-right > \.admin-topbar \{[^}]*flex-wrap: wrap;/)
+    expect(rule('.admin-topbar-titles h1')).toMatch(/flex:\s*1 1 auto/)
+    expect(rule('.admin-topbar-tools')).toMatch(/flex:\s*none/)
+  })
+
+  it('shows the tools as 44 px icons and keeps their names for screen readers', () => {
+    expect(rule('.palette-trigger')).toMatch(/width:\s*44px;\s*height:\s*44px/)
+    const text = rule('.palette-trigger-text')
+    expect(text).toMatch(/clip-path:\s*inset\(50%\)/)
+    expect(text).not.toMatch(/display:\s*none/)
+  })
 })
 
 describe('phone header CSS (ds.css)', () => {

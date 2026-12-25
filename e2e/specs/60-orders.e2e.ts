@@ -1,7 +1,7 @@
-import { test, expect, type Page, type Browser } from '@playwright/test'
+import { test, expect, type Page, type Browser, type Locator } from '@playwright/test'
 import { readFileSync, writeFileSync, existsSync, unlinkSync } from 'node:fs'
 import { watch } from '../lib/watch'
-import { ready } from '../lib/ui'
+import { ready, rowAction } from '../lib/ui'
 import { pick } from '../lib/select'
 import { optEnv } from '../lib/env'
 import { Api } from '../lib/api'
@@ -15,6 +15,10 @@ import { mail, RUN } from '../lib/data'
  * Needs a restaurant whose Stripe account is ready: E2E_ORDER_SLUG (default
  * test-pizza) and an owner login for it (E2E_PIZZA_OWNER_*). The test opens
  * ordering and today's hours for the run and restores them afterwards.
+ *
+ * The tests are the steps of one order, so they run in serial mode: after a
+ * failed step the rest is skipped. A new worker would first run the restore
+ * below, and the later steps would fail on printers it had just removed.
  */
 const SLUG = optEnv('E2E_ORDER_SLUG') ?? 'test-pizza'
 const GUEST = optEnv('E2E_GUEST_LOCAL_URL') ?? 'http://localhost:7181'
@@ -23,7 +27,7 @@ const DAYS = ['Söndag', 'Måndag', 'Tisdag', 'Onsdag', 'Torsdag', 'Fredag', 'L�
 const today = DAYS[new Date(new Date().toLocaleString('en-US', { timeZone: 'Europe/Stockholm' })).getDay()]
 
 test.use({ storageState: '.auth/pizza.json' })
-test.describe.configure({ mode: 'default' })
+test.describe.configure({ mode: 'serial' })
 test.skip(!optEnv('E2E_PIZZA_OWNER_EMAIL'), 'no Stripe-ready order-test restaurant configured')
 
 async function guestPage(browser: Browser) {
@@ -70,13 +74,40 @@ async function chosen(page: Page, category: string): Promise<string | null> {
   return (await on.count()) ? (await on.first().innerText()).trim() : null
 }
 
-test('setup: open today, enable ordering, route drinks to the bar, E2E dishes', async ({ page }) => {
+/** Puts one day's opening hours back. Saves only when something changed (the button is off otherwise). */
+async function restoreHours(page: Page, r: { day: string; opens: string; closes: string }) {
+  await page.goto('/installningar#dagar')
+  await ready(page, 'Inställningar')
+  if (r.opens) {
+    await page.getByLabel(`${r.day} öppnar`).first().fill(r.opens)
+    await page.getByLabel(`${r.day} stänger`).first().fill(r.closes)
+  } else {
+    const remove = page.getByRole('button', { name: `Ta bort tid för ${r.day}` }).first()
+    if (await remove.count()) await remove.click()
+  }
+  const save = page.getByRole('button', { name: 'Spara ändringar' })
+  if (await save.isEnabled()) {
+    await save.click()
+    await expect(save, 'the hours are saved').toBeDisabled({ timeout: 20000 })
+  }
+}
+
+/** Bong and Ingår i menyn are folded rows in the new dish dialog, open sections in the one before it. */
+async function unfold(dlg: Locator, row: RegExp) {
+  const toggle = dlg.locator('button[aria-expanded=false]').filter({ hasText: row })
+  if (await toggle.count()) await toggle.first().click()
+}
+
+test('setup: open today, enable ordering, route drinks to the bar, E2E dishes', async ({ page, baseURL }) => {
+  // An earlier run that never finished its restore, on another weekday: put that day back first.
+  const old = existsSync(RESTORE) ? JSON.parse(readFileSync(RESTORE, 'utf8')) : null
+  if (old && old.day !== today) await restoreHours(page, old)
   await page.goto('/installningar#dagar')
   await ready(page, 'Inställningar')
   const opens = page.getByLabel(`${today} öppnar`).first()
   const closes = page.getByLabel(`${today} stänger`).first()
-  if (!existsSync(RESTORE)) {
-    writeFileSync(RESTORE, JSON.stringify({ day: today, opens: await opens.inputValue().catch(() => ''), closes: await closes.inputValue().catch(() => '') }))
+  if (!old || old.day !== today) {
+    writeFileSync(RESTORE, JSON.stringify({ ...old, day: today, opens: await opens.inputValue().catch(() => ''), closes: await closes.inputValue().catch(() => '') }))
   }
   if (!(await opens.count())) await page.locator('.hours-editor-row', { hasText: today }).getByRole('button', { name: 'Lägg till tid' }).click()
   await page.getByLabel(`${today} öppnar`).first().fill('00:00')
@@ -125,12 +156,15 @@ test('setup: open today, enable ordering, route drinks to the bar, E2E dishes', 
     }
     await page.getByRole('button', { name: 'Lägg till rätt' }).click()
     const dlg = page.getByRole('dialog', { name: 'Lägg till rätt' })
-    await dlg.locator('input[type=file]').setInputFiles('fixtures/dish.jpg')
+    // The image bucket takes uploads from the deployed admin only; the photo itself is tested in 30-meny.
+    if (!baseURL?.includes('//localhost')) await dlg.locator('input[type=file]').setInputFiles('fixtures/dish.jpg')
     await dlg.getByLabel('Namn').fill(d.name)
     await pick(dlg.getByLabel('Kategori'), { label: d.cat })
     await dlg.getByLabel('Pris (kr)').fill(d.price)
     if (d.alcohol) await dlg.getByRole('switch', { name: 'Innehåller alkohol' }).click()
+    if (d.station) await unfold(dlg, /^Bong/)
     if (d.station) await dlg.getByRole('radiogroup', { name: 'Skickas till' }).getByRole('radio', { name: d.station }).click()
+    if (d.parts) await unfold(dlg, /^Ingår i menyn/)
     for (const [i, [part, st]] of (d.parts ?? []).entries()) {
       await dlg.getByRole('button', { name: i === 0 ? 'Dela upp som meny/combo' : 'Lägg till del' }).click()
       await dlg.locator(`#dish-part-${i}`).fill(part)
@@ -168,7 +202,12 @@ test('setup printers in the UI: simulated Kök, Dryck and Annat, any kind, no ol
   }
 })
 
-test('guest pickup order with allergy, paid with test card, appears on the board', async ({ page, browser }, info) => {
+test('guest pickup order with allergy, paid with test card, alerts the staff and appears on the board', async ({ page, browser }, info) => {
+  // Staff have another page open when the guest pays. The first list is only the baseline and never alerts, so wait for it.
+  const baseline = page.waitForResponse((r) => /\/orders(\?|$)/.test(r.url()) && r.request().method() === 'GET' && r.ok())
+  await page.goto('/bokningar')
+  await baseline
+  await ready(page, 'Bokningar')
   const guest = await guestPage(browser)
   const w = watch(guest)
   await guest.goto(`${GUEST}/bestall?restaurang=${SLUG}`)
@@ -184,10 +223,22 @@ test('guest pickup order with allergy, paid with test card, appears on the board
   await guest.screenshot({ path: info.outputPath('guest-status.png') })
   await w.attach(info)
 
-  await page.goto('/bestallningar')
-  await ready(page, 'Beställningar')
-  const card = page.getByText(`E2E Gäst ${RUN}`).first()
-  await expect(card).toBeVisible({ timeout: 60000 })
+  const alert = page.getByRole('alertdialog', { name: /^Ny beställning/ })
+  await expect(alert, 'the new order alerts on any page').toBeVisible({ timeout: 60000 })
+  await expect(alert).toContainText(`E2E Gäst ${RUN}`)
+  await expect(alert).toContainText('Allergi')
+  await page.screenshot({ path: info.outputPath('alert.png') })
+  await expect(async () => {
+    // A press within 0.6 s of the alert opening is ignored on purpose, so press again then.
+    if (await alert.isVisible()) await alert.getByRole('button', { name: 'Visa beställningen' }).click({ timeout: 3000 })
+    await expect(alert).toBeHidden({ timeout: 2000 })
+  }).toPass({ timeout: 20000 })
+  await expect(page.locator('.orders-board'), 'the alert opens the order list').toBeVisible({ timeout: 20000 })
+  const card = page.locator('.order-card').filter({ hasText: `E2E Gäst ${RUN}` })
+  await expect(card, 'the paid order is on the board, once').toHaveCount(1, { timeout: 60000 })
+  await expect(card).toBeVisible()
+  await expect(card).toContainText('E2E Margherita')
+  await expect(card).toContainText('Jordnötsallergi')
   await page.screenshot({ path: info.outputPath('board.png') })
 })
 
@@ -232,57 +283,59 @@ test('the simulated printers printed the order by themselves: food on Kök, drin
   expect(dryck + kok, 'Cola is set to Ingen bong: on no ticket').not.toMatch(/E2E Cola/)
 })
 
-test.afterAll('restore: hours back, ordering off, E2E dishes off', async ({ browser }) => {
+test.afterAll('restore: hours back, ordering off, E2E dishes gone', async ({ browser }) => {
   const page = await (await browser.newContext({ storageState: '.auth/pizza.json', baseURL: test.info().project.use.baseURL })).newPage()
-  {
+  page.on('dialog', (d) => d.accept())
+  const r = existsSync(RESTORE) ? JSON.parse(readFileSync(RESTORE, 'utf8')) : {}
+  // Every step runs even if one before it failed; the failures are reported at the end.
+  const failed: string[] = []
+  const step = async (name: string, run: () => Promise<void>) => {
+    await run().catch((e: unknown) => failed.push(`${name}: ${String(e)}`))
+  }
+
+  await step('printers', async () => {
     const api = await Api.attach(page)
     for (const d of (await (await api.get('/print')).json()).devices as { deviceId: string; name: string }[]) {
       if (/^E2E UI/.test(d.name)) await api.del(`/print/devices/${d.deviceId}`)
     }
     const st = (await (await api.get('/print')).json()).settings
     if (st?.autoPrint) await api.put('/print/settings', { ...st, autoPrint: false, printerId: null })
-  }
-  if (existsSync(RESTORE)) {
-    const r = JSON.parse(readFileSync(RESTORE, 'utf8'))
-    await page.goto('/installningar#dagar')
-    await ready(page, 'Inställningar')
-    if (r.opens) {
-      await page.getByLabel(`${r.day} öppnar`).first().fill(r.opens)
-      await page.getByLabel(`${r.day} stänger`).first().fill(r.closes)
-    } else {
-      await page.getByRole('button', { name: `Ta bort tid för ${r.day}` }).first().click()
-    }
-    await page.getByRole('button', { name: 'Spara ändringar' }).click()
-    await page.waitForTimeout(2000)
-  }
-  const r = existsSync(RESTORE) ? JSON.parse(readFileSync(RESTORE, 'utf8')) : {}
+  })
+  if (r.day) await step('hours', () => restoreHours(page, r))
   if (r.drinks !== undefined) {
-    await page.goto('/installningar#skrivare')
-    await ready(page)
-    if (r.drinks) await send(page, 'Drycker', r.drinks)
-    if (r.mains) await send(page, 'Varmrätter', r.mains)
-    await page.getByText('Mer inställningar').click()
-    const al = page.locator('[role=switch][aria-labelledby=print-allergy-label]')
-    if ((await al.getAttribute('aria-checked')) !== r.allergy) await al.click()
-    await page.waitForTimeout(1500)
-  }
-  await page.goto('/installningar#bestallning')
-  await ready(page)
-  if (r.last !== undefined) await page.getByLabel('Sista beställning (min före stängning)').fill(r.last)
-  const sw = page.locator('[role=switch][aria-labelledby=ordering-enabled-label]')
-  if ((await sw.getAttribute('aria-checked')) === 'true') await sw.click()
-  await page.getByRole('button', { name: 'Spara beställning' }).click()
-  await page.waitForTimeout(1500)
-  await page.goto('/meny')
-  await ready(page, 'Meny')
-  page.on('dialog', (d) => d.accept())
-  for (const n of ['E2E Margherita', 'E2E Cola', 'E2E Fatöl', 'E2E Pizzameny']) {
-    const row = page.getByRole('row', { name: new RegExp(n) }).first()
-    if (await row.count()) {
-      await row.getByRole('button', { name: 'Radera' }).click()
-      await page.getByRole('button', { name: 'Ta bort', exact: true }).click()
+    await step('routing', async () => {
+      await page.goto('/installningar#skrivare')
+      await ready(page)
+      if (r.drinks) await send(page, 'Drycker', r.drinks)
+      if (r.mains) await send(page, 'Varmrätter', r.mains)
+      await page.getByText('Mer inställningar').click()
+      const al = page.locator('[role=switch][aria-labelledby=print-allergy-label]')
+      if ((await al.getAttribute('aria-checked')) !== r.allergy) await al.click()
       await page.waitForTimeout(1500)
-    }
+    })
   }
-  if (existsSync(RESTORE)) unlinkSync(RESTORE)
+  await step('ordering', async () => {
+    await page.goto('/installningar#bestallning')
+    await ready(page)
+    if (r.last !== undefined) await page.getByLabel('Sista beställning (min före stängning)').fill(r.last)
+    const sw = page.locator('[role=switch][aria-labelledby=ordering-enabled-label]')
+    if ((await sw.getAttribute('aria-checked')) === 'true') await sw.click()
+    const save = page.getByRole('button', { name: 'Spara beställning' })
+    if (await save.isEnabled()) await save.click()
+    await page.waitForTimeout(1500)
+  })
+  // The next run needs the saved values only while they are not back.
+  if (!failed.length && existsSync(RESTORE)) unlinkSync(RESTORE)
+  for (const n of ['E2E Margherita', 'E2E Cola', 'E2E Fatöl', 'E2E Pizzameny']) {
+    await step(`dish ${n}`, async () => {
+      await page.goto('/meny')
+      await ready(page, 'Meny')
+      const row = page.getByRole('row', { name: new RegExp(n) })
+      if (!(await row.count())) return
+      await rowAction(page, row.first(), 'Radera')
+      await page.getByRole('button', { name: 'Ta bort', exact: true }).click()
+      await expect(row, `${n} is deleted`).toHaveCount(0, { timeout: 20000 })
+    })
+  }
+  expect(failed, 'everything the run changed is put back').toEqual([])
 })

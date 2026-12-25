@@ -8,7 +8,7 @@ import './pauseDialog.css'
 const OPTIONS: { value: PausePreset; label: string }[] = [
   { value: 'forever', label: 'Tills vidare' },
   { value: 'rest', label: 'Resten av dagen' },
-  { value: 'tomorrow', label: 'I morgon' },
+  { value: 'tomorrow', label: 'Hela morgondagen' },
   { value: 'custom', label: 'Välj datum och tid' },
 ]
 
@@ -34,14 +34,9 @@ export function PauseOptions({
 }) {
   const id = useId()
   const refs = useRef<(HTMLButtonElement | null)[]>([])
-  const { error } = resolvePause(value, now, timeZone)
-  const showError = value.preset === 'custom' && error
   const set = (preset: PausePreset) => {
     // Första gången datumvalet öppnas börjar det på en timme fram, så fältet aldrig är tomt.
-    const custom =
-      preset === 'custom' && !value.custom
-        ? utcToZonedInput(new Date(Math.ceil((now.getTime() + 3_600_000) / 900_000) * 900_000).toISOString(), timeZone)
-        : value.custom
+    const custom = preset === 'custom' && !value.custom ? customStart(now, timeZone) : value.custom
     onChange({ preset, custom })
   }
 
@@ -80,21 +75,47 @@ export function PauseOptions({
         })}
       </div>
       {value.preset === 'custom' && (
-        <div className="pause-custom">
-          <DateTimeInput
-            value={value.custom}
-            min={utcToZonedInput(now.toISOString(), timeZone)}
-            max={utcToZonedInput(new Date(now.getTime() + MAX_PAUSE_DAYS * 86_400_000).toISOString(), timeZone)}
-            timeLabel="Klockslag"
-            aria-label="Datum"
-            aria-invalid={showError ? true : undefined}
-            aria-describedby={showError ? `${id}-error` : undefined}
-            disabled={disabled}
-            onChange={(e) => onChange({ preset: 'custom', custom: e.target.value })}
-          />
-          {showError && <p id={`${id}-error`} className="pause-error" role="alert">{error}</p>}
-        </div>
+        <PauseCustom value={value} onChange={onChange} now={now} timeZone={timeZone} disabled={disabled} />
       )}
     </div>
   )
+}
+
+/** Datum och klockslag för en egen paustid, med felet under. */
+export function PauseCustom({
+  value,
+  onChange,
+  now,
+  timeZone,
+  disabled = false,
+}: {
+  value: PauseChoice
+  onChange: (next: PauseChoice) => void
+  now: Date
+  timeZone: string
+  disabled?: boolean
+}) {
+  const id = useId()
+  const { error } = resolvePause(value, now, timeZone)
+  return (
+    <div className="pause-custom">
+      <DateTimeInput
+        value={value.custom}
+        min={utcToZonedInput(now.toISOString(), timeZone)}
+        max={utcToZonedInput(new Date(now.getTime() + MAX_PAUSE_DAYS * 86_400_000).toISOString(), timeZone)}
+        timeLabel="Klockslag"
+        aria-label="Datum"
+        aria-invalid={error ? true : undefined}
+        aria-describedby={error ? `${id}-error` : undefined}
+        disabled={disabled}
+        onChange={(e) => onChange({ preset: 'custom', custom: e.target.value })}
+      />
+      {error && <p id={`${id}-error`} className="pause-error" role="alert">{error}</p>}
+    </div>
+  )
+}
+
+/** En timme fram, på kvarten: så börjar ett egenvalt datum, aldrig ett tomt fält. */
+export function customStart(now: Date, timeZone: string): string {
+  return utcToZonedInput(new Date(Math.ceil((now.getTime() + 3_600_000) / 900_000) * 900_000).toISOString(), timeZone)
 }

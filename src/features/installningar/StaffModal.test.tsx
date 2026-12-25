@@ -88,21 +88,62 @@ describe('StaffModal - invite mode', () => {
 
   it('blocks submit when the restaurant has no location yet', async () => {
     const user = userEvent.setup()
-    renderInvite({ locations: [], defaultLocationId: undefined })
+    const { onSave } = renderInvite({ locations: [], defaultLocationId: undefined })
     await fillValidInvite(user)
 
     expect(screen.getByLabelText('Plats')).toBeDisabled()
-    expect(screen.getByRole('button', { name: 'Skicka inbjudan' })).toBeDisabled()
+    await user.click(screen.getByRole('button', { name: 'Skicka inbjudan' }))
+    expect(screen.getByText('Välj vilken plats personalen ska jobba på.')).toBeInTheDocument()
+    expect(onSave).not.toHaveBeenCalled()
+  })
+
+  it('names every gap on an empty submit, and drops each text when it is filled in', async () => {
+    const user = userEvent.setup()
+    const { onSave } = renderInvite({ locations: [], defaultLocationId: undefined })
+    const send = screen.getByRole('button', { name: 'Skicka inbjudan' })
+    expect(send).toBeEnabled()
+    await user.click(send)
+    expect(screen.getByText('Skriv ett namn.')).toBeInTheDocument()
+    expect(screen.getByText(/Skriv en e-postadress/)).toBeInTheDocument()
+    expect(screen.getByText(/Skriv ett telefonnummer/)).toBeInTheDocument()
+    expect(screen.getByText('Välj vilken plats personalen ska jobba på.')).toBeInTheDocument()
+    await waitFor(() => expect(screen.getByLabelText('Namn')).toHaveFocus())
+    expect(onSave).not.toHaveBeenCalled()
+    await user.type(screen.getByLabelText('Namn'), 'Eva')
+    expect(screen.queryByText('Skriv ett namn.')).toBeNull()
+  })
+
+  it('says Skickar… while the invitation is sent, and shows a server fault under its field', async () => {
+    const user = userEvent.setup()
+    let fail: (e: unknown) => void = () => {}
+    renderInvite({ onSave: vi.fn(() => new Promise<void>((_, reject) => { fail = reject })) })
+    await fillValidInvite(user)
+    await user.click(screen.getByRole('button', { name: 'Skicka inbjudan' }))
+    expect(screen.getByRole('button', { name: 'Skickar…' })).toBeDisabled()
+    fail(Object.assign(new Error('Det finns redan en användare med den e-postadressen.'), { field: 'email' }))
+    expect(await screen.findByText(/redan en användare/)).toHaveClass('field-error')
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('asks before Avbryt throws typed changes away', async () => {
+    const user = userEvent.setup()
+    const { onCancel } = renderInvite()
+    await user.type(screen.getByLabelText('Namn'), 'Eva')
+    await user.click(screen.getByRole('button', { name: 'Avbryt' }))
+    expect(await screen.findByText('Släng ändringarna?')).toBeInTheDocument()
+    expect(onCancel).not.toHaveBeenCalled()
   })
 
   it('rejects an invalid phone number and blocks submit', async () => {
     const user = userEvent.setup()
-    renderInvite()
+    const { onSave } = renderInvite()
     await user.type(screen.getByLabelText('Namn'), 'Ny Person')
     await user.type(screen.getByLabelText('E-post'), 'ny@kallarestaurang.se')
     await user.type(screen.getByLabelText('Telefon'), '070') // far too short
+    await user.click(screen.getByRole('button', { name: 'Skicka inbjudan' }))
 
-    expect(screen.getByRole('button', { name: 'Skicka inbjudan' })).toBeDisabled()
+    expect(screen.getByLabelText('Telefon')).toHaveAttribute('aria-invalid', 'true')
+    expect(onSave).not.toHaveBeenCalled()
   })
 
   it('accepts a national number - the field turns it into +46', async () => {

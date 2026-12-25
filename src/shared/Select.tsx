@@ -119,6 +119,12 @@ function labelText(el: HTMLButtonElement | null, ariaLabel?: string, labelledBy?
   return (copy.textContent ?? '').replace(/\s*\*\s*$/, '').trim()
 }
 
+/** Knappens mitt: tryckanimationen krymper knappen (scale) runt mitten, så kanterna rör sig men inte den. */
+function middle(el: HTMLElement) {
+  const r = el.getBoundingClientRect()
+  return { x: r.left + r.width / 2, y: r.top + r.height / 2 }
+}
+
 export function Select({
   id,
   name,
@@ -160,7 +166,7 @@ export function Select({
   const list = useRef<HTMLUListElement>(null)
   const layer = useRef<HTMLDivElement>(null)
   const typed = useRef({ text: '', at: 0 })
-  const anchor = useRef<{ top: number; left: number } | null>(null)
+  const anchor = useRef<{ x: number; y: number } | null>(null)
 
   const enabled = useCallback((i: number) => i >= 0 && i < options.length && !options[i].disabled, [options])
 
@@ -177,8 +183,7 @@ export function Select({
     setTitle(labelText(trigger.current, ariaLabel, ariaLabelledBy))
     const sel = selected && enabled(selected.index) ? selected.index : first()
     setActive(at ?? sel)
-    const r = trigger.current?.getBoundingClientRect()
-    anchor.current = r ? { top: r.top, left: r.left } : null
+    anchor.current = trigger.current ? middle(trigger.current) : null
     setHost((trigger.current?.closest('dialog[open]') as HTMLDialogElement | null) ?? null)
     setInModal(Boolean(trigger.current?.closest('dialog[open], [aria-modal="true"]')))
     setOpen(true)
@@ -243,9 +248,9 @@ export function Select({
       const t = e.target
       if (isPhone() || (t instanceof Node && list.current?.contains(t))) return
       const a = anchor.current
-      const r = trigger.current?.getBoundingClientRect()
-      if (!a || !r) return
-      if (Math.abs(r.top - a.top) > 2 || Math.abs(r.left - a.left) > 2) close(false)
+      if (!a || !trigger.current) return
+      const now = middle(trigger.current)
+      if (Math.abs(now.y - a.y) > 4 || Math.abs(now.x - a.x) > 4) close(false)
     }
     const resize = () => position()
     document.addEventListener('pointerdown', down, true)

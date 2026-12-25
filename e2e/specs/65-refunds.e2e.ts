@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
-import { ready } from '../lib/ui'
+import { openOrderList } from '../lib/ui'
 import { optEnv } from '../lib/env'
 import { Api } from '../lib/api'
 
@@ -12,11 +12,12 @@ test.use({ storageState: '.auth/pizza.json' })
 test.describe.configure({ mode: 'default' })
 test.skip(!optEnv('E2E_PIZZA_OWNER_EMAIL'), 'no Stripe-ready order-test restaurant configured')
 
-const refundButton = (page: Page) => page.getByRole('button', { name: /^Återbetala/ })
+/** Only on the suite's own order: on its card, or on its line under Avslutade idag. */
+const refundButton = (page: Page) =>
+  page.locator('.order-card, .orders-done li').filter({ hasText: 'E2E Gäst' }).getByRole('button', { name: /^Återbetala/ })
 
 async function openRefund(page: Page) {
-  await page.goto('/bestallningar')
-  await ready(page, 'Beställningar')
+  await openOrderList(page)
   const done = page.getByText(/^Avslutade idag/)
   if (await done.count()) await done.first().click().catch(() => {})
   await expect(refundButton(page).first(), 'an order paid with the test card can be refunded').toBeVisible({ timeout: 60000 })
@@ -69,7 +70,7 @@ test('partial refund with reason, double click refunds once, then the rest, then
   const api = await Api.attach(page, '/bestallningar')
   const list = await (await api.get('/orders')).json()
   const orders: { orderId: string; refundable?: number; customerName?: string }[] = list.orders ?? list.items ?? list
-  const mine = orders.find((o) => (o.refundable ?? 0) > 0 && /E2E/.test(o.customerName ?? ''))
+  const mine = orders.find((o) => (o.refundable ?? 0) > 0 && /^E2E Gäst/.test(o.customerName ?? ''))
   expect(mine, 'the E2E order is in the list').toBeTruthy()
   const over = await api.post(`/orders/${mine!.orderId}/refund`, { amount: (mine!.refundable ?? 0) + 100 })
   expect(over.status(), 'refund above what is left is refused').toBeGreaterThanOrEqual(400)

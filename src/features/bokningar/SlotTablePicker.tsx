@@ -8,6 +8,7 @@ import { ErrorNote } from '../../shared/ErrorNote'
 import { Icon } from '../../shared/Icon'
 import { Loading } from '../../shared/Loading'
 import { Select } from '../../shared/Select'
+import type { useFormCheck } from '../../shared/useFormCheck'
 import { loadActiveLayout, loadVersionPlans } from '../layout-editor/activeLayout'
 import type { ActivePlan, VersionPlans } from '../layout-editor/activeLayout'
 import type { TableElement } from '../layout-editor/data'
@@ -99,9 +100,11 @@ export function SlotTablePicker({
   keep,
   walkIn = false,
   seated = false,
+  locked = false,
   refreshKey = 0,
   onChange,
   onSeats,
+  check,
 }: {
   locationId: string
   date: string
@@ -115,12 +118,16 @@ export function SlotTablePicker({
   /** Bokningens egen tid och egna bord (och deras platser totalt). */
   keep?: { date: string; startTime: string; tableIds: string[]; seats?: number }
   walkIn?: boolean | 'running'
-  /** En sittande drop-in flyttas: vid dess egen tid (t.ex. 14:35) går de bord att välja som är lediga nu. */
+  /** En sittande gäst flyttas: vid bokningens egen tid (t.ex. 14:35) går de bord att välja som är lediga nu. */
   seated?: boolean
+  /** Dag och tid står fast, bara borden går att ändra. */
+  locked?: boolean
   refreshKey?: number
   onChange: (next: SlotValue) => void
   /** Valda bords platser (null = okänt än), så formuläret kan stänga av Spara när de inte rymmer sällskapet. */
   onSeats?: (seats: number | null) => void
+  /** Felen som visas när man trycker på knappen i ett nytt bokningsformulär. */
+  check?: Pick<ReturnType<typeof useFormCheck<'time' | 'table'>>, 'errors' | 'field' | 'message'>
 }) {
   const [slots, setSlots] = useState<AvailabilitySlot[] | null>(null)
   const [day, setDay] = useState<DayStatus | null>(null)
@@ -399,7 +406,7 @@ export function SlotTablePicker({
             value={date}
             min={today}
             max={lastBookableDate(today)}
-            disabled={Boolean(walkIn)}
+            disabled={locked || Boolean(walkIn)}
             onChange={(e) =>
               e.target.value && pick({ date: e.target.value, startTime: '', tableIds: [] })
             }
@@ -414,7 +421,8 @@ export function SlotTablePicker({
             <Select
               id="slot-time"
               value={startTime}
-              disabled={loading || times.length === 0}
+              disabled={locked || loading || times.length === 0}
+              {...check?.field('time')}
               onChange={(e) => {
                 const same = ownSlot && ownSlot.startTime === e.target.value
                 pick({ date, startTime: e.target.value, tableIds: same ? ownSlot.tableIds : [] })
@@ -430,6 +438,7 @@ export function SlotTablePicker({
               ))}
             </Select>
           )}
+          {check?.errors.time && <p {...check.message('time')}>{check.errors.time}</p>}
         </div>
       </div>
       {notice && (
@@ -446,8 +455,9 @@ export function SlotTablePicker({
         <ErrorNote text={error} />
       )}
       {startTime && !loading && (
-        <div className="table-picker slot-map floor-map-scope" role="group" aria-label="Bordskarta">
+        <div className="table-picker slot-map floor-map-scope" role="group" aria-label="Bordskarta" tabIndex={-1} {...check?.field('table')}>
           <p className="form-section-label">Bord</p>
+          {check?.errors.table && <p {...check.message('table')}>{check.errors.table}</p>}
           {planState === 'loading' && <Loading label="Hämtar bordskartan" />}
           {/* Också utan nät går kartan att hämta igen (inget annat hämtar den). */}
           {planState === 'error' && <ErrorNote text={res?.error} onRetry={retryPlan} alwaysRetry />}

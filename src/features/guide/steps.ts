@@ -23,6 +23,8 @@ export interface GuideStep {
   feature?: FeatureKey | FeatureKey[]
   /** Bara när restaurangen har flera platser (platsväljaren). */
   multiLocation?: boolean
+  /** Delen steget hör till: spelas från sin rad på Hjälp (Visa). */
+  group?: string
   /** Rubrik i Hjälp-sidans lista (bara på stegen som beskriver en hel del). */
   section?: string
 }
@@ -33,11 +35,11 @@ export const GUIDE_STEPS: GuideStep[] = [
     route: '/',
     title: 'Välkommen till Booqy Admin',
     text:
-      'Här sköter du restaurangen i Booqy. ' +
-      'Guiden visar steg för steg hur allt fungerar - det tar ett par minuter.',
+      'Fem saker att känna till.',
   },
   {
     id: 'location',
+    group: 'oversikt',
     target: 'location-picker',
     multiLocation: true,
     title: 'Plats',
@@ -47,6 +49,7 @@ export const GUIDE_STEPS: GuideStep[] = [
   // --- Översikt ------------------------------------------------------------
   {
     id: 'oversikt',
+    group: 'oversikt',
     route: '/',
     target: 'nav-oversikt',
     section: 'Översikt',
@@ -55,6 +58,7 @@ export const GUIDE_STEPS: GuideStep[] = [
   },
   {
     id: 'kom-igang',
+    group: 'oversikt',
     route: '/',
     target: 'getting-started',
     ownerOnly: true,
@@ -67,6 +71,7 @@ export const GUIDE_STEPS: GuideStep[] = [
   // --- Inställningar (viktigast för ägaren) ---------------------------------
   {
     id: 'installningar',
+    group: 'installningar',
     route: '/installningar',
     target: 'nav-installningar',
     section: 'Inställningar',
@@ -76,6 +81,7 @@ export const GUIDE_STEPS: GuideStep[] = [
   },
   {
     id: 'set-profil',
+    group: 'installningar',
     route: '/installningar#profil',
     target: 'settings-tab-profil',
     ownerOnly: true,
@@ -83,15 +89,8 @@ export const GUIDE_STEPS: GuideStep[] = [
     text: 'Namn, adress, telefon och e-post. Gästerna ser detta på er webbplats.',
   },
   {
-    id: 'set-save',
-    route: '/installningar#profil',
-    target: 'settings-save',
-    ownerOnly: true,
-    title: 'Spara',
-    text: 'Profil och öppettider sparas med den här knappen. De andra delarna har var sin Spara-knapp.',
-  },
-  {
     id: 'set-dagar',
+    group: 'installningar',
     route: '/installningar#dagar',
     target: 'settings-tab-dagar',
     ownerOnly: true,
@@ -101,6 +100,7 @@ export const GUIDE_STEPS: GuideStep[] = [
   },
   {
     id: 'set-personal',
+    group: 'installningar',
     route: '/personal',
     target: 'personal-invite',
     ownerOnly: true,
@@ -110,6 +110,7 @@ export const GUIDE_STEPS: GuideStep[] = [
   },
   {
     id: 'set-betalningar',
+    group: 'installningar',
     route: '/installningar#betalningar',
     target: 'settings-tab-betalningar',
     ownerOnly: true,
@@ -119,6 +120,7 @@ export const GUIDE_STEPS: GuideStep[] = [
   },
   {
     id: 'set-notiser',
+    group: 'installningar',
     route: '/installningar#notiser',
     target: 'settings-tab-notiser',
     ownerOnly: true,
@@ -127,6 +129,7 @@ export const GUIDE_STEPS: GuideStep[] = [
   },
   {
     id: 'set-avbokning',
+    group: 'installningar',
     route: '/installningar#avbokning',
     target: 'settings-tab-avbokning',
     ownerOnly: true,
@@ -137,6 +140,7 @@ export const GUIDE_STEPS: GuideStep[] = [
   },
   {
     id: 'set-bestallning',
+    group: 'installningar',
     route: '/installningar#bestallning',
     target: 'settings-tab-bestallning',
     ownerOnly: true,
@@ -146,6 +150,7 @@ export const GUIDE_STEPS: GuideStep[] = [
   },
   {
     id: 'set-skrivare',
+    group: 'installningar',
     route: '/installningar#skrivare',
     target: 'settings-tab-skrivare',
     ownerOnly: true,
@@ -155,6 +160,7 @@ export const GUIDE_STEPS: GuideStep[] = [
   },
   {
     id: 'set-bord',
+    group: 'installningar',
     route: '/installningar#bord',
     target: 'settings-tab-bord',
     ownerOnly: true,
@@ -167,6 +173,7 @@ export const GUIDE_STEPS: GuideStep[] = [
   // --- Meny ------------------------------------------------------------------
   {
     id: 'meny',
+    group: 'meny',
     route: '/meny',
     target: 'nav-meny',
     section: 'Meny',
@@ -175,6 +182,7 @@ export const GUIDE_STEPS: GuideStep[] = [
   },
   {
     id: 'menu-add',
+    group: 'meny',
     route: '/meny',
     target: 'menu-add',
     title: 'Lägg till en rätt',
@@ -182,6 +190,7 @@ export const GUIDE_STEPS: GuideStep[] = [
   },
   {
     id: 'menu-toggle',
+    group: 'meny',
     route: '/meny',
     target: 'menu-row-toggle',
     title: 'Dölj en rätt tillfälligt',
@@ -189,6 +198,7 @@ export const GUIDE_STEPS: GuideStep[] = [
   },
   {
     id: 'menu-edit',
+    group: 'meny',
     route: '/meny',
     target: 'menu-row-actions',
     title: 'Ändra eller ta bort',
@@ -198,6 +208,7 @@ export const GUIDE_STEPS: GuideStep[] = [
   // --- Bokningar -------------------------------------------------------------
   {
     id: 'bokningar',
+    group: 'bokningar',
     route: '/bokningar',
     target: 'nav-bokningar',
     feature: 'reservations',
@@ -207,6 +218,7 @@ export const GUIDE_STEPS: GuideStep[] = [
   },
   {
     id: 'booking-day',
+    group: 'bokningar',
     route: '/bokningar',
     target: 'booking-day',
     feature: 'reservations',
@@ -215,6 +227,7 @@ export const GUIDE_STEPS: GuideStep[] = [
   },
   {
     id: 'booking-list',
+    group: 'bokningar',
     route: '/bokningar',
     target: 'booking-list',
     feature: 'reservations',
@@ -224,6 +237,7 @@ export const GUIDE_STEPS: GuideStep[] = [
   },
   {
     id: 'booking-new',
+    group: 'bokningar',
     route: '/bokningar',
     target: 'booking-new',
     feature: 'reservations',
@@ -234,6 +248,7 @@ export const GUIDE_STEPS: GuideStep[] = [
   // --- Beställningar ---------------------------------------------------------
   {
     id: 'bestallningar',
+    group: 'bestallningar',
     route: '/bestallningar',
     target: 'nav-bestallningar',
     feature: 'ordering',
@@ -243,6 +258,7 @@ export const GUIDE_STEPS: GuideStep[] = [
   },
   {
     id: 'orders-board',
+    group: 'bestallningar',
     route: '/bestallningar?vy=ordrar',
     target: 'orders-board',
     feature: 'ordering',
@@ -252,6 +268,7 @@ export const GUIDE_STEPS: GuideStep[] = [
   },
   {
     id: 'orders-pause',
+    group: 'bestallningar',
     route: '/bestallningar?vy=ordrar',
     target: 'orders-pause',
     feature: 'ordering',
@@ -262,6 +279,7 @@ export const GUIDE_STEPS: GuideStep[] = [
   // --- Catering --------------------------------------------------------------
   {
     id: 'catering',
+    group: 'catering',
     route: '/catering',
     target: 'nav-catering',
     feature: 'catering',
@@ -271,6 +289,7 @@ export const GUIDE_STEPS: GuideStep[] = [
   },
   {
     id: 'catering-list',
+    group: 'catering',
     route: '/catering',
     target: 'catering-list',
     feature: 'catering',
@@ -280,6 +299,7 @@ export const GUIDE_STEPS: GuideStep[] = [
   },
   {
     id: 'catering-settings',
+    group: 'catering',
     route: '/catering',
     target: 'catering-settings',
     feature: 'catering',
@@ -291,6 +311,7 @@ export const GUIDE_STEPS: GuideStep[] = [
   // --- Personalliggare --------------------------------------------------------
   {
     id: 'personalliggare',
+    group: 'personalliggare',
     route: '/personalliggare',
     target: 'nav-personalliggare',
     feature: 'personalliggare',
@@ -302,6 +323,7 @@ export const GUIDE_STEPS: GuideStep[] = [
   // --- Telefon -----------------------------------------------------------------
   {
     id: 'telefon',
+    group: 'telefon',
     route: '/telefon',
     target: 'nav-telefon',
     feature: 'phoneAgent',
@@ -313,6 +335,7 @@ export const GUIDE_STEPS: GuideStep[] = [
   // --- Layout ----------------------------------------------------------------
   {
     id: 'layout',
+    group: 'layout',
     route: '/layout',
     target: 'nav-layout',
     feature: ['reservations', 'ordering'],
@@ -322,6 +345,7 @@ export const GUIDE_STEPS: GuideStep[] = [
   },
   {
     id: 'layout-tools',
+    group: 'layout',
     route: '/layout',
     target: 'layout-tools',
     feature: ['reservations', 'ordering'],
@@ -330,6 +354,7 @@ export const GUIDE_STEPS: GuideStep[] = [
   },
   {
     id: 'layout-publish',
+    group: 'layout',
     route: '/layout',
     target: 'layout-publish',
     feature: ['reservations', 'ordering'],
@@ -340,6 +365,7 @@ export const GUIDE_STEPS: GuideStep[] = [
   // --- Kunder och presentkort ----------------------------------------------------
   {
     id: 'gaster',
+    group: 'gaster',
     route: '/kunder',
     target: 'nav-kunder',
     feature: 'guestCrm',
@@ -349,6 +375,7 @@ export const GUIDE_STEPS: GuideStep[] = [
   },
   {
     id: 'presentkort',
+    group: 'presentkort',
     route: '/presentkort',
     target: 'nav-presentkort',
     feature: 'giftCards',
@@ -361,6 +388,7 @@ export const GUIDE_STEPS: GuideStep[] = [
   // --- Evenemang ---------------------------------------------------------------
   {
     id: 'evenemang',
+    group: 'evenemang',
     route: '/evenemang',
     target: 'nav-evenemang',
     feature: 'events',
@@ -372,6 +400,7 @@ export const GUIDE_STEPS: GuideStep[] = [
   // --- Statistik -------------------------------------------------------------
   {
     id: 'statistik',
+    group: 'statistik',
     route: '/statistik',
     target: 'nav-statistik',
     ownerOnly: true,
@@ -384,6 +413,7 @@ export const GUIDE_STEPS: GuideStep[] = [
   // --- Marknadsföring --------------------------------------------------------
   {
     id: 'marknadsforing',
+    group: 'marknadsforing',
     route: '/marknadsforing',
     target: 'nav-marknadsforing',
     feature: 'marketing',
@@ -408,6 +438,8 @@ export interface GuideContext {
   features: Record<string, boolean>
   /** Antal platser restaurangen har. */
   locations?: number
+  /** Får rollen öppna sidan? (nav.ts roleAllows) */
+  allows?: (path: string) => boolean
 }
 
 /**
@@ -422,6 +454,18 @@ export function stepsFor(ctx: GuideContext): GuideStep[] {
       (!s.ownerOnly || ctx.isOwner) &&
       featuresHave(ctx.features, s.feature) &&
       (!s.route || pathAllowedBy(ctx.features, s.route)) &&
+      (!s.route || !ctx.allows || ctx.allows(s.route.split(/[?#]/)[0])) &&
       (!s.multiLocation || (ctx.locations ?? 1) > 1),
   )
+}
+
+const COUNT_WORD = ['', 'En sak', 'Två saker', 'Tre saker', 'Fyra saker', 'Fem saker']
+
+/** Den korta guiden (första inloggningen och Starta guiden): högst fem steg. */
+export function shortGuide(ctx: GuideContext): GuideStep[] {
+  const ids = ['welcome', 'oversikt', 'bokningar', 'bestallningar', ctx.isOwner ? 'kom-igang' : 'hjalp']
+  const all = stepsFor(ctx)
+  // I den här ordningen (Kom igång sist), inte i delarnas.
+  const steps = ids.flatMap((id) => all.filter((s) => s.id === id))
+  return steps.map((s) => (s.id === 'welcome' ? { ...s, text: `${COUNT_WORD[steps.length]} att känna till.` } : s))
 }

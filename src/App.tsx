@@ -4,12 +4,14 @@ import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { AdminLayout } from './shared/AdminLayout'
 import { pages } from './pages'
 import { RoleGate } from './shared/RoleGate'
+import { PageBoundary } from './shared/PageBoundary'
 import { DownloadRedirect } from './features/installningar/DownloadRedirect'
 
 const OversiktPage = lazy(pages.oversikt)
 const BokningarPage = lazy(pages.bokningar)
 const NewBookingPage = lazy(pages.nyBokning)
 const BestallningarPage = lazy(pages.bestallningar)
+const KitchenFullscreenPage = lazy(pages.kokHelskarm)
 const MenyPage = lazy(pages.meny)
 const CateringkalkylPage = lazy(pages.cateringkalkyl)
 const CateringPage = lazy(pages.catering)
@@ -27,8 +29,7 @@ const GasterPage = lazy(pages.gaster)
 const PresentkortPage = lazy(pages.presentkort)
 const TelefonPage = lazy(pages.telefon)
 const EvenemangPage = lazy(pages.evenemang)
-/** Personalen tar beställningen vid bordet (admin-flow). */
-const TakeOrderPage = lazy(() => import('./features/bestallningar/table-order/TakeOrderPage'))
+const TakeOrderPage = lazy(pages.bordsbestallning)
 
 
 /**
@@ -54,9 +55,24 @@ function App() {
         path="personalliggare/kiosk"
         element={(
           <RoleGate>
-            <Suspense fallback={<Loading variant="screen" label="Hämtar" />}>
-              <PersonalliggareKioskPage />
-            </Suspense>
+            <PageBoundary resetKey="kiosk" screen>
+              <Suspense fallback={<Loading variant="screen" label="Hämtar" />}>
+                <PersonalliggareKioskPage />
+              </Suspense>
+            </PageBoundary>
+          </RoleGate>
+        )}
+      />
+      {/* Köksskärmen i helskärm: inget skal, samma plan och behörighet som Beställningar. */}
+      <Route
+        path="bestallningar/kok"
+        element={(
+          <RoleGate>
+            <PageBoundary resetKey="kok" screen>
+              <Suspense fallback={<Loading variant="screen" label="Hämtar" />}>
+                <KitchenFullscreenPage />
+              </Suspense>
+            </PageBoundary>
           </RoleGate>
         )}
       />

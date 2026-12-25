@@ -4,8 +4,9 @@ import { ready } from './ui'
 
 /**
  * Ny bokning (Bokningar): bordskartan. Öppnar sidan från Bokningar, fyller
- * datum och antal, trycker på det första lediga bordet som rymmer sällskapet
- * och väljer en ledig tid. Returnerar sidan med gästformuläret öppet.
+ * datum och antal och väljer en ledig tid; det minsta bordet som rymmer
+ * sällskapet väljs då. Drop-in har bara antal (bordet väljs direkt).
+ * Returnerar sidan med gästformuläret ifyllbart.
  */
 export async function openNewBooking(
   page: Page,
@@ -14,18 +15,19 @@ export async function openNewBooking(
   await page.getByRole('button', { name: 'Ny bokning' }).first().click()
   await expect(page).toHaveURL(/\/bokningar\/ny/)
   await ready(page, 'Ny bokning')
-  if (walkIn) await page.getByRole('radio', { name: 'Drop-in' }).click()
+  if (walkIn) {
+    await page.getByRole('radio', { name: 'Drop-in' }).click()
+    await page.getByRole('radiogroup', { name: 'Antal personer' }).getByRole('radio', { name: size, exact: true }).click()
+    await expect(page.getByRole('button', { name: /^Placera vid bord \d/ })).toBeVisible({ timeout: 30000 })
+    return
+  }
   await page.getByLabel('Antal personer').fill(size)
-  if (date && !walkIn) {
+  if (date) {
     await page.getByLabel('Datum').fill(date)
     await page.getByLabel('Datum').press('Tab')
   }
-  // Ett ledigt bord som rymmer sällskapet (inte "för litet", inte "fullbokat").
-  const free = page.getByRole('button', { name: /^Bord .*\d+ lediga tider$/ }).first()
-  await expect(free).toBeVisible({ timeout: 30000 })
-  await free.click()
   const times = page.getByRole('radiogroup', { name: 'Tid' }).getByRole('radio')
-  await expect(times.first()).toBeVisible()
+  await expect(times.first()).toBeVisible({ timeout: 30000 })
   const n = await times.count()
   await times.nth(Math.min(timeIndex, n - 1)).click()
 }

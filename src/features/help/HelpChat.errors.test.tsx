@@ -4,6 +4,7 @@ import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { helpChatEnabled } from './chatState'
 import { HelpChat } from './HelpChat'
+import { TopbarTools } from '../../shared/AdminTopbar'
 
 const help = vi.hoisted(() => ({ askHelp: vi.fn() }))
 vi.mock('./helpApi', async (orig) => ({
@@ -29,6 +30,7 @@ async function ask(question: string) {
   const user = userEvent.setup()
   render(
     <MemoryRouter>
+      <TopbarTools />
       <HelpChat />
     </MemoryRouter>,
   )

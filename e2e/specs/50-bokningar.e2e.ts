@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test'
 import { watch } from '../lib/watch'
 import { ready } from '../lib/ui'
+import { cancelBookings, watchBookings } from '../lib/cleanup'
 import { bookedBack, openNewBooking } from '../lib/booking'
 import { Api, stockholmDate } from '../lib/api'
 import { mail, PHONE } from '../lib/data'
@@ -16,7 +17,18 @@ async function slots(api: Api, date: string, walkIn = false) {
 }
 const tablesOf = (s: Slot) => s.tables ?? s.availableTables ?? []
 
+/** A seated test guest gives the table back (undo the arrival, then cancel, no message). */
+async function giveTableBack(api: Api, id: string) {
+  const undo = await api.post(`/reservations/${id}/status`, { status: 'reserved' })
+  expect(undo.status(), await undo.text()).toBeLessThan(300)
+  const gone = await api.post(`/reservations/${id}/status`, { status: 'cancelled', notifyGuest: false })
+  expect(gone.status(), await gone.text()).toBeLessThan(300)
+}
+
 test.describe('Admin: Bokningar', () => {
+  test.beforeEach(({ page }) => watchBookings(page))
+  test.afterEach(({ page }) => cancelBookings(page))
+
   test('phone booking through the form @webkit', async ({ page }, info) => {
     const w = watch(page)
     await page.goto('/bokningar')
@@ -35,13 +47,23 @@ test.describe('Admin: Bokningar', () => {
 
   test('walk-in (drop-in) placed on a table today @webkit', async ({ page }, info) => {
     const w = watch(page)
-    await page.goto('/bokningar')
+    const api = await Api.attach(page)
     await ready(page, 'Bokningar')
-    await openNewBooking(page, { walkIn: true, size: '2', timeIndex: 1 })
+    await openNewBooking(page, { walkIn: true, size: '2' })
     await page.getByLabel('Namn').fill('E2E Drop-in')
-    await page.getByRole('button', { name: 'Boka bordet' }).click()
-    await bookedBack(page)
-    await expect(page.getByText('E2E Drop-in').first()).toBeVisible()
+    const [saved] = await Promise.all([
+      page.waitForResponse((r) => r.url().endsWith('/reservations/manual') && r.request().method() === 'POST'),
+      page.getByRole('button', { name: /^Placera vid bord/ }).click(),
+    ])
+    expect(saved.status(), await saved.text()).toBe(201)
+    const booking = await saved.json()
+    try {
+      expect(booking).toMatchObject({ source: 'walk_in', status: 'arrived', date: stockholmDate(0), partySize: 2 })
+      await bookedBack(page)
+      await expect(page.getByText('E2E Drop-in').first()).toBeVisible()
+    } finally {
+      await giveTableBack(api, booking.reservationId)
+    }
     await w.attach(info)
   })
 
@@ -144,16 +166,31 @@ test.describe('Admin: Bokningar', () => {
     info.annotations.push({ type: 'no_show status', description: `${noshow.status()} ${(await noshow.text()).slice(0, 200)}` })
     await w.attach(info)
   })
-  test('walk-in seated now can be marked arrived (API)', async ({ page }) => {
+
+  test('walk-in seated now is arrived at once; an undone arrival can be marked again (API)', async ({ page }) => {
     const api = await Api.attach(page)
+    // A drop-in sits down now whatever the opening hours: one slot, the clock rounded down to 5 minutes.
     const all = await slots(api, stockholmDate(0), true)
+    expect(all.length, 'a drop-in has one start: now').toBe(1)
     const now = new Date().toLocaleTimeString('sv-SE', { timeZone: 'Europe/Stockholm', hour: '2-digit', minute: '2-digit' })
-    const s = all.find((x) => tablesOf(x).length > 0 && x.startTime <= now)
-    test.skip(!s, 'restaurant not open right now (no walk-in slot that has started)')
-    const r = await api.post('/reservations/manual', { date: stockholmDate(0), startTime: s!.startTime, tableIds: [tablesOf(s!)[0].tableId], partySize: 2, name: 'E2E Walk-in anlänt', source: 'walk_in', notifyGuest: false })
-    expect(r.status(), await r.text()).toBeLessThan(300)
-    const j = await r.json()
-    const st = await api.post(`/reservations/${j.reservationId ?? j.id}/status`, { status: 'arrived' })
-    expect(st.status(), await st.text()).toBeLessThan(300)
+    expect(all[0].startTime <= now, `${all[0].startTime} has started at ${now}`).toBe(true)
+    test.skip(tablesOf(all[0]).length === 0, 'every table is taken right now')
+    const r = await api.post('/reservations/manual', { date: stockholmDate(0), startTime: all[0].startTime, tableIds: [tablesOf(all[0])[0].tableId], partySize: 2, name: 'E2E Walk-in anlänt', source: 'walk_in', notifyGuest: false })
+    expect(r.status(), await r.text()).toBe(201)
+    const created = await r.json()
+    const setStatus = (status: string) => api.post(`/reservations/${created.reservationId}/status`, { status })
+    try {
+      expect(created.status, 'the guest is already there').toBe('arrived')
+      const again = await setStatus('arrived')
+      expect(again.status(), await again.text()).toBe(409)
+      expect((await again.json()).error).toBe('not_arrivable')
+      const undo = await setStatus('reserved')
+      expect(undo.status(), await undo.text()).toBe(200)
+      const back = await setStatus('arrived')
+      expect(back.status(), await back.text()).toBe(200)
+      expect((await back.json()).status).toBe('arrived')
+    } finally {
+      await giveTableBack(api, created.reservationId)
+    }
   })
 })

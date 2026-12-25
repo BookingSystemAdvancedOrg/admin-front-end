@@ -4,7 +4,7 @@ import type { RequestSummary } from '../../features/catering/cateringApi'
 import { CATERING_ALERT_KEY, CATERING_PINGED_KEY_PREFIX, ORDER_ALERT_KEY } from '../storageRegistry'
 import { onOrderAudioUnlocked, playOrderAlert } from './alertSound'
 import type { ChimeResult } from './alertSound'
-import { CATERING_KIND, EMPTY_ALERT, ORDER_KIND, acknowledge, fromStored, observeKind, settleKind, toStored } from './queue'
+import { CATERING_KIND, EMPTY_ALERT, ORDER_KIND, acknowledge, fromStored, isChangeRequest, observeKind, settleKind, toStored } from './queue'
 import type { AlertKind, AlertState } from './queue'
 
 /**
@@ -50,6 +50,8 @@ interface Track<T> {
    * igen här). Utan den larmar varje flik för sig.
    */
   claim?: (locationId: string, ids: readonly string[]) => Set<string>
+  /** Glömda id:n (ObserveOptions.complete): de får larma igen. */
+  release?: (locationId: string, ids: readonly string[]) => void
   /** När varje rad i rutan kom in (Date.now): en lista som hämtades före det tar inte bort raden. */
   addedAt: Map<string, number>
 }
@@ -93,11 +95,21 @@ function claimAcrossTabs(locationId: string, ids: readonly string[]): Set<string
   return taken
 }
 
+function releaseAcrossTabs(locationId: string, ids: readonly string[]): void {
+  const key = `${CATERING_PINGED_KEY_PREFIX}${locationId}`
+  try {
+    const list = JSON.parse(localStorage.getItem(key) ?? '[]') as { id: string }[]
+    localStorage.setItem(key, JSON.stringify(list.filter((e) => !ids.includes(e.id))))
+  } catch {
+    /* ingen eller trasig lagring: inget att släppa */
+  }
+}
+
 const orders: Track<Order> = {
   name: 'orders', kind: ORDER_KIND, storageKey: ORDER_ALERT_KEY, state: null, savedAt: 0, scope: undefined, addedAt: new Map(),
 }
 const catering: Track<RequestSummary> = {
-  name: 'catering', kind: CATERING_KIND, storageKey: CATERING_ALERT_KEY, state: null, savedAt: 0, scope: undefined, claim: claimAcrossTabs, addedAt: new Map(),
+  name: 'catering', kind: CATERING_KIND, storageKey: CATERING_ALERT_KEY, state: null, savedAt: 0, scope: undefined, claim: claimAcrossTabs, release: releaseAcrossTabs, addedAt: new Map(),
 }
 
 let snapshot: AlertSnapshot = EMPTY_SNAPSHOT
@@ -122,6 +134,43 @@ function current<T>(t: Track<T>): AlertState<T> {
     t.state = fromStored<T>(raw, Date.now())
   }
   return t.state
+}
+
+// --- Hur många som väntar (sidomenyn, Mer, raden längst ner) ----------------------
+
+/** Räknas på varje lista, också när rutan är stängd. */
+export interface WaitingCounts {
+  /** Betalda beställningar som ingen har påbörjat. */
+  orders: number
+  /** Cateringförfrågningar och ändringsönskningar utan svar. */
+  catering: number
+}
+
+const NOTHING_WAITS: WaitingCounts = { orders: 0, catering: 0 }
+let waiting = NOTHING_WAITS
+const waitingRequests = new Set<string>()
+
+function setWaiting(name: keyof WaitingCounts, count: number) {
+  if (waiting[name] === count) return
+  waiting = { ...waiting, [name]: count }
+  for (const l of [...listeners]) l()
+}
+
+function requestWaits(r: RequestSummary): boolean {
+  return r.status === 'requested' || isChangeRequest(r)
+}
+
+export function getWaitingCounts(): WaitingCounts {
+  return waiting
+}
+
+export function useWaitingCounts(): WaitingCounts {
+  return useSyncExternalStore(subscribe, getWaitingCounts, getWaitingCounts)
+}
+
+function subscribe(listener: () => void): () => void {
+  listeners.add(listener)
+  return () => listeners.delete(listener)
 }
 
 function openCount(): number {
@@ -244,6 +293,7 @@ function feed<T>(t: Track<T>, locationId: string, items: readonly T[], from: Fee
     complete: options.complete,
     keep: keepSince(t as Track<unknown>, options.startedAt),
   })
+  if (observed.forgot) t.release?.(locationId, observed.forgot)
   let next = observed.state
   let added = observed.added
   const taken = t.claim && added.length ? t.claim(locationId, added.map(t.kind.id)) : null
@@ -273,6 +323,7 @@ function feed<T>(t: Track<T>, locationId: string, items: readonly T[], from: Fee
  * Larmar (ljud och ruta) för de som är nya för den här fliken.
  */
 export function feedOrders(locationId: string, list: readonly Order[], from: FeedSource = 'page', options?: FeedOptions): void {
+  if (inScope(orders as Track<unknown>, locationId)) setWaiting('orders', list.filter(ORDER_KIND.isNew).length)
   feed(orders, locationId, list, from, options)
 }
 
@@ -287,6 +338,12 @@ export function feedCatering(
   from: FeedSource = 'page',
   options?: FeedOptions,
 ): void {
+  if (inScope(catering as Track<unknown>, locationId)) {
+    // Varje matning har alla väntande (skalets lista med de statusarna, sidornas hela lista).
+    waitingRequests.clear()
+    for (const r of list) if (requestWaits(r)) waitingRequests.add(r.requestId)
+    setWaiting('catering', waitingRequests.size)
+  }
   feed(catering, locationId, list, from, options)
 }
 
@@ -297,6 +354,11 @@ export function feedCatering(
  */
 export function settleCatering(locationId: string, list: readonly RequestSummary[], startedAt?: number): void {
   if (!inScope(catering as Track<unknown>, locationId)) return
+  for (const r of list) {
+    if (requestWaits(r)) waitingRequests.add(r.requestId)
+    else waitingRequests.delete(r.requestId)
+  }
+  setWaiting('catering', waitingRequests.size)
   const before = current(catering)
   const next = settleKind(catering.kind, before, locationId, list, keepSince(catering as Track<unknown>, startedAt))
   if (next === before) return
@@ -318,6 +380,9 @@ export function cateringKey(locationId: string): string {
 function setScope<T>(t: Track<T>, locationId: string | null): void {
   if (t.scope === locationId) return
   t.scope = locationId
+  // En annan plats, eller inget larm: det räknade gäller inte längre.
+  if (t.name === 'catering') waitingRequests.clear()
+  setWaiting(t.name, 0)
   const now = current(t)
   if (now.locationId !== locationId && (now.open.length || now.restore.length)) {
     t.state = acknowledge(now)
@@ -400,14 +465,7 @@ export function getAlertSnapshot(): AlertSnapshot {
 }
 
 export function useOrderAlerts(): AlertSnapshot {
-  return useSyncExternalStore(
-    (l) => {
-      listeners.add(l)
-      return () => listeners.delete(l)
-    },
-    getAlertSnapshot,
-    getAlertSnapshot,
-  )
+  return useSyncExternalStore(subscribe, getAlertSnapshot, getAlertSnapshot)
 }
 
 /**
@@ -428,6 +486,8 @@ export function forgetOrderAlerts(): void {
     }
   }
   fedAt.clear()
+  waitingRequests.clear()
+  waiting = NOTHING_WAITS
   pendingFocus = null
   owed = false
   chimeTick = null

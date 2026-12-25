@@ -38,7 +38,14 @@ export const LOGOUT_PENDING_KEY = 'booqy-logout-pending'
 export const MOTION_SEEN_KEY = 'booqy-motion-seen'
 export const THEME_KEY = 'booqy-theme'
 export const APP_HINT_KEY = 'booqy-app-hint'
+/** Lägg Booqy på hemskärmen (features/appinstall): finns appen här, fråga igen senare, steget och sparat på kontot. */
+export const INSTALL_KNOWN_KEY = 'booqy-install-have'
+export const INSTALL_LATER_KEY = 'booqy-install-later'
+export const INSTALL_STEP_KEY = 'booqy-install-step'
+export const INSTALL_SAVED_KEY_PREFIX = 'booqy-install-saved:'
 export const GLASS_BACKDROP_KEY = 'booqy-glass-backdrop'
+/** Hur mycket glaset förenklats för att sidan ska rulla mjukt på den här enheten (liquidGlass/engine.ts). */
+export const GLASS_LEVEL_KEY = 'booqy-glass-level'
 export const SOUND_KEY = 'booqy-sound'
 export const SOUND_VOLUME_KEY = 'booqy-sound-volume'
 /** Ljudet för nya onlinebeställningar på den här enheten (shared/orderAlert). */
@@ -54,8 +61,13 @@ export const NAV_CLOSED_KEY = 'booqy-nav-closed'
 export const LEGACY_SAMPLE_DATA_KEY = 'booqy-sample-data'
 /** 2D eller 3D på bordskartan i Bokningar, per enhet. */
 export const FLOOR_VIEW_KEY = 'booqy-floor-view'
+export const KDS_STATION_KEY = 'booqy-kds-station'
+export const KDS_SOURCE_KEY = 'booqy-kds-source'
 export const STATISTIK_OPEN_KEY_PREFIX = 'booqy-statistik-open:'
+export const LAYOUT_VIEW_KEY = 'booqy-layout-view'
 export const UPDATED_FLAG_KEY = 'booqy-updated'
+/** Bygget som redan har laddats om en gång för att en sida inte gick att hämta (shared/PageBoundary). */
+export const PAGE_RELOAD_KEY = 'booqy-sida-omladdad'
 export const CALL_TEXT_VIEW_KEY_PREFIX = 'booqy-samtal-sprak:'
 /** Bordsbeställningens osända rätter och vyn Karta/Lista, per plats och person. */
 /** Bordsvyn i Beställningar (Karta eller Kort), per plats på den här enheten. */
@@ -126,11 +138,51 @@ export const STORAGE_REGISTRY: readonly StorageEntry[] = [
     category: 'nödvändig',
   },
   {
+    name: GLASS_LEVEL_KEY,
+    kind: 'localStorage',
+    setBy: 'Booqy',
+    purpose: 'Att glaset har förenklats för att sidan ska rulla mjukt på den här enheten, så att den slipper hacka igen nästa gång. Inga personuppgifter.',
+    lifetime: '7 dagar, eller tills en ny version av appen',
+    category: 'nödvändig',
+  },
+  {
     name: APP_HINT_KEY,
     kind: 'localStorage',
     setBy: 'Booqy',
     purpose: 'Att tipset om skrivbordsappen är stängt i den här webbläsaren, så att det inte visas igen. Inga personuppgifter.',
     lifetime: 'Tills du rensar webbläsaren',
+    category: 'nödvändig',
+  },
+  {
+    name: INSTALL_KNOWN_KEY,
+    kind: 'localStorage',
+    setBy: 'Booqy',
+    purpose: 'Att Booqy redan finns på telefonens hemskärm, så att webbläsaren slutar föreslå det. Inga personuppgifter.',
+    lifetime: 'Tills du tar bort appen eller rensar webbläsaren',
+    category: 'nödvändig',
+  },
+  {
+    name: INSTALL_LATER_KEY,
+    kind: 'localStorage',
+    setBy: 'Booqy',
+    purpose: 'Att du stängt kortet "Lägg Booqy på hemskärmen", så att det väntar en vecka. Inga personuppgifter.',
+    lifetime: '7 dagar',
+    category: 'nödvändig',
+  },
+  {
+    name: INSTALL_STEP_KEY,
+    kind: 'sessionStorage',
+    setBy: 'Booqy',
+    purpose: 'Vilket steg du var på i guiden för hemskärmen, så att den öppnas där igen. Inga personuppgifter.',
+    lifetime: 'Tills fliken stängs',
+    category: 'nödvändig',
+  },
+  {
+    name: `${INSTALL_SAVED_KEY_PREFIX}{användar-id}`,
+    kind: 'localStorage',
+    setBy: 'Booqy (appen på telefonen)',
+    purpose: 'Att appen har berättat för ditt konto att den finns på telefonen, så att det bara görs en gång. Bara ditt id och iOS eller Android.',
+    lifetime: 'Tills du tar bort appen',
     category: 'nödvändig',
   },
   {
@@ -190,6 +242,22 @@ export const STORAGE_REGISTRY: readonly StorageEntry[] = [
     category: 'nödvändig',
   },
   {
+    name: KDS_STATION_KEY,
+    kind: 'localStorage',
+    setBy: 'Booqy',
+    purpose: 'Vilken station köksskärmen visar på den här enheten. Sparas bara när du väljer. Inga personuppgifter.',
+    lifetime: 'Tills du rensar webbläsaren',
+    category: 'nödvändig',
+  },
+  {
+    name: KDS_SOURCE_KEY,
+    kind: 'localStorage',
+    setBy: 'Booqy',
+    purpose: 'Om köksskärmen visar alla bongar, bara bord eller bara avhämtning på den här enheten. Sparas bara när du väljer. Inga personuppgifter.',
+    lifetime: 'Tills du rensar webbläsaren',
+    category: 'nödvändig',
+  },
+  {
     name: FLOOR_VIEW_KEY,
     kind: 'localStorage',
     setBy: 'Booqy',
@@ -198,10 +266,18 @@ export const STORAGE_REGISTRY: readonly StorageEntry[] = [
     category: 'nödvändig',
   },
   {
+    name: LAYOUT_VIEW_KEY,
+    kind: 'localStorage',
+    setBy: 'Booqy',
+    purpose: 'Om layouteditorn visas i 2D eller 3D på den här enheten. Inga personuppgifter.',
+    lifetime: 'Tills du rensar webbläsaren',
+    category: 'nödvändig',
+  },
+  {
     name: `${STATISTIK_OPEN_KEY_PREFIX}{användar-id}`,
     kind: 'localStorage',
     setBy: 'Booqy',
-    purpose: 'Vilka avsnitt under Fördjupning på Statistik du har fällt ut, så att sidan ser likadan ut nästa gång. Inga personuppgifter.',
+    purpose: 'Vilka avsnitt på Statistik du har fällt ut, så att sidan ser likadan ut nästa gång. Inga personuppgifter.',
     lifetime: 'Tills du rensar webbläsaren',
     category: 'nödvändig',
   },
@@ -251,6 +327,14 @@ export const STORAGE_REGISTRY: readonly StorageEntry[] = [
     setBy: 'Booqy',
     purpose: 'Sätts en kort stund när du laddar om för en ny version, så att den nya sidan kan visa "Uppdaterad" en gång. Tas bort direkt efter. Inga personuppgifter.',
     lifetime: 'Tills sidan laddats om',
+    category: 'nödvändig',
+  },
+  {
+    name: PAGE_RELOAD_KEY,
+    kind: 'sessionStorage',
+    setBy: 'Booqy',
+    purpose: 'Att appen har laddat om sig själv en gång för att en sida inte gick att hämta, så att det inte sker om och om igen. Inga personuppgifter.',
+    lifetime: 'Tills fliken stängs',
     category: 'nödvändig',
   },
 ]

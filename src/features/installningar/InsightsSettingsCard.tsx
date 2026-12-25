@@ -97,7 +97,7 @@ export function InsightsSettingsCard({ locationId }: { locationId: string | null
         {error && (
           <ErrorNote text={error} />
         )}
-        <SaveBar
+        <SaveBar branch="statistik"
           dirty={dirty}
           busy={busy}
           notice={notice}

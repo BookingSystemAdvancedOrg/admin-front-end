@@ -1,11 +1,17 @@
 import { MemoryRouter } from 'react-router-dom'
-import { render, screen, within } from '@testing-library/react'
+import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { KitchenDisplay } from './KitchenDisplay'
 import { ApiError } from '../../shared/api'
 import type { StationTicket } from './printApi'
 
+const playTicketStrike = vi.fn(() => Promise.resolve('played'))
+vi.mock('../../shared/orderAlert/alertSound', () => ({
+  playTicketStrike: () => playTicketStrike(),
+  onOrderAudioUnlocked: () => () => {},
+  unlockOrderAudio: () => null,
+}))
 const getRouting = vi.fn()
 const listTickets = vi.fn()
 const setTicketStatus = vi.fn()
@@ -65,9 +71,27 @@ describe('KitchenDisplay', () => {
     expect(setTicketStatus).toHaveBeenCalledWith('loc-1', expect.objectContaining({ stationId: 'kok' }), 'preparing')
     await user.click(screen.getByRole('button', { name: 'Klar' }))
     expect(setTicketStatus).toHaveBeenLastCalledWith('loc-1', expect.objectContaining({ stationId: 'kok' }), 'ready')
-    await user.click(screen.getByRole('button', { name: 'Skriv ut' }))
+    await user.click(screen.getByRole('button', { name: 'Skriv ut bongen' }))
+    await user.click(screen.getByRole('button', { name: 'Skriv ut i Kök' }))
     expect(reprintTicket).toHaveBeenCalled()
     expect(await screen.findByRole('status')).toHaveTextContent('skickad till Kök igen')
+  })
+
+  it('leaves out the ticket of an order the guest has collected, on every station and in the counts', async () => {
+    const other: StationTicket = { ...KITCHEN, sourceId: 'o2', orderId: 'o2', number: 13 }
+    listTickets.mockResolvedValue([KITCHEN, BAR, other])
+    render(<KitchenDisplay locationId="loc-1" station="kok" onStation={() => {}} collected={new Set(['o1'])} />)
+    expect(await screen.findByRole('article', { name: /^Bong #13/ })).toBeInTheDocument()
+    expect(screen.queryByRole('article', { name: /^Bong #12/ })).toBeNull()
+    expect(await screen.findByRole('button', { name: /^Kök/ })).toHaveTextContent('1')
+    expect(screen.getByRole('button', { name: /^Bar/ })).toHaveTextContent('0')
+  })
+
+  it('keeps a finished ticket under Klara also when the guest has collected the order', async () => {
+    listTickets.mockResolvedValue([{ ...KITCHEN, status: 'ready', updatedAt: new Date().toISOString() }])
+    render(<KitchenDisplay locationId="loc-1" station="kok" onStation={() => {}} collected={new Set(['o1'])} />)
+    expect(await screen.findByRole('article', { name: /^Bong #12/ })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Ångra klar' })).toBeInTheDocument()
   })
 
   it('switches station', async () => {
@@ -126,6 +150,7 @@ describe('KitchenDisplay', () => {
       </MemoryRouter>,
     )
     await screen.findByRole('article', { name: 'Bong #12, Bord 5, skickad' })
+    await user.click(screen.getByRole('button', { name: 'Skriv ut bongen' }))
     await user.click(screen.getByRole('button', { name: 'Skriv ut här' }))
     const paper = container.querySelector('.kds-paper')!
     expect(paper).toHaveTextContent('#12 Bord 5')
@@ -143,5 +168,116 @@ describe('KitchenDisplay', () => {
     const slips = await screen.findByRole('list', { name: 'Flyttade bord' })
     expect(slips).toHaveTextContent('FLYTTAD Bord 5 till Bord 7')
     expect(screen.queryByRole('article')).toBeNull()
+  })
+})
+
+describe('ticket age', () => {
+  afterEach(() => void vi.useRealTimers())
+  const at = (iso: string) => vi.useFakeTimers({ shouldAdvanceTime: true, now: new Date(iso) })
+
+  it.each([
+    ['2026-11-13T17:14:00Z', '14 min', ''],
+    ['2026-11-13T17:15:00Z', '15 min', 'is-soon'],
+    ['2026-11-13T17:25:00Z', 'Sen 25 min', 'is-late'],
+  ])('at %s shows %s', async (now, text, tone) => {
+    at(now)
+    render(<KitchenDisplay locationId="loc-1" station="kok" onStation={() => {}} />)
+    const time = (await screen.findByText(text)).parentElement!
+    expect(time.className).toBe(`ticket-time ${tone}`.trim())
+  })
+
+  it('uses the promised time for pickup tickets and shows only the clock once ready', async () => {
+    at('2026-11-13T17:21:00Z')
+    listTickets.mockResolvedValue([
+      { ...KITCHEN, mode: 'pickup' },
+      { ...KITCHEN, sourceId: 'o2', orderId: 'o2', number: 13, status: 'ready', updatedAt: '2026-11-13T17:20:00Z' },
+    ])
+    render(<KitchenDisplay locationId="loc-1" station="kok" onStation={() => {}}
+      readyTimes={new Map([['o1', '2026-11-13T17:20:00Z']])} />)
+    expect(await screen.findByText('Sen 1 min')).toBeInTheDocument()
+    expect(screen.getByText('Hämtas 18:20')).toBeInTheDocument()
+    expect(within(screen.getByRole('article', { name: /#13/ })).queryByText(/min/)).toBeNull()
+  })
+})
+
+describe('a new ticket', () => {
+  const tab = (id: string): StationTicket => ({
+    ...KITCHEN, sourceId: id, orderId: undefined, kind: 'tab', tabId: id, round: 1, allergy: false,
+  })
+  const poll = () => act(async () => { window.dispatchEvent(new Event('online')) })
+  const show = () => render(<KitchenDisplay locationId="loc-1" station="kok" onStation={() => {}} />)
+  beforeEach(() => playTicketStrike.mockClear())
+
+  it('is silent and unmarked on the first load', async () => {
+    listTickets.mockResolvedValue([tab('a')])
+    show()
+    await screen.findByRole('article')
+    expect(screen.queryByText('NY')).toBeNull()
+    expect(playTicketStrike).not.toHaveBeenCalled()
+  })
+
+  it('strikes once for three at once, stamps them until started', async () => {
+    const user = userEvent.setup()
+    listTickets.mockResolvedValue([])
+    show()
+    await screen.findByText('Inga bongar just nu.')
+    listTickets.mockResolvedValue([tab('a'), tab('b'), tab('c'), { ...tab('d'), stationId: 'bar' }])
+    await poll()
+    expect(screen.getAllByText('NY')).toHaveLength(3)
+    expect(playTicketStrike).toHaveBeenCalledTimes(1)
+    await user.click(screen.getAllByRole('button', { name: 'Påbörja' })[0])
+    expect(screen.getAllByText('NY')).toHaveLength(2)
+  })
+
+  it('prints an empty queue on a receipt, readable across the kitchen', async () => {
+    listTickets.mockResolvedValue([])
+    show()
+    expect((await screen.findByText('Inga bongar just nu.')).closest('.empty-receipt')).not.toBeNull()
+  })
+
+  it('leaves the pickup orders to the order alert', async () => {
+    listTickets.mockResolvedValue([])
+    show()
+    await screen.findByText('Inga bongar just nu.')
+    listTickets.mockResolvedValue([{ ...KITCHEN, mode: 'pickup' }])
+    await poll()
+    expect(screen.getByText('NY')).toBeInTheDocument()
+    expect(playTicketStrike).not.toHaveBeenCalled()
+  })
+
+  it('is still new after a failed fetch followed by a good one', async () => {
+    listTickets.mockResolvedValue([])
+    show()
+    await screen.findByText('Inga bongar just nu.')
+    listTickets.mockRejectedValueOnce(new ApiError(500, 'internal'))
+    await poll()
+    listTickets.mockResolvedValue([tab('a')])
+    await poll()
+    expect(screen.getByText('NY')).toBeInTheDocument()
+    expect(playTicketStrike).toHaveBeenCalledTimes(1)
+  })
+
+  it('feeds in once: not again when it moves to Klara', async () => {
+    const user = userEvent.setup()
+    listTickets.mockResolvedValue([])
+    show()
+    await screen.findByText('Inga bongar just nu.')
+    listTickets.mockResolvedValue([tab('a')])
+    await poll()
+    expect(screen.getByRole('article').className).toContain('is-arriving')
+    await user.click(screen.getByRole('button', { name: 'Påbörja' }))
+    await user.click(await screen.findByRole('button', { name: 'Klar' }))
+    await screen.findByRole('button', { name: 'Ångra klar' })
+    expect(screen.getByRole('article').className).not.toContain('is-arriving')
+  })
+
+  it('is heard on an empty screen whose stations could not be fetched', async () => {
+    getRouting.mockRejectedValue(new ApiError(500, 'internal'))
+    listTickets.mockResolvedValue([])
+    show()
+    await screen.findByText('Inga bongar just nu.')
+    listTickets.mockResolvedValue([tab('a')])
+    await poll()
+    expect(playTicketStrike).toHaveBeenCalledTimes(1)
   })
 })

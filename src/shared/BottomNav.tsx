@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties } from 'react'
 import { createPortal } from 'react-dom'
+import { useInstallState } from '../features/appinstall/install'
 import { Link, useLocation } from 'react-router-dom'
 import { usePageTransition } from './motion/viewTransition'
 import { useGuardedNavigate } from './LeaveGuard'
@@ -8,6 +9,8 @@ import { Icon } from './Icon'
 import { MORE_SHEET_ID, MoreSheet } from './MoreSheet'
 import type { QuickAction } from './MoreSheet'
 import { openPalette } from './CommandPalette'
+import { CountPill } from './CountPill'
+import { waitingLabel } from './nav'
 import { dockPaths, dockSlots, isActiveItem, sheetGroups, useDockHidden, useDockHiding } from './dock'
 import { selectLocation } from './tenant'
 import type { Tenant } from './tenant'
@@ -31,6 +34,7 @@ export function BottomNav({
   person,
   email,
   intro,
+  waiting = {},
   onLogout,
 }: {
   tenant: Tenant | null
@@ -39,6 +43,8 @@ export function BottomNav({
   email: string | null
   /** Första sidan efter inloggningen: raden tonar in en gång. */
   intro: boolean
+  /** Antalet som väntar per sida (nav.ts waitingByPath). */
+  waiting?: Record<string, number>
   onLogout: () => void
 }) {
   const { pathname } = useLocation()
@@ -53,7 +59,9 @@ export function BottomNav({
 
   // Restaurangen ändras live (plan, roll): raden och arket räknas om här.
   const slots = useMemo(() => dockSlots(tenant), [tenant])
-  const groups = useMemo(() => sheetGroups(tenant, dockPaths(slots)), [tenant, slots])
+  const install = useInstallState()
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- install: Installera appen försvinner när appen finns
+  const groups = useMemo(() => sheetGroups(tenant, dockPaths(slots)), [tenant, slots, install])
   const sheetTours = useMemo(() => {
     const tours = new Set(groups.flatMap((g) => g.items.map((i) => i.tour)))
     if ((tenant?.locations.length ?? 0) > 1) tours.add('location-picker')
@@ -119,7 +127,7 @@ export function BottomNav({
               key={slot.item.to}
               to={slot.item.to}
               className={active ? 'bq-dock__item is-active' : 'bq-dock__item'}
-              aria-label={slot.item.label}
+              aria-label={waiting[slot.item.to] ? waitingLabel(slot.item, waiting[slot.item.to]) : slot.item.label}
               aria-current={active ? 'page' : undefined}
               onClick={go(slot.item.to)}
               data-vt="page"
@@ -127,6 +135,7 @@ export function BottomNav({
               data-help={`nav:${slot.item.to}`}
             >
               <Icon name={slot.item.icon} size={24} />
+              <CountPill count={waiting[slot.item.to] ?? 0} />
             </Link>
           )
         }
@@ -148,7 +157,8 @@ export function BottomNav({
             </button>
           )
         }
-        const label = sheetPage ? `Mer, du är på ${sheetPage.label}` : 'Mer'
+        const waits = groups.some((g) => g.items.some((i) => waiting[i.to]))
+        const label = `${sheetPage ? `Mer, du är på ${sheetPage.label}` : 'Mer'}${waits ? ', något väntar' : ''}`
         return (
           <button
             key="more"
@@ -162,6 +172,7 @@ export function BottomNav({
             onClick={() => (open ? close() : setOpen(true))}
           >
             <Icon name="grid" size={24} />
+            {waits && <span className="nav-waiting-dot" aria-hidden="true" />}
           </button>
         )
       })}
@@ -174,6 +185,7 @@ export function BottomNav({
       {showSheet && (
         <MoreSheet
           groups={groups}
+          waiting={waiting}
           isActive={(to) => {
             const item = groups.flatMap((g) => g.items).find((i) => i.to === to)
             return !!item && isActiveItem(pathname, item)

@@ -49,7 +49,7 @@ describe('PresentkortPage', () => {
     }))
     render(<PresentkortPage />)
     await screen.findByRole('button', { name: '****QRST' })
-    const box = screen.getByLabelText(/Sök på kod, namn eller e-post/)
+    const box = screen.getByLabelText('Sök')
     fireEvent.change(box, { target: { value: 'ab-12' } })
     await waitFor(() => expect(api.listCards).toHaveBeenCalledWith(undefined, null, 'ab-12'))
     expect(await screen.findByRole('button', { name: '****AB12' })).toBeInTheDocument()
@@ -105,7 +105,8 @@ describe('PresentkortPage actions', () => {
     vi.mocked(api.refundCard).mockResolvedValue(undefined as never)
     render(<PresentkortPage />)
     fireEvent.click(await screen.findByRole('button', { name: '****QRST' }))
-    fireEvent.change(await screen.findByLabelText(/Anledning/), { target: { value: 'Stängt' } })
+    fireEvent.click(await screen.findByRole('button', { name: 'Återbetala' }))
+    fireEvent.change(screen.getByLabelText(/Anledning/), { target: { value: 'Stängt' } })
     fireEvent.click(screen.getByRole('button', { name: 'Återbetala' }))
     expect(await screen.findByText('Återbetala 380 kr?')).toBeInTheDocument()
     expect(api.refundCard).not.toHaveBeenCalled()
@@ -115,7 +116,7 @@ describe('PresentkortPage actions', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Återbetala' }))
     const dialogs = await screen.findAllByRole('button', { name: 'Återbetala' })
     fireEvent.click(dialogs.at(-1)!)
-    await waitFor(() => expect(api.refundCard).toHaveBeenCalledWith('gc1', 'Stängt'))
+    await waitFor(() => expect(api.refundCard).toHaveBeenCalledWith('gc1', 'Stängt', expect.any(String)))
   })
 
   it('shows the list error with Försök igen instead of waiting forever', async () => {
@@ -123,6 +124,71 @@ describe('PresentkortPage actions', () => {
     render(<PresentkortPage />)
     fireEvent.click(await screen.findByRole('button', { name: 'Försök igen' }))
     expect(await screen.findByRole('button', { name: '****QRST' })).toBeInTheDocument()
+  })
+})
+
+describe('PresentkortPage results in the dialog', () => {
+  beforeEach(() => {
+    tenant = { role: 'owner_user', entitlements: { maxLocations: null, features: { giftCards: true } } }
+  })
+
+  it('shows a failed refund in the dialog and retries with the same txId while the card is still active', async () => {
+    vi.mocked(api.getCard).mockResolvedValue({ ...card, transactions: [] })
+    vi.mocked(api.refundCard).mockRejectedValue(new ApiError(502, 'stripe_unavailable', { code: 'stripe_unavailable', fromServer: true }))
+    render(<PresentkortPage />)
+    fireEvent.click(await screen.findByRole('button', { name: '****QRST' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Återbetala' }))
+    fireEvent.change(screen.getByLabelText(/Anledning/), { target: { value: 'Stängt' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Återbetala' }))
+    await screen.findByText('Återbetala 380 kr?')
+    fireEvent.click(screen.getAllByRole('button', { name: 'Återbetala' }).at(-1)!)
+    expect(await screen.findByRole('button', { name: /Rapportera till Booqy/ })).toBeInTheDocument()
+    expect(screen.getByRole('alert')).toHaveTextContent(/Stripe/)
+    expect(screen.queryByRole('button', { name: 'Återbetala' })).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /Försök igen/ }))
+    await waitFor(() => expect(api.refundCard).toHaveBeenCalledTimes(2))
+    const [a, b] = vi.mocked(api.refundCard).mock.calls
+    expect(b[2]).toBe(a[2])
+  })
+
+  it('reads the card before it offers another refund', async () => {
+    const down = new ApiError(502, 'stripe_unavailable', { code: 'stripe_unavailable', fromServer: true })
+    vi.mocked(api.getCard).mockReset().mockResolvedValueOnce({ ...card, transactions: [] }).mockRejectedValueOnce(down)
+      .mockResolvedValue({ ...card, transactions: [] })
+    vi.mocked(api.refundCard).mockReset().mockRejectedValue(down)
+    render(<PresentkortPage />)
+    fireEvent.click(await screen.findByRole('button', { name: '****QRST' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Återbetala' }))
+    fireEvent.change(screen.getByLabelText(/Anledning/), { target: { value: 'Stängt' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Återbetala' }))
+    await screen.findByText('Återbetala 380 kr?')
+    fireEvent.click(screen.getAllByRole('button', { name: 'Återbetala' }).at(-1)!)
+    fireEvent.click(await screen.findByRole('button', { name: 'Försök igen' }))
+    await waitFor(() => expect(api.getCard).toHaveBeenCalledTimes(3))
+    expect(api.refundCard).toHaveBeenCalledTimes(1)
+  })
+
+  it('says in the dialog that the code was sent', async () => {
+    vi.mocked(api.getCard).mockResolvedValue({ ...card, transactions: [] })
+    vi.mocked(api.resendCode).mockResolvedValue({ last4: 'WXYZ' })
+    render(<PresentkortPage />)
+    fireEvent.click(await screen.findByRole('button', { name: '****QRST' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Skicka ny kod' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Ja, skicka ny kod' }))
+    expect(await screen.findByText(/En ny kod är skickad/)).toHaveAttribute('role', 'status')
+    fireEvent.click(screen.getByRole('button', { name: 'Stäng' }))
+    await waitFor(() => expect(screen.getByRole('button', { name: '****QRST' })).toHaveFocus())
+  })
+
+  it('shows "-" on the tiles when the list cannot be read, and says when nothing is sold', async () => {
+    vi.mocked(api.listCards).mockRejectedValue(new ApiError(500, 'internal_error', { code: 'internal_error', fromServer: true }))
+    vi.mocked(api.getSettings).mockResolvedValue({ ...settings, enabled: false })
+    render(<PresentkortPage />)
+    expect(await screen.findByText('Börja sälja')).toBeInTheDocument()
+    const settingsRow = screen.getByText('Börja sälja')
+    const search = screen.getByLabelText('Sök')
+    expect(settingsRow.compareDocumentPosition(search) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    await waitFor(() => expect(screen.getAllByText('-')).toHaveLength(2))
   })
 })
 
@@ -161,7 +227,7 @@ describe('PresentkortPage refunds and pages', () => {
     vi.mocked(api.refundCard).mockResolvedValue(undefined as never)
     await open({ status: 'void', balanceOre: 0, refundPending: true })
     fireEvent.click(await screen.findByRole('button', { name: 'Försök återbetala igen' }))
-    await waitFor(() => expect(api.refundCard).toHaveBeenCalledWith('gc1', expect.any(String)))
+    await waitFor(() => expect(api.refundCard).toHaveBeenCalledWith('gc1', expect.any(String), expect.any(String)))
   })
 
   it('offers no retry on an ordinary void card, or when the server does not send the field', async () => {
@@ -176,7 +242,8 @@ describe('PresentkortPage refunds and pages', () => {
     vi.mocked(api.refundCard).mockRejectedValue(new ApiError(502, 'stripe_unavailable', { code: 'stripe_unavailable', fromServer: true }))
     render(<PresentkortPage />)
     fireEvent.click(await screen.findByRole('button', { name: '****QRST' }))
-    fireEvent.change(await screen.findByLabelText(/Anledning/), { target: { value: 'Stängt' } })
+    fireEvent.click(await screen.findByRole('button', { name: 'Återbetala' }))
+    fireEvent.change(screen.getByLabelText(/Anledning/), { target: { value: 'Stängt' } })
     fireEvent.click(screen.getByRole('button', { name: 'Återbetala' }))
     await screen.findByText('Återbetala 380 kr?')
     fireEvent.click(screen.getAllByRole('button', { name: 'Återbetala' }).at(-1)!)
@@ -185,7 +252,8 @@ describe('PresentkortPage refunds and pages', () => {
 
   it('confirms the amount that will actually be sent and mentions the earlier refund', async () => {
     await open({ partialRefundOre: 20000, refundAmountOre: 18000 })
-    fireEvent.change(await screen.findByLabelText(/Anledning/), { target: { value: 'Stängt' } })
+    fireEvent.click(await screen.findByRole('button', { name: 'Återbetala' }))
+    fireEvent.change(screen.getByLabelText(/Anledning/), { target: { value: 'Stängt' } })
     fireEvent.click(screen.getByRole('button', { name: 'Återbetala' }))
     expect(await screen.findByText('Återbetala 180 kr?')).toBeInTheDocument()
     expect(screen.getByText(/200 kr av köpet har redan återbetalats/)).toBeInTheDocument()
@@ -209,5 +277,29 @@ describe('PresentkortPage refunds and pages', () => {
     render(<PresentkortPage />)
     expect(await screen.findByText(/Visar de 20 senaste korten/)).toBeInTheDocument()
     expect(screen.getByText('20+')).toBeInTheDocument()
+  })
+})
+
+describe('a refund that failed', () => {
+  const owner = { role: 'owner_user', entitlements: { maxLocations: null, features: { giftCards: true } } }
+  const failed = { refundId: 're_1', amountOre: 38000, at: '2026-11-05T12:00:00Z' }
+
+  it('is labelled on the card row and in the card, with what to do', async () => {
+    tenant = owner
+    const voided: api.Card = { ...card, status: 'void', refundFailed: failed }
+    vi.mocked(api.listCards).mockResolvedValue({ cards: [voided], liabilitySek: 0, liabilityOre: 0, cursor: null })
+    vi.mocked(api.getCard).mockResolvedValue({ ...voided, transactions: [] })
+    render(<PresentkortPage />)
+    expect(await screen.findByText('Återbetalning misslyckades')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Förklaring: Återbetalning misslyckades' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: '****QRST' }))
+    await waitFor(() => expect(screen.getAllByText('Återbetalning misslyckades')).toHaveLength(2))
+  })
+
+  it('is not labelled without it', async () => {
+    tenant = owner
+    render(<PresentkortPage />)
+    await screen.findByRole('button', { name: '****QRST' })
+    expect(screen.queryByText('Återbetalning misslyckades')).not.toBeInTheDocument()
   })
 })

@@ -1,5 +1,5 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import PersonalliggarePage from './PersonalliggarePage'
 import * as api from './api'
 import { ApiError } from '../../shared/api'
@@ -324,5 +324,124 @@ describe('personal code', () => {
     expect(await within(dialog).findByRole('columnheader', { name: 'Metod' })).toBeInTheDocument()
     expect(within(dialog).getByText('Kod')).toBeInTheDocument()
     expect(within(dialog).getByText('Egen inloggning')).toBeInTheDocument()
+  })
+})
+
+describe('the day follows the clock in the restaurant time zone', () => {
+  // 23:59 in Stockholm on 5 November; the live tick is the window getting focus.
+  const BEFORE = '2026-11-05T22:59:00Z'
+  const AFTER = '2026-11-05T23:01:00Z'
+  const at = (iso: string) => vi.setSystemTime(new Date(iso))
+  const tick = (iso: string) => act(async () => {
+    at(iso)
+    window.dispatchEvent(new Event('focus'))
+  })
+  const INSPECTION = { employer: { legalName: 'Bistro AB', orgNumber: '' }, premises: { name: 'Bistro', address: '' }, present: [], records: [], generatedAt: BEFORE }
+  const dayField = () => screen.getByLabelText(/^Dag/) as HTMLInputElement
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    at(BEFORE)
+    tenant = OWNER
+    vi.mocked(api.getDay).mockImplementation(async (_l, d) => day({ day: d, records: [ROW] }))
+    vi.mocked(api.getInspection).mockImplementation(async (_l, d) => ({ ...INSPECTION, day: d }))
+  })
+  afterEach(() => void vi.useRealTimers())
+
+  it('Liggaren goes on to the new day after midnight', async () => {
+    render(<MemoryRouter><PersonalliggarePage /></MemoryRouter>)
+    await screen.findByRole('button', { name: 'Checka in' })
+    expect(dayField()).toHaveValue('05/11/2026')
+    await tick(AFTER)
+    await waitFor(() => expect(api.getDay).toHaveBeenLastCalledWith('loc-1', '2026-11-06'))
+    expect(dayField()).toHaveValue('06/11/2026')
+  })
+
+  it('a chosen older day stays; choosing today follows the clock again', async () => {
+    render(<MemoryRouter><PersonalliggarePage /></MemoryRouter>)
+    await screen.findByRole('button', { name: 'Checka in' })
+    fireEvent.change(dayField(), { target: { value: '01/11/2026' } })
+    await tick(AFTER)
+    expect(dayField()).toHaveValue('01/11/2026')
+    fireEvent.change(dayField(), { target: { value: '06/11/2026' } })
+    await tick('2026-11-06T23:01:00Z')
+    await waitFor(() => expect(dayField()).toHaveValue('07/11/2026'))
+  })
+
+  it('Visa för Skatteverket shows today, also when it is left open over midnight', async () => {
+    render(<MemoryRouter><PersonalliggarePage /></MemoryRouter>)
+    await screen.findByRole('button', { name: 'Checka in' })
+    fireEvent.click(screen.getByRole('button', { name: 'Visa för Skatteverket' }))
+    const dialog = await screen.findByRole('dialog')
+    expect(await within(dialog).findByText('2026-11-05')).toBeInTheDocument()
+    await tick(AFTER)
+    expect(await within(dialog).findByText('2026-11-06')).toBeInTheDocument()
+    expect(within(dialog).queryByText('2026-11-05')).not.toBeInTheDocument()
+  })
+
+  it('opened after midnight on a screen left overnight, the inspection asks for the new day', async () => {
+    render(<MemoryRouter><PersonalliggarePage /></MemoryRouter>)
+    await screen.findByRole('button', { name: 'Checka in' })
+    await tick(AFTER)
+    fireEvent.click(screen.getByRole('button', { name: 'Visa för Skatteverket' }))
+    await waitFor(() => expect(api.getInspection).toHaveBeenLastCalledWith('loc-1', '2026-11-06'))
+  })
+
+  it('uses the restaurant time zone', async () => {
+    place = { ...BISTRO, timezone: 'Europe/Helsinki' } as unknown as typeof BISTRO
+    render(<MemoryRouter><PersonalliggarePage /></MemoryRouter>)
+    await screen.findByRole('button', { name: 'Checka in' })
+    expect(api.getDay).toHaveBeenLastCalledWith('loc-1', '2026-11-06')
+  })
+
+  it('Rättelser follows the clock while clean', async () => {
+    render(<MemoryRouter><PersonalliggarePage /></MemoryRouter>)
+    fireEvent.click(await screen.findByRole('tab', { name: 'Rättelser' }))
+    await screen.findByRole('button', { name: 'Rätta' })
+    await tick(AFTER)
+    await waitFor(() => expect(dayField()).toHaveValue('06/11/2026'))
+    expect(api.getDay).toHaveBeenLastCalledWith('loc-1', '2026-11-06')
+  })
+
+  it('Rättelser keeps the day of a form being filled in, and saves on that day', async () => {
+    vi.mocked(api.correct).mockResolvedValue({ ...ROW, seq: 2, kind: 'correction' })
+    render(<MemoryRouter><PersonalliggarePage /></MemoryRouter>)
+    fireEvent.click(await screen.findByRole('tab', { name: 'Rättelser' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Rätta' }))
+    fireEvent.change(screen.getByLabelText(/Orsak/), { target: { value: 'Kom tidigare' } })
+    await tick(AFTER)
+    expect(dayField()).toHaveValue('05/11/2026')
+    fireEvent.change(screen.getByLabelText(/Rätt tid/), { target: { value: '07:45' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Spara rättelse' }))
+    await waitFor(() => expect(api.correct).toHaveBeenCalled())
+    expect(vi.mocked(api.correct).mock.calls[0][1].eventTime).toBe('2026-11-05T06:45:00Z')
+    // Saved, the form is clean again and the day catches up.
+    await waitFor(() => expect(dayField()).toHaveValue('06/11/2026'))
+  })
+
+  it('a row pressed just after midnight, before the next tick, is corrected on the day it was shown under', async () => {
+    render(<MemoryRouter><PersonalliggarePage /></MemoryRouter>)
+    fireEvent.click(await screen.findByRole('tab', { name: 'Rättelser' }))
+    const fix = await screen.findByRole('button', { name: 'Rätta' })
+    at(AFTER)
+    fireEvent.click(fix)
+    expect(dayField()).toHaveValue('05/11/2026')
+    await tick(AFTER)
+    expect(dayField()).toHaveValue('05/11/2026')
+  })
+
+  it('another location never shows the first one\'s rows, also when its answer comes last', async () => {
+    let late!: (d: api.Day) => void
+    vi.mocked(api.getDay).mockImplementation((loc) => loc === 'loc-1'
+      ? new Promise((resolve) => { late = resolve })
+      : Promise.resolve(day({ records: [{ ...ROW, name: 'Hugo' }] })))
+    const view = render(<MemoryRouter><PersonalliggarePage /></MemoryRouter>)
+    await waitFor(() => expect(api.getDay).toHaveBeenCalledWith('loc-1', '2026-11-05'))
+    place = { ...BISTRO, locationId: 'loc-2' }
+    view.rerender(<MemoryRouter><PersonalliggarePage /></MemoryRouter>)
+    expect((await screen.findAllByText(/Hugo/)).length).toBeGreaterThan(0)
+    await act(async () => late(day({ records: [ROW] })))
+    expect(screen.queryByText(/Sara/, { selector: 'td, td *' })).not.toBeInTheDocument()
+    expect(screen.getAllByText(/Hugo/).length).toBeGreaterThan(0)
   })
 })

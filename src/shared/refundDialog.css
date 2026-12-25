@@ -67,3 +67,14 @@
     width: 100%;
   }
 }
+
+/* I löpande text, så att (i) följer sista ordet också när raden bryts. */
+.refund-failed {
+  color: var(--danger-ink);
+  font-weight: 600;
+}
+
+.refund-failed .info-tooltip {
+  margin-left: 6px;
+  vertical-align: middle;
+}

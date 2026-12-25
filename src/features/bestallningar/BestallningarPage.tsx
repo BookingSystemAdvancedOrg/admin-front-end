@@ -1,8 +1,8 @@
-import { useLiveRefresh } from '../../shared/live'
+import { SERVICE_MAX_BACKOFF_MS, useLiveRefresh } from '../../shared/live'
 import { feedOrders, onOrderFocus, takeOrderFocus } from '../../shared/orderAlert/store'
 import { reducedMotion } from '../../shared/motion/countUp'
 import { errorText } from '../../shared/errors'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { StatTile } from '../../shared/motion/StatTile'
 import { Num } from '../../shared/motion/Num'
 import { clockIn, revenueToday, revenueUntil } from '../oversikt/overview'
@@ -13,7 +13,6 @@ import { useLocationId } from '../../shared/location'
 import { useAuth } from '../auth/useAuth'
 import {
   clock,
-  closedText,
   kronor,
   listOrders,
   moveErrorText,
@@ -25,13 +24,19 @@ import {
 import type { Order, OrderingState, StaffMove } from './ordersApi'
 import { orderTable, tableTitle, useTables } from '../../shared/tables'
 import { OrderTableLink } from '../../shared/TableLinks'
-import { getPrintStatus, printBannerText, TICKET_TEXT } from './printApi'
+import { getPrintStatus, TICKET_TEXT } from './printApi'
 import type { JobState, PrintStatus } from './printApi'
 import { KitchenDisplay } from './KitchenDisplay'
 import './bestallningar.css'
-import { SkelBlock, SkelBox, SkelPage, SkelTiles } from '../../shared/Skeleton'
+import { SkelBlock, SkelBox, SkelPage } from '../../shared/Skeleton'
 import { ErrorNote } from '../../shared/ErrorNote'
 import { Select } from '../../shared/Select'
+import { CountPill } from '../../shared/CountPill'
+import { PrinterFault } from './PrinterFault'
+import { useCollected } from './useCollected'
+import { kdsSearch, kdsSource, kdsStation, saveKdsSource, saveKdsStation } from './kdsChoice'
+import { byDue, PromisedTime, useNow } from './ticketTime'
+import { OrderStatusLine, PauseSelect } from './OrderStatusLine'
 import { longDate } from '../layout-editor/versionTimeline'
 import { NoLocation } from '../../shared/NoLocation'
 import { useSupport } from '../../shared/support'
@@ -47,9 +52,10 @@ import { staggerItem, useListStagger } from '../../shared/motion/stagger'
 import { TablesBoard } from './tables-board/TablesBoard'
 import { NEW_ORDER_PATH } from './tables-board/tabState'
 
+export const KITCHEN_FULLSCREEN_PATH = '/bestallningar/kok'
+
 /** Hur ofta listan hämtas om (köksskärmen står öppen hela kvällen). */
 export const POLL_MS = 10_000
-const PAUSE_CHOICES = [15, 30, 60, 120]
 /**
  * En beställning som betalades för sent ligger på sin egen dag, inte på dagens
  * lista. Obetalda beställningar sparas i fyra dygn, så en vecka bakåt täcker alla.
@@ -80,6 +86,7 @@ function placeKey(order: Order): string {
 }
 
 const ALL = 'all'
+const STATE_TEXT: Partial<Record<Order['status'], string>> = { confirmed: 'Ny', preparing: 'Tillagas', ready: 'Klar' }
 
 /**
  * Köksskärmen för matbeställningar: dagens betalda beställningar i
@@ -116,6 +123,9 @@ export default function BestallningarPage() {
   const stagger = useListStagger('bestallningar', orders !== null && orders.length > 0)
   let cardIndex = 0
   const seen = useRef<Set<string> | null>(null)
+  // Ett svar som hämtades före en ändring, eller före en nyare hämtning, skriver inte över den.
+  const edits = useRef(0)
+  const seq = useRef(0)
   const [print, setPrint] = useState<PrintStatus | null>(null)
   /** Listans datum (platsens dag) och samma veckodag förra veckan, för omsättningens jämförelse. */
   const [listDate, setListDate] = useState<string | null>(null)
@@ -127,6 +137,7 @@ export default function BestallningarPage() {
   const [place, setPlace] = useState(ALL)
   /** Efter "Klar att servera": vilket bord maten ska till, stort överst. */
   const [serveTo, setServeTo] = useState<Order | null>(null)
+  const now = useNow()
   /** Skärmläsarens besked om nya beställningar ("Ny beställning #12, Bord 7"). */
   const [announce, setAnnounce] = useState('')
   /** Beställningen som rutan Ny beställning öppnade: visas och markeras när den finns på tavlan. */
@@ -162,9 +173,13 @@ export default function BestallningarPage() {
 
   const refresh = useCallback(async () => {
     if (!locationId) return
+    const mine = ++seq.current
+    const at = edits.current
+    const stale = () => mine !== seq.current || at !== edits.current
     try {
       const startedAt = Date.now()
       const list = await listOrders(locationId)
+      if (stale()) return
       // Larmet (ljud och rutan Ny beställning) matas med samma lista; skalet hämtar inget medan sidan gör det.
       feedOrders(locationId, list.orders, 'page', { startedAt })
       const ids = new Set(list.orders.map((o) => o.orderId))
@@ -181,11 +196,12 @@ export default function BestallningarPage() {
       setListDate(list.date)
       setLoadError(null)
     } catch (err) {
+      if (stale()) return
       setLoadError(errorText(err, 'Beställningarna kunde inte visas.'))
       return false
     }
-    // Skrivarens läge är en bonus: om det inte går att hämta visas ingen skrivarrad.
-    getPrintStatus(locationId).then(setPrint).catch(() => setPrint(null))
+    // Skrivarens läge: går det inte att hämta står det senast kända kvar.
+    getPrintStatus(locationId).then(setPrint).catch(() => undefined)
   }, [locationId])
 
   useEffect(() => {
@@ -193,7 +209,7 @@ export default function BestallningarPage() {
     void refresh()
   }, [locationId, refresh])
   // Levande: var tionde sekund medan fliken syns, direkt vid fokus och efter egna ändringar.
-  useLiveRefresh(refresh, { enabled: Boolean(locationId), everyMs: POLL_MS })
+  useLiveRefresh(refresh, { enabled: Boolean(locationId), everyMs: POLL_MS, maxBackoffMs: SERVICE_MAX_BACKOFF_MS })
 
   // Rutan Ny beställning: en rad öppnar tavlan (alla bord, ingen annan vy) med beställningen markerad.
   useEffect(() => {
@@ -271,6 +287,7 @@ export default function BestallningarPage() {
   ].filter(lateUnsettled)
   /** Svaret efter en ändring, i dagens lista eller bland de sent betalda. */
   function replace(updated: Order) {
+    edits.current += 1
     const swap = (list: Order[]) => list.map((o) => (o.orderId === updated.orderId ? updated : o))
     setOrders((prev) => swap(prev ?? []))
     setLate((prev) => prev && { ...prev, orders: swap(prev.orders) })
@@ -289,6 +306,7 @@ export default function BestallningarPage() {
     if (!locationId) return
     setBusy(order.orderId)
     setActionError(null)
+    edits.current += 1
     try {
       const updated = await moveOrder(locationId, order, status)
       if (updated.mode === 'table' && status === 'ready') setServeTo(updated)
@@ -311,6 +329,7 @@ export default function BestallningarPage() {
 
   async function refund(order: Order, input: { amount: number; reason?: string; notifyGuest: boolean }) {
     if (!locationId) return
+    edits.current += 1
     try {
       replace(await refundOrder(locationId, order, input))
     } catch (err) {
@@ -326,8 +345,10 @@ export default function BestallningarPage() {
   async function pause(minutes: number) {
     if (!locationId) return
     setActionError(null)
+    edits.current += 1
     try {
       const result = await pauseOrdering(locationId, minutes)
+      edits.current += 1
       setOrdering(result.ordering)
     } catch (err) {
       setActionError(errorText(err, 'Pausen ändrades inte.'))
@@ -344,7 +365,6 @@ export default function BestallningarPage() {
   const shown = (orders ?? []).filter((o) => placeValue === ALL || placeKey(o) === placeValue)
   const active = shown.filter((o) => ['confirmed', 'preparing', 'ready'].includes(o.status) && !o.paidLate)
   const done = shown.filter((o) => o.status === 'completed' || o.status === 'cancelled')
-  const paused = ordering?.reason === 'paused'
   const revenue = support ? null : revenueToday(orders)
   const lastWeekOrders = lastWeek?.key === `${locationId}|${listDate}` ? lastWeek.orders : null
   // Restaurangerna ligger i Europe/Stockholm (clockIn faller tillbaka dit).
@@ -355,6 +375,11 @@ export default function BestallningarPage() {
     [orders],
   )
   const dateOf = (order: Order) => order.date ?? listDate ?? undefined
+  const readyTimes = useMemo(
+    () => new Map((orders ?? []).filter((o) => o.readyEstimate).map((o) => [o.orderId, o.readyEstimate!])),
+    [orders],
+  )
+  const collected = useCollected(locationId, orders, listDate, kds)
   /** Bordet som knapp till Layout (bordet markerat), avhämtning som text. */
   function tableChip(order: Order, className: string, iconSize?: number) {
     if (order.mode !== 'table') return <span className={className}>Avhämtning</span>
@@ -363,52 +388,14 @@ export default function BestallningarPage() {
         date={dateOf(order)} className={className} iconSize={iconSize} />
     )
   }
-  const count = (status: string) => active.filter((o) => o.status === status).length
-  const tiles = [
-    { label: 'Nya', value: String(count('confirmed')), tone: count('confirmed') ? ('attention' as const) : undefined },
-    { label: 'Tillagas', value: String(count('preparing')) },
-    { label: 'Klara', value: String(count('ready')) },
-    ...(support
-      ? []
-      : [{
-          label: 'Omsättning idag',
-          value: revenue ? kronor(revenue.amount) : '-',
-          trend: revenue ? trendOf(revenue.amount, revenueBefore, 'revenue', 'samma tid förra veckan') : undefined,
-        }]),
-  ]
-
-  const pauseControls = (
-    <div className="orders-pause" data-tour="orders-pause">
-      {paused ? (
-        <button type="button" className="btn outline square" onClick={() => void pause(0)}>
-          Ta emot beställningar igen
-        </button>
-      ) : (
-        <>
-          <label htmlFor="orders-pause">Pausa beställningar</label>
-          <Select
-            id="orders-pause"
-            value=""
-            disabled={!ordering?.open}
-            onChange={(e) => e.target.value && void pause(Number(e.target.value))}
-          >
-            <option value="">Välj…</option>
-            {PAUSE_CHOICES.map((m) => (
-              <option key={m} value={m}>
-                {m} min
-              </option>
-            ))}
-          </Select>
-        </>
-      )}
-    </div>
-  )
-
   function card(order: Order) {
     const st = staggerItem(stagger, cardIndex++)
     const isBusy = busy === order.orderId
     const confirming = confirmCancel === order.orderId
     const stations = print?.tickets?.[order.orderId] ?? []
+    const state = order.paidLate ? null : COLUMNS.find((c) => c.status === order.status)
+    const allergies = [...new Set(order.lines.flatMap((l) => (l.allergy ? [l.allergy] : [])))].join(', ')
+    const waiting = !order.paidLate && (order.status === 'confirmed' || order.status === 'preparing')
     return (
       <article
         key={order.orderId}
@@ -416,21 +403,25 @@ export default function BestallningarPage() {
         tabIndex={-1}
         data-flip={order.orderId}
         style={st.style}
-        className={`order-card${fresh.has(order.orderId) ? ' fresh' : ''}${flashId === order.orderId ? ' is-focus' : ''}${st.className}`}
+        className={`order-card order-card--${order.status}${allergies ? ' order-card--allergy' : ''}${fresh.has(order.orderId) ? ' fresh' : ''}${flashId === order.orderId ? ' is-focus' : ''}${st.className}`}
         aria-label={`Beställning ${order.number ?? ''}, ${where(order, labels)}`}
       >
         <header className="order-card-head">
+          {state && <span className="ticket-state">{STATE_TEXT[order.status]}</span>}
           <span className="order-number">{order.number != null ? `#${order.number}` : null}</span>
           {tableChip(order, order.mode === 'table' ? 'order-place order-place--table' : 'order-place', 18)}
-          <span className="order-time" title={order.paidLate ? 'Beställd till' : 'Betald'}>
-            {order.paidLate && order.date ? longDate(order.date) : clock(order.confirmedAt)}
-          </span>
+          {waiting && order.readyEstimate ? <PromisedTime at={order.readyEstimate} now={now} table={order.mode === 'table'} /> : (
+            <span className="order-time" title={order.paidLate ? 'Beställd till' : 'Betald'}>
+              {order.paidLate && order.date ? longDate(order.date) : clock(order.confirmedAt)}
+            </span>
+          )}
         </header>
         {order.paidLate && (
           <p className="form-error order-late">
             <strong>Betald för sent.</strong> Tillagas inte. Betala tillbaka till gästen.
           </p>
         )}
+        {allergies && <p className="kds-allergy">Allergi: {allergies}, kontrollera innan maten går ut</p>}
         {order.mode === 'table' && order.status === 'ready' && (
           <p className="order-serve-to">Bär till {tableChip(order, 'order-serve-chip')}</p>
         )}
@@ -463,13 +454,10 @@ export default function BestallningarPage() {
         {order.notes && <p className="order-notes">”{order.notes}”</p>}
         <p className="order-meta cell-muted">
           {order.customerName}
-          {order.customerPhone ? <> · <span className="order-meta-phone">{order.customerPhone}</span></> : ''} {support ? null : <> · <Num>{kronor(order.totalAmount)}</Num></>}
+          {order.customerPhone ? <> · <span className="order-meta-phone">{order.customerPhone}</span></> : ''} {support ? null : <> · <Num pace="service">{kronor(order.totalAmount)}</Num></>}
           {!support && <PaidWith order={order} />}
           {!support && refundLabel(order) ? <span className="order-refunded"> · {refundLabel(order)}</span> : null}
           {!support && order.discount ? ` (rabatt ${order.discount.percent} %, kod ${order.discount.code})` : ''}
-          {order.mode === 'pickup' && order.status !== 'ready' && order.readyEstimate
-            ? ` · lovad ca ${clock(order.readyEstimate)}`
-            : ''}
         </p>
         {!support && <RefundFailedNote order={order} />}
         <div className="order-actions">
@@ -524,19 +512,13 @@ export default function BestallningarPage() {
     <>
       <AdminTopbar
         title="Beställningar"
-        actions={ordering || tableOrders ? (
-          <>
-            {ordering && !bord ? pauseControls : null}
-            {tableOrders && inRouter && <NewTableOrderButton />}
-          </>
-        ) : undefined}
+        actions={tableOrders && inRouter ? <NewTableOrderButton /> : undefined}
       />
-      <div className="admin-main">
+      <main className={kds ? 'admin-main orders-main orders-kok' : 'admin-main orders-main'}>
         {inRouter && <FollowAddress onSearch={setParams} />}
         {!locationId ? (
           resolving ? (
             <SkelPage label="Hämtar platsen">
-              <SkelTiles />
               <OrdersBoardSkeleton />
             </SkelPage>
           ) : (
@@ -544,38 +526,36 @@ export default function BestallningarPage() {
           )
         ) : (
           <>
-            {!bord && ordering && !ordering.open && (
-              <p className={paused ? 'orders-banner paused' : 'orders-banner'} role="status">
-                {closedText(ordering)}
-              </p>
-            )}
-            {!bord && ordering?.open && (
-              <p className="orders-banner open" role="status">
-                Tar emot beställningar
-                {ordering.lastOrderAt ? ` · sista beställning ${ordering.lastOrderAt}` : ''}
-                {ordering.prepMinutes ? ` · ca ${ordering.prepMinutes} min` : ''}
-              </p>
-            )}
-            {!bord && printBannerText(print) && (
-              <p className={print?.online ? 'orders-banner' : 'orders-banner paused'} role="status">
-                {printBannerText(print)}
-              </p>
-            )}
+            <Segmented
+              className="orders-views"
+              label="Vy"
+              value={bord ? 'bord' : kds ? 'kok' : 'lista'}
+              onChange={(v) => view({ vy: v === 'bord' ? 'bord' : v === 'kok' ? 'kok' : ordersVy })}
+              options={[
+                ...(tableOrders ? [{ value: 'bord' as const, label: 'Bord' }] : []),
+                {
+                  value: 'lista' as const,
+                  label: (
+                    <>
+                      Beställningar
+                      {tableOrders && <CountPill count={newCount} label={`${newCount} nya`} />}
+                    </>
+                  ),
+                },
+                { value: 'kok' as const, label: 'Köksskärm' },
+              ]}
+            />
+            {ordering && !(kds && ordering.open) && <OrderStatusLine ordering={ordering} onPause={(m) => void pause(m)} />}
             {actionError && (
               <ErrorNote text={actionError} />
             )}
             {loadError && (
               <ErrorNote text={loadError} />
             )}
-            {!bord && <section className="stats-row orders-stats" aria-label="Dagens siffror">
-              {tiles.map((t, i) => (
-                <StatTile key={t.label} {...t} loading={orders === null} index={i} />
-              ))}
-            </section>}
             {!kds && lateOrders.length > 0 && (
               <section className="orders-late" aria-label="Betalda för sent">
                 <h2 className="orders-column-title">
-                  Betalda för sent <span className="cell-muted"><Num>{lateOrders.length}</Num></span>
+                  Betalda för sent <span className="cell-muted"><Num pace="service">{lateOrders.length}</Num></span>
                 </h2>
                 <div className="orders-late-list">{lateOrders.map(card)}</div>
               </section>
@@ -592,35 +572,28 @@ export default function BestallningarPage() {
               </div>
             )}
             <p className="sr-only" aria-live="polite">{announce}</p>
-            <Segmented
-              className="orders-views"
-              label="Vy"
-              value={bord ? 'bord' : kds ? 'kok' : 'lista'}
-              onChange={(v) => view({ vy: v === 'bord' ? 'bord' : v === 'kok' ? 'kok' : ordersVy })}
-              options={[
-                ...(tableOrders ? [{ value: 'bord' as const, label: 'Bord' }] : []),
-                {
-                  value: 'lista' as const,
-                  label: (
-                    <>
-                      Beställningar
-                      {tableOrders && newCount > 0 && <span className="orders-tab-count" aria-label={`${newCount} nya`}>{newCount}</span>}
-                    </>
-                  ),
-                },
-                { value: 'kok' as const, label: 'Köksskärm' },
-              ]}
-            />
+            <PrinterFault status={print} onShowTickets={kds ? null : () => view({ vy: 'kok' })} />
             {bord ? (
               <TablesBoard key={locationId} locationId={locationId} isOwner={isOwner}
                 arrivals={!tenant?.entitlements || hasFeature(tenant, 'reservations')}
                 canDropIn={inRouter && Boolean(tenant) && (!tenant?.entitlements || hasFeature(tenant, 'reservations')) && canOpen(tenant, 'bokningar')}
                 canExtend={canOpen(tenant, 'bokningar')} />
             ) : kds ? (
-              <KitchenDisplay locationId={locationId} station={params.get('station')}
-                onStation={(station) => view({ station })} labels={labels} tableIds={ticketTables}
-                date={listDate ?? undefined} source={params.get('kalla')}
-                onSource={(kalla) => view({ kalla })} />
+              <KitchenDisplay key={locationId} locationId={locationId} station={params.get('station') ?? kdsStation()}
+                onStation={(station) => { saveKdsStation(station); view({ station }) }} labels={labels} tableIds={ticketTables}
+                date={listDate ?? undefined} source={params.get('kalla') ?? kdsSource()}
+                onSource={(kalla) => { saveKdsSource(kalla); view({ kalla }) }} readyTimes={readyTimes} collected={collected}
+                tools={(
+                  <div className="kds-tools">
+                    {ordering?.open && (
+                      <div className="kds-tool" data-tour="orders-pause">
+                        <span aria-hidden="true">Pausa</span>
+                        <PauseSelect onPause={(m) => void pause(m)} />
+                      </div>
+                    )}
+                    {inRouter && <FullscreenButton search={kdsSearch(params.get('station'), params.get('kalla'))} />}
+                  </div>
+                )} />
             ) : <>
             {placeOptions.length > 1 && (
               <div className="orders-filter">
@@ -648,10 +621,13 @@ export default function BestallningarPage() {
               <div className="orders-board" data-tour="orders-board" ref={boardRef}>
                 {COLUMNS.map((column) => {
                   const items = active.filter((o) => o.status === column.status)
+                  if (column.status !== 'ready') {
+                    items.sort((a, b) => byDue(a.readyEstimate ?? a.confirmedAt, b.readyEstimate ?? b.confirmedAt))
+                  }
                   return (
                     <section key={column.status} className="orders-column" aria-label={column.title}>
                       <h2 className="orders-column-title">
-                        {column.title} <span className="cell-muted"><Num>{items.length}</Num></span>
+                        {column.title} <span className="cell-muted"><Num pace="service">{items.length}</Num></span>
                       </h2>
                       {items.length ? items.map(card) : <p className="cell-muted">{column.empty}</p>}
                     </section>
@@ -661,7 +637,7 @@ export default function BestallningarPage() {
             )}
             {done.length > 0 && (
               // En återbetalning som inte kom fram syns direkt: listan står då öppen.
-              <details className="admin-card orders-done" open={done.some((o) => o.refundFailed?.length) || undefined}>
+              <details className="admin-card orders-done" open={done.some((o) => o.refundFailed?.length || unreturned(o)) || undefined}>
                 <summary>
                   Avslutade idag ({done.length})
                 </summary>
@@ -669,10 +645,10 @@ export default function BestallningarPage() {
                   {done.map((o) => (
                     <li key={o.orderId}>
                       <span>
-                        {o.number != null ? `#${o.number} · ` : ''}{tableChip(o, 'orders-done-place')} · {o.customerName}{support ? null : <> · <Num>{kronor(o.totalAmount)}</Num></>}
+                        {o.number != null ? `#${o.number} · ` : ''}{tableChip(o, 'orders-done-place')} · {o.customerName}{support ? null : <> · <Num pace="service">{kronor(o.totalAmount)}</Num></>}
                         {!support && <PaidWith order={o} />} ·{' '}
                         {o.status === 'cancelled'
-                          ? (support || o.refundFailed?.length ? 'Avbruten' : 'Avbruten, återbetald')
+                          ? (support || o.refundFailed?.length || unreturned(o) ? 'Avbruten' : 'Avbruten, återbetald')
                           : `Klar ${clock(o.completedAt)}`}
                         {!support && refundLabel(o) ? <span className="order-refunded"> · {refundLabel(o)}</span> : null}
                       </span>
@@ -688,10 +664,16 @@ export default function BestallningarPage() {
                 </ul>
               </details>
             )}
+            {!support && (
+              <section className="orders-revenue" aria-label="Dagens siffror">
+                <StatTile label="Omsättning idag" value={revenue ? kronor(revenue.amount) : '-'} loading={orders === null} pace="service"
+                  trend={revenue ? trendOf(revenue.amount, revenueBefore, 'revenue', 'samma tid förra veckan') : undefined} />
+              </section>
+            )}
             </>}
           </>
         )}
-      </div>
+      </main>
       {!support && refunding && (
         <RefundDialog
           title={`Återbetala #${refunding.number ?? ''}, ${where(refunding, labels)}`}
@@ -726,11 +708,21 @@ function PaidWith({ order }: { order: Order }) {
   )
 }
 
-/** En återbetalning som inte kom fram (Swish): restaurangen betalar tillbaka själv. */
+/** En återbetalning som inte kom fram (Swish, eller ett makulerat presentkort): restaurangen betalar tillbaka själv. */
 function RefundFailedNote({ order, className = '' }: { order: Order; className?: string }) {
-  const text = refundFailedText(order.refundFailed, kronor)
-  if (!text) return null
-  return <p className={`form-error order-refund-failed ${className}`.trim()}>{text}</p>
+  const failed = refundFailedText(order.refundFailed, kronor)
+  const gift = unreturned(order)
+  return (
+    <>
+      {failed ? <p className={`form-error order-refund-failed ${className}`.trim()}>{failed}</p> : null}
+      {gift ? <p className={`form-error order-refund-failed ${className}`.trim()}>Betala tillbaka {kronor(gift)}</p> : null}
+    </>
+  )
+}
+
+/** Presentkortets del av en avbokad beställning som inte gick att lägga tillbaka på kortet (öre). */
+function unreturned(order: Order): number {
+  return order.status === 'cancelled' ? order.giftCard?.unreturnedOre ?? 0 : 0
 }
 
 /** En länk till sidan medan den redan visas (menyn, en notis) byter vy. */
@@ -748,10 +740,28 @@ function FollowAddress({ onSearch }: { onSearch: (params: URLSearchParams) => vo
 /** Toppfältets huvudknapp: personalen tar en beställning vid bordet. */
 function NewTableOrderButton() {
   const navigate = useNavigate()
+  const phone = useSyncExternalStore(onPhoneChange, isPhoneWidth)
   return (
-    <CtaButton className="orders-new-table" label="Ny bordsbeställning" icon="plus" win="Kör!"
-      onClick={() => navigate(NEW_ORDER_PATH)} />
+    <CtaButton className="orders-new-table" label={phone ? 'Ny order' : 'Ny bordsbeställning'} icon="plus" win="Kör!"
+      aria-label={phone ? 'Ny order vid bord' : undefined} onClick={() => navigate(NEW_ORDER_PATH)} />
   )
+}
+
+function FullscreenButton({ search }: { search: string }) {
+  const navigate = useNavigate()
+  return (
+    <button type="button" className="kds-tool" onClick={() => navigate(KITCHEN_FULLSCREEN_PATH + search)}>
+      Helskärm
+    </button>
+  )
+}
+
+const PHONE_WIDTH = '(max-width: 599px)'
+const isPhoneWidth = () => window.matchMedia?.(PHONE_WIDTH).matches ?? false
+function onPhoneChange(changed: () => void) {
+  const query = window.matchMedia?.(PHONE_WIDTH)
+  query?.addEventListener?.('change', changed)
+  return () => query?.removeEventListener?.('change', changed)
 }
 
 /** Medan beställningarna hämtas: tavlans tre kolumner med tomma glaslappar. */
@@ -795,7 +805,7 @@ export function cancelRefund(order: Order): { card: number; gift: number } {
 function lateUnsettled(order: Order): boolean {
   if (order.status === 'cancelled') {
     const cancelled = Date.parse(order.cancelledAt ?? '')
-    return Boolean(order.refundFailed?.some((f) => Date.parse(f.at ?? '') >= cancelled))
+    return unreturned(order) > 0 || Boolean(order.refundFailed?.some((f) => Date.parse(f.at ?? '') >= cancelled))
   }
   if (order.refundFailed?.length) return true
   const { card, gift } = cancelRefund(order)

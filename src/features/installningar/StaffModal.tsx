@@ -1,6 +1,7 @@
-import { errorText, focusErrorField } from '../../shared/errors'
+import { errorText } from '../../shared/errors'
+import { ApiError } from '../../shared/api'
+import { goToError, useFormCheck } from '../../shared/useFormCheck'
 import { useEffect, useRef, useState } from 'react'
-import type { FormEvent } from 'react'
 import type { CognitoGroup, User } from './usersApi'
 import {
   GROUP_LABEL,
@@ -114,8 +115,27 @@ export function StaffModal({
   // ligger kvar i state efter ett rollbyte får inte spärra knappen.
   const effectiveLocationId = group === 'staff_user' ? locationId.trim() : ''
   const locationError = validateLocationId(group, effectiveLocationId)
-  const valid = !nameError && !emailError && !phoneError && !locationError
-  // Spara är avstängd tills något skiljer sig från det som gällde när dialogen öppnades.
+  const check = useFormCheck({
+    name: { name: 'namnet', value: name, required: false, fault: nameError },
+    email: { name: 'e-posten', value: email, kind: 'email', required: false, fault: lockEmail ? null : emailError },
+    phone: { name: 'telefonnumret', value: phone, required: false, fault: phoneError },
+    locationId: { name: 'platsen', value: effectiveLocationId, required: false, fault: locationError },
+  })
+  // Serverns fel vid sitt fält, tills fältet ändras.
+  const values: Record<string, string> = { name, email, phone, locationId: effectiveLocationId, role: group }
+  const [serverFault, setServerFault] = useState<{ key: string; text: string; value: string } | null>(null)
+  const serverError = serverFault && values[serverFault.key] === serverFault.value ? serverFault : null
+  const faultOf = (key: 'name' | 'email' | 'phone' | 'locationId' | 'role') =>
+    serverError?.key === key ? serverError.text : key === 'role' ? undefined : check.errors[key]
+  const invalid = (key: Parameters<typeof faultOf>[0]) =>
+    faultOf(key) ? { 'aria-invalid': true as const, 'aria-describedby': `staff-error-${key}` } : {}
+  const errorUnder = (key: Parameters<typeof faultOf>[0]) =>
+    faultOf(key) ? <p id={`staff-error-${key}`} className="field-error">{faultOf(key)}</p> : null
+  const formRef = useRef<HTMLFormElement | null>(null)
+  useEffect(() => {
+    if (serverFault && formRef.current) goToError(formRef.current)
+  }, [serverFault])
+  // Redigera: Spara är avstängd tills något skiljer sig från det som gällde när dialogen öppnades.
   const [opened] = useState(() => ({
     name: initial?.name ?? '',
     email: initial?.email ?? '',
@@ -149,10 +169,10 @@ export function StaffModal({
     return () => window.removeEventListener('keydown', onKey)
   }, [])
 
-  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    if (busy || !valid || !dirty) return
+  async function save() {
+    if (busy || (initial && !dirty)) return
     setError(null)
+    setServerFault(null)
     setBusy(true)
     try {
       await onSave({
@@ -164,14 +184,15 @@ export function StaffModal({
         ...(access && accessChanged && group === 'staff_user' ? { access: person } : {}),
       })
     } catch (err) {
-      setError(errorText(err, 'Användaren sparades inte.'))
-      focusErrorField(err, {
-        name: 'staff-name', email: 'staff-email', phone: 'staff-phone', role: 'staff-role', locationId: 'staff-location',
-      })
+      const text = errorText(err, 'Användaren sparades inte.')
+      const field = err instanceof ApiError || err instanceof Error ? (err as ApiError).field : undefined
+      if (field && field in values) setServerFault({ key: field, text, value: values[field] })
+      else setError(text)
     } finally {
       setBusy(false)
     }
   }
+  const form = check.form(() => void save())
 
   return (
     <>
@@ -180,7 +201,14 @@ export function StaffModal({
     >
       <div ref={dialogRef} className="modal" role="dialog" aria-modal="true" aria-label={title}>
         <h2>{title}</h2>
-        <form className="staff-form" onSubmit={handleSubmit}>
+        <form
+          className="staff-form"
+          {...form}
+          ref={(el) => {
+            formRef.current = el
+            form.ref.current = el
+          }}
+        >
           <div className="form-field">
             <label htmlFor="staff-name">Namn</label>
             <input
@@ -188,7 +216,9 @@ export function StaffModal({
               value={name}
               placeholder="Förnamn Efternamn"
               onChange={(e) => setName(e.target.value)}
+              {...invalid('name')}
             />
+            {errorUnder('name')}
           </div>
 
           <div className="form-field">
@@ -200,13 +230,16 @@ export function StaffModal({
               placeholder="namn@domän.se"
               disabled={lockEmail}
               onChange={(e) => setEmail(e.target.value)}
+              {...invalid('email')}
             />
+            {errorUnder('email')}
             {lockEmail && <p className="cell-muted">Bara ägaren kan byta e-post.</p>}
           </div>
 
           <div className="form-field">
             <label htmlFor="staff-phone">Telefon</label>
-            <PhoneInput id="staff-phone" value={phone} onChange={setPhone} />
+            <PhoneInput id="staff-phone" value={phone} onChange={setPhone} {...invalid('phone')} />
+            {errorUnder('phone')}
           </div>
 
           <div className="staff-form-pair">
@@ -217,6 +250,7 @@ export function StaffModal({
                 value={group}
                 disabled={lockRole || selectableGroups.length <= 1}
                 onChange={(e) => setGroup(e.target.value as CognitoGroup)}
+                {...invalid('role')}
               >
                 {selectableGroups.map((g) => (
                   <option key={g} value={g}>
@@ -224,6 +258,7 @@ export function StaffModal({
                   </option>
                 ))}
               </Select>
+              {errorUnder('role')}
               {lockRole ? (
                 <p className="cell-muted">Du kan inte ändra din egen roll.</p>
               ) : (
@@ -239,6 +274,7 @@ export function StaffModal({
                   title={locations.find((l) => l.locationId === locationId)?.name}
                   disabled={locations.length === 0}
                   onChange={(e) => setLocationId(e.target.value)}
+                  {...invalid('locationId')}
                 >
                   {locations.length === 0 && (
                     <option value="">Skapa en plats först</option>
@@ -249,6 +285,7 @@ export function StaffModal({
                     </option>
                   ))}
                 </Select>
+                {errorUnder('locationId')}
               </div>
             )}
           </div>
@@ -281,15 +318,15 @@ export function StaffModal({
           )}
 
           <div className="modal-actions">
-            <button type="button" className="btn outline square" onClick={onCancel}>
+            <button type="button" className="btn outline square" onClick={() => closeRef.current()}>
               Avbryt
             </button>
             <button
               type="submit"
               className="btn primary square"
-              disabled={!valid || busy || !dirty}
+              disabled={busy || Boolean(initial && !dirty)}
             >
-              {busy ? 'Sparar…' : initial ? (error ? 'Spara igen' : 'Spara ändringar') : 'Skicka inbjudan'}
+              {busy ? (initial ? 'Sparar…' : 'Skickar…') : initial ? (error || serverError ? 'Spara igen' : 'Spara ändringar') : 'Skicka inbjudan'}
             </button>
           </div>
         </form>

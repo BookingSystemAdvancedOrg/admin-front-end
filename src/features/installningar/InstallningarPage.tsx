@@ -1,4 +1,8 @@
 import { canOpen } from '../../shared/access'
+import { ApiError } from '../../shared/api'
+import { stable } from '../../shared/dirtyForm'
+import { goToError } from '../../shared/useFormCheck'
+import { useDirtyBranches } from '../../shared/unsaved'
 import { errorText } from '../../shared/errors'
 import { useEffect, useRef, useState } from 'react'
 import { sameData, useLiveRefresh } from '../../shared/live'
@@ -44,13 +48,16 @@ import {
   validateAddress,
   validateBookingDuration,
   validateBusinessHours,
+  validateDayIntervals,
+  DAY_LABEL,
+  WEEKDAYS,
   validateEmail,
   validateGracePeriod,
   validateName as validateLocationName,
   validatePhoneNumber,
   validateTimezone,
 } from './locationApi'
-import type { BusinessHours, Location, LocationCreateRequest } from './locationApi'
+import type { BusinessHours, Location, LocationCreateRequest, Weekday } from './locationApi'
 import {
   clearLocationSummaryCache,
   resolveLocationId,
@@ -63,12 +70,12 @@ import { ErrorNote } from '../../shared/ErrorNote'
 import { Select } from '../../shared/Select'
 import { useTheme } from '../../shared/theme'
 import { useSound } from '../../shared/press'
-import { NAV_GROUPS, navVisible } from '../../shared/nav'
+import { NAV_GROUPS, navVisible, requestPageAction } from '../../shared/nav'
 import type { NavItem } from '../../shared/nav'
 import { BranchHead, BranchPager, SettingsField, SettingsTreeNav, SettingsTreePage, useQuietCardTitle, useViewFocus } from './SettingsTreeView'
 import type { VisibleTree } from './SettingsTreeView'
 import { buildApples } from './settingsApples'
-import { LEAVES, TREES, branchVisible, fold, isBranch, isTree, leafVisible, treeOf } from './settingsTree'
+import { LEAVES, TREES, branchVisible, fold, isBranch, isTree, leafVisible, searchPages, treeOf } from './settingsTree'
 import type { BranchId, Leaf, TreeId } from './settingsTree'
 
 
@@ -116,6 +123,35 @@ const ONLY_WHILE_OPEN: BranchId[] = ['utseende', 'skrivbordsappen']
 
 /** Fält i Spara ändringar och grenen där de står (för att leda dit vid fel). */
 const HOURS_BRANCH: BranchId = 'dagar'
+
+type ProfileField = 'name' | 'address' | 'email' | 'phoneNumber' | 'gracePeriodHours'
+const PROFILE_FIELDS: ProfileField[] = ['name', 'address', 'email', 'phoneNumber', 'gracePeriodHours']
+type FieldKey = ProfileField | Weekday
+const FIELD_LABELS = { name: 'namnet', address: 'adressen', email: 'e-postadressen', phoneNumber: 'telefonnumret', gracePeriodHours: 'väntetiden', businessHours: 'öppettiderna' }
+
+/** Alla fel i formuläret, fält för fält (en dag är ett fält). */
+function formFaults(v: LocationCreateRequest): Partial<Record<FieldKey, string>> {
+  const all: Partial<Record<FieldKey, string | null>> = {
+    name: validateLocationName(v.name),
+    address: validateAddress(v.address),
+    email: validateEmail(v.email ?? '') && 'Skriv e-posten så här: namn@exempel.se.',
+    phoneNumber: validatePhoneNumber(v.phoneNumber ?? ''),
+    gracePeriodHours: validateGracePeriod(v.gracePeriodHours ?? 0),
+  }
+  for (const day of WEEKDAYS) all[day] = validateDayIntervals(day, v.businessHours[day])
+  // Krock över midnatt: felet börjar med dagens namn.
+  const across = WEEKDAYS.some((d) => all[d]) ? null : validateBusinessHours(v.businessHours)
+  const at = across ? WEEKDAYS.find((d) => across.startsWith(DAY_LABEL[d])) : undefined
+  if (at) all[at] = across
+  return Object.fromEntries(Object.entries(all).filter(([, text]) => text)) as Partial<Record<FieldKey, string>>
+}
+
+/** Fältet serverns fel gäller ("businessHours.monday[0]" blir måndagen). */
+function serverKey(field: string | undefined): FieldKey | undefined {
+  if (!field) return undefined
+  if (field.startsWith('businessHours')) return WEEKDAYS.find((d) => field.includes(d))
+  return PROFILE_FIELDS.find((k) => field === k)
+}
 
 /** Grace period i 5-minuterssteg. Bokningslängden ställs in i kortet Bokningstid. */
 const GRACE_MINUTES = [15, 20, 25, 30, 35, 40, 45, 50, 55, 60]
@@ -306,6 +342,38 @@ export default function InstallningarPage() {
     },
     savedLocation ?? (locationId || resolvingLocation ? null : blank),
   )
+  const current: LocationCreateRequest = {
+    name: profile.name, address: profile.address, email: profile.email, phoneNumber: profile.phone, timezone,
+    businessHours, bookingDurationHours, gracePeriodHours,
+  }
+  // Vilken av de två grenarna som är ändrad (pricken i trädet).
+  const before = savedLocation ?? blank
+  const hoursDirty = !sameData(businessHours, before.businessHours)
+  const profileDirty = stable({ ...current, businessHours: null }) !== stable({ ...before, businessHours: null })
+  const dirtyBranches = new Set(useDirtyBranches() as BranchId[])
+
+  // Felen vid sina fält: de som fanns vid senaste Spara, tills de är rättade.
+  const [flagged, setFlagged] = useState<FieldKey[]>([])
+  const [serverFault, setServerFault] = useState<{ key: FieldKey; text: string; value: string } | null>(null)
+  const [rejected, setRejected] = useState(false)
+  const valueOf = (key: FieldKey) => stable(key in businessHours ? businessHours[key as Weekday] : current[key as ProfileField])
+  const faults = formFaults(current)
+  const errors: Partial<Record<FieldKey, string>> = {}
+  for (const key of flagged) if (faults[key]) errors[key] = faults[key]
+  if (serverFault && serverFault.value === valueOf(serverFault.key)) errors[serverFault.key] = serverFault.text
+  const invalid = (key: ProfileField) => (errors[key] ? { 'aria-invalid': true as const, 'aria-describedby': `rp-error-${key}` } : {})
+  const errorUnder = (key: ProfileField) =>
+    errors[key] ? <p id={`rp-error-${key}`} className="field-error">{errors[key]}</p> : null
+
+  // Till felet i grenen där det står, också när samma fel kommer en gång till.
+  const errorAt = useRef<BranchId | null>(null)
+  const [attempt, setAttempt] = useState(0)
+  function showError(at: BranchId) {
+    errorAt.current = at
+    setRejected(true)
+    setAttempt((n) => n + 1)
+    if (branch !== at) go(at)
+  }
   function discardLocation() {
     const s = savedLocation ?? blank
     setProfile({ name: s.name, address: s.address, email: s.email ?? '', phone: s.phoneNumber ?? '' })
@@ -315,8 +383,11 @@ export default function InstallningarPage() {
     setGracePeriodHours(clampGraceHours(s.gracePeriodHours ?? DEFAULT_GRACE_PERIOD_HOURS))
     setLocationError(null)
     setDrift({})
+    setFlagged([])
+    setServerFault(null)
+    setRejected(false)
   }
-  const locationSaveBar = (
+  const locationSaveBar = (at: 'profil' | 'dagar') => (
     <SaveBar
       dirty={locationDirty}
       busy={savingLocation}
@@ -324,9 +395,11 @@ export default function InstallningarPage() {
       onSave={() => void handleSaveAll()}
       onDiscard={discardLocation}
       notice={saved ? 'Sparat' : null}
-      failed={Boolean(locationError)}
+      failed={rejected || Boolean(locationError)}
       disabled={resolvingLocation || !isOwner || (support !== null && !locationId)}
       title={isOwner ? undefined : 'Bara ägaren kan ändra restaurangens uppgifter'}
+      branch={(at === 'profil' ? profileDirty : hoursDirty) ? at : undefined}
+      tour={at === 'profil' ? 'settings-save' : undefined}
     />
   )
 
@@ -343,20 +416,19 @@ export default function InstallningarPage() {
     // en sparning utan känt plats-id hade skapat en dubblettplats.
     if (resolvingLocation) return
 
-    const profileError =
-      validateLocationName(profile.name) ??
-      validateAddress(profile.address) ??
-      validateEmail(profile.email) ??
-      validatePhoneNumber(profile.phone) ??
-      validateTimezone(timezone) ??
-      validateBookingDuration(bookingDurationHours) ??
-      validateGracePeriod(gracePeriodHours)
-    const hoursError = profileError ? null : validateBusinessHours(businessHours)
-    if (profileError || hoursError) {
-      setLocationError(profileError ?? hoursError)
-      // Felet står i grenen där fältet finns: dit, om du sparar från den andra.
-      const at: BranchId = profileError ? 'profil' : HOURS_BRANCH
-      if (branch !== at) go(at)
+    setServerFault(null)
+    setRejected(false)
+    const wrong = Object.keys(faults) as FieldKey[]
+    setFlagged(wrong)
+    // Fel utan fält i formuläret står i rutan överst.
+    const formFault = validateTimezone(timezone) ?? validateBookingDuration(bookingDurationHours)
+    if (wrong.length || formFault) {
+      setLocationError(formFault)
+      const inProfile = Boolean(formFault) || wrong.some((k) => (PROFILE_FIELDS as string[]).includes(k))
+      const inHours = wrong.some((k) => k in businessHours)
+      // Har grenen du står i ett fel: stanna där.
+      const here = (branch === 'profil' && inProfile) || (branch === 'dagar' && inHours)
+      showError(here ? (branch as BranchId) : inProfile ? 'profil' : HOURS_BRANCH)
       return
     }
 
@@ -412,7 +484,15 @@ export default function InstallningarPage() {
       clearLocationSummaryCache()
       setSaved(true)
     } catch (err) {
-      setLocationError(errorText(err, 'Platsen sparades inte.'))
+      const text = errorText(err, 'Platsen sparades inte.', {}, FIELD_LABELS)
+      const key = serverKey(err instanceof ApiError ? err.field : undefined)
+      if (key) {
+        setServerFault({ key, text, value: valueOf(key) })
+        showError(key in businessHours ? HOURS_BRANCH : 'profil')
+      } else {
+        setLocationError(text)
+        setRejected(true)
+      }
     } finally {
       setSavingLocation(false)
     }
@@ -456,6 +536,13 @@ export default function InstallningarPage() {
   // Fokus följer vyn (rubriken, eller kortet/raden man kom från).
   const body = useRef<HTMLDivElement>(null)
   useViewFocus(hash.replace(/^#/, ''), body)
+  // Efter useViewFocus, så att felets fält behåller fokus även när grenen byts.
+  useEffect(() => {
+    if (!errorAt.current || branch !== errorAt.current) return
+    const root = body.current?.querySelector(`.settings-branch[data-branch="${errorAt.current}"]`)
+    errorAt.current = null
+    if (root) goToError(root)
+  }, [attempt, branch])
   useQuietCardTitle(branch, body)
 
   const pane = (b: BranchId) => ({ className: 'settings-branch', 'data-branch': b, hidden: branch !== b })
@@ -465,13 +552,14 @@ export default function InstallningarPage() {
       <AdminTopbar
         title="Inställningar"
       />
-      <div className="admin-main settings-main" data-view={view.kind}>
+      <main className="admin-main settings-main" data-view={view.kind}>
         <SettingsTreeNav
           trees={trees}
           current={branch}
           currentTree={currentTree}
           onBranch={go}
           onPersonal={() => navigate('/personal')}
+          unsaved={dirtyBranches}
         />
         <div className="settings-body" ref={body}>
           {view.kind === 'field' && (
@@ -487,6 +575,12 @@ export default function InstallningarPage() {
                 go(leaf.branch)
               }}
               onPersonal={() => navigate('/personal')}
+              unsaved={dirtyBranches}
+              pages={(q) => searchPages(q, tenant)}
+              onPage={(page) => {
+                if (page.action) requestPageAction(page.action)
+                navigate(page.to)
+              }}
             />
           )}
           {shownTree && (
@@ -496,9 +590,10 @@ export default function InstallningarPage() {
               onField={() => go(null)}
               onBranch={go}
               onPersonal={() => navigate('/personal')}
+              unsaved={dirtyBranches}
             />
           )}
-          {branch && <BranchHead key={branch} branch={branch} onField={() => go(null)} onTree={go} />}
+          {branch && <BranchHead key={branch} branch={branch} onField={() => go(null)} onTree={go} unsaved={dirtyBranches} />}
 
           {/* Grenar döljs (hidden) i stället för att tas bort - osparade ändringar ligger kvar. */}
           <div {...pane('profil')}>
@@ -520,42 +615,47 @@ export default function InstallningarPage() {
                 </div>
               </div>
               {loadNote}
-              {locationError && (
-                <ErrorNote text={locationError} />
-              )}
+              {locationError && <ErrorNote text={locationError} className="form-error settings-form-error" />}
               <div className="form-grid">
                 <div className="form-field">
                   <label htmlFor="rp-name">Namn</label>
                   <input
                     id="rp-name"
+                    {...invalid('name')}
                     value={profile.name}
                     onChange={(e) => updateProfile('name', e.target.value)}
                   />
+                  {errorUnder('name')}
                   {driftNote('name', profile.name, (v) => updateProfile('name', v))}
                 </div>
                 <div className="form-field">
                   <label htmlFor="rp-phone">Telefon</label>
-                  <PhoneInput id="rp-phone" value={profile.phone} onChange={(v) => updateProfile('phone', v)} disabled={support !== null} />
+                  <PhoneInput id="rp-phone" value={profile.phone} onChange={(v) => updateProfile('phone', v)} disabled={support !== null} {...invalid('phoneNumber')} />
+                  {errorUnder('phoneNumber')}
                   {driftNote('phoneNumber', profile.phone, (v) => updateProfile('phone', v))}
                 </div>
                 <div className="form-field">
                   <label htmlFor="rp-address">Adress</label>
                   <input
                     id="rp-address"
+                    {...invalid('address')}
                     value={profile.address}
                     onChange={(e) => updateProfile('address', e.target.value)}
                   />
+                  {errorUnder('address')}
                   {driftNote('address', profile.address, (v) => updateProfile('address', v))}
                 </div>
                 <div className="form-field">
                   <label htmlFor="rp-email">E-post</label>
                   <input
                     id="rp-email"
+                    {...invalid('email')}
                     type="email"
                     disabled={support !== null}
                     value={profile.email}
                     onChange={(e) => updateProfile('email', e.target.value)}
                   />
+                  {errorUnder('email')}
                   {driftNote('email', profile.email, (v) => updateProfile('email', v))}
                 </div>
                 <div className="form-field">
@@ -568,6 +668,7 @@ export default function InstallningarPage() {
                   </span>
                   <Select
                     id="rp-grace"
+                    {...invalid('gracePeriodHours')}
                     value={graceMinutes}
                     onChange={(e) => {
                       setSaved(false)
@@ -580,9 +681,10 @@ export default function InstallningarPage() {
                       </option>
                     ))}
                   </Select>
+                  {errorUnder('gracePeriodHours')}
                 </div>
               </div>
-              {isOwner && <div data-tour="settings-save">{locationSaveBar}</div>}
+              {isOwner && locationSaveBar('profil')}
             </section>
           </div>
 
@@ -597,7 +699,7 @@ export default function InstallningarPage() {
                 </div>
               </div>
               {loadNote}
-              {locationError && <ErrorNote text={locationError} />}
+              {locationError && <ErrorNote text={locationError} className="form-error settings-form-error" />}
               {drift.businessHours && !sameData(drift.businessHours, businessHours) ? (
                 <ChangedNote onUse={() => {
                   setBusinessHours(drift.businessHours as BusinessHours)
@@ -607,12 +709,13 @@ export default function InstallningarPage() {
               <div style={{ height: 8 }} />
               <BusinessHoursEditor
                 value={businessHours}
+                errors={errors}
                 onChange={(next) => {
                   setSaved(false)
                   setBusinessHours(next)
                 }}
               />
-              {isOwner && locationSaveBar}
+              {isOwner && locationSaveBar('dagar')}
             </section>
             <div className="settings-row" data-help="settings:dagar:SpecialDaysCard">
               <SpecialDaysCard key={locationId ?? 'none'} locationId={locationId} isOwner={isOwner} />
@@ -782,7 +885,7 @@ export default function InstallningarPage() {
 
           {branch && <BranchPager order={order} branch={branch} onBranch={go} />}
         </div>
-      </div>
+      </main>
     </>
   )
 }

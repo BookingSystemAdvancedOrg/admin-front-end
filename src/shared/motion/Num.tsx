@@ -4,7 +4,9 @@ import { claimNumberReveal } from './MotionScope'
 import { rollDigits } from './roll'
 
 /** Första uppräkningen när sidan visas: syns, men läses direkt (iPad hela dagen). */
-export const REVEAL_MS = 650
+export const REVEAL_MS = 450
+/** Sidor man arbetar i under servicen (Bokningar, Beställningar, Insläpp): alla tal på en gång. */
+export const SERVICE_MS = 300
 /** När värdet ändras senare (ny period, en rätt till): kortare, från där det stod. */
 export const CHANGE_MS = 400
 
@@ -34,7 +36,11 @@ function growth(u: number): string {
   return ((1 - Math.cos(Math.PI * t)) / 2).toFixed(3)
 }
 
-export function Num({ children, className, delayMs = 0 }: { children: string | number; className?: string; delayMs?: number }) {
+export type NumPace = 'service'
+
+export function Num({ children, className, delayMs = 0, pace }: { children: string | number; className?: string; delayMs?: number; pace?: NumPace }) {
+  const revealMs = pace === 'service' ? SERVICE_MS : REVEAL_MS
+  const wait = pace === 'service' ? 0 : delayMs
   const text = String(children)
   const ref = useRef<HTMLSpanElement>(null)
   const shown = useRef<number | null>(null)
@@ -77,8 +83,8 @@ export function Num({ children, className, delayMs = 0 }: { children: string | n
     // Färgen växer bara fram första gången; senare uppräkningar behåller den.
     const colour = first
     grown.current = true
-    const duration = first ? REVEAL_MS : CHANGE_MS
-    const start = performance.now() + delayMs
+    const duration = first ? revealMs : Math.min(CHANGE_MS, revealMs)
+    const start = performance.now() + wait
     let raf = 0
     let finished = false
     let current = from
@@ -112,7 +118,7 @@ export function Num({ children, className, delayMs = 0 }: { children: string | n
         if (colour) grown.current = false
       }
     }
-  }, [text, delayMs])
+  }, [text, wait, revealMs])
 
   // Tal har alltid samma bredd per siffra, så raden inte hoppar medan det räknas.
   return (

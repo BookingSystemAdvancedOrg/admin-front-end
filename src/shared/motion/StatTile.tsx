@@ -2,7 +2,8 @@ import { useRef } from 'react'
 import { helpSlug } from '../helpId'
 import type { CSSProperties, PointerEvent } from 'react'
 import { Link } from 'react-router-dom'
-import { Num, REVEAL_MS } from './Num'
+import { Num, REVEAL_MS, SERVICE_MS } from './Num'
+import type { NumPace } from './Num'
 import { staggerIndex } from './stagger'
 import { useLiquidFill } from './useLiquidFill'
 import { useMotionAllowed } from './MotionScope'
@@ -26,6 +27,10 @@ export interface StatTileProps {
   tone?: 'attention'
   /** Datan är inte här än: rutan står tom och väntar. */
   loading?: boolean
+  /** Hämtningen misslyckades: "-" i stället för ett tal som inte stämmer. */
+  failed?: boolean
+  /** "service": talen står klara på 300 ms, alla på en gång (Num.tsx). */
+  pace?: NumPace
   /** Ordningsnummer i raden: varje ruta börjar lite efter den förra. */
   index?: number
   /** Hur det går mot jämförelsen (shared/trend): talet blir grönt eller rött och förändringen står uppe till höger. */
@@ -47,6 +52,8 @@ export function StatTile({
   onClick,
   tone,
   loading = false,
+  failed = false,
+  pace,
   index = 0,
   trend,
   className = '',
@@ -54,9 +61,12 @@ export function StatTile({
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const tileRef = useRef<HTMLElement>(null)
   const allowed = useMotionAllowed()
-  const trendTone = !loading && trend ? trend.tone : 'neutral'
+  const text = failed ? '-' : value
+  const shownTrend = loading || failed ? undefined : trend
+  const trendTone = shownTrend?.tone ?? 'neutral'
+  const landed = pace === 'service' ? SERVICE_MS : staggerIndex(index) * NUM_STAGGER_MS + REVEAL_MS
   // Lyser upp när talet nästan landat och blivit grönt.
-  const valueRef = useTrendPop<HTMLParagraphElement>(trendTone, staggerIndex(index) * NUM_STAGGER_MS + REVEAL_MS - 200)
+  const valueRef = useTrendPop<HTMLParagraphElement>(trendTone, landed - 200)
   const liquid = useLiquidFill(tileRef, canvasRef, { active: !loading, enabled: allowed, index, staggerMs: LIQUID_STAGGER_MS, reveal: true })
 
   const touch = (e: PointerEvent<HTMLElement>, force: number) => {
@@ -74,22 +84,20 @@ export function StatTile({
   }
   const help = { 'data-help': `kpi:${helpSlug(label)}` }
   // "Att hantera" är blå bara när det finns något att hantera; vid 0 är den papper.
-  const shownTone = tone === 'attention' && !loading && /^\D*0(?![\d,])/.test(value.trim()) ? undefined : tone
+  const shownTone = tone === 'attention' && !loading && (failed || /^\D*0(?![\d,])/.test(value.trim())) ? undefined : tone
   const classes = `admin-card stat-tile${to || onClick ? ' stat-tile--link' : ''}${shownTone ? ` stat-tile--${shownTone}` : ''} ${className}`
   const body = (
     <>
       <canvas ref={canvasRef} className="stat-tile-liquid" aria-hidden="true" />
-      <p className="stat-tile-label">
-        {label}
-        {trend && !loading && <TrendBadge trend={trend} chip className="stat-tile-delta" />}
-      </p>
+      <p className="stat-tile-label">{label}</p>
       <p
         ref={valueRef}
         className={`stat-tile-value${toneClass(trendTone)}`}
-        style={{ '--stat-len': Math.max(value.length, 3) } as CSSProperties}
+        style={{ '--stat-len': Math.max(text.length, 3) } as CSSProperties}
       >
-        {loading ? '…' : <Num delayMs={staggerIndex(index) * NUM_STAGGER_MS}>{value}</Num>}
+        {loading ? '…' : <Num pace={pace} delayMs={staggerIndex(index) * NUM_STAGGER_MS}>{text}</Num>}
       </p>
+      {shownTrend && <TrendBadge trend={shownTrend} chip className="stat-tile-delta" />}
     </>
   )
 

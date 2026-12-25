@@ -23,7 +23,6 @@ import type {
   CateringPackageInput,
 } from '../catering/cateringApi'
 import { Num } from '../../shared/motion/Num'
-import { StatTile } from '../../shared/motion/StatTile'
 import { ImageLightbox } from '../../shared/ImageLightbox'
 import { SkelTableRows } from '../../shared/Skeleton'
 import type { ImageFocus } from '../meny/imageFocus'
@@ -36,6 +35,7 @@ import { menuError, parseKronor } from './data'
 import ModalOverlay from '../../shared/ModalOverlay'
 import { useDirtyForm } from '../../shared/dirtyForm'
 import { ErrorNote } from '../../shared/ErrorNote'
+import { useConfirm } from '../../shared/ConfirmDialog'
 import { TitleInfo } from '../../shared/TitleInfo'
 import { Loading } from '../../shared/Loading'
 
@@ -54,7 +54,6 @@ type Modal =
   | { kind: 'dish'; dish: CateringDish | null }
   | { kind: 'package'; pkg: CateringPackage | null }
   | { kind: 'import' }
-  | { kind: 'delete'; label: string; run: () => Promise<void> }
   | null
 
 /**
@@ -68,6 +67,7 @@ export function CateringMenuCard({ locationId, isOwner }: { locationId: string |
   const [packages, setPackages] = useState<CateringPackage[]>([])
   const [error, setError] = useState<string | null>(null)
   const [modal, setModal] = useState<Modal>(null)
+  const [confirmEl, ask] = useConfirm()
   const [loaded, setLoaded] = useState(false)
   /** Rätten vars bild visas i stort (utanför tabellen: portalens klick bubblar annars till raden). */
   const [preview, setPreview] = useState<CateringDish | null>(null)
@@ -110,16 +110,14 @@ export function CateringMenuCard({ locationId, isOwner }: { locationId: string |
     }
   }
 
+  async function remove(label: string, action: () => Promise<unknown>) {
+    if (await ask({ title: `Radera ${label}?`, text: 'Redan skickade offerter påverkas inte. Det går inte att ångra.',
+      confirmLabel: 'Radera', danger: true })) await run(action)
+  }
+
   const dishName = (id: string) => dishes.find((d) => d.dishId === id)?.name ?? 'Borttagen rätt'
   const canEdit = isOwner && Boolean(locationId)
   const loading = Boolean(locationId) && !loaded
-  const tiles = [
-    { label: 'Rätter', value: String(dishes.length) },
-    { label: 'Aktiva', value: String(dishes.filter((d) => d.active).length) },
-    { label: 'Med bild', value: String(dishes.filter((d) => d.imageKey).length) },
-    { label: 'Paket', value: String(packages.length) },
-  ]
-
   async function toggleDish(d: CateringDish) {
     if (!locationId) return
     setBusyIds((prev) => new Set(prev).add(d.dishId))
@@ -172,7 +170,7 @@ export function CateringMenuCard({ locationId, isOwner }: { locationId: string |
     <section className="admin-card table-card cm-card">
       <div className="card-head">
         <div>
-          <TitleInfo title="Cateringmeny" info="Rätter och paket som gästen kan välja i kalkylen. Skild från den vanliga menyn." />
+          <TitleInfo title="Meny" info="Rätter och paket som gästen kan välja i kalkylen. Skild från den vanliga menyn." />
         </div>
         {isOwner && locationId && (
           <span className="cm-head-actions">
@@ -191,13 +189,7 @@ export function CateringMenuCard({ locationId, isOwner }: { locationId: string |
       </div>
       <ErrorNote text={error} />
 
-      <section className="stats-row cm-stats" aria-label="Cateringmenyns siffror">
-        {tiles.map((t, i) => (
-          <StatTile key={t.label} {...t} loading={loading} index={i} />
-        ))}
-      </section>
-
-      <h3 className="cm-subtitle">Rätter</h3>
+      <h3 className="cm-subtitle">Rätter{loading ? '' : ` · ${dishes.length}`}</h3>
       {!loading && dishes.length === 0 ? (
         <p className="cm-empty">
           Inga rätter än.
@@ -210,7 +202,7 @@ export function CateringMenuCard({ locationId, isOwner }: { locationId: string |
                 <th aria-label="Bild" />
                 <th>Rätt</th>
                 <th>Pris per portion</th>
-                <th>Status</th>
+                <th>Aktiv</th>
                 {canEdit && <th className="right">Åtgärder</th>}
               </tr>
             </thead>
@@ -224,8 +216,7 @@ export function CateringMenuCard({ locationId, isOwner }: { locationId: string |
                   busy={busyIds.has(d.dishId)}
                   onOpen={(dish) => setModal({ kind: 'dish', dish })}
                   onToggle={(dish) => void toggleDish(dish)}
-                  onDelete={(dish) => setModal({ kind: 'delete', label: dish.name,
-                    run: async () => { await deleteCateringDish(locationId!, dish.dishId) } })}
+                  onDelete={(dish) => void remove(dish.name, () => deleteCateringDish(locationId!, dish.dishId))}
                   onPreview={setPreview}
                 />
               ))}
@@ -234,7 +225,7 @@ export function CateringMenuCard({ locationId, isOwner }: { locationId: string |
         </div>
       )}
 
-      <h3 className="cm-subtitle">Paket</h3>
+      <h3 className="cm-subtitle">Paket{loading ? '' : ` · ${packages.length}`}</h3>
       {packages.length === 0 ? (
         <p className="cm-empty">Inga paket än.</p>
       ) : (
@@ -269,8 +260,7 @@ export function CateringMenuCard({ locationId, isOwner }: { locationId: string |
                           Redigera
                         </button>
                         <button type="button" className="link-action danger"
-                          onClick={() => setModal({ kind: 'delete', label: p.name,
-                            run: async () => { await deleteCateringPackage(locationId!, p.packageId) } })}>
+                          onClick={() => void remove(p.name, () => deleteCateringPackage(locationId!, p.packageId))}>
                           Radera
                         </button>
                       </RowActions>
@@ -305,23 +295,7 @@ export function CateringMenuCard({ locationId, isOwner }: { locationId: string |
             if (done) setModal(null)
           }} />
       )}
-      {modal?.kind === 'delete' && (
-        <ModalOverlay onPointerDown={(e) => e.target === e.currentTarget && setModal(null)}>
-          <div className="modal modal--confirm" role="dialog" aria-modal="true" aria-label={`Radera ${modal.label}`}>
-            <h2>Radera {modal.label}?</h2>
-            <p className="modal-text">
-              Redan skickade offerter påverkas inte. Det går inte att ångra.
-            </p>
-            <div className="modal-actions">
-              <button type="button" className="btn outline square" autoFocus onClick={() => setModal(null)}>Avbryt</button>
-              <button type="button" className="btn danger-outline square"
-                onClick={() => { const m = modal; setModal(null); void run(m.run) }}>
-                Radera
-              </button>
-            </div>
-          </div>
-        </ModalOverlay>
-      )}
+      {confirmEl}
       {preview && cateringImageUrl(preview.imageKey) && (
         <ImageLightbox src={cateringImageUrl(preview.imageKey)!} alt={preview.name} onClose={() => setPreview(null)} />
       )}

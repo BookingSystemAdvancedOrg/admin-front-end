@@ -38,18 +38,24 @@ export default function SetupChecklist({ config, loc, restaurantPhone, onOpen, c
   const started = STEPS.some((s) => done[s])
 
   return (
-    <Card title="Kom igång med telefonassistenten">
+    <Card title="Kom igång med telefonassistenten" className="telefon-setup">
       <ol className="telefon-checklist">
-        {STEPS.map((step, i) => (
-          <li key={step}>
-            <button type="button" className={`telefon-checklist__row${done[step] ? ' is-done' : ''}`} onClick={() => onOpen(step)}>
-              <Icon name={done[step] ? 'check' : 'circle'} size={20} className="telefon-checklist__icon" />
-              <span className="telefon-checklist__label">{SETUP.STEP_LABEL[i]}</span>
-              {done[step] ? <span className="telefon-checklist__value">{values[step]}</span> : null}
-              <span className="bq-sr-only">{done[step] ? ', klart' : ', inte klart'}</span>
-            </button>
-          </li>
-        ))}
+        {STEPS.map((step, i) => {
+          // Utan Booqy-nummer finns inget att koppla eller ringa: raden öppnar nummersteget.
+          const needsNumber = !done.nummer && !done[step] && (step === 'koppla' || step === 'prova')
+          return (
+            <li key={step}>
+              <button type="button" className={`telefon-checklist__row${done[step] ? ' is-done' : ''}${needsNumber ? ' is-waiting' : ''}`}
+                onClick={() => onOpen(needsNumber ? 'nummer' : step)}>
+                <Icon name={done[step] ? 'check' : 'circle'} size={20} className="telefon-checklist__icon" />
+                <span className="telefon-checklist__label">{SETUP.STEP_LABEL[i]}</span>
+                {done[step] ? <span className="telefon-checklist__value">{values[step]}</span> : null}
+                <span className="bq-sr-only">{done[step] ? ', klart' : ', inte klart'}</span>
+                {needsNumber ? <span className="telefon-checklist__value">Efter Booqy-nummer</span> : null}
+              </button>
+            </li>
+          )
+        })}
       </ol>
       {next ? (
         <Button variant="primary" wide className="telefon-big" onClick={() => onOpen(next)}>

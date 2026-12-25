@@ -15,6 +15,7 @@ import {
   redispatchRound,
   reopenTab,
   sendHeld,
+  serveTicket,
   setGuestLeft,
   TAB_POLL_MS,
   tabErrorText,
@@ -28,7 +29,7 @@ import { addDays, errorMessage, mockDayReservations, todayIn, updateReservation 
 import { isApiConfigured } from '../../../shared/api'
 import { canOrder, firstName, seatedGuest } from '../table-order/tableState'
 import { tableTitle } from '../../../shared/tables'
-import { useLiveRefresh } from '../../../shared/live'
+import { SERVICE_MAX_BACKOFF_MS, useLiveRefresh } from '../../../shared/live'
 import { StatTile } from '../../../shared/motion/StatTile'
 import { Num } from '../../../shared/motion/Num'
 import { Loading } from '../../../shared/Loading'
@@ -44,7 +45,7 @@ import { TabDetail } from './TabDetail'
 import { CloseTabDialog } from './CloseTabDialog'
 import { MoveTabDialog } from './MoveTabDialog'
 import { VoidDialog } from './VoidDialog'
-import { addPath, boardTotals, canReopen, fireReady, NEW_ORDER_PATH, tabTitle } from './tabState'
+import { addPath, boardTotals, canReopen, fireReady, NEW_ORDER_PATH, readyCourses, readyLabel, readyTickets, tabTitle } from './tabState'
 import type { Floor } from '../../layout-editor/data'
 import './tablesBoard.css'
 
@@ -122,6 +123,7 @@ export function TablesBoard({ locationId, isOwner, canDropIn = false, arrivals =
   const lastFull = useRef<{ at: number; tabs: Tab[] }>({ at: 0, tabs: [] })
   const seen = useRef<Set<string> | null>(null)
   const readyBefore = useRef<Set<string>>(new Set())
+  const foodBefore = useRef<Set<string>>(new Set())
   const [loadError, setLoadError] = useState(false)
   // Karta or Kort stays as staff left it: back from an order, and after a reload (per location, this device).
   const [chosen, setChosen] = useState<BoardView>(() => loadBoardView(locationId))
@@ -152,6 +154,8 @@ export function TablesBoard({ locationId, isOwner, canDropIn = false, arrivals =
   /** The published plan's geometry for Karta (loaded the first time the map is shown). */
   const [floors, setFloors] = useState<{ key: string; floors: Floor[] } | null>(null)
   const [mapError, setMapError] = useState(false)
+  /** The map's rooms and 2D/3D sit in the toolbar. */
+  const [mapTools, setMapTools] = useState<HTMLElement | null>(null)
   // Nothing drawn in the plan: the cards.
   const view = floors && !floors.floors.some((f) => f.tables.length > 0) ? 'kort' : chosen
   // A newly published plan changes the tables: the map geometry is fetched again.
@@ -216,6 +220,9 @@ export function TablesBoard({ locationId, isOwner, canDropIn = false, arrivals =
       if (ready.has(t.tabId) && !t.parkedAt && !readyBefore.current.has(t.tabId) && seen.current) said.push(`${tabTitle(t)}: dags att skicka`)
     }
     readyBefore.current = ready
+    const food = next.tabs.flatMap((t) => readyCourses(t).map((c) => ({ key: `${t.tabId}:${c}`, text: `${tabTitle(t)}: ${readyLabel(c)}` })))
+    if (seen.current) said.push(...food.filter((f) => !foodBefore.current.has(f.key)).map((f) => f.text))
+    foodBefore.current = new Set(food.map((f) => f.key))
     seen.current = ids
     if (said.length) setAnnounce(said.join('. '))
     version.current = next.version
@@ -247,7 +254,7 @@ export function TablesBoard({ locationId, isOwner, canDropIn = false, arrivals =
     seen.current = null
     void refresh()
   }, [locationId, refresh])
-  useLiveRefresh(refresh, { everyMs: TAB_POLL_MS })
+  useLiveRefresh(refresh, { everyMs: TAB_POLL_MS, maxBackoffMs: SERVICE_MAX_BACKOFF_MS })
 
   /** Puts a fresh copy of one tab into the board (after a write or a 409 with the tab). */
   function put(tab: Tab) {
@@ -317,6 +324,27 @@ export function TablesBoard({ locationId, isOwner, canDropIn = false, arrivals =
   async function fire(tab: Tab, course: Course) {
     const res = await act(tab.tabId, () => sendHeld(locationId, tab.tabId, { requestId: newRequestId(), courses: [course] }))
     if (res) afterSend(res)
+  }
+
+  /** Serverad: every ready ticket of the course leaves the pass. */
+  async function serve(tab: Tab, course: Course) {
+    const tickets = readyTickets(tab).filter((t) => t.sourceId && t.courses.includes(course))
+    const done = await act(tab.tabId, async () => {
+      await Promise.all(tickets.map((t) => serveTicket(locationId, t.sourceId!, t.stationId)))
+      return true
+    })
+    if (!done) return
+    const at = new Date(serverNow()).toISOString()
+    put({
+      ...tab,
+      rounds: tab.rounds.map((r) => ({
+        ...r,
+        tickets: r.tickets?.map((k) => (tickets.some((t) => t.sourceId === r.sourceId && t.stationId === k.stationId) ? { ...k, servedAt: at } : k)),
+      })),
+    })
+    // Served does not move the list's version: load it whole.
+    version.current = undefined
+    void refresh()
   }
 
   async function redispatch(tab: Tab, round: number) {
@@ -455,7 +483,7 @@ export function TablesBoard({ locationId, isOwner, canDropIn = false, arrivals =
       <p className="sr-only" aria-live="polite">{announce}</p>
       <section className="stats-row tables-stats" aria-label="Bord just nu">
         {tiles.map((t, i) => (
-          <StatTile key={t.label} {...t} loading={data === null} index={i} />
+          <StatTile key={t.label} {...t} loading={data === null} index={i} pace="service" />
         ))}
       </section>
       {loadError && <ErrorNote text={booqyFaultText('Bordsbeställningarna kunde inte visas.')} />}
@@ -488,6 +516,7 @@ export function TablesBoard({ locationId, isOwner, canDropIn = false, arrivals =
                   { value: 'kort', label: <><Icon name="grid" size={16} /> Kort</> },
                 ]}
               />
+              {view === 'karta' && <div className="tables-map-tools" ref={setMapTools} />}
               {canDropIn && (
                 <Link to={DROP_IN_PATH} className="btn outline square tables-dropin">
                   <Icon name="plus" size={18} /> Drop-in
@@ -513,7 +542,8 @@ export function TablesBoard({ locationId, isOwner, canDropIn = false, arrivals =
                 ) : (
                   <FloorMap floors={floors.floors} tables={data.tables} tabs={tabs} now={now} onPick={pickTable} arrivals={arrivals}
                     selectedId={current?.tableId ?? null} label="Bord"
-                    highlightIds={new Set(seatedTabs.filter((t) => fresh.has(t.tabId) || fireReady(t)).map((t) => t.tableId))} />
+                    tools={mapTools}
+                    highlightIds={new Set(seatedTabs.filter((t) => fresh.has(t.tabId) || fireReady(t) || readyCourses(t).length > 0).map((t) => t.tableId))} />
                 )}
               </div>
             ) : tabs.length === 0 ? (
@@ -537,6 +567,7 @@ export function TablesBoard({ locationId, isOwner, canDropIn = false, arrivals =
                     }}
                     onAdd={(tab) => navigate(addPath(tab.tabId))}
                     onFire={(tab, course) => void fire(tab, course)}
+                    onServe={(tab, course) => void serve(tab, course)}
                     onClose={(tab) => setDialog({ kind: 'close', tabId: tab.tabId })} />
                 ))}
               </div>
@@ -545,7 +576,7 @@ export function TablesBoard({ locationId, isOwner, canDropIn = false, arrivals =
             {!support && closed.length > 0 && (
               <details className="admin-card orders-done tables-closed">
                 <summary>
-                  Stängda idag (<Num>{String(closed.length)}</Num>)
+                  Stängda idag (<Num pace="service">{String(closed.length)}</Num>)
                 </summary>
                 <ul>
                   {closed.map((t) => (
@@ -553,7 +584,7 @@ export function TablesBoard({ locationId, isOwner, canDropIn = false, arrivals =
                       <span>
                         {tabTitle(t)}
                         {t.guestName ? ` · ${t.guestName}` : ''} · {clock(t.closedAt)}
-                        {t.closedByName ? ` · ${t.closedByName}` : ''} · <Num>{kronor(t.referenceTotal)}</Num>
+                        {t.closedByName ? ` · ${t.closedByName}` : ''} · <Num pace="service">{kronor(t.referenceTotal)}</Num>
                       </span>
                       {canReopen(t, now) && !data.tables.find((x) => x.tableId === t.tableId)?.tabId && (
                         <button type="button" className="btn outline square orders-done-refund" disabled={busy.has(t.tabId)}
@@ -574,6 +605,7 @@ export function TablesBoard({ locationId, isOwner, canDropIn = false, arrivals =
                 onDismiss={() => setSelected(null)}
                 onAdd={() => navigate(addPath(current.tabId))}
                 onFire={(course) => void fire(current, course)}
+                onServe={(course) => void serve(current, course)}
                 onVoid={() => setDialog({ kind: 'void', tabId: current.tabId })}
                 onMove={() => setDialog({ kind: 'move', tabId: current.tabId })}
                 onClose={() => setDialog({ kind: 'close', tabId: current.tabId })}

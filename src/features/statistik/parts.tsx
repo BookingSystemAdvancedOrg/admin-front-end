@@ -1,6 +1,8 @@
+import { useState } from 'react'
 import type { CSSProperties, ReactNode } from 'react'
+import { ChartTableView } from './chartView'
 import { InfoTooltip } from '../../shared/InfoTooltip'
-import { Num } from '../../shared/motion/Num'
+import { Num, REVEAL_MS } from '../../shared/motion/Num'
 import { useTrendPop } from '../../shared/motion/useTrendPop'
 import { toneClass } from '../../shared/trend'
 import type { Trend } from '../../shared/trend'
@@ -10,7 +12,7 @@ import { TornSlot } from '../../shared/TornSlot'
 
 /**
  * Byggstenarna på Statistik: nyckeltalsrutan, kortet med rubrik och
- * förklaring (i) och raden "Gör så här". Varje siffra har en förklaring på
+ * förklaring (i). Varje siffra har en förklaring på
  * en rad i klartext, så att ingen behöver gissa vad den räknar.
  */
 
@@ -36,7 +38,7 @@ export function Tile({
 }) {
   // En egen varningsfärg (t.ex. många uteblivna) går före tonen mot förra perioden.
   const trendTone = !tone && trend ? trend.tone : 'neutral'
-  const valueRef = useTrendPop<HTMLElement>(trendTone, 700)
+  const valueRef = useTrendPop<HTMLElement>(trendTone, REVEAL_MS)
   const tip = [info, detail && !/[.!?]$/.test(detail) ? `${detail}.` : detail].filter(Boolean).join(' ')
   // Rutan visar bara rubrik och siffra; förändringen är ett litet chip (pil och procent).
   return (
@@ -56,22 +58,13 @@ export function Tile({
   )
 }
 
-/** "Gör så här": rådet bakom en (i) så att kortet bara visar siffrorna. */
-export function Tip({ children }: { children: ReactNode }) {
-  return (
-    <div className="sk-tip">
-      <span className="sk-tip-label">Tips</span>
-      <InfoTooltip label="Gör så här">{children}</InfoTooltip>
-    </div>
-  )
-}
-
 export function Card({
   title,
   label,
   info,
   children,
   wide,
+  table,
 }: {
   title: string
   label: string
@@ -79,14 +72,22 @@ export function Card({
   info?: string
   children: ReactNode
   wide?: boolean
+  /** Kortet har diagram: knappen Tabell byter mellan diagram och tabell. */
+  table?: boolean
 }) {
+  const [asTable, setAsTable] = useState(false)
   return (
     <section className={`admin-card${wide ? ' sk-wide' : ''}`} aria-label={label} data-help={`card:${helpSlug(label)}`}>
       <div className="sk-card-head">
         <h3 className="card-title">{title}</h3>
         {info && <InfoTooltip label={label}>{info}</InfoTooltip>}
+        {table && (
+          <button type="button" className="sk-table-toggle" aria-pressed={asTable} onClick={() => setAsTable((t) => !t)}>
+            Tabell
+          </button>
+        )}
       </div>
-      {children}
+      <ChartTableView.Provider value={asTable}>{children}</ChartTableView.Provider>
     </section>
   )
 }

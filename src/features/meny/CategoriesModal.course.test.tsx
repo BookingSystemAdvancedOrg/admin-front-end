@@ -20,6 +20,7 @@ describe('CategoriesModal course (Rätt)', () => {
         version={3} dishCounts={{}} onSave={onSave} fetchLatest={vi.fn()} onCancel={() => {}}
         routing={ROUTING} onRoute={vi.fn()} />,
     )
+    for (const name of ['Varmrätter', 'Pizzor', 'Öl']) await user.click(screen.getByRole('button', { name: `${name}, text och tider` }))
     expect(screen.getByRole('combobox', { name: 'Varmrätter, rätt' })).toHaveTextContent('Varmrätt')
     expect(screen.getByRole('combobox', { name: 'Pizzor, rätt' })).toHaveTextContent('Övrigt')
     expect(screen.getByRole('combobox', { name: 'Öl, rätt' })).toHaveTextContent('Dryck')

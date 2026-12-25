@@ -66,6 +66,10 @@
   --glass-border: transparent;
   --glass-highlight: rgb(var(--bq-snow-rgb) / 0.85);
   --glass-text-bg: rgb(var(--bq-snow-rgb) / 0.5);
+  /* Innehållskort: nästan täckande, tabellkorten helt (se Täckande ytor). */
+  --card-bg: color-mix(in srgb, var(--bq-surface) 94%, transparent);
+  /* Den tända överkanten på rader som svävar över sidan. */
+  --lit-edge: inset 0 1.5px 0 0 rgb(255 255 255 / 0.95);
   /* Flytande glas: tänd överkant, mjukt inre sken, glans uppifrån och djup
      under. Samma värden i console, kundsidan och booqy.se. */
   --liquid-edge: inset 0 1px 0 transparent, inset 0 0 0 1px transparent, inset 0 -1px 0 transparent, inset 0 12px 28px -18px rgb(var(--bq-snow-rgb) / 0.7);
@@ -109,13 +113,14 @@
   --dock-wine: var(--cta);
   --on-dock-wine: var(--on-cta);
   /* Täckande: Safari lät sidans text lysa igenom även vid 95 %. */
-  --dock-sheet: rgb(var(--bq-snow-rgb));
+  --dock-sheet: var(--bq-surface);
 }
 
 :root[data-theme='dark'] {
   --elev-1: 0 1px 2px rgba(0, 0, 0, 0.35), 0 8px 20px -14px rgba(0, 0, 0, 0.6);
   --elev-2: 0 2px 6px -2px rgba(0, 0, 0, 0.4), 0 22px 44px -26px rgba(0, 0, 0, 0.7);
-  --elev-3: 0 4px 12px -4px rgba(0, 0, 0, 0.5), 0 40px 80px -32px rgba(0, 0, 0, 0.8);
+  /* Panelen har kortens färg: en skugga runt om skiljer dem åt. */
+  --elev-3: 0 0 28px rgba(0, 0, 0, 0.5), 0 4px 12px -4px rgba(0, 0, 0, 0.5), 0 40px 80px -32px rgba(0, 0, 0, 0.8);
   --hairline: transparent;
   --hairline-strong: transparent;
   --wash: rgba(213, 196, 174, 0.12);
@@ -128,6 +133,7 @@
   --glass-border: transparent;
   --glass-highlight: rgba(213, 196, 174, 0.22);
   --glass-text-bg: rgba(26, 18, 14, 0.58);
+  --lit-edge: inset 0 1.5px 0 0 rgb(255 240 225 / 0.3);
   --liquid-edge: inset 0 1px 0 transparent, inset 0 0 0 1px transparent, inset 0 12px 28px -18px rgb(246 241 234 / 0.14);
   --liquid-sheen: linear-gradient(180deg, rgb(246 241 234 / 0.12), rgb(246 241 234 / 0.02) 40%, rgb(246 241 234 / 0) 62%);
   --liquid-depth: 0 30px 70px -30px rgb(0 0 0 / 0.75), 0 2px 8px -3px rgb(0 0 0 / 0.4);
@@ -149,7 +155,6 @@
   --dock-scrim: var(--dim);
   --dock-wine: var(--cta);
   --on-dock-wine: var(--on-cta);
-  --dock-sheet: rgb(36, 25, 19);
 }
 
 @media (max-width: 600px), (pointer: coarse) and (max-height: 500px) {
@@ -211,8 +216,8 @@
 }
 
 .admin-nav-toggle:focus-visible {
-  outline: none;
-  box-shadow: 0 0 0 3px var(--focus);
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
 }
 
 .admin-nav-chevron,
@@ -253,8 +258,8 @@
 }
 
 .admin-nav-item:focus-visible {
-  outline: none;
-  box-shadow: 0 0 0 3px var(--focus);
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
 }
 
 /* Vald sida: en mörk rad med en tunn markering till vänster om ikonen. */
@@ -339,8 +344,8 @@
 }
 
 .admin-app-hint-close:focus-visible {
-  outline: none;
-  box-shadow: 0 0 0 3px var(--focus);
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
 }
 
 /* Telefonens rad överst: bara på smala skärmar (se längre ned). */
@@ -401,8 +406,8 @@
 }
 
 .palette-trigger:focus-visible {
-  outline: none;
-  box-shadow: inset 0 0 0 1px transparent, 0 0 0 3px var(--focus);
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
 }
 
 .palette-trigger-text {
@@ -491,6 +496,47 @@
 
 .btn.primary {
   box-shadow: none;
+}
+
+/* Den valda fliken i märkespaketets Bar har samma bruna som appens egna flikar. */
+html [data-bq-glide] {
+  --bq-accent: var(--accent);
+  --bq-on-accent: var(--on-accent);
+}
+
+/* Märkespaketets knappar har samma fokusring som appens (index.css). */
+html :is(.bq-btn, .bq-bar__item, .bq-bar__dismiss, .bq-modal__close):focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+  box-shadow: none;
+}
+
+/* Felet under ett fält från märkespaketet: lika stort som .field-error. */
+html .bq-field__msg {
+  font-size: 14px;
+}
+
+/* Antalet som väntar (CountPill.tsx): samma pärla överallt. */
+.count-pill {
+  position: relative;
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  box-sizing: border-box;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: var(--r-pill);
+  background: var(--accent);
+  color: var(--on-accent);
+  font: 700 12px/1 var(--font);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Avstängd huvudknapp i märkespaketet: som .btn.primary (admin.css). */
+.bq-btn--primary:disabled {
+  background: color-mix(in srgb, var(--ink) 14%, transparent);
+  color: var(--muted);
 }
 
 /* Huvudknappen: texten byts mot en vinnarfras och planet flyger i slinga. */
@@ -628,8 +674,8 @@
 }
 
 .ds-acc-head:focus-visible {
-  outline: none;
-  box-shadow: 0 0 0 3px var(--focus);
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
 }
 
 .ds-acc-title {
@@ -847,9 +893,59 @@
   gap: var(--space-1);
 }
 
-/* Popup och dialog: samma glas, ett lager tätare än sidan under. */
+/* --- Täckande ytor ---------------------------------------------------------
+   Allt man läser eller skriver i, och varje rad eller panel som svävar över
+   sidan, är täckande: ingen text bakom syns igenom. Glas är bara menyn,
+   sidhuvudet och arbetsytan (liquidGlass/registry.ts). */
+.modal,
+.tab-detail,
+.to-sheet,
+.row-menu-list,
+.modal-actions--pinned,
+html .bq-dock,
+html .bq-bar--stuck,
+html .to-menu-bar,
+html .to-sendbar {
+  background: var(--bq-surface);
+  color: var(--ink);
+}
+:where(.modal, .tab-detail) {
+  position: relative;
+  isolation: isolate;
+}
 .modal {
-  box-shadow: var(--glass-edge), var(--elev-3);
+  box-shadow: var(--lit-edge), var(--glass-edge), var(--elev-3);
+}
+html .bq-dock,
+html .bq-bar--stuck,
+html .to-menu-bar,
+html .to-sendbar {
+  box-shadow: var(--lit-edge), var(--elev-3);
+}
+
+/* Knappar, chips och hovring i de glasljusa tonerna syns inte på en täckande
+   yta i samma färg: där är de en svag ton av bläcket. */
+.admin-card,
+.table-card,
+.bookings-card,
+.bq-card,
+.bq-modal,
+.modal,
+.help-panel,
+.tab-detail,
+.to-sheet,
+.to-sendbar,
+.to-menu-bar,
+.row-menu-list,
+.bq-bar--stuck,
+.save-bar--dirty {
+  --glass-surface: color-mix(in srgb, var(--ink) 8%, transparent);
+  --glass-fill: color-mix(in srgb, var(--ink) 6%, transparent);
+  --glass-modal: var(--bq-surface);
+}
+/* Märkespaketets lugna knapp har kortets egen färg: samma ton som .btn.outline. */
+html .bq-btn--secondary:not(:disabled) {
+  background: var(--glass-surface);
 }
 
 /* --- Smala skärmar: menyn blir en glaslåda --------------------------------- */
@@ -898,11 +994,6 @@
   /* Sidomenyn finns bara på bredare skärmar: här är menyn längst ner. */
   .admin-shell .admin-sidebar,
   .admin-shell .admin-sidebar.liquid--full {
-    display: none;
-  }
-
-  /* Fråga Booqy ligger under Mer; ingen flytande knapp över raden. */
-  .help-launcher {
     display: none;
   }
 
@@ -1016,8 +1107,8 @@
 }
 
 .topbar-tool:focus-visible {
-  outline: none;
-  box-shadow: 0 0 0 3px var(--focus);
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
 }
 
 .topbar-tool.sound-toggle[aria-pressed='false'] {
@@ -1153,12 +1244,14 @@
    tjock kant; ingen oskärpa. Samma i webbläsaren och i skrivbordsappen.
    ========================================================================== */
 
-/* Korten ligger på arbetsytans glas med en tätare ton för brödtext och
-   tabeller (AA). */
+/* Korten ligger på arbetsytans glas: nästan täckande, tabellerna helt. */
 .admin-card,
-.table-card,
 .bookings-card {
-  background: var(--glass-text-bg) var(--liquid-sheen);
+  background: var(--card-bg);
+  box-shadow: var(--liquid-edge), var(--elev-1);
+}
+.table-card {
+  background: var(--bq-surface);
   box-shadow: var(--liquid-edge), var(--elev-1);
 }
 
@@ -1175,9 +1268,8 @@
 /* Minskad genomskinlighet: hela kort. */
 @media (prefers-reduced-transparency: reduce) {
   .admin-card,
-  .table-card,
   .bookings-card {
-    background: var(--glass-surface);
+    background: var(--bq-surface);
   }
 }
 
@@ -1232,6 +1324,42 @@
 }
 :where(input, .b-select, textarea):disabled {
   opacity: 0.6;
+}
+
+/* Märkespaketets fält har samma fyllning som adminens: utan kant och i
+   dialogens egen färg syntes de inte. Gäller också rullistans knapp. */
+html :is(.bq-input, .bq-select, .evenemang-text),
+html .bq-field textarea {
+  min-height: 44px;
+  background-color: var(--field-bg);
+  box-shadow: var(--field-inset);
+}
+html :is(.bq-input, .bq-select, .evenemang-text):is(:focus-visible, [aria-expanded='true']),
+html .bq-field textarea:focus-visible {
+  outline: none;
+  background-color: var(--field-bg-focus);
+  box-shadow: var(--field-inset), 0 0 0 3px var(--field-ring);
+}
+html :is(.bq-input, .bq-select, .evenemang-text):disabled,
+html .bq-field textarea:disabled {
+  background-color: transparent;
+  box-shadow: none;
+}
+
+/* Fel i adminens egna fält: rött som märkespaketets (edges.css). */
+html :is(input, textarea)[aria-invalid='true']:not([type='checkbox'], [type='radio']) {
+  background-color: color-mix(in srgb, var(--danger) 12%, var(--bq-surface));
+}
+/* I ett fältskal är det pillret som blir rött, inte rutan inuti. */
+html .field-shell input[aria-invalid='true'][aria-invalid] {
+  background-color: transparent;
+}
+.field-shell:has(> input[aria-invalid='true']) {
+  background-color: color-mix(in srgb, var(--danger) 12%, var(--bq-surface));
+}
+/* Ett rött fält med fokus har kvar fokusringen: dit går man när något saknas. */
+html :is(input, textarea, .b-select, .bq-select)[aria-invalid='true']:not([type='checkbox'], [type='radio'], .field-shell > *):focus-visible {
+  box-shadow: 0 0 0 3px var(--field-ring) !important;
 }
 
 /* Fältskal: pillret (ikon + fält, t.ex. sök) är själva fältet. Fältet inuti
@@ -1413,26 +1541,116 @@ html.drawer-lock body {
   order: 2;
 }
 
+.admin-topbar-tools {
+  order: 3;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+
 .admin-topbar-actions {
   order: 3;
 }
 
-/* Surfplatta: titeln och knapparna på första raden när de får plats, annars
-   knapparna samlat under titeln från vänsterkanten; datumet på egen rad.
-   Knappraden bryts aldrig mitt i (Sök på en rad, Hjälp/ljud/tema på nästa). */
+/* Verktygen och sidans knappar står lika tätt som knapparna sinsemellan. */
+.admin-topbar-tools + .admin-topbar-actions {
+  margin-left: calc(var(--space-3) - var(--space-4));
+}
+
+/* Dator: en lång adress radbryts under rubriken i stället för att trycka ned
+   knapparna på en egen rad. */
+@media (min-width: 1101px) {
+  .admin-topbar-titles {
+    flex: 1 1 320px;
+  }
+}
+
+/* Surfplatta: rubriken till vänster och verktygen som ikoner till höger på
+   samma rad (namnen finns kvar för skärmläsare och som tips); sidans knappar
+   på raden under, med datumet till höger. Utan knappar står datumet direkt
+   under platsraden. Ryms inte rubriken bredvid verktygen (iPad mini, liggande
+   telefon) flyttar verktygen till raden under: ett ord delas aldrig. */
 @media (max-width: 1100px) {
   .admin-topbar-side {
     display: contents;
   }
+}
+
+@media (min-width: 601px) and (max-width: 1100px) {
+  .admin-right > .admin-topbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-start;
+    gap: var(--space-3) var(--space-4);
+  }
+
+  /* Platsraden får hela bredden under rubriken och verktygen. */
+  .admin-right > .admin-topbar .admin-topbar-titles {
+    display: contents;
+  }
+
+  .admin-right > .admin-topbar .admin-topbar-titles h1 {
+    flex: 1 1 auto;
+    order: 1;
+    min-width: 0;
+  }
+
+  .admin-right > .admin-topbar .admin-topbar-titles p {
+    flex: 1 0 100%;
+    order: 3;
+    margin-top: calc(-1 * var(--space-3));
+  }
+
+  .admin-topbar-tools {
+    flex: none;
+    order: 2;
+  }
+
+  .admin-topbar-tools .palette-trigger {
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+  }
+
+  .admin-topbar-tools .topbar-help {
+    padding: 0 var(--space-2);
+  }
+
+  .admin-topbar-tools .palette-trigger-text,
+  .admin-topbar-tools .topbar-tool-text {
+    position: absolute;
+    width: 1px;
+    min-width: 0;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .admin-topbar-tools .palette-trigger-kbd {
+    display: none;
+  }
 
   .admin-topbar-actions {
-    order: 2;
+    flex: 0 1 auto;
+    order: 4;
     justify-content: flex-start;
+    margin-left: 0;
   }
 
   .admin-topbar-date {
-    order: 3;
     flex: 1 0 100%;
+    order: 5;
+    margin-top: calc(-1 * var(--space-2));
+  }
+
+  /* Datum och knappar på samma rad när båda ryms, annars datumet under. */
+  .admin-topbar-side:has(.admin-topbar-actions) .admin-topbar-date {
+    flex: none;
+    margin-top: 0;
+    margin-left: auto;
   }
 }
 
@@ -1444,14 +1662,6 @@ html.drawer-lock body {
 
   .admin-topbar-actions {
     order: 3;
-  }
-}
-
-/* Fråga Booqy flyter längst ner till höger: arbetsytan slutar ovanför den, så
-   att knappen aldrig ligger över sidans sista rad (telefonen har den under Mer). */
-@media (min-width: 601px) and (min-height: 501px), (min-width: 601px) and (pointer: fine) {
-  .admin-shell:has(.help-launcher) .admin-right {
-    padding-bottom: 64px;
   }
 }
 
@@ -1539,6 +1749,7 @@ html .help-chip:hover {
   }
   /* Sidans huvud: rubrik och huvudknapp på en rad. */
   .admin-right > .admin-topbar {
+    display: flex;
     flex-wrap: nowrap;
     align-items: center;
     padding: var(--space-3) var(--space-3) var(--space-3) var(--space-4);
@@ -1564,8 +1775,7 @@ html .help-chip:hover {
   /* Platsraden (standard) göms; en underrubrik sidan själv skickar (t.ex.
      "2 väntar på dig") och dagens datum står kvar, på egen rad. */
   .admin-right > .admin-topbar .admin-topbar-titles p:not(.admin-topbar-sub--keep),
-  .admin-right > .admin-topbar .palette-trigger,
-  .admin-right > .admin-topbar .topbar-tools {
+  .admin-right > .admin-topbar .admin-topbar-tools {
     display: none;
   }
   .admin-right > .admin-topbar .admin-topbar-titles p.admin-topbar-sub--keep {
@@ -1594,6 +1804,7 @@ html .help-chip:hover {
     max-width: none;
   }
   .admin-right > .admin-topbar .admin-topbar-actions {
+    margin: 0;
     flex: 0 1 auto;
     width: auto;
     min-width: 0;
@@ -1736,5 +1947,24 @@ html .help-chip:hover {
 @media (max-width: 600px) {
   :root .admin-topbar-titles h1 {
     font-size: 24px;
+  }
+}
+
+/* Minsta telefonen: hela knappnamnet före plustecknet ("Ny bokning", inte "Ny b..."). */
+@media (max-width: 360px) {
+  /* Knapparna får en egen rad när de inte ryms bredvid rubriken, i stället för avklippt text. */
+  .admin-right > .admin-topbar:has(.btn.primary.cta) {
+    flex-wrap: wrap;
+    row-gap: var(--space-2);
+  }
+  .admin-right > .admin-topbar:has(.btn.primary.cta) .admin-topbar-side {
+    max-width: 100%;
+  }
+  .admin-right > .admin-topbar .admin-topbar-actions > .btn.primary.cta {
+    padding-inline: 8px;
+    font-size: 14px;
+  }
+  .admin-right > .admin-topbar .admin-topbar-actions > .btn.primary.cta .cta-plane {
+    display: none;
   }
 }

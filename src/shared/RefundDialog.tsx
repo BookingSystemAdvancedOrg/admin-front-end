@@ -5,6 +5,7 @@ import { ErrorNote } from './ErrorNote'
 import { InfoTooltip } from './InfoTooltip'
 import { ApiError } from './api'
 import { errorText } from './errors'
+import { formatOre } from './money'
 import './refundDialog.css'
 
 export interface RefundInput {
@@ -16,11 +17,19 @@ export interface RefundInput {
 
 /** "1 250 kr", "150,50 kr" från öre. */
 export function refundKr(ore: number): string {
-  const kr = ore / 100
-  return `${kr.toLocaleString('sv-SE', {
-    minimumFractionDigits: Number.isInteger(kr) ? 0 : 2,
-    maximumFractionDigits: 2,
-  })} kr`
+  return formatOre(ore)
+}
+
+/** På ett kort eller köp vars återbetalning inte gick igenom hos betaltjänsten. */
+export function RefundFailedNote() {
+  return (
+    <span className="refund-failed">
+      <span>Återbetalning misslyckades</span>
+      <InfoTooltip label="Återbetalning misslyckades">
+        Pengarna gick inte tillbaka till gästen. Restaurangen behöver betala tillbaka på annat sätt, till exempel med Swish.
+      </InfoTooltip>
+    </span>
+  )
 }
 
 /** Kronor som gästen skrev ("150", "150,5", "1 250") till öre, eller null. */
@@ -220,7 +229,7 @@ export function RefundDialog({
         {note ? <p className="refund-note">{note}</p> : null}
 
         <div className="refund-summary">
-          <p aria-live="polite">{summary ?? 'Ange ett belopp.'}</p>
+          <p aria-live="polite">{summary ?? (amount !== null && amount > remaining ? `Ange ett belopp på högst ${refundKr(remaining)}.` : 'Ange ett belopp.')}</p>
           {!manual && (
             <InfoTooltip label="Stripes avgift">
               Stripe behåller sin avgift för kortbetalningen även när ni återbetalar. Gästen får tillbaka hela

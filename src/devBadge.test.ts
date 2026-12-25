@@ -51,7 +51,7 @@ describe('dev icons', () => {
   it('dev index.html points at the badged files', () => {
     const out = devIndexHtml(html)
     expect(out).toContain('href="/pwa/icon-180.dev1.png"')
-    expect(out).toContain('href="/app.dev1.webmanifest"')
+    expect(out).toContain('href="/app.dev2.webmanifest"')
     expect(out).toContain('href="/favicon-dev.v1.svg"')
     expect(out).toContain('href="/favicon-dev-dark.v1.svg"')
     expect(out).toMatch(/apple-mobile-web-app-title" content="[^"]+ Dev"/)
@@ -60,9 +60,11 @@ describe('dev icons', () => {
 
   it('badged files differ from the plain ones and keep their size', () => {
     const files = buildDevFiles({ publicDir: `${root}public`, assetsDir: `${root}src/assets`, devIconPath })
-    const manifest = JSON.parse(new TextDecoder().decode(files['app.dev1.webmanifest']))
+    const manifest = JSON.parse(new TextDecoder().decode(files['app.dev2.webmanifest']))
     expect(manifest.name).toMatch(/ Dev$/)
     expect(manifest.short_name).toBe(manifest.name)
+    // Appen letar efter sig själv, också när den installerades med det äldre manifestet.
+    expect(manifest.related_applications.map((a: { url: string }) => a.url)).toEqual(['/app.dev2.webmanifest', '/app.dev1.webmanifest'])
     for (const icon of manifest.icons) {
       const name = icon.src.slice(1)
       const plain = readFileSync(`${root}public/${name.replace('.dev1.', '.v1.')}`)

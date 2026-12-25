@@ -51,8 +51,11 @@ describe('PlanCard', () => {
     api.createCardSession.mockResolvedValue({ url: 'https://checkout.stripe.com/c/cs_1' })
     const user = userEvent.setup()
     render(<PlanCard tenant={{ planId: 'starter', role: 'owner_user', billing: noCard }} />)
+    expect(screen.queryByText(/Utan kort skickas fakturan/)).toBeNull()
+    await user.click(screen.getByRole('button', { name: /Betalning/ }))
     expect(screen.getByText(/Lägg till kort så dras månadsavgiften automatiskt. Utan kort skickas fakturan med 10 dagars betalningstid./))
       .toBeInTheDocument()
+    await user.keyboard('{Escape}')
     expect(screen.getByText('Inget kort sparat')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Lägg till kort' }))
     await waitFor(() => expect(assign).toHaveBeenCalledWith('https://checkout.stripe.com/c/cs_1'))
@@ -86,6 +89,51 @@ describe('PlanCard', () => {
     unmount()
     render(<PlanCard tenant={{ planId: 'starter', role: 'staff_user', billing: null }} />)
     expect(screen.queryByRole('button')).toBeNull()
+  })
+})
+
+describe('PlanCard pris och fakturor', () => {
+  const entitlements = { maxLocations: 1, features: { reservations: true, ordering: true, catering: false } }
+  const paidCard = { ...noCard, priceSek: 4695 }
+
+  it('shows the monthly price from the API, what is included and no Byt plan', async () => {
+    render(<PlanCard tenant={{ planId: 'plus', role: 'owner_user', billing: paidCard, entitlements }} />)
+    expect(screen.getByText(/4\s695 kr\/mån/)).toBeInTheDocument()
+    expect(screen.getByText('exkl. moms')).toBeInTheDocument()
+    expect(screen.getByText('Bokningar')).toBeInTheDocument()
+    expect(screen.queryByText('Catering')).toBeNull()
+    expect(screen.queryByText(/Byt plan/)).toBeNull()
+    expect(screen.getByRole('button', { name: 'Lägg till kort' })).toBeInTheDocument()
+    expect(await screen.findByText('Inga obetalda fakturor.')).toBeInTheDocument()
+  })
+
+  it('free without a customer: no price, no Betalning, no Fakturor', () => {
+    render(<PlanCard tenant={{ planId: 'free', role: 'owner_user', billing: { ...paidCard, customer: false } }} />)
+    expect(screen.queryByText(/kr\/mån/)).toBeNull()
+    expect(screen.queryByText('Betalning')).toBeNull()
+    expect(screen.queryByText('Fakturor')).toBeNull()
+    expect(screen.queryByRole('button')).toBeNull()
+    expect(api.getBooqyBilling).not.toHaveBeenCalled()
+  })
+
+  it('free with a customer: Betalning and Fakturor, no price and no push for a card', async () => {
+    render(<PlanCard tenant={{ planId: 'free', role: 'owner_user', billing: paidCard }} />)
+    expect(screen.queryByText(/kr\/mån/)).toBeNull()
+    expect(screen.getByText('Betalning')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Lägg till kort' })).not.toHaveClass('primary')
+    expect(await screen.findByText('Fakturor')).toBeInTheDocument()
+  })
+
+  it('lists the paid invoices with Kvitto, at most 12', async () => {
+    const paid = Array.from({ length: 13 }, (_, i) => ({ number: `B-${i}`, amountSek: 100, date: '2026-10-01', url: `https://invoice.stripe.com/p/${i}` }))
+    api.getBooqyBilling.mockResolvedValue({ billing: paidCard, invoices: [], paid })
+    render(<PlanCard tenant={{ planId: 'plus', role: 'owner_user', billing: paidCard }} />)
+    expect(await screen.findAllByRole('link', { name: 'Kvitto' })).toHaveLength(12)
+  })
+
+  it('staff see no price', () => {
+    render(<PlanCard tenant={{ planId: 'plus', role: 'staff_user', billing: paidCard }} />)
+    expect(screen.queryByText(/kr\/mån/)).toBeNull()
   })
 })
 

@@ -722,16 +722,17 @@
 /* Nästa: signera: the page jumps to the steps card and it glows once (a
    wash, no ring: the app has no edges), so the eye lands on Signera med BankID. */
 .offer-steps-card:focus { outline: none; }
-.offer-steps-card.is-landed { background-color: var(--wash-strong); }
+.offer-steps-card.is-landed { background-color: color-mix(in srgb, var(--accent) 12%, var(--bq-surface)); }
+.offer-editor:focus { outline: none; }
 @media (prefers-reduced-motion: no-preference) {
   .offer-steps-card.is-landed {
-    background-color: transparent;
+    background-color: var(--bq-surface);
     animation: offer-steps-landed 2400ms var(--e-out, ease-out) 1;
   }
 }
 @keyframes offer-steps-landed {
-  0%, 35% { background-color: var(--wash-strong); }
-  100% { background-color: transparent; }
+  0%, 35% { background-color: color-mix(in srgb, var(--accent) 12%, var(--bq-surface)); }
+  100% { background-color: var(--bq-surface); }
 }
 
 /* Fyra steg (kunden signerar först): på en bred skärm fyra i rad. */
@@ -914,4 +915,352 @@
 .reason-dialog .btn[data-danger='true']:not(:disabled) {
   background: var(--danger);
   color: var(--on-accent);
+}
+
+/* Sista dagen att svara: under ett dygn kvar. */
+.catering-soon,
+.catering-soon dt,
+.catering-soon dd {
+  color: var(--warning-ink);
+}
+
+.catering-facts > .catering-soon dt svg {
+  color: var(--warning-ink);
+}
+
+/* Skickad offert: kundens förfrågan hopfälld under, och redigeraren stängd. */
+.catering-original {
+  margin-top: 8px;
+}
+
+.catering-original.ds-acc--line > .ds-acc-head {
+  min-height: 44px;
+  padding-inline: 0;
+}
+
+/* Ett fel under ett fält flyttar inte fälten bredvid. */
+.offer-table tbody td {
+  vertical-align: top;
+}
+
+.offer-table tbody td.offer-sum {
+  padding-top: 22px;
+}
+
+.offer-table tbody td.offer-remove {
+  padding-top: 17px;
+}
+
+/* En lång knapptext bryts i stället för att sticka ut ur kortet (320 px). */
+.offer-add-row .link-action {
+  white-space: normal;
+  text-align: left;
+}
+
+@container (max-width: 899px) {
+  .data-table.offer-table tbody tr {
+    align-items: flex-start;
+  }
+}
+
+.offer-closed {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 24px;
+}
+
+.offer-closed .btn,
+.offer-closed .link-action,
+.offer-bar .btn,
+.offer-bar .link-action {
+  min-height: 44px;
+}
+
+.offer-closed .link-action,
+.offer-bar .link-action {
+  display: inline-flex;
+  align-items: center;
+}
+
+.offer-table .field-error,
+.catering-date .field-error {
+  margin-top: 4px;
+}
+
+@media (max-width: 600px) {
+  /* Signerad: det avtalade först. */
+  .catering-request .settings-row > .catering-agreed--signed {
+    order: -1;
+  }
+
+  /* Rad 1 status och Ångra, rad 2 Spara utkast och den fyllda knappen. */
+  .offer-bar.save-bar {
+    gap: 8px;
+  }
+
+  .offer-bar.save-bar .save-bar-status {
+    flex: 1 1 0;
+  }
+
+  .offer-bar.save-bar .offer-bar-undo {
+    flex: none;
+    margin-left: auto;
+    border: 0;
+    background: none;
+    box-shadow: none;
+    text-decoration: underline;
+  }
+
+  .offer-bar-long {
+    display: none;
+  }
+
+  /* Radbrytning före knappraden. */
+  .offer-bar.save-bar--dirty::after {
+    content: '';
+    order: 1;
+    flex-basis: 100%;
+    margin-top: -8px;
+  }
+
+  .offer-bar.save-bar .offer-bar-draft {
+    order: 2;
+    flex: 0 1 auto;
+  }
+
+  .offer-bar.save-bar .offer-bar-send {
+    order: 3;
+    flex: 1 1 140px;
+    white-space: normal;
+  }
+
+  .offer-bar-decline {
+    flex-basis: 100%;
+    justify-content: center;
+  }
+}
+
+/* Det ni signerar: ett vitt, avrivet kvitto, mörk text i båda teman. */
+.sign-receipt {
+  display: grid;
+  gap: 6px;
+  max-width: 420px;
+  margin: 16px 0 0;
+  padding: 16px 18px 22px;
+  background: #fff;
+  color: #2a1d16;
+  -webkit-mask: conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) 50% / 14px 100%;
+  mask: conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) 50% / 14px 100%;
+}
+
+.sign-receipt > div {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+}
+
+.sign-receipt dt {
+  color: #6b5a50;
+}
+
+.sign-receipt dd {
+  margin: 0;
+  text-align: right;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.sign-receipt > .sign-receipt-total {
+  border-top: 1px dashed #c9bdb4;
+  padding-top: 10px;
+  flex-wrap: wrap;
+}
+
+.sign-receipt-total dt {
+  color: #2a1d16;
+  font-weight: 600;
+}
+
+.sign-receipt-total dd {
+  margin-left: auto;
+  font: 700 22px/1.2 var(--font);
+  white-space: nowrap;
+}
+
+.offer-steps-actions.offer-steps-sign {
+  flex-direction: column;
+  flex-wrap: nowrap;
+  margin-top: 16px;
+}
+
+.offer-steps-sign > * {
+  flex: none;
+}
+
+@container (max-width: 560px) {
+  .offer-steps-actions.offer-steps-sign {
+    align-items: stretch;
+  }
+
+  .offer-steps-actions.offer-steps-sign > * {
+    flex: none;
+  }
+}
+
+.offer-steps-compact {
+  display: none;
+}
+
+/* 320 px: Spara utkast och den fyllda knappen under varandra, lika breda. */
+@media (max-width: 359px) {
+  .offer-bar.save-bar .offer-bar-draft {
+    flex-basis: 100%;
+  }
+}
+
+@media (max-width: 600px) {
+  .offer-steps-compact {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin: 8px 0 0;
+    font-weight: 600;
+  }
+
+  .offer-steps-dots {
+    display: inline-flex;
+    gap: 6px;
+  }
+
+  .offer-steps-dots i {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: color-mix(in srgb, var(--ink) 28%, transparent);
+  }
+
+  .offer-steps-dots i.is-on {
+    background: var(--accent);
+  }
+
+  /* Hela listan finns kvar för skärmläsare. */
+  .offer-steps-compact ~ .offer-steps {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+
+/* Sista dag att göra något, under statusen. */
+.catering-deadline {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+  font: 500 13px/1.3 var(--font);
+  color: var(--muted);
+}
+
+.catering-deadline--soon {
+  color: var(--warning-ink);
+  font-weight: 600;
+}
+
+/* Telefon: tre rader per förfrågan och en pil, så tre får plats i bild. */
+@media (max-width: 600px) {
+  .catering-list .catering-list-table tr.catering-row {
+    display: grid !important;
+    grid-template-columns: minmax(0, 1fr) auto 20px;
+    grid-template-areas: 'who amount open' 'when when open' 'state state open';
+    align-items: center;
+    gap: 3px 10px;
+    padding: 12px;
+  }
+
+  .catering-list .catering-list-table tr.catering-row > td.catering-who {
+    grid-area: who;
+    font-size: 16px;
+    font-weight: 600;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .catering-list .catering-list-table tr.catering-row > td.catering-amount {
+    grid-area: amount;
+    font-weight: 600;
+  }
+
+  .catering-list .catering-list-table tr.catering-row > td::before,
+  .catering-list .catering-list-table tr.catering-row > td.catering-guests {
+    display: none;
+  }
+
+  .catering-list .catering-list-table tr.catering-row > td.catering-when {
+    grid-area: when;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 6px;
+    font-size: 14px;
+    font-weight: 400;
+  }
+
+  .catering-list .catering-when > div {
+    font-size: 14px;
+  }
+
+  .catering-list .catering-list-table tr.catering-row > td.catering-state {
+    grid-area: state;
+    justify-content: flex-start;
+    text-align: left;
+    font-size: 13px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 2px 8px;
+  }
+
+  .catering-list .catering-deadline {
+    margin-top: 0;
+  }
+
+  .catering-list .catering-list-table tr.catering-row > td.catering-open {
+    grid-area: open;
+    align-self: stretch;
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    width: 20px;
+  }
+
+  .catering-list .catering-list-table .catering-open-link {
+    justify-content: flex-end;
+    min-width: 44px;
+    margin-left: -24px;
+    padding: 0;
+    background: none;
+    color: var(--ink);
+  }
+
+  .catering-open-text {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .catering-open-arrow {
+    width: 20px;
+    height: 20px;
+  }
+
+  .catering-stats .stat-tile {
+    padding-block: 10px;
+  }
 }

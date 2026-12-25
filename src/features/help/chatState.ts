@@ -3,6 +3,7 @@ import { useSyncExternalStore } from 'react'
 /** Öppna assistenten utifrån (kommandopaletten, Kom igång) och veta om den är på. */
 
 export const OPEN_EVENT = 'booqy:help-chat'
+export const CLOSE_EVENT = 'booqy:help-chat-close'
 let enabledNow = false
 const listeners = new Set<() => void>()
 
@@ -13,8 +14,19 @@ const listeners = new Set<() => void>()
  */
 export type HelpContext = { key: string; label: string; questions: string[] }
 
-export function openHelpChat(context?: HelpContext) {
-  window.dispatchEvent(new CustomEvent<HelpContext | undefined>(OPEN_EVENT, { detail: context }))
+/** En sträng i stället för sammanhang läggs som frågan i rutan, färdig att skicka. */
+export function openHelpChat(context?: HelpContext | string) {
+  window.dispatchEvent(new CustomEvent<HelpContext | string | undefined>(OPEN_EVENT, { detail: context }))
+}
+
+/** Öppna och ställ frågan direkt (fältet på Hjälp). Tom fråga öppnar bara. */
+export function askHelpChat(question: string) {
+  window.dispatchEvent(new CustomEvent<{ ask: string }>(OPEN_EVENT, { detail: { ask: question } }))
+}
+
+/** Något annat öppnar en sida (larmrutan): helskärmen på telefonen får inte ligga kvar över den. */
+export function closeHelpChat() {
+  window.dispatchEvent(new Event(CLOSE_EVENT))
 }
 
 /** Är assistenten på för restaurangen just nu? (paletten visar då åtgärden) */

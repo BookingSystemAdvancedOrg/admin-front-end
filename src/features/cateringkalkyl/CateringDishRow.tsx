@@ -76,9 +76,7 @@ export function CateringDishRow({
               onClick={() => onToggle(dish)}
             />
           )}
-          <span className={`status-badge ${dish.active ? 'reserved' : 'cancelled-free'}`}>
-            {dish.active ? 'Aktiv' : 'Inaktiv'}
-          </span>
+          <span className="switch-word">{dish.active ? 'Aktiv' : 'Inaktiv'}</span>
         </span>
       </td>
       {canEdit && (

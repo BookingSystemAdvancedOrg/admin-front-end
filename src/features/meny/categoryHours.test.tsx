@@ -137,6 +137,7 @@ describe('dish following its category', () => {
     const onSave = vi.fn().mockResolvedValue(undefined)
     const user = userEvent.setup()
     render(<DishModal title="Redigera rätt" initial={DISH} timeZone={ZONE} categories={CATS} onSave={onSave} onCancel={vi.fn()} />)
+    await user.click(screen.getByRole('button', { name: /^Tider/ }))
     expect(screen.getByRole('radio', { name: 'Som kategorin mån-fre 11-14' })).toBeChecked()
     expect(screen.queryByRole('radio', { name: 'Alltid' })).toBeNull()
     await user.type(screen.getByLabelText('Namn'), ' ny')

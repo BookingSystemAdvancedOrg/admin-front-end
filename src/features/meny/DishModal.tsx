@@ -1,5 +1,10 @@
 import { errorText, focusErrorField } from '../../shared/errors'
 import { useEffect, useRef, useState } from 'react'
+import type { FormEvent, ReactNode } from 'react'
+import { flushSync } from 'react-dom'
+import { useFormCheck } from '../../shared/useFormCheck'
+import { formatDayTime } from '../../shared/dates'
+import { Icon } from '../../shared/Icon'
 import { ALLERGENS, ALLERGEN_LABEL, categoryName } from './data'
 import type { Allergen, Dish, DishCategory, DishComponent, MenuCategoryEntry, OptionGroup } from './data'
 import { getRouting, NO_TICKET } from '../bestallningar/printApi'
@@ -82,6 +87,28 @@ function scheduleValue(
   if (!input) return null
   if (input === initialInput) return stored
   return zonedInputToUtc(input, timeZone) ?? undefined
+}
+
+type RowKey = 'tillval' | 'tider' | 'bong' | 'ingar'
+
+/** En stängd rad med sitt värde; innehållet ritas när den öppnas. */
+function Row({ label, value, open, onToggle, children }: {
+  label: string
+  value: string
+  open: boolean
+  onToggle: () => void
+  children: ReactNode
+}) {
+  return (
+    <div className="meny-row">
+      <button type="button" className="meny-row-head" aria-expanded={open} onClick={onToggle}>
+        <span className="meny-row-label">{label}</span>
+        <span className="meny-row-value">{value}</span>
+        <Icon name="chevron-down" size={16} />
+      </button>
+      {open && <div className="meny-row-body">{children}</div>}
+    </div>
+  )
 }
 
 /**
@@ -238,7 +265,6 @@ export function DishModal({
   const inactiveUntil = active ? null : keepPause ? storedPause : pauseResult.until
   const pauseOk = active || keepPause || (pauseResult.until !== undefined && !pauseResult.error)
   const scheduleValid = availableFrom !== undefined && availableUntil !== undefined && !orderError
-  const valid = !nameError && !priceError && !optionsResult.error && scheduleValid && pauseOk && servingValid
   // Ändrat på annat håll sedan dialogen öppnades (bara fält som skiljer sig från formuläret).
   const drift = initial ? serverChanges(initial, latest, ['name', 'description', 'price', 'category', 'active']) : {}
   const driftName = drift.name !== undefined && drift.name !== name.trim() ? drift.name : undefined
@@ -248,7 +274,7 @@ export function DishModal({
   const driftActive = drift.active !== undefined && drift.active !== active ? drift.active : undefined
 
   async function save() {
-    if (busy || !dirty || !valid || availableFrom === undefined || availableUntil === undefined || !optionsResult.groups || inactiveUntil === undefined) return
+    if (busy || (initial && !dirty) || availableFrom === undefined || availableUntil === undefined || !optionsResult.groups || inactiveUntil === undefined) return
     setError(null)
     setBusy(true)
     try {
@@ -275,6 +301,10 @@ export function DishModal({
       })
     } catch (err) {
       setError(errorText(err, 'Rätten sparades inte.'))
+      // Fältet kan ligga i en stängd rad: öppna den först.
+      const field = String((err as { field?: unknown } | null)?.field ?? '')
+      const hidden = /^(serving|available)/.test(field) ? 'tider' : field.startsWith('options') ? 'tillval' : null
+      if (hidden) flushSync(() => setOpened((o) => ({ ...o, [hidden]: true })))
       focusErrorField(err, {
         name: 'dish-name', description: 'dish-description', category: 'dish-category', price: 'dish-price', serving: 'dish-serving',
         availableFrom: 'dish-available-from', availableUntil: 'dish-available-until',
@@ -284,23 +314,95 @@ export function DishModal({
     }
   }
 
+  const check = useFormCheck({
+    name: { name: 'namnet', value: '', required: false, fault: nameError },
+    price: { name: 'priset', value: '', required: false, fault: price.trim() ? priceError : 'Skriv ett pris.' },
+    options: { name: 'tillvalen', value: '', required: false, fault: optionsResult.error },
+    times: { name: 'tiderna', value: '', required: false, fault: scheduleValid && servingValid ? null : 'Tiderna är inte klara.' },
+    pause: { name: 'pausen', value: '', required: false, fault: pauseOk ? null : pauseResult.error ?? 'Välj datum och tid.' },
+  })
+  const priceShown = price.trim() ? priceError : check.errors.price
+
+  // Raderna: stängda tills någon öppnar dem, eller något i dem behöver ses.
+  const rowDrift = initial
+    ? serverChanges(initial, latest, ['options', 'serving', 'availableFrom', 'availableUntil', 'station', 'components', 'alcohol'])
+    : {}
+  const passed = Boolean(initial?.availableUntil && Date.parse(initial.availableUntil) <= openedAt)
+  const [opened, setOpened] = useState<Partial<Record<RowKey, boolean>>>({})
+  const rowOpen: Record<RowKey, boolean> = {
+    tillval: opened.tillval ?? rowDrift.options !== undefined,
+    tider: opened.tider ?? (passed || rowDrift.serving !== undefined || rowDrift.availableFrom !== undefined || rowDrift.availableUntil !== undefined),
+    bong: opened.bong ?? rowDrift.station !== undefined,
+    ingar: opened.ingar ?? rowDrift.components !== undefined,
+  }
+  const toggleRow = (key: RowKey) => setOpened((o) => ({ ...o, [key]: !rowOpen[key] }))
+
+  const stationName = (id: string) => {
+    if (!id) return `Som ${categoryName(categories, category).toLowerCase()}`
+    if (id === NO_TICKET) return 'Ingen bong'
+    const found = stations.find((s) => s.stationId === id)
+    return found ? stationLabel(found) : id
+  }
+  const rowValue: Record<RowKey, string> = {
+    tillval: optionDrafts.map((g) => g.name.trim()).filter(Boolean).join(', ') || 'Inga',
+    tider: [
+      servingMode === 'chosen' ? servingLabel(serving) || 'Valda tider' : categoryHours ? 'Som kategorin' : 'Alltid',
+      fromShown && fromInput && `från ${formatDayTime(fromInput)}`,
+      untilMode === 'date' && untilInput && `till ${formatDayTime(untilInput)}`,
+    ].filter(Boolean).join(', '),
+    bong: stationName(station),
+    ingar: parts.map((p) => p.name.trim()).filter(Boolean).join(', ') || 'Nej',
+  }
+
+  const form = check.form(() => void save())
+  function submit(e: FormEvent) {
+    // Alla rader med fel öppnas, så att felen syns och det första får fokus.
+    setOpened((o) => ({
+      ...o,
+      ...(optionsResult.error ? { tillval: true } : {}),
+      ...(scheduleValid && servingValid ? {} : { tider: true }),
+    }))
+    form.onSubmit(e)
+  }
+
+  const activeSwitch = (
+    <div className="toggle-row meny-active">
+      <span className="toggle-row-label">
+        Aktiv
+      </span>
+      <button
+        type="button"
+        role="switch"
+        aria-checked={active}
+        aria-label="Aktiv"
+        className="switch"
+        onClick={() => setActive((a) => !a)}
+      />
+    </div>
+  )
+  const pauseBlock = (
+    <>
+      {driftActive !== undefined && (
+        <ChangedNote value={driftActive ? 'aktiv' : 'pausad'} onUse={() => setActive(driftActive)} />
+      )}
+      {!active && (
+        <PauseOptions value={pauseChoice} onChange={setPauseChoice} now={new Date()} timeZone={timeZone} disabled={busy} />
+      )}
+    </>
+  )
+
   return (
     <>
     <ModalOverlay
       onPointerDown={(e) => e.target === e.currentTarget && closeRef.current()}
     >
       <div ref={dialogRef} className="modal meny-dish-modal" role="dialog" aria-modal="true" aria-label={title}>
-        <h2>{title}</h2>
-
-        <DishImageField
-          canUpload={canUploadImage}
-          name={name}
-          initialImage={initial?.image ?? null}
-          hadStoredKey={Boolean(initial?.imageKey)}
-          value={image}
-          onChange={setImage}
-          onLightboxChange={setZoomed}
-        />
+        <form className="meny-dish-form" ref={form.ref} noValidate onSubmit={submit}>
+        <div className="meny-dish-head">
+          <h2>{title}</h2>
+          {initial && activeSwitch}
+        </div>
+        {initial && pauseBlock}
 
         <div className="form-field">
           <label htmlFor="dish-name">Namn</label>
@@ -309,24 +411,29 @@ export function DishModal({
             value={name}
             placeholder="t.ex. Smörstekt Torskrygg"
             onChange={(e) => setName(e.target.value)}
+            {...check.field('name')}
           />
+          {check.errors.name && <p {...check.message('name')}>{check.errors.name}</p>}
           {driftName !== undefined && <ChangedNote value={driftName} onUse={() => setName(driftName)} />}
         </div>
 
-        <div className="form-field">
-          <label htmlFor="dish-description">Beskrivning (frivilligt)</label>
-          <input
-            id="dish-description"
-            value={description}
-            placeholder="t.ex. Serveras med brynt smör och pepparrot"
-            onChange={(e) => setDescription(e.target.value)}
-          />
-          {driftDescription !== undefined && (
-            <ChangedNote value={driftDescription} onUse={() => setDescription(driftDescription)} />
-          )}
-        </div>
-
-        <div className="form-grid">
+        <div className="meny-pair">
+          <div className="form-field">
+            <label htmlFor="dish-price">Pris (kr)</label>
+            <input
+              id="dish-price"
+              inputMode="decimal"
+              placeholder="t.ex. 195"
+              value={price}
+              onChange={(e) => setPrice(e.target.value)}
+              aria-invalid={priceShown ? true : undefined}
+              aria-describedby={priceShown ? 'dish-price-error' : undefined}
+            />
+            {priceShown && <p id="dish-price-error" className="field-error">{priceShown}</p>}
+            {driftPrice !== undefined && (
+              <ChangedNote value={`${driftPrice.toLocaleString('sv-SE')} kr`} onUse={() => setPrice(String(driftPrice))} />
+            )}
+          </div>
           <div className="form-field">
             <label htmlFor="dish-category">Kategori</label>
             <Select
@@ -347,24 +454,6 @@ export function DishModal({
               <ChangedNote value={categoryName(categories, driftCategory)} onUse={() => setCategory(driftCategory)} />
             )}
           </div>
-          <div className="form-field">
-            <label htmlFor="dish-price">Pris (kr)</label>
-            <input
-              id="dish-price"
-              inputMode="decimal"
-              placeholder="t.ex. 195"
-              value={price}
-              onChange={(e) => setPrice(e.target.value)}
-              aria-invalid={price.trim() !== '' && priceError ? true : undefined}
-              aria-describedby={price.trim() !== '' && priceError ? 'dish-price-error' : undefined}
-            />
-            {price.trim() !== '' && priceError && (
-              <p id="dish-price-error" className="form-error">{priceError}</p>
-            )}
-            {driftPrice !== undefined && (
-              <ChangedNote value={`${driftPrice.toLocaleString('sv-SE')} kr`} onUse={() => setPrice(String(driftPrice))} />
-            )}
-          </div>
         </div>
         {/* Booqy-support: kostnad och marginal på rätten är pengar, inget fält. */}
         {locationId && initial && !support && (
@@ -373,6 +462,19 @@ export function DishModal({
             props={{ locationId, menuItemId: initial.id, priceSek: parsedPrice, alcohol }}
           />
         )}
+
+        <div className="form-field">
+          <label htmlFor="dish-description">Beskrivning (frivilligt)</label>
+          <input
+            id="dish-description"
+            value={description}
+            placeholder="t.ex. Serveras med brynt smör och pepparrot"
+            onChange={(e) => setDescription(e.target.value)}
+          />
+          {driftDescription !== undefined && (
+            <ChangedNote value={driftDescription} onUse={() => setDescription(driftDescription)} />
+          )}
+        </div>
 
         <fieldset className="dish-allergens">
           <legend>Allergener</legend>
@@ -392,31 +494,38 @@ export function DishModal({
           </div>
         </fieldset>
 
-        <OptionsEditor value={optionDrafts} onChange={setOptionDrafts} />
-        {optionDrafts.length > 0 && optionsResult.error && (
-          <p className="form-error">{optionsResult.error}</p>
-        )}
+        <DishImageField
+          canUpload={canUploadImage}
+          name={name}
+          initialImage={initial?.image ?? null}
+          hadStoredKey={Boolean(initial?.imageKey)}
+          value={image}
+          onChange={setImage}
+          onLightboxChange={setZoomed}
+        />
 
-        <div className="toggle-row">
-          <span className="toggle-row-label">
-            Aktiv
-          </span>
-          <button
-            type="button"
-            role="switch"
-            aria-checked={active}
-            aria-label="Aktiv"
-            className="switch"
-            onClick={() => setActive((a) => !a)}
-          />
-        </div>
-        {driftActive !== undefined && (
-          <ChangedNote value={driftActive ? 'aktiv' : 'pausad'} onUse={() => setActive(driftActive)} />
-        )}
-        {!active && (
-          <PauseOptions value={pauseChoice} onChange={setPauseChoice} now={new Date()} timeZone={timeZone} disabled={busy} />
-        )}
+        <div className="meny-rows">
+          <Row label="Tillval" value={rowValue.tillval} open={rowOpen.tillval} onToggle={() => toggleRow('tillval')}>
+            {rowDrift.options !== undefined && JSON.stringify(rowDrift.options) !== JSON.stringify(optionsResult.groups) && (
+              <ChangedNote value={rowDrift.options.map((g) => g.name).join(', ')} onUse={() => setOptionDrafts(toDraft(rowDrift.options))} />
+            )}
+            <OptionsEditor value={optionDrafts} onChange={setOptionDrafts} />
+            {check.errors.options && <p {...check.message('options')} role="alert">{check.errors.options}</p>}
+          </Row>
 
+          <Row label="Tider" value={rowValue.tider} open={rowOpen.tider} onToggle={() => toggleRow('tider')}>
+            {rowDrift.serving !== undefined && JSON.stringify(normalizeServing(rowDrift.serving)) !== JSON.stringify(serving) && (
+              <ChangedNote value={servingLabel(rowDrift.serving) || 'alltid'}
+                onUse={() => { setServingMode(rowDrift.serving?.length ? 'chosen' : 'always'); setPeriods(toPeriodDrafts(rowDrift.serving)) }} />
+            )}
+            {rowDrift.availableFrom !== undefined && utcToZonedInput(rowDrift.availableFrom, timeZone) !== fromInput && (
+              <ChangedNote value={rowDrift.availableFrom ? `från ${formatDayTime(utcToZonedInput(rowDrift.availableFrom, timeZone))}` : 'inget startdatum'}
+                onUse={() => { const v = utcToZonedInput(rowDrift.availableFrom ?? null, timeZone); setFromInput(v); setFromShown(Boolean(v)) }} />
+            )}
+            {rowDrift.availableUntil !== undefined && utcToZonedInput(rowDrift.availableUntil, timeZone) !== (untilMode === 'date' ? untilInput : '') && (
+              <ChangedNote value={rowDrift.availableUntil ? `till ${formatDayTime(utcToZonedInput(rowDrift.availableUntil, timeZone))}` : 'tills vidare'}
+                onUse={() => { const v = utcToZonedInput(rowDrift.availableUntil ?? null, timeZone); setUntilInput(v); setUntilMode(v ? 'date' : 'forever') }} />
+            )}
         <ServingSection
           alwaysLabel={categoryHours ? <>Som kategorin <span className="dish-chip-sub">{servingLabel(categoryHours)}</span></> : undefined}
           info={categoryHours ? 'Rätten följer kategorins tider. Valda dagar och tider gäller i stället för kategorins. Utanför tiderna går rätten inte att beställa.' : undefined}
@@ -481,25 +590,15 @@ export function DishModal({
           )}
           {scheduleWarning && <p className="dish-schedule-warning">{scheduleWarning}</p>}
         </fieldset>
+          </Row>
 
-        <div className="toggle-row">
-          <span className="toggle-row-label">
-            Innehåller alkohol
-            <InfoTooltip label="Alkohol">25 % moms. Kan inte beställas online.</InfoTooltip>
-          </span>
-          <button
-            type="button"
-            role="switch"
-            aria-checked={alcohol}
-            aria-label="Innehåller alkohol"
-            className="switch"
-            onClick={() => setAlcohol((a) => !a)}
-          />
-        </div>
-
+          <Row label="Bong" value={rowValue.bong} open={rowOpen.bong} onToggle={() => toggleRow('bong')}>
+            {rowDrift.station !== undefined && (rowDrift.station ?? '') !== station && (
+              <ChangedNote value={stationName(rowDrift.station ?? '')} onUse={() => setStation(rowDrift.station ?? '')} />
+            )}
         <fieldset className="dish-ticket">
           <legend>
-            Bong
+            <span className="meny-legend-text">Bong</span>
             <InfoTooltip label="Bong">
               Skickas till: vilken skrivare bongen hamnar på. Mat går till Kök, dryck till Dryck. En meny eller combo delas upp: varje del får sin egen bong, till exempel burgare till Kök och drycken till Dryck.
             </InfoTooltip>
@@ -521,6 +620,14 @@ export function DishModal({
               })()}
             </div>
           ) : null}
+        </fieldset>
+          </Row>
+
+          <Row label="Ingår i menyn" value={rowValue.ingar} open={rowOpen.ingar} onToggle={() => toggleRow('ingar')}>
+            {rowDrift.components !== undefined && JSON.stringify(rowDrift.components) !== JSON.stringify(parts) && (
+              <ChangedNote value={(rowDrift.components ?? []).map((p) => p.name).join(', ')} onUse={() => setParts(rowDrift.components ?? [])} />
+            )}
+            <div className="dish-ticket">
           {parts.map((part, i) => (
             <div key={i} className="dish-part">
               <div className="form-field">
@@ -551,7 +658,29 @@ export function DishModal({
               {parts.length ? 'Lägg till del' : 'Dela upp som meny/combo'}
             </button>
           )}
-        </fieldset>
+            </div>
+          </Row>
+        </div>
+
+        <div className="toggle-row">
+          <span className="toggle-row-label">
+            Innehåller alkohol
+            <InfoTooltip label="Alkohol">25 % moms. Kan inte beställas online.</InfoTooltip>
+          </span>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={alcohol}
+            aria-label="Innehåller alkohol"
+            className="switch"
+            onClick={() => setAlcohol((a) => !a)}
+          />
+        </div>
+        {rowDrift.alcohol !== undefined && rowDrift.alcohol !== alcohol && (
+          <ChangedNote value={rowDrift.alcohol ? 'innehåller alkohol' : 'utan alkohol'} onUse={() => setAlcohol(Boolean(rowDrift.alcohol))} />
+        )}
+        {!initial && activeSwitch}
+        {!initial && pauseBlock}
 
         {error && (
           <div className="dish-save-error">
@@ -560,18 +689,14 @@ export function DishModal({
         )}
 
         <div className="modal-actions modal-actions--pinned">
-          <button type="button" className="btn outline square" onClick={onCancel}>
+          <button type="button" className="btn outline square" onClick={() => closeRef.current()}>
             Avbryt
           </button>
-          <button
-            type="button"
-            className="btn primary square"
-            disabled={!dirty || !valid || busy}
-            onClick={save}
-          >
+          <button type="submit" className="btn primary square" disabled={busy || (initial !== null && !dirty)}>
             {busy ? 'Sparar…' : error ? 'Spara igen' : initial ? 'Spara ändringar' : 'Lägg till rätt'}
           </button>
         </div>
+        </form>
       </div>
     </ModalOverlay>
     {confirmEl}

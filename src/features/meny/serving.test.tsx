@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react'
+import { render, screen, within, fireEvent } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { DishModal } from './DishModal'
@@ -114,6 +114,7 @@ describe('DishModal Serveringstider', () => {
       <DishModal title="Redigera rätt" initial={initial} timeZone={ZONE}
         categories={[{ categoryId: 'mains', name: 'Varmrätter' }]} onSave={onSave} onCancel={vi.fn()} />,
     )
+    fireEvent.click(screen.getByRole('button', { name: /^Tider/ }))
     return onSave
   }
   const save = () => screen.getByRole('button', { name: 'Spara ändringar' })
@@ -138,21 +139,22 @@ describe('DishModal Serveringstider', () => {
     expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ serving: [LUNCH, DINNER], availableUntil: null }))
   })
 
-  it('shows what is wrong next to the field and keeps Save off', async () => {
+  it('shows what is wrong next to the field and saves nothing', async () => {
     const user = userEvent.setup()
-    open({ ...DISH, serving: [LUNCH] })
+    const onSave = open({ ...DISH, serving: [LUNCH] })
     const to = screen.getByLabelText('Till')
     await user.clear(to)
     await user.type(to, '1100')
     expect(screen.getByText('Start och slut kan inte vara samma tid.')).toBeInTheDocument()
-    expect(save()).toBeDisabled()
+    await user.click(save())
+    expect(onSave).not.toHaveBeenCalled()
     await user.clear(to)
     await user.type(to, '0100')
     expect(screen.getByLabelText('Till (nästa dag)')).toBeInTheDocument()
-    expect(save()).toBeEnabled()
     for (const day of ['Mån', 'Tis', 'Ons', 'Tor', 'Fre']) await user.click(screen.getByRole('button', { name: day }))
     expect(screen.getByText('Välj minst en dag.')).toBeInTheDocument()
-    expect(save()).toBeDisabled()
+    await user.click(save())
+    expect(onSave).not.toHaveBeenCalled()
   })
 
   it('allows at most six periods, and Alltid clears them', async () => {
@@ -181,7 +183,8 @@ describe('DishModal Serveringstider', () => {
     const onSave = open()
     await user.click(radio('Gäller', 'Till datum'))
     expect(screen.getByText('Välj datum och tid.')).toBeInTheDocument()
-    expect(save()).toBeDisabled()
+    await user.click(save())
+    expect(onSave).not.toHaveBeenCalled()
     await user.type(screen.getByLabelText('Visas till'), '01032030')
     await user.type(screen.getByLabelText('Visas till, tid'), '1400')
     await user.click(save())

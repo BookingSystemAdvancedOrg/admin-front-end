@@ -856,6 +856,18 @@ describe('time rules in the forms', () => {
     expect(screen.getByRole('button', { name: /^Bord 4, 4 pl, ledigt/ })).toBeInTheDocument()
   })
 
+  it('after midnight the guest from last evening gets the tables that are free now, under today', async () => {
+    const user = userEvent.setup()
+    getAvailability.mockImplementation((_l: string, day: string, o: { walkIn: unknown }) =>
+      day === '2026-10-13' && o.walkIn === true
+        ? Promise.resolve(avail([{ startTime: '00:20', endTime: '02:00', layoutVersion: 1, tables: [{ tableId: '5', seats: 4 }] }]))
+        : Promise.reject(new ApiError(400, 'date must not be in the past')))
+    const late = booking({ status: 'arrived', seats: 4, date: TODAY, startTime: '23:00', endTime: '01:00' })
+    render(<ReservationModal today="2026-10-13" reservation={late} isOwner={false} onChanged={() => {}} onClose={() => {}} />)
+    await user.click(screen.getByRole('button', { name: 'Ändra' }))
+    expect(await screen.findByRole('button', { name: /^Bord 5, 4 pl, ledigt/ })).toBeInTheDocument()
+  })
+
   it('a booking that has left cannot move', () => {
     render(<ReservationModal today={TODAY} reservation={booking({ status: 'arrived', leftAt: '2026-10-12T18:00:00Z' })} isOwner onChanged={() => {}} onClose={() => {}} />)
     expect(screen.queryByRole('button', { name: 'Ändra' })).toBeNull()

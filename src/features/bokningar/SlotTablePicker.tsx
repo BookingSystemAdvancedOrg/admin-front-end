@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useInRouterContext } from 'react-router-dom'
-import { dayNotice, errorMessage, getAvailability, lastBookableDate, LOCATION_NOT_BOOKABLE, todayIn } from './bookingsApi'
-import type { AvailabilitySlot, DayStatus } from './bookingsApi'
+import { addDays, dayNotice, errorMessage, getAvailability, lastBookableDate, LOCATION_NOT_BOOKABLE, todayIn } from './bookingsApi'
+import type { AvailabilityResult, AvailabilitySlot, DayStatus } from './bookingsApi'
 import { tableNames, tableTitle } from '../../shared/tables'
 import { DateInput } from '../../shared/DateInput'
 import { ErrorNote } from '../../shared/ErrorNote'
@@ -196,11 +196,20 @@ export function SlotTablePicker({
   useEffect(() => {
     let cancelled = false
     const own0 = seated ? latest.current.keep : undefined
-    const load = getAvailability(locationId, date, { walkIn }).then(async (result) => {
+    // Strax efter midnatt hör en sittande gästs bokning till gårdagen. Den dagen svarar servern inte för
+    // längre, och "nu" är idag: då gäller bara de bord som är lediga nu.
+    const lastEvening = own0 !== undefined && own0.date === date && date === addDays(today, -1)
+    const listed: Promise<AvailabilityResult> = lastEvening
+      ? Promise.resolve({ slots: [], day: null })
+      : getAvailability(locationId, date, { walkIn })
+    const load = listed.then(async (result) => {
       if (!own0 || own0.date !== date) return result
       // Gästen sitter redan: också bord som är lediga från nu går att välja, inte bara de som
       // var lediga hela den bokade tiden (servern kontrollerar vid Spara).
-      const now = await getAvailability(locationId, date, { walkIn: true }).then((a) => a.slots[0], () => undefined)
+      const now = await getAvailability(locationId, lastEvening ? today : date, { walkIn: true }).then((a) => a.slots[0], (err) => {
+        if (lastEvening) throw err
+        return undefined
+      })
       if (!now) return result
       const own = result.slots.find((s) => s.startTime === own0.startTime)
       const tables = [...now.tables, ...(own?.tables ?? []).filter((t) => !now.tables.some((n) => n.tableId === t.tableId))]
@@ -254,7 +263,7 @@ export function SlotTablePicker({
     return () => {
       cancelled = true
     }
-  }, [locationId, date, walkIn, seated, dropIn, requestKey, refreshKey, tick])
+  }, [locationId, date, today, walkIn, seated, dropIn, requestKey, refreshKey, tick])
 
   const loading = loadedFor !== requestKey
   const ownSlot = keep && keep.date === date ? keep : null

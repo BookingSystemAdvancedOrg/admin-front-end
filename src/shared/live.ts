@@ -294,7 +294,7 @@ export function useLiveForm<S, F>(opts: {
   form: F
   toForm: (s: S) => F
   adopt: (s: S) => void
-}): { there: S | null; takeThere: () => void } {
+}): { there: S | null; takeThere: () => void; forget: () => void } {
   const [there, setThere] = useState<S | null>(null)
   // Formulär och sparat värde läses efter svaret, inte före: det du skriver
   // medan hämtningen pågår räknas som ändrat och skrivs aldrig över.
@@ -303,8 +303,11 @@ export function useLiveForm<S, F>(opts: {
     now.current = opts
   })
   useLiveRefresh(async () => {
+    const before = now.current.saved
     const next = await now.current.fetch()
-    const { saved, form, toForm, adopt } = now.current
+    const { enabled, saved, form, toForm, adopt } = now.current
+    // Sparat under tiden: svaret kan vara äldre än sparningen. Nästa hämtning visar det rätta.
+    if (!enabled || !sameData(saved, before)) return
     if (sameData(next, saved)) {
       setThere(null)
       return
@@ -318,6 +321,7 @@ export function useLiveForm<S, F>(opts: {
   }, { enabled: opts.enabled })
   return {
     there,
+    forget: () => setThere(null),
     takeThere: () => {
       if (there === null) return
       opts.adopt(there)

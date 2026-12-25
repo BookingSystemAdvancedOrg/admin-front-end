@@ -15,6 +15,8 @@ type Tone = 'success' | 'warning' | 'danger'
 const SYNC_MS = 15000
 /** Så länge ignorerar kameran en kod som inte fanns i listan, innan den provas igen. */
 const RESCAN_MS = 3000
+/** Så länge ska koden ha varit ur bild innan samma kod läses igen. */
+const GONE_MS = 1500
 /** Ungefär åtta läsningar i sekunden. */
 const READ_MS = 125
 const READ_SIZE = 640
@@ -254,6 +256,7 @@ export default function InslappPage({ locationId, eventId, occurrenceId }: { loc
     let stopped = false
     let timer = 0
     let last = ''
+    let lastSeen = 0
     void Promise.all([
       navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } }).then((s) => {
         stream = s
@@ -273,12 +276,17 @@ export default function InslappPage({ locationId, eventId, occurrenceId }: { loc
         if (stopped) return
         try {
           const raw = await read(video)
+          // Koden har varit borta ur bild en stund: visas den igen är det ett nytt försök.
+          // Enstaka bilder som inte går att läsa räknas inte.
+          if (raw && raw === last) lastSeen = Date.now()
+          else if (last && Date.now() - lastSeen > GONE_MS) last = ''
           const parsed = raw && raw !== last ? parseCode(raw) : null
           if (parsed) {
             last = raw
-            if (!(await admit(parsed.ticketId, parsed.sig))) {
-              window.setTimeout(() => { if (last === raw) last = '' }, RESCAN_MS)
-            }
+            const found = await admit(parsed.ticketId, parsed.sig)
+            // Efter svaret: medan det väntas läses inga bilder.
+            lastSeen = Date.now()
+            if (!found) window.setTimeout(() => { if (last === raw) last = '' }, RESCAN_MS)
           }
         } catch {
           // en bild som inte gick att läsa: nästa

@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { TableRulesCard } from './TableRulesCard'
@@ -147,5 +147,35 @@ describe('TableRulesCard', () => {
     await screen.findByRole('cell', { name: 'Bord 4' })
     expect(screen.getByLabelText('Bord 1 bokas online')).toBeDisabled()
     expect(screen.queryByRole('button', { name: 'Spara bordsregler' })).toBeNull()
+  })
+})
+
+/** Sidan hämtar om (som vid ett nytt puls-slag). */
+const poll = () => act(async () => { window.dispatchEvent(new Event('online')) })
+
+describe('bordsregler som sparats på en annan plats', () => {
+  const closed = { locationId: 'loc-1', tableRules: { 'id-a': { minParty: 1, maxParty: 2, online: false } } }
+
+  it('syns av sig själva, så att en sparning härifrån inte tar tillbaka dem', async () => {
+    getLocation.mockResolvedValue({ locationId: 'loc-1' })
+    render(<TableRulesCard locationId="loc-1" isOwner />)
+    await screen.findByRole('cell', { name: 'Bord 4' })
+    getLocation.mockResolvedValue(closed)
+    await poll()
+    await waitFor(() => expect(screen.getByLabelText('Bord 1 bokas online')).not.toBeChecked())
+    expect(screen.getByRole('button', { name: 'Spara bordsregler' })).toBeDisabled()
+  })
+
+  it('står i en rad när du själv ändrat något, och Använd tar dem', async () => {
+    const user = userEvent.setup()
+    getLocation.mockResolvedValue({ locationId: 'loc-1' })
+    render(<TableRulesCard locationId="loc-1" isOwner />)
+    await screen.findByRole('cell', { name: 'Bord 4' })
+    await user.click(screen.getByLabelText('Bord 2 bokas online'))
+    getLocation.mockResolvedValue(closed)
+    await poll()
+    await user.click(await screen.findByRole('button', { name: 'Använd' }))
+    expect(screen.getByLabelText('Bord 1 bokas online')).not.toBeChecked()
+    expect(screen.getByLabelText('Bord 2 bokas online')).toBeChecked()
   })
 })

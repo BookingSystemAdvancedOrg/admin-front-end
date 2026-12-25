@@ -43,9 +43,9 @@ import { SaveBar } from '../../shared/SaveBar'
  *    bara erbjudanden, aldrig bekräftelser eller kvitton. Inget skrivs över:
  *    en återkallelse är en ny rad i loggen.
  * 3. Gästens uppgifter: exportera allt som finns sparat (JSON) eller radera
- *    det när gästen ber om det. Kvitton och påskrivna avtal finns kvar utan
- *    kontaktuppgifter (bokföringslagen); pågående bokningar och beställningar
- *    behålls tills de är avbokade.
+ *    det när gästen ber om det. Kvitton finns kvar utan kontaktuppgifter och
+ *    påskrivna avtal låsta med undertecknarens uppgifter (bokföringslagen);
+ *    pågående bokningar och beställningar behålls tills de är avbokade.
  */
 
 const CHANNEL_LABEL: Record<ConsentChannel, string> = { email: 'E-post', sms: 'SMS' }
@@ -67,8 +67,15 @@ const SOURCE_LABEL: Record<string, string> = {
   erasure: 'radering på gästens begäran',
 }
 
-const KEPT_KIND: Record<KeptItem['kind'], string> = { booking: 'Bokning', order: 'Beställning', catering: 'Catering' }
-// Det som behålls vid radering är alltid något som pågår (se guest-privacy).
+const KEPT_KIND: Record<KeptItem['kind'], string> = {
+  booking: 'Bokning', order: 'Beställning', catering: 'Catering', ticketOrder: 'Biljettköp', ticket: 'Biljett', giftCard: 'Presentkort',
+}
+// Det som behålls vid radering pågår oftast (se guest-privacy); annars står det vad som behövs.
+const KEPT_REASON: Record<NonNullable<KeptItem['reason']>, string> = {
+  fee_open: 'avgiften är inte avslutad, radera igen när den är det',
+  stripe_unavailable: 'kortet kunde inte raderas hos Stripe, radera igen om en stund',
+  stripe_refused: 'Stripe raderade inte kortet, radera igen och kontakta Booqy om det inte går',
+}
 const KEPT_STATUS: Record<string, string> = {
   reserved: 'bokad',
   pending: 'väntar på kortgaranti',
@@ -80,6 +87,17 @@ const KEPT_STATUS: Record<string, string> = {
   offer_sent: 'offert skickad',
   change_requested: 'ändring begärd',
   signed: 'påskriven',
+  paid: 'betald',
+  partly_refunded: 'delvis återbetald',
+  refunded: 'återbetald',
+  valid: 'giltig',
+  checked_in: 'insläppt',
+}
+
+function keptText(k: KeptItem): string {
+  if (k.kind === 'giftCard') return 'saldo kvar, återbetala det eller radera igen när det är förbrukat'
+  if (k.kind === 'ticketOrder' && k.status === 'pending') return KEPT_STATUS.pending_payment
+  return (k.reason && KEPT_REASON[k.reason]) ?? (k.status && KEPT_STATUS[k.status]) ?? k.status ?? 'okänd status'
 }
 
 function when(iso: string | null): string {
@@ -123,7 +141,7 @@ export function KeptList({ items }: { items: KeptItem[] }) {
     <ul className="privacy-kept">
       {items.map((k) => (
         <li key={`${k.kind}-${k.id}`}>
-          {KEPT_KIND[k.kind]} {k.date ?? ''} <span className="cell-muted">({(k.status && KEPT_STATUS[k.status]) ?? k.status ?? 'okänd status'})</span>
+          {KEPT_KIND[k.kind] ?? 'Post'} {k.date ?? ''} <span className="cell-muted">({keptText(k)})</span>
         </li>
       ))}
     </ul>
@@ -144,8 +162,9 @@ export function EraseGuestDialog({ who, busy, onCancel, onConfirm }: {
         <h2>Radera uppgifterna om {who}?</h2>
         <p className="modal-text">
           Gästen tas bort från mottagarlistan och samtycket till erbjudanden återkallas. Namn, e-post, telefon och
-          meddelanden tas bort från bokningar, beställningar och cateringförfrågningar. Kvitton och påskrivna avtal
-          finns kvar utan kontaktuppgifter (bokföringslagen). Kommande bokningar och pågående beställningar behålls
+          meddelanden tas bort från bokningar, beställningar och cateringförfrågningar. Kvitton finns kvar utan
+          kontaktuppgifter. Påskrivna avtal sparas låsta med undertecknarens uppgifter (namn och, med BankID,
+          personnummer) tills bokföringstiden är slut (bokföringslagen). Kommande bokningar och pågående beställningar behålls
           tills de är avbokade. Det går inte att ångra.
         </p>
         <div className="modal-actions">

@@ -293,6 +293,24 @@ describe('useLiveForm', () => {
     expect(screen.getByText('Ändrades nyss: 20')).toBeInTheDocument()
   })
 
+  it('an answer from before a save does not bring the old value back', async () => {
+    let answer: (v: string) => void = () => undefined
+    const fetch = vi.fn(() => new Promise<string>((resolve) => { answer = resolve }))
+    const adopt = vi.fn()
+    const { result, rerender } = renderHook(
+      ({ value }) => useLiveForm<string, string>({ enabled: true, fetch, saved: value, form: value, toForm: (v) => v, adopt }),
+      { initialProps: { value: '10' } },
+    )
+    await tick(LIVE_INTERVAL_MS) // the fetch is out
+    rerender({ value: '30' }) // saved here meanwhile
+    await act(async () => answer('10'))
+    expect(adopt).not.toHaveBeenCalled()
+    expect(result.current.there).toBeNull()
+    await tick(LIVE_INTERVAL_MS)
+    await act(async () => answer('40'))
+    expect(adopt).toHaveBeenCalledWith('40')
+  })
+
   it('an untouched form follows the server', async () => {
     const fetch = vi.fn().mockResolvedValue('20')
     render(<Card fetch={fetch} />)

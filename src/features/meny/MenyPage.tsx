@@ -337,6 +337,13 @@ export default function MenyPage() {
     }
   }
 
+  // En dialog som öppnas: notisen lades annars över dialogens knappar.
+  const undoToast = useRef<number | null>(null)
+  const dialogOpen = modal !== null || categoriesOpen
+  useEffect(() => {
+    if (dialogOpen && undoToast.current !== null) dismissToast(undoToast.current)
+  }, [dialogOpen])
+
   function offerUndo(dish: Dish, until: string | null) {
     const end = until ? `till ${pauseEndLabel(until, new Date(), timeZone)}` : 'tills du slår på'
     const id: number = toast(
@@ -355,6 +362,7 @@ export default function MenyPage() {
       </span>,
       { tone: 'success', timeoutMs: 6000 },
     )
+    undoToast.current = id
   }
 
   async function removeDish(dish: Dish) {

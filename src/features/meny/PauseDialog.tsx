@@ -77,6 +77,17 @@ export function PauseDialog({
     }
   }
 
+  // Raderna var avstängda under sparningen och tappade fokus: tillbaka in i rutan, till Försök igen.
+  useEffect(() => {
+    if (error) boxRef.current?.querySelector<HTMLElement>('.error-note button')?.focus()
+  }, [error])
+
+  /** Ett nytt val: det gamla felet och dess Försök igen gäller inte längre. */
+  function choose(next: PauseChoice) {
+    setError(null)
+    setChoice(next)
+  }
+
   // "Nu" läses vid varje val, så en ruta som stått öppen en stund räknar från nu.
   const now = new Date()
   const { until, error: invalid } = resolvePause(choice, now, timeZone)
@@ -122,7 +133,7 @@ export function PauseDialog({
       >
         <h2 id={`${id}-title`}>{edit ? dishName : `Stäng av ${dishName}`}</h2>
         {edit ? (
-          <PauseOptions value={choice} onChange={setChoice} now={now} timeZone={timeZone} disabled={busy} />
+          <PauseOptions value={choice} onChange={choose} now={now} timeZone={timeZone} disabled={busy} />
         ) : (
           <div className="pause-list">
             {rows.map((r) => {
@@ -148,12 +159,12 @@ export function PauseDialog({
               aria-expanded={customOpen}
               onClick={() => {
                 setCustomOpen((v) => !v)
-                setChoice({ preset: 'custom', custom: choice.custom || customStart(now, timeZone) })
+                choose({ preset: 'custom', custom: choice.custom || customStart(now, timeZone) })
               }}
             >
               <span className="pause-row-label">Välj datum och tid</span>
             </button>
-            {customOpen && <PauseCustom value={choice} onChange={setChoice} now={now} timeZone={timeZone} disabled={busy} />}
+            {customOpen && <PauseCustom value={choice} onChange={choose} now={now} timeZone={timeZone} disabled={busy} />}
           </div>
         )}
         {error && <ErrorNote text={error} alwaysRetry onRetry={() => void save(tapped ?? choice)} />}

@@ -133,3 +133,15 @@ describe('PauseDialog focus', () => {
     expect(cancel).toHaveFocus()
   })
 })
+
+describe('PauseDialog after a failed save', () => {
+  it('puts focus on Försök igen, and a new choice drops the old retry', async () => {
+    const onSave = vi.fn().mockRejectedValue(new Error('nej'))
+    const { user } = setup({ onSave })
+    await user.click(screen.getByRole('button', { name: /^Resten av dagen/ }))
+    expect(await screen.findByRole('button', { name: /Försök igen/ })).toHaveFocus()
+    // Ett annat val får inte göra om det gamla.
+    await user.click(screen.getByRole('button', { name: 'Välj datum och tid' }))
+    expect(screen.queryByRole('button', { name: /Försök igen/ })).toBeNull()
+  })
+})

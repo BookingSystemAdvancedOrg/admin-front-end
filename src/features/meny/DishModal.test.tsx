@@ -178,6 +178,19 @@ describe('DishModal Spara follows the changes', () => {
   })
 })
 
+describe('DishModal unfinished times in a closed row', () => {
+  it('opens the row and says what is wrong when you press save', async () => {
+    const user = userEvent.setup()
+    render(modal(DISH))
+    const row = screen.getByRole('button', { name: /^Tider/ })
+    await user.click(row)
+    await user.click(screen.getByRole('radio', { name: 'Till datum' }))
+    await user.click(row)
+    await user.click(screen.getByRole('button', { name: 'Spara ändringar' }))
+    expect(screen.getByRole('alert')).toHaveTextContent('Tiderna är inte klara.')
+  })
+})
+
 describe('DishModal pause', () => {
   function open(initial: Dish, onSave = vi.fn().mockResolvedValue(undefined)) {
     render(

@@ -530,6 +530,7 @@ export function DishModal({
           </Row>
 
           <Row label="Tider" value={rowValue.tider} open={rowOpen.tider} onToggle={() => toggleRow('tider')}>
+            {check.errors.times && <p {...check.message('times')} role="alert">{check.errors.times}</p>}
             {rowDrift.serving !== undefined && JSON.stringify(normalizeServing(rowDrift.serving)) !== JSON.stringify(serving) && (
               <ChangedNote value={servingLabel(rowDrift.serving) || 'alltid'}
                 onUse={() => { setServingMode(rowDrift.serving?.length ? 'chosen' : 'always'); setPeriods(toPeriodDrafts(rowDrift.serving)) }} />

@@ -221,10 +221,20 @@
     border-top: 0;
   }
 
+  /* I kortläget är raden ett block: då måste raden själv fastna, cellen har inget att glida i. */
   .meny-table tr.meny-group {
     display: block;
+    position: sticky;
+    top: var(--meny-top, 0px);
+    z-index: 5;
     padding: 0;
     border: 0;
+  }
+
+  /* Hela bredden, annars syns raderna bredvid rubriken när de rullar under den. */
+  .meny-table tr.meny-group th {
+    display: block;
+    width: 100%;
   }
 
   .meny-table td {
@@ -727,12 +737,6 @@ button.meny-icon-btn:focus-visible {
   }
 }
 
-@media (max-width: 600px) {
-  .meny-table .meny-group th {
-    display: block;
-  }
-}
-
 .meny-table tr[data-dish] {
   scroll-margin-block: 120px;
 }
@@ -954,8 +958,16 @@ button.meny-icon-btn:focus-visible {
   gap: 12px;
 }
 
-.meny-active {
+.meny-dish-head h2 {
+  white-space: nowrap;
+}
+
+/* Växeln sitter ihop med sitt ord vid högerkanten, så att rubriken får plats på en rad. */
+.meny-dish-head .meny-active {
+  flex: none;
+  width: auto;
   gap: 10px;
+  margin: 0 0 0 auto;
 }
 
 .meny-pair {

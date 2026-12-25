@@ -26,6 +26,7 @@ vi.mock('../../shared/tenant', () => ({
 }))
 vi.mock('../../shared/live', () => ({ useLiveRefresh: () => undefined }))
 vi.mock('../../shared/AdminTopbar', () => ({ AdminTopbar: () => null }))
+vi.mock('./DishModal', () => ({ DishModal: () => null }))
 vi.mock('../bestallningar/printApi', () => ({ getRouting: vi.fn().mockResolvedValue(null), saveCategoryRouting: vi.fn() }))
 vi.mock('./menuApi', async (orig) => ({
   ...(await orig<typeof import('./menuApi')>()),
@@ -123,5 +124,20 @@ describe('MenyPage pause', () => {
     expect(screen.getByRole('switch', { name: 'Toast Skagen aktiv' })).toHaveAttribute('aria-checked', 'true')
     expect(screen.getByText('Aktiv', { selector: '.status-badge' })).toBeInTheDocument()
     expect(within(screen.getByRole('table')).queryByRole('button', { name: /^Av/ })).toBeNull()
+  })
+
+  it('takes the Ångra notice away when a dialog opens, so it covers no button', async () => {
+    api.update.mockImplementation(async (_l, _id, body) => item({ name: 'Löksoppa', active: false, ...body }))
+    api.items = [item({ name: 'Löksoppa' })] // eget namn: notiser från testen ovan ligger kvar
+    render(<Toasts />)
+    render(<MenyPage />)
+    await screen.findByText('Löksoppa')
+    const user = userEvent.setup()
+    await user.click(screen.getByRole('switch', { name: 'Löksoppa aktiv' }))
+    await user.click(screen.getByRole('button', { name: /^Tills vidare/ }))
+    const toast = (await screen.findByText(/Löksoppa av tills du slår på/)).closest('li')!
+    expect(toast).toBeInTheDocument()
+    await user.click(screen.getByRole('row', { name: 'Löksoppa, öppna för att redigera' }))
+    await waitFor(() => expect(screen.queryByText(/Löksoppa av tills du slår på/)).toBeNull())
   })
 })

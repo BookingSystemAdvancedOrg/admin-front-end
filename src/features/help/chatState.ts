@@ -17,6 +17,11 @@ export function openHelpChat(context?: HelpContext) {
   window.dispatchEvent(new CustomEvent<HelpContext | undefined>(OPEN_EVENT, { detail: context }))
 }
 
+/** Öppna och ställ frågan direkt (fältet på Hjälp). Tom fråga öppnar bara. */
+export function askHelpChat(question: string) {
+  window.dispatchEvent(new CustomEvent<{ ask: string }>(OPEN_EVENT, { detail: { ask: question } }))
+}
+
 /** Är assistenten på för restaurangen just nu? (paletten visar då åtgärden) */
 export function helpChatEnabled(): boolean {
   return enabledNow

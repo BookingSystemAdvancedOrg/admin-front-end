@@ -5,6 +5,7 @@ import { NavLink } from 'react-router-dom'
 import { Icon } from './Icon'
 import { SoundToggle } from './SoundToggle'
 import { ThemeToggle } from './ThemeToggle'
+import { openHelpChat, useHelpChatEnabled } from '../features/help/chatState'
 
 /** Formaterar dagens datum som "Idag, mån 17 augusti 2026". */
 function todayLabel(): string {
@@ -73,12 +74,21 @@ export function MobilebarTools() {
  * ljudvalet i press.ts); varje knapp har ett verktygstips som säger vad den gör.
  */
 export function TopbarTools() {
+  // En enda väg till hjälp: assistenten när den är på, annars Hjälp-sidan.
+  const askOn = useHelpChatEnabled()
   return (
     <span className="topbar-tools" role="group" aria-label="Hjälp, ljud och utseende">
-      <NavLink to="/hjalp" className="topbar-tool topbar-help" title="Hjälp och guider">
-        <Icon name="help" size={18} />
-        <span className="topbar-tool-text">Hjälp</span>
-      </NavLink>
+      {askOn ? (
+        <button type="button" className="topbar-tool topbar-help" title="Fråga Booqy" aria-label="Fråga Booqy" aria-haspopup="dialog" onClick={() => openHelpChat()}>
+          <Icon name="help" size={18} />
+          <span className="topbar-tool-text">Fråga Booqy</span>
+        </button>
+      ) : (
+        <NavLink to="/hjalp" className="topbar-tool topbar-help" title="Hjälp och guider">
+          <Icon name="help" size={18} />
+          <span className="topbar-tool-text">Hjälp</span>
+        </NavLink>
+      )}
       <SoundToggle className="topbar-tool" />
       <ThemeToggle className="topbar-tool" />
     </span>

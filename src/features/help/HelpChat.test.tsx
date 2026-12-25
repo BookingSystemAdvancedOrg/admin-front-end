@@ -7,6 +7,7 @@ import { setCorpus } from './corpus'
 import { takePageAction } from '../../shared/nav'
 import { openHelpChat } from './chatState'
 import { HelpChat } from './HelpChat'
+import { TopbarTools } from '../../shared/AdminTopbar'
 import { OWNER_TEXT } from './retrieve'
 import { stopSpotlight } from './spotlight'
 
@@ -38,6 +39,7 @@ function Where() {
 function renderChat() {
   return render(
     <MemoryRouter initialEntries={['/']}>
+      <TopbarTools />
       <HelpChat />
       <Routes>
         <Route path="*" element={<Where />} />

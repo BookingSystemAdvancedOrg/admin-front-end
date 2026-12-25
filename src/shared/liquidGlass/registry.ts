@@ -53,7 +53,6 @@ export const ADMIN_GLASS: NonNullable<LiquidGlassOptions['registry']> = {
     content("[data-bq-glide='track']"),
     content('.compact-select'),
     content('.sk-filters .sk-export.btn'),
-    content('.help-launcher'),
     content('.lightbox-close'),
   ],
 }

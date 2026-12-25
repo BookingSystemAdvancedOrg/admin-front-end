@@ -18,6 +18,15 @@ describe('StatTile', () => {
     expect(container.querySelector('.stat-tile > .stat-tile-delta')).toHaveTextContent('%')
   })
 
+  it('counts fast on the pages used during service', () => {
+    for (const page of ['bokningar/BokningarPage', 'bestallningar/BestallningarPage', 'bestallningar/tables-board/TablesBoard']) {
+      const source = readFileSync(join(__dirname, `../../features/${page}.tsx`), 'utf8')
+      const numbers = source.match(/<(StatTile|Num)\b[^\n]*/g) ?? []
+      expect(numbers.length, page).toBeGreaterThan(0)
+      for (const n of numbers) expect(n, page).toContain('pace="service"')
+    }
+  })
+
   it('counts columns from the row\u2019s own width', () => {
     const css = readFileSync(join(__dirname, '../admin.css'), 'utf8')
     expect(css).toMatch(/@container \(min-width: 600px\) \{\s*\.stats-row \{[^}]*repeat\(var\(--stat-cols, 4\)/)

@@ -700,3 +700,197 @@
 .meny-table tr.is-new td {
   background: var(--tint-orange);
 }
+
+/* Toppen på Meny: smalare än 1000 px två lappar och en rad kategorichips, annars rutor och filter. */
+.meny-page {
+  container: meny-page / inline-size;
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+}
+
+.meny-page .meny-stats {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.meny-tickets,
+.meny-chips {
+  display: none;
+}
+
+.meny-card .meny-filters:has(+ .meny-count) {
+  padding-bottom: 8px;
+}
+
+.meny-count {
+  margin: 0 0 8px;
+}
+
+.meny-nomatch {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  padding: 24px 0;
+  text-align: center;
+}
+
+.meny-nomatch .btn {
+  min-height: 44px;
+}
+
+@container meny-page (max-width: 999px) {
+  .meny-page .meny-stats,
+  .meny-category-filter,
+  .meny-filters-clear {
+    display: none;
+  }
+
+  .meny-tickets {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+
+  .meny-ticket {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 2px 8px;
+    min-height: 52px;
+    padding: 12px 14px;
+    border: 0;
+    color: var(--ink);
+    text-align: left;
+  }
+
+  .meny-ticket[aria-pressed='true'] {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+  }
+
+  .meny-ticket:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  .meny-ticket-label {
+    font: 600 13px/1.3 var(--font);
+    color: var(--muted);
+  }
+
+  .meny-ticket-value {
+    font: 700 22px/1.2 var(--font);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  .meny-page {
+    gap: 12px;
+  }
+
+  .meny-card .meny-filters {
+    flex-wrap: nowrap;
+    gap: 8px;
+    padding-bottom: 8px;
+  }
+
+  .meny-card .meny-filters label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .meny-card .meny-filters .meny-search {
+    flex: 1 1 0;
+    min-width: 0;
+    margin: 0;
+  }
+
+  .meny-card .meny-search input {
+    min-height: 48px;
+  }
+
+  .meny-card .meny-filters .meny-status {
+    position: relative;
+    flex: 0 0 auto;
+    min-width: 0;
+    margin: 0;
+  }
+
+  .meny-card .meny-status .b-select {
+    min-height: 48px;
+  }
+
+  .meny-card .meny-status .b-select-value {
+    display: none;
+  }
+
+  .meny-card .meny-status .b-select::before {
+    content: 'Status';
+    font-weight: 600;
+  }
+
+  .meny-status[data-on]::after {
+    content: '';
+    position: absolute;
+    top: 4px;
+    right: 4px;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: var(--accent);
+  }
+
+  .meny-chips {
+    display: flex;
+    gap: 8px;
+    margin: 0 -4px;
+    padding: 2px 4px;
+    overflow-x: auto;
+    scrollbar-width: none;
+    mask-image: linear-gradient(to right, #000 calc(100% - 32px), transparent);
+  }
+
+  .meny-chips::after {
+    content: '';
+    flex: 0 0 24px;
+  }
+
+  .meny-chip {
+    flex: 0 0 auto;
+    min-height: 44px;
+    padding: 0 16px;
+    border: 0;
+    border-radius: var(--r-pill);
+    background: color-mix(in srgb, var(--ink) 7%, transparent);
+    color: var(--ink);
+    font: 600 14px/1 var(--sans);
+  }
+
+  .meny-chip[aria-pressed='true'] {
+    background: var(--ink);
+    color: var(--surface);
+  }
+
+  .meny-chip:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+  }
+}
+
+/* "Toast Skagen av till fre 05:00" med Ångra. */
+.meny-undo {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+}
+
+.meny-undo .link-action {
+  min-height: 44px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}

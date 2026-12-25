@@ -196,3 +196,9 @@ export function resolvePause(choice: PauseChoice, now: Date, timeZone: string) {
   const until = pauseUntil(choice.preset, now, timeZone, choice.custom)
   return { until, error: pauseError(until, now) }
 }
+
+/** När en paus går ut: "fre 05:00" inom en vecka, annars med datum. */
+export function pauseEndLabel(iso: string, now: Date, timeZone: string): string {
+  if (Date.parse(iso) - now.getTime() >= 6 * 86_400_000) return scheduleLabel(iso, timeZone)
+  return new Intl.DateTimeFormat('sv-SE', { weekday: 'short', hour: '2-digit', minute: '2-digit', timeZone }).format(new Date(iso))
+}

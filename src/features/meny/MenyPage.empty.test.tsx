@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { MenuItem } from './menuApi'
 import { ApiError } from '../../shared/api'
@@ -83,6 +83,22 @@ describe('MenyPage empty and mock states', () => {
     render(<MenyPage />)
     expect(await screen.findByText('Inga rätter än')).toBeInTheDocument()
     expect(screen.queryByText(/VITE_API_BASE_URL/)).toBeNull()
+  })
+
+  it('the two tickets filter the list, and no match offers Rensa filter', async () => {
+    api.items = [item(), item({ menuItemId: 'm2', name: 'Sill', active: false })]
+    render(<MenyPage />)
+    await screen.findByText('Toast Skagen')
+    const off = screen.getByRole('button', { name: 'Avstängda 1' })
+    fireEvent.click(off)
+    expect(off).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.queryByText('Toast Skagen')).toBeNull()
+    fireEvent.click(off)
+    expect(screen.getByText('Toast Skagen')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Aktiva 1 av 2' })).toHaveAttribute('aria-pressed', 'false')
+    fireEvent.change(screen.getByLabelText('Sök rätt'), { target: { value: 'zzz' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Rensa filter' }))
+    expect(screen.getByText('Sill')).toBeInTheDocument()
   })
 
   it('with an API a failed load still says who acts (Booqys fel), with no table header', async () => {

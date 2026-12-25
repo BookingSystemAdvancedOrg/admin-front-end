@@ -35,6 +35,7 @@ vi.mock('./menuApi', async (orig) => ({
 }))
 
 import MenyPage from './MenyPage'
+import { Toasts } from '../../shared/Toast'
 
 async function open(items: MenuItem[]) {
   api.items = items
@@ -53,10 +54,9 @@ describe('MenyPage pause', () => {
     const user = await open([item()])
     await user.click(screen.getByRole('switch', { name: 'Toast Skagen aktiv' }))
     const dialog = screen.getByRole('dialog')
-    expect(within(dialog).getByRole('heading', { name: 'Toast Skagen' })).toBeInTheDocument()
+    expect(within(dialog).getByRole('heading', { name: 'Stäng av Toast Skagen' })).toBeInTheDocument()
     expect(api.update).not.toHaveBeenCalled()
-    await user.click(within(dialog).getByRole('radio', { name: 'I morgon' }))
-    await user.click(within(dialog).getByRole('button', { name: 'Avaktivera' }))
+    await user.click(within(dialog).getByRole('button', { name: /^Hela morgondagen/ }))
     expect(api.update).toHaveBeenCalledWith('l1', 'm1', { active: false, inactiveUntil: expect.stringMatching(/Z$/) })
     expect(screen.queryByRole('dialog')).toBeNull()
     expect(screen.getByRole('button', { name: /^Av till / })).toBeInTheDocument()
@@ -66,7 +66,7 @@ describe('MenyPage pause', () => {
     api.update.mockImplementation(async (_l, _id, body) => item({ active: false, ...body }))
     const user = await open([item()])
     await user.click(screen.getByRole('switch', { name: 'Toast Skagen aktiv' }))
-    await user.click(screen.getByRole('button', { name: 'Avaktivera' }))
+    await user.click(screen.getByRole('button', { name: /^Tills vidare/ }))
     expect(api.update).toHaveBeenCalledWith('l1', 'm1', { active: false, inactiveUntil: null })
     expect(await screen.findByRole('button', { name: 'Av' })).toBeInTheDocument()
   })
@@ -75,12 +75,24 @@ describe('MenyPage pause', () => {
     api.update.mockRejectedValueOnce(new Error('nej')).mockImplementation(async (_l, _id, body) => item({ active: false, ...body }))
     const user = await open([item()])
     await user.click(screen.getByRole('switch', { name: 'Toast Skagen aktiv' }))
-    await user.click(screen.getByRole('button', { name: 'Avaktivera' }))
+    await user.click(screen.getByRole('button', { name: /^Tills vidare/ }))
     expect(await screen.findByText(/Pausen sparades inte/)).toBeInTheDocument()
     expect(screen.getByRole('dialog')).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: 'Avaktivera' }))
+    await user.click(screen.getByRole('button', { name: 'Försök igen' }))
     expect(api.update).toHaveBeenCalledTimes(2)
     expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('the toast says until when and Ångra switches the dish on again', async () => {
+    api.update.mockImplementation(async (_l, _id, body) => item({ ...body }))
+    render(<Toasts />)
+    const user = await open([item()])
+    await user.click(screen.getByRole('switch', { name: 'Toast Skagen aktiv' }))
+    await user.click(screen.getByRole('button', { name: /^Resten av dagen/ }))
+    expect(await screen.findByText(/Toast Skagen av till \S+ 05:00/)).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Ångra' }))
+    expect(api.update).toHaveBeenLastCalledWith('l1', 'm1', { active: true, inactiveUntil: null })
+    expect(screen.getByRole('switch', { name: 'Toast Skagen aktiv' })).toHaveAttribute('aria-checked', 'true')
   })
 
   it('switching on clears the schedule at once', async () => {

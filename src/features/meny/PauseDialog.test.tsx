@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { cleanup, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { PauseDialog } from './PauseDialog'
@@ -25,30 +25,31 @@ function setup(over: Partial<Parameters<typeof PauseDialog>[0]> = {}) {
 }
 
 describe('PauseDialog', () => {
-  it('opens on Tills vidare with the dish name as title and saves null', async () => {
+  it('turns a dish off in one tap, and each row says when it is on again', async () => {
     const { user, onSave } = setup()
-    expect(screen.getByRole('heading', { name: 'Toast Skagen' })).toBeInTheDocument()
-    expect(screen.getByRole('radio', { name: 'Tills vidare' })).toHaveAttribute('aria-checked', 'true')
-    await user.click(screen.getByRole('button', { name: 'Avaktivera' }))
+    expect(screen.getByRole('heading', { name: 'Stäng av Toast Skagen' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Stäng av' })).toBeNull()
+    expect(screen.getByRole('button', { name: /^Tills vidare tills du slår på/ })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /^Resten av dagen på igen ons 05:00/ })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: /^Tills vidare/ }))
     expect(onSave).toHaveBeenCalledWith(null)
   })
 
-  it('Resten av dagen saves 05:00 local next morning, I morgon a day later', async () => {
+  it('before 05:00 the rest of the day ends the same morning, after it the next', async () => {
+    vi.setSystemTime(new Date('2026-12-04T01:00:00Z')) // fre 02:00
     const a = setup()
-    await a.user.click(screen.getByRole('radio', { name: 'Resten av dagen' }))
-    await a.user.click(screen.getByRole('button', { name: 'Avaktivera' }))
-    expect(a.onSave).toHaveBeenCalledWith('2026-12-02T04:00:00Z')
+    expect(screen.getByRole('button', { name: /^Resten av dagen på igen fre 05:00/ })).toBeInTheDocument()
+    await a.user.click(screen.getByRole('button', { name: /^Hela morgondagen på igen lör 05:00/ }))
+    expect(a.onSave).toHaveBeenCalledWith('2026-12-05T04:00:00Z')
+    cleanup()
+    vi.setSystemTime(new Date('2026-12-04T05:00:00Z')) // fre 06:00
+    const b = setup()
+    await b.user.click(screen.getByRole('button', { name: /^Resten av dagen på igen lör 05:00/ }))
+    expect(b.onSave).toHaveBeenCalledWith('2026-12-05T04:00:00Z')
   })
 
-  it('I morgon saves the day after', async () => {
-    const a = setup()
-    await a.user.click(screen.getByRole('radio', { name: 'I morgon' }))
-    await a.user.click(screen.getByRole('button', { name: 'Avaktivera' }))
-    expect(a.onSave).toHaveBeenCalledWith('2026-12-03T04:00:00Z')
-  })
-
-  it('arrow keys move through the options', async () => {
-    const { user } = setup()
+  it('arrow keys move through the options when editing a pause', async () => {
+    const { user } = setup({ edit: true })
     screen.getByRole('radio', { name: 'Tills vidare' }).focus()
     await user.keyboard('{ArrowDown}')
     expect(screen.getByRole('radio', { name: 'Resten av dagen' })).toHaveAttribute('aria-checked', 'true')
@@ -58,45 +59,45 @@ describe('PauseDialog', () => {
 
   it('custom reveals the date and time fields and rejects an empty or past time', async () => {
     const { user, onSave } = setup()
-    await user.click(screen.getByRole('radio', { name: 'Välj datum och tid' }))
+    await user.click(screen.getByRole('button', { name: 'Välj datum och tid' }))
     const date = screen.getByLabelText('Datum')
     const time = screen.getByLabelText('Klockslag')
     // starts one hour ahead, so it is valid straight away
-    expect(screen.getByRole('button', { name: 'Avaktivera' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Stäng av' })).toBeEnabled()
     await user.clear(date)
-    expect(screen.getByRole('button', { name: 'Avaktivera' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Stäng av' })).toBeDisabled()
     expect(screen.getByRole('alert')).toHaveTextContent(/Välj/)
     await user.type(date, '01122026')
     await user.clear(time)
     await user.type(time, '10:00')
     expect(screen.getByRole('alert')).toHaveTextContent(/passerat/)
-    expect(screen.getByRole('button', { name: 'Avaktivera' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Stäng av' })).toBeDisabled()
     await user.clear(date)
     await user.type(date, '03122026')
     expect(screen.queryByRole('alert')).toBeNull()
-    await user.click(screen.getByRole('button', { name: 'Avaktivera' }))
+    await user.click(screen.getByRole('button', { name: 'Stäng av' }))
     expect(onSave).toHaveBeenCalledWith('2026-12-03T09:00:00Z')
   })
 
   it('rejects more than 366 days ahead', async () => {
     const { user } = setup()
-    await user.click(screen.getByRole('radio', { name: 'Välj datum och tid' }))
+    await user.click(screen.getByRole('button', { name: 'Välj datum och tid' }))
     const date = screen.getByLabelText('Datum')
     await user.clear(date)
     await user.type(date, '01012028')
     expect(screen.getByRole('alert')).toHaveTextContent(/366/)
-    expect(screen.getByRole('button', { name: 'Avaktivera' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Stäng av' })).toBeDisabled()
   })
 
-  it('stays open on failure and the same button retries', async () => {
+  it('stays open on failure, and Försök igen repeats the same choice', async () => {
     const onSave = vi.fn().mockRejectedValueOnce(new ApiError(500, 'boom')).mockResolvedValue(undefined)
     const { user, onCancel } = setup({ onSave })
-    await user.click(screen.getByRole('button', { name: 'Avaktivera' }))
-    expect(await screen.findByText(/Booqys fel|Något gick fel|sparades inte/i)).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: /^Hela morgondagen/ }))
+    const retry = await screen.findByRole('button', { name: 'Försök igen' })
     expect(screen.getByRole('dialog')).toBeInTheDocument()
     expect(onCancel).not.toHaveBeenCalled()
-    await user.click(screen.getByRole('button', { name: 'Avaktivera' }))
-    expect(onSave).toHaveBeenCalledTimes(2)
+    await user.click(retry)
+    expect(onSave.mock.calls).toEqual([['2026-12-03T04:00:00Z'], ['2026-12-03T04:00:00Z']])
   })
 
   it('Escape and Avbryt cancel', async () => {

@@ -21,3 +21,9 @@ export const kdsStation = () => read(KDS_STATION_KEY)
 export const kdsSource = () => read(KDS_SOURCE_KEY)
 export const saveKdsStation = (station: string) => write(KDS_STATION_KEY, station)
 export const saveKdsSource = (source: string | null) => write(KDS_SOURCE_KEY, source)
+
+/** Valet i adressen, så att helskärm och tillbaka visar samma station även utan lagring ("" = inget valt). */
+export function kdsSearch(station: string | null, source: string | null, view: { vy?: string } = {}): string {
+  const query = new URLSearchParams({ ...view, ...(station ? { station } : {}), ...(source ? { kalla: source } : {}) }).toString()
+  return query ? `?${query}` : ''
+}

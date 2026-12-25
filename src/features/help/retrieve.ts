@@ -34,7 +34,7 @@ const STOPWORDS = new Set(
 )
 
 export const UNKNOWN_TEXT =
-  'Det vet jag inte säkert, så jag gissar hellre inte. Försök fråga på ett annat sätt, till exempel med namnet på sidan, eller titta i Hjälp.'
+  'Det vet jag inte säkert. Fråga på ett annat sätt.'
 export const REFUSE_TEXT =
   'Lösenord, nycklar, koder och andra restaurangers uppgifter kan jag inte visa eller ta fram. Fråga gärna hur något fungerar i Booqy i stället.'
 export const OWNER_TEXT =

@@ -67,6 +67,37 @@ export function courseProgress(tab: Tab): CourseProgress[] {
   return out
 }
 
+export interface ReadyTicket { sourceId?: string; stationId: string; courses: Course[] }
+
+/**
+ * Tickets that are ready on the pass and not served. A server that does not
+ * send readyAt cannot tell served apart, so nothing reads Klar there.
+ */
+export function readyTickets(tab: Tab): ReadyTicket[] {
+  if (tab.parkedAt) return []
+  return tab.rounds.flatMap((r) => (r.tickets ?? [])
+    .filter((t) => t.status === 'ready' && t.readyAt && !t.servedAt)
+    .map((t) => ({
+      ...(r.sourceId ? { sourceId: r.sourceId } : {}),
+      stationId: t.stationId,
+      courses: [...new Set(tab.items
+        .filter((i) => i.state === 'sent' && i.round === r.round && i.stationId === t.stationId)
+        .map((i) => i.course))],
+    }))
+    .filter((t) => t.courses.length > 0))
+}
+
+/** The courses waiting to be carried out, in serving order. */
+export function readyCourses(tab: Tab): Course[] {
+  const ready = readyTickets(tab).flatMap((t) => t.courses)
+  return COURSE_ORDER.filter((c) => ready.includes(c))
+}
+
+/** "Varmrätt klar". */
+export function readyLabel(course: Course): string {
+  return `${COURSE_LABEL[course]} klar`
+}
+
 /** Held items per course, in serving order ("Varmrätt 4"). */
 export function heldByCourse(tab: Tab): { course: Course; quantity: number }[] {
   return COURSE_ORDER.map((course) => ({

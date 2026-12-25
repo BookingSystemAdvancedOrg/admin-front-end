@@ -1,39 +1,5 @@
 /* Hjälpassistenten: en täckande panel över sidan, tokens för allt. */
 
-.help-launcher {
-  position: fixed;
-  right: calc(var(--shell-gap) + var(--space-4));
-  bottom: calc(var(--shell-gap) + var(--space-4) + env(safe-area-inset-bottom, 0px));
-  z-index: 250;
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-  min-height: 44px;
-  padding: 0 var(--space-5) 0 var(--space-4);
-  border: 0;
-  border-radius: var(--radius-pill);
-  box-shadow: var(--glass-edge);
-  font: var(--fw-strong) var(--fs-sm) / 1 var(--font);
-  color: var(--ink);
-  /* --dodge (dodge.ts): floats up above a sticky or fixed bar under the button. */
-  translate: calc(-1 * var(--dodge-x, 0px)) calc(-1 * var(--dodge, 0px));
-  transition: transform var(--dur-base, 220ms) var(--ease-out), opacity var(--dur-base, 220ms) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out), translate var(--dur-base, 220ms) var(--ease-out);
-}
-
-.help-launcher:hover {
-  box-shadow: var(--glass-edge);
-}
-
-/* Bort medan man rullar nedåt, tillbaka uppåt eller efter en stund, och
-   när den annars skulle ligga på en knapp eller ett fält (dodge.ts). */
-.help-launcher.help-launcher--away,
-.help-launcher.help-launcher--yield {
-  transform: translateY(calc(100% + var(--space-6)));
-  opacity: 0;
-  pointer-events: none;
-}
-
-.help-launcher:focus-visible,
 .help-icon-btn:focus-visible,
 .help-chip:focus-visible,
 .help-send:focus-visible {
@@ -267,20 +233,6 @@
   opacity: 0.45;
 }
 
-/* Telefon: bara ikonen i en rund knapp på 48 px (namnet i aria-label). */
-@media (max-width: 640px) {
-  .help-launcher-text {
-    display: none;
-  }
-
-  .help-launcher {
-    width: 48px;
-    height: 48px;
-    justify-content: center;
-    padding: 0;
-  }
-}
-
 /* Telefon: panelen tar hela skärmen. */
 @media (max-width: 600px) {
   .help-panel {
@@ -300,27 +252,13 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .help-panel,
-  .help-launcher {
+  .help-panel {
     animation: none;
-    transition: none;
-  }
-
-  /* Ingen glidning: knappen tonar bara bort och tillbaka. */
-  .help-launcher {
-    transition: opacity var(--dur-fast) linear;
-  }
-
-  .help-launcher:hover,
-  .help-launcher.help-launcher--away,
-  .help-launcher.help-launcher--yield {
-    transform: none;
   }
 }
 
 @media print {
-  .help-panel,
-  .help-launcher {
+  .help-panel {
     display: none;
   }
 }
@@ -432,7 +370,20 @@
   }
 }
 
-/* Under introduktionsguiden: knappen döljs så den inte täcker det upplysta målet. */
-.help-launcher.help-launcher--guide {
-  display: none;
+/* Panelen slutar med vägen till guiderna. */
+.help-all {
+  flex: none;
+  min-height: 44px;
+  border: 0;
+  border-top: 1px solid var(--hairline);
+  background: transparent;
+  color: var(--ink);
+  font: var(--fw-strong) var(--fs-sm) / 1 var(--font);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.help-all:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: -2px;
 }

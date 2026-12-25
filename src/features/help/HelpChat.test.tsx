@@ -5,8 +5,9 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { buildCorpus } from '../../../scripts/help-corpus.mjs'
 import { setCorpus } from './corpus'
 import { takePageAction } from '../../shared/nav'
-import { openHelpChat } from './chatState'
+import { closeHelpChat, openHelpChat } from './chatState'
 import { HelpChat } from './HelpChat'
+import { TopbarTools } from '../../shared/AdminTopbar'
 import { OWNER_TEXT } from './retrieve'
 import { stopSpotlight } from './spotlight'
 
@@ -30,7 +31,7 @@ function Where() {
       <p data-testid="where">{`${pathname}${search}${hash}`}</p>
       {/* Det som assistenten lyser upp på riktiga sidor. */}
       {pathname === '/installningar' && hash === '#utseende' && <div className="appearance-row" data-help="utseende:bakgrund">Bakgrund</div>}
-      {pathname === '/statistik' && <div className="sk-kpi" data-help="kpi:gaster-idag">Gäster idag</div>}
+      {pathname === '/statistik' && <div className="sk-kpi" data-help="kpi:gaster">Gäster</div>}
     </>
   )
 }
@@ -38,6 +39,7 @@ function Where() {
 function renderChat() {
   return render(
     <MemoryRouter initialEntries={['/']}>
+      <TopbarTools />
       <HelpChat />
       <Routes>
         <Route path="*" element={<Where />} />
@@ -65,6 +67,22 @@ describe('HelpChat', () => {
     await waitFor(() => expect(document.querySelector('[data-help="utseende:bakgrund"]')).toHaveClass('help-spotlight'))
   })
 
+  it('closes the full screen phone panel when the order alert opens a page, not the desktop panel', async () => {
+    const user = userEvent.setup()
+    renderChat()
+    await openPanel(user)
+    act(() => closeHelpChat())
+    expect(screen.getByRole('dialog', { name: 'Hjälpassistenten' })).toBeInTheDocument()
+    const real = window.matchMedia
+    window.matchMedia = ((q: string) => ({ matches: q === '(max-width: 600px)', media: q, addEventListener() {}, removeEventListener() {} })) as unknown as typeof window.matchMedia
+    try {
+      act(() => closeHelpChat())
+      expect(screen.queryByRole('dialog', { name: 'Hjälpassistenten' })).toBeNull()
+    } finally {
+      window.matchMedia = real
+    }
+  })
+
   it('answers with the live number and shows it on Statistik, lit up', async () => {
     const user = userEvent.setup()
     renderChat()
@@ -73,7 +91,7 @@ describe('HelpChat', () => {
     await waitFor(() => expect(screen.getByRole('list', { name: 'Samtal' })).toHaveTextContent(/Idag har ni \d+ gäster i bokningarna/))
     // The answer is printed before the page changes.
     await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent('/statistik'))
-    await waitFor(() => expect(document.querySelector('[data-help="kpi:gaster-idag"]')).toHaveClass('help-spotlight'))
+    await waitFor(() => expect(document.querySelector('[data-help="kpi:gaster"]')).toHaveClass('help-spotlight'))
     // Panelen står kvar och sidan lämnas där den är.
     expect(screen.getByRole('dialog', { name: 'Hjälpassistenten' })).toBeInTheDocument()
   })

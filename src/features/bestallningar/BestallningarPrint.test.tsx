@@ -1,4 +1,6 @@
+import { MemoryRouter } from 'react-router-dom'
 import { render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import BestallningarPage from './BestallningarPage'
 import { printFault } from './printApi'
@@ -53,9 +55,12 @@ describe('BestallningarPage printing', () => {
   })
 
   it('shows the fault row once, with a way to the tickets', async () => {
-    render(<BestallningarPage />)
+    render(<MemoryRouter><BestallningarPage /></MemoryRouter>)
     expect(await screen.findByRole('group', { name: 'Skrivarfel' })).toHaveTextContent('Köket skriver inte ut · 1 bong väntar')
-    expect(screen.getByRole('button', { name: 'Visa bongar' })).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Visa bongar' }))
+    // På köksskärmen syns bongarna redan: larmet står kvar utan en knapp som inte gör något.
+    expect(screen.getByRole('group', { name: 'Skrivarfel' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Visa bongar' })).toBeNull()
   })
 
   it('has no reprint button on an order', async () => {

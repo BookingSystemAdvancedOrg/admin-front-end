@@ -32,7 +32,7 @@ export default function KontoPage() {
   return (
     <>
       <AdminTopbar title="Mitt konto" subtitle={email ?? undefined} />
-      <div className="admin-main">
+      <main className="admin-main">
         <section className="admin-card table-card" aria-label="Inloggning">
           <h2 className="card-title">Inloggning</h2>
           {error ? (
@@ -57,7 +57,7 @@ export default function KontoPage() {
             </div>
           )}
         </section>
-      </div>
+      </main>
       {dialog && (on
         ? <TurnOffDialog onDone={() => done(false)} onClose={() => setDialog(false)} />
         : <TurnOnDialog onDone={() => done(true)} onClose={() => setDialog(false)} />)}

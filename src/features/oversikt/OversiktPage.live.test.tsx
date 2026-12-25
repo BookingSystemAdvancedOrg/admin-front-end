@@ -1,6 +1,6 @@
-import { act, render, screen } from '@testing-library/react'
+import { act, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import OversiktPage from './OversiktPage'
 import { ApiError } from '../../shared/api'
 import { refreshNow } from '../../shared/live'
@@ -26,9 +26,11 @@ vi.mock('../installningar/locationApi', () => ({ getLocation: vi.fn(async () => 
 const getSetup = vi.fn()
 vi.mock('./setupApi', () => ({ getSetup: () => getSetup(), skipSetupStep: vi.fn() }))
 const listReservations = vi.fn()
+const changeStatus = vi.fn()
 vi.mock('../bokningar/bookingsApi', async (orig) => ({
   ...(await orig<typeof import('../bokningar/bookingsApi')>()),
   listReservations: (...a: unknown[]) => listReservations(...a),
+  changeStatus: (...a: unknown[]) => changeStatus(...a),
 }))
 const listOrders = vi.fn()
 vi.mock('../bestallningar/ordersApi', async (orig) => ({
@@ -48,6 +50,7 @@ function renderPage() {
 }
 
 beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-23T16:00:00Z') })
   localStorage.clear()
   listReservations.mockReset().mockResolvedValue([])
   listOrders.mockReset().mockResolvedValue({ orders: [] })
@@ -60,11 +63,14 @@ beforeEach(() => {
   })
 })
 
+// Klockan står 17:00 i Stockholm, så att en bokning 18:00 alltid är på väg.
+afterEach(() => vi.useRealTimers())
+
 describe('Översikt live refresh', () => {
   it('keeps the loaded figures when one quiet call fails', async () => {
     features = { reservations: true, ordering: true, catering: true }
     renderPage()
-    expect(await screen.findByText('Lägg in menyn')).toBeInTheDocument()
+    expect(await screen.findAllByText('Lägg in menyn')).not.toHaveLength(0)
     expect(screen.queryByText(/kunde inte visas/)).toBeNull()
     // Pulsen börjar lyssna när första hämtningen är inlagd.
     await act(async () => {})
@@ -88,14 +94,30 @@ describe('Översikt live refresh', () => {
     renderPage()
     expect(await screen.findByText(/Åsa Öberg/)).toBeInTheDocument()
     await act(async () => { screen.getByRole('button', { name: 'Försök igen' }).click() })
-    expect(await screen.findByText('Lägg in menyn')).toBeInTheDocument()
+    expect(await screen.findAllByText('Lägg in menyn')).not.toHaveLength(0)
     expect(screen.getByText(/Åsa Öberg/)).toBeInTheDocument()
     expect(screen.queryByText(/kunde inte visas/)).toBeNull()
   })
 
+  it('drops the Anlänt error once the guest is no longer waiting', async () => {
+    features = { reservations: true }
+    const guest = { reservationId: 'r1', customerName: 'Åsa Öberg', partySize: 2, startTime: '18:00', status: 'reserved', tableIds: [], date: '2026-12-23' }
+    listReservations.mockResolvedValue([guest])
+    changeStatus.mockRejectedValue(new ApiError(503, 'x', { code: 'service_unavailable' }))
+    renderPage()
+    const arrive = await screen.findByRole('button', { name: 'Anlänt: Åsa Öberg 18:00' })
+    await act(async () => {})
+    await act(async () => { arrive.click() })
+    expect(await screen.findByText(/^Åsa Öberg:/)).toBeInTheDocument()
+    // En kollega har redan markerat gästen: nästa hämtning tar bort felet.
+    listReservations.mockResolvedValue([{ ...guest, status: 'arrived' }])
+    await act(async () => { refreshNow() })
+    await waitFor(() => expect(screen.queryByText(/^Åsa Öberg:/)).toBeNull())
+  })
+
   it("never shows yesterday's bookings and orders as today's when the call fails after midnight", async () => {
     features = { reservations: true, ordering: true, catering: true }
-    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-23T20:00:00Z') })
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-23T18:00:00Z') })
     try {
       const down = new ApiError(503, 'x', { code: 'service_unavailable' })
       listReservations.mockResolvedValueOnce([{
@@ -120,7 +142,7 @@ describe('Översikt live refresh', () => {
       expect(screen.getByRole('button', { name: 'Försök igen' })).toBeInTheDocument()
       expect(document.body.textContent).not.toContain('777')
       // Det som inte hör till en dag står kvar.
-      expect(screen.getByText('Lägg in menyn')).toBeInTheDocument()
+      expect(screen.getAllByText('Lägg in menyn')).not.toHaveLength(0)
     } finally {
       vi.useRealTimers()
     }

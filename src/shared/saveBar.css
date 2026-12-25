@@ -80,6 +80,12 @@
     min-width: 0;
   }
 }
+/* Minsta telefonen: en lång text ("Ångra ändringar") får en egen rad i stället för att gå utanför knappen. */
+@media (max-width: 360px) {
+  .save-bar--dirty .btn {
+    flex: 1 1 auto;
+  }
+}
 /* Fri från menyns runda plusknapp, som sticker upp ovanför raden. */
 @media (max-width: 600px) {
   .save-bar--dirty {

@@ -37,6 +37,8 @@ export function draftToGroups(drafts: DraftGroup[]): { groups: OptionGroup[]; er
   const names = new Set<string>()
   for (const [i, d] of drafts.entries()) {
     const name = d.name.trim()
+    // En grupp som aldrig fylldes i sparas inte och klagar inte.
+    if (!name && d.choices.every((c) => !c.name.trim() && !c.price.trim())) continue
     const label = name || `grupp ${i + 1}`
     if (!name) return { groups: null, error: `Ge tillvalsgrupp ${i + 1} ett namn, till exempel Storlek.` }
     if (name.length > NAME_MAX) return { groups: null, error: `Namnet på ${label} får vara högst ${NAME_MAX} tecken.` }

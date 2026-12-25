@@ -5,6 +5,7 @@ import {
   chimeSamples,
   orderSoundOn,
   playOrderAlert,
+  playTicketStrike,
   resetOrderAlertAudio,
   setOrderSound,
   testOrderSound,
@@ -83,6 +84,16 @@ describe('order alert sound', () => {
     expect(Math.sqrt(energy / s.length)).toBeGreaterThan(0.1)
     expect(Math.abs(s[s.length - 1])).toBeLessThan(1e-3)
     expect(ALERT_GAIN).toBeGreaterThanOrEqual(0.9)
+  })
+
+  it('gives a new kitchen ticket one short strike, silent when the device sound is off', async () => {
+    unlockOrderAudio()
+    const played = () => FakeContext.made.flatMap((c) => c.started).filter((x) => x.gain === ALERT_GAIN)
+    expect(await playTicketStrike()).toBe('played')
+    expect(played().map((x) => x.length)).toEqual([Math.ceil(48000 * 0.8)])
+    setOrderSound(false)
+    expect(await playTicketStrike()).toBe('off')
+    expect(played()).toHaveLength(1)
   })
 
   it('plays at near full gain once the audio is unlocked by a tap', async () => {

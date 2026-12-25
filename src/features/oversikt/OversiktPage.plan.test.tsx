@@ -64,14 +64,13 @@ describe('Översikt follows the plan', () => {
   it('without reservations: no bookings card, tile, month booking figures, layout step or link, and no booking calls', async () => {
     features = { catering: true }
     renderPage()
-    expect(await screen.findByText('Lägg in menyn')).toBeInTheDocument()
-    expect(screen.queryByRole('region', { name: 'Dagens bokningar' })).toBeNull()
+    expect(await screen.findAllByText('Lägg in menyn')).not.toHaveLength(0)
+    expect(screen.queryByRole('region', { name: 'Näst på tur' })).toBeNull()
     expect(screen.queryByText('Bokningar idag')).toBeNull()
     expect(screen.queryByText(/kunde inte visas/)).toBeNull()
     expect(screen.queryByText('Publicera en bordslayout')).toBeNull()
     expect(screen.getByText('Månaden utan bokningar')).toBeInTheDocument()
-    const links = within(screen.getByRole('region', { name: 'Genvägar' })).getAllByRole('link').map((a) => a.textContent)
-    expect(links.some((l) => l?.includes('Redigera layout'))).toBe(false)
+    expect(screen.queryByRole('link', { name: /layout/i })).toBeNull()
     expect(listReservations).not.toHaveBeenCalled()
     expect(listOrders).not.toHaveBeenCalled()
     expect(listRequests).toHaveBeenCalled()
@@ -80,7 +79,7 @@ describe('Översikt follows the plan', () => {
   it('with reservations: the bookings card, the tile and the layout step are there', async () => {
     features = { reservations: true }
     renderPage()
-    expect(await screen.findByRole('region', { name: 'Dagens bokningar' })).toBeInTheDocument()
+    expect(await screen.findByRole('region', { name: 'Näst på tur' })).toBeInTheDocument()
     expect(screen.getByText('Bokningar idag')).toBeInTheDocument()
     expect(await screen.findByText('Publicera en bordslayout')).toBeInTheDocument()
     expect(screen.getByText('Månaden med bokningar')).toBeInTheDocument()
@@ -90,7 +89,7 @@ describe('Översikt follows the plan', () => {
   it('with nothing that has data: no month card and no Att hantera', async () => {
     features = {}
     renderPage()
-    expect(await screen.findByText('Lägg in menyn')).toBeInTheDocument()
+    expect(await screen.findAllByText('Lägg in menyn')).not.toHaveLength(0)
     expect(screen.queryByText(/^Månaden (med|utan) bokningar/)).toBeNull()
     expect(screen.queryByText('Att hantera')).toBeNull()
   })
@@ -103,8 +102,8 @@ describe('Översikt follows the plan', () => {
       throw new ApiError(403, 'feature_not_in_plan', { fromServer: true })
     })
     renderPage()
-    const card = await screen.findByRole('region', { name: 'Dagens bokningar' })
-    await screen.findByText('Lägg in menyn')
+    const card = await screen.findByRole('region', { name: 'Näst på tur' })
+    await screen.findAllByText('Lägg in menyn')
     expect(within(card).queryByText(/kunde inte visas/)).toBeNull()
     expect(within(card).queryByRole('button', { name: /Rapportera/ })).toBeNull()
     expect(within(card).getAllByRole('status').length).toBeGreaterThan(0)

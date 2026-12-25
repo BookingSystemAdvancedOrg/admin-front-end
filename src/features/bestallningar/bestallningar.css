@@ -536,7 +536,8 @@
 
 .kds-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
+  align-items: start;
   gap: 14px;
 }
 
@@ -583,8 +584,8 @@
 .kds-round {
   padding: 2px 8px;
   border-radius: var(--r-md);
-  background: var(--dock-wine);
-  color: var(--on-dock-wine);
+  background: var(--tint-blue);
+  color: var(--ink);
   font-size: 18px;
 }
 
@@ -671,8 +672,9 @@
 }
 
 /* Ny order i toppfältet: knappen trycks aldrig ihop. */
-.admin-topbar .orders-new-table {
+.admin-right > .admin-topbar .admin-topbar-actions > .orders-new-table.btn.primary.cta {
   flex: none;
+  min-height: 44px;
 }
 
 /* "Skriv ut här": bara bongen på papperet. */
@@ -808,7 +810,7 @@
 /* En 48 px rad: stationer, källa, Pausa och Helskärm; rullar i sidled på telefonen. */
 .kds-bar {
   position: sticky;
-  top: 0;
+  top: env(safe-area-inset-top, 0px);
   z-index: 11;
   display: flex;
   align-items: center;
@@ -839,9 +841,42 @@
   margin-left: auto;
 }
 
+/* Surfplatta: allt på raden får plats, och Pausa och Helskärm ligger kvar när stationerna är fler. */
+@media (max-width: 1100px) {
+  .kds-bar {
+    gap: 8px;
+  }
+
+  .kds-bar .kds-stations button,
+  .kds-bar .kds-sources button,
+  .kds-bar .kds-tool {
+    padding-inline: 8px;
+  }
+
+  .kds-bar .kds-stations,
+  .kds-bar .kds-sources {
+    gap: 4px;
+  }
+}
+
+@media (min-width: 600px) {
+  .kds-tools {
+    position: sticky;
+    right: 0;
+    background: var(--bq-surface);
+  }
+}
+
 .kds-bar button {
   min-height: 44px;
   white-space: nowrap;
+}
+
+/* Raden rullar och klipper: fokusringen ritas innanför knappen. */
+.kds-bar button:focus-visible,
+.kds-close:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: -3px;
 }
 
 .kds-tool {
@@ -876,22 +911,27 @@
   font: 700 16px/1.2 var(--sans);
 }
 
-/* Köksskärmen: sidans rubrik läses upp men tar ingen plats, stationsraden fäster överst. */
+/* Köksskärmen: stationsraden fäster överst, inte sidhuvudet. */
 .admin-right:has(.orders-kok) > .admin-topbar {
   position: static;
 }
 
-.admin-right:has(.orders-kok) > .admin-topbar .admin-topbar-titles {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
+/* Surfplatta: rubriken tog en egen rad över verktygen. Där läses den bara upp;
+   på telefon och dator står den bredvid knapparna och kostar ingen höjd. */
+@media (min-width: 601px) and (max-width: 1100px) {
+  .admin-right:has(.orders-kok) > .admin-topbar .admin-topbar-titles {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
 
-.admin-right:has(.orders-kok) > .admin-topbar .orders-new-table {
-  margin-left: auto;
+  .admin-right:has(.orders-kok) > .admin-topbar .admin-topbar-actions,
+  .admin-right:has(.orders-kok) > .admin-topbar .orders-new-table {
+    margin-left: auto;
+  }
 }
 
 .admin-main.orders-main {
@@ -920,13 +960,6 @@
   gap: 8px;
 }
 
-/* Klockan och stäng ligger kvar till höger när raden rullas på en telefon. */
-.kds-screen .kds-tools {
-  position: sticky;
-  right: 0;
-  background: var(--bq-surface);
-}
-
 /* Telefon: klockan och stäng på egen rad, så att stationerna syns. */
 @media (max-width: 599px) {
   .kds-screen .kds-bar {
@@ -935,7 +968,6 @@
   }
 
   .kds-screen .kds-tools {
-    position: static;
     order: -1;
     width: 100%;
     justify-content: flex-end;
@@ -1020,13 +1052,18 @@
     conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) bottom / 12px 6px repeat-x;
 }
 
-.order-card--preparing,
-.kds-ticket--preparing {
+/* Bandet för Ny syns även mot den mörka sidan. */
+[data-theme='dark'] :is(.order-card, .kds-ticket) {
+  --state-band: #a9825f;
+}
+
+.order-card.order-card--preparing,
+.kds-ticket.kds-ticket--preparing {
   --state-band: #c77f0a;
 }
 
-.order-card--ready,
-.kds-ticket--ready {
+.order-card.order-card--ready,
+.kds-ticket.kds-ticket--ready {
   --state-band: #2f7d4a;
 }
 
@@ -1125,7 +1162,18 @@
   color: #9e1d26;
 }
 
+/* Knappen och skrivaren på samma rad: fler bongar får plats. */
+.kds-ticket .order-actions > .btn {
+  flex: 1 1 0;
+}
+
+.kds-ticket .order-actions {
+  flex-wrap: nowrap;
+  align-items: center;
+}
+
 .kds-print {
+  flex: none;
   margin-left: auto;
 }
 

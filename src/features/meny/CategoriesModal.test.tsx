@@ -20,7 +20,8 @@ describe('CategoriesModal', () => {
       version: 4,
     })
     render(<CategoriesModal categories={CATS} version={3} dishCounts={{}} onSave={onSave} fetchLatest={fetchLatest} onCancel={vi.fn()} />)
-    const mains = screen.getByLabelText('Kategori 1')
+    await user.click(screen.getByRole('button', { name: 'Varmrätter, text och tider' }))
+    const mains = screen.getByLabelText('Namn')
     await user.clear(mains)
     await user.type(mains, 'Huvudrätter')
     await user.click(screen.getByRole('button', { name: 'Spara kategorier' }))
@@ -46,14 +47,15 @@ describe('CategoriesModal', () => {
       version: 4,
     })
     render(<CategoriesModal categories={CATS} version={3} dishCounts={{}} onSave={onSave} fetchLatest={fetchLatest} onCancel={vi.fn()} />)
-    const mains = screen.getByLabelText('Kategori 1')
+    await user.click(screen.getByRole('button', { name: 'Varmrätter, text och tider' }))
+    const mains = screen.getByLabelText('Namn')
     await user.clear(mains)
     await user.type(mains, 'Varmt')
     await user.click(screen.getByRole('button', { name: 'Spara kategorier' }))
     expect(onSave).toHaveBeenCalledTimes(1)
     expect(await screen.findByRole('alert')).toHaveTextContent('Välj namn och spara igen.')
     expect(screen.getByText('Huvudrätter', { selector: 'strong' })).toBeInTheDocument()
-    expect(screen.getByLabelText('Kategori 1')).toHaveValue('Varmt')
+    expect(screen.getByLabelText('Namn')).toHaveValue('Varmt')
     // Spara igen: går mot den senaste versionen.
     await user.click(screen.getByRole('button', { name: 'Spara igen' }))
     expect(onSave.mock.calls[1][1]).toBe(4)
@@ -70,10 +72,11 @@ describe('CategoriesModal', () => {
       <CategoriesModal categories={[CATS[0], { categoryId: 'drinks', name: 'Drycker' }]} version={3} dishCounts={{}}
         onSave={vi.fn()} fetchLatest={vi.fn()} onCancel={vi.fn()} />,
     )
-    expect(screen.getByLabelText('Kategori 2')).toHaveValue('Dryck')
+    await user.click(screen.getByRole('button', { name: 'Dryck, text och tider' }))
+    expect(screen.getByLabelText('Namn')).toHaveValue('Dryck')
     expect(screen.getByRole('status')).toHaveTextContent('Ändrades nyss på en annan plats: Drycker')
     await user.click(screen.getByRole('button', { name: 'Använd' }))
-    expect(screen.getByLabelText('Kategori 2')).toHaveValue('Drycker')
+    expect(screen.getByLabelText('Namn')).toHaveValue('Drycker')
     expect(screen.queryByRole('status')).not.toBeInTheDocument()
   })
 
@@ -82,12 +85,13 @@ describe('CategoriesModal', () => {
     const onSave = vi.fn().mockRejectedValue(new ApiError(503, 'Tillfälligt fel.'))
     const fetchLatest = vi.fn()
     render(<CategoriesModal categories={CATS} version={1} dishCounts={{}} onSave={onSave} fetchLatest={fetchLatest} onCancel={vi.fn()} />)
-    await user.type(screen.getByLabelText('Kategori 2'), 'r')
+    await user.click(screen.getByRole('button', { name: 'Dryck, text och tider' }))
+    await user.type(screen.getByLabelText('Namn'), 'r')
     await user.click(screen.getByRole('button', { name: 'Spara kategorier' }))
     expect(await screen.findByRole('alert')).toHaveTextContent('Tillfälligt fel.')
     expect(fetchLatest).not.toHaveBeenCalled()
     // Ändringarna ligger kvar och knappen säger Spara igen.
-    expect(screen.getByLabelText('Kategori 2')).toHaveValue('Dryckr')
+    expect(screen.getByLabelText('Namn')).toHaveValue('Dryckr')
     expect(screen.getByRole('button', { name: 'Spara igen' })).toBeEnabled()
   })
 
@@ -114,10 +118,51 @@ describe('CategoriesModal closing by mistake', () => {
 
     onCancel.mockClear()
     render(<CategoriesModal categories={CATS} version={1} dishCounts={{}} onSave={vi.fn()} fetchLatest={vi.fn()} onCancel={onCancel} />)
-    await user.type(screen.getByLabelText('Kategori 1'), 'x')
+    await user.click(screen.getByRole('button', { name: 'Varmrätter, text och tider' }))
+    await user.type(screen.getByLabelText('Namn'), 'x')
     await user.keyboard('{Escape}')
     expect(onCancel).not.toHaveBeenCalled()
     await user.click(screen.getByRole('button', { name: 'Släng' }))
     expect(onCancel).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('CategoriesModal saving', () => {
+  const ROUTING = {
+    stations: [{ stationId: 'kok', name: 'Kök', printerIds: [] }, { stationId: 'bar', name: 'Dryck', printerIds: [] }],
+    categories: {}, allergyTicket: true, version: 1,
+  }
+
+  it('saves a name left in Ny kategori', async () => {
+    const user = userEvent.setup()
+    const onSave = vi.fn().mockResolvedValue(undefined)
+    const onDone = vi.fn()
+    render(<CategoriesModal categories={CATS} version={1} dishCounts={{}} onSave={onSave} onDone={onDone} fetchLatest={vi.fn()} onCancel={vi.fn()} />)
+    await user.type(screen.getByLabelText('Ny kategori'), 'Pizzor')
+    await user.click(screen.getByRole('button', { name: 'Spara kategorier' }))
+    expect(onSave.mock.calls[0][0]).toContainEqual({ name: 'Pizzor' })
+    expect(onDone).toHaveBeenCalled()
+  })
+
+  it('saves categories first, then the printer; a failed printer save stays with Försök igen', async () => {
+    const user = userEvent.setup()
+    const onSave = vi.fn().mockResolvedValue({ categories: [{ ...CATS[0], name: 'Varmt' }, CATS[1]], version: 2 })
+    const onRoute = vi.fn().mockRejectedValueOnce(new Error('nej')).mockResolvedValue(undefined)
+    const onDone = vi.fn()
+    render(<CategoriesModal categories={CATS} version={1} dishCounts={{ mains: 4 }} onSave={onSave} onDone={onDone}
+      fetchLatest={vi.fn()} onCancel={vi.fn()} routing={ROUTING} onRoute={onRoute} />)
+    await user.click(screen.getByRole('button', { name: 'Varmrätter, text och tider' }))
+    expect(screen.getByRole('button', { name: 'Flytta 4 rätter först' })).toBeDisabled()
+    await user.type(screen.getByLabelText('Namn'), '!')
+    await user.click(screen.getByRole('radio', { name: 'Dryck' }))
+    expect(onRoute).not.toHaveBeenCalled()
+    await user.click(screen.getByRole('button', { name: 'Spara kategorier' }))
+    expect(onSave).toHaveBeenCalledTimes(1)
+    expect(onRoute).toHaveBeenCalledWith({ mains: 'bar' })
+    expect(onDone).not.toHaveBeenCalled()
+    await user.click(screen.getByRole('button', { name: 'Försök igen' }))
+    expect(onSave).toHaveBeenCalledTimes(1)
+    expect(onRoute).toHaveBeenCalledTimes(2)
+    expect(onDone).toHaveBeenCalled()
   })
 })

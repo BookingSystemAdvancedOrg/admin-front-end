@@ -6,6 +6,7 @@ import { ORDERS_PATH } from '../../features/bestallningar/table-order/links'
 import type { Order } from '../../features/bestallningar/ordersApi'
 import { formatDate } from '../../features/catering/cateringApi'
 import type { RequestSummary } from '../../features/catering/cateringApi'
+import { closeHelpChat } from '../../features/help/chatState'
 import { canOpen } from '../access'
 import { Icon } from '../Icon'
 import ModalOverlay from '../ModalOverlay'
@@ -26,8 +27,8 @@ const OK_GUARD_MS = 600
 /**
  * Larmet för nya onlinebeställningar och cateringförfrågningar, i skalet (AdminLayout) så att det
  * syns på varje sida. Ett högt ljud och rutan "Ny beställning"; fler som
- * kommer innan någon trycker OK läggs överst i samma ruta, med ljud igen.
- * OK (eller Escape) stänger och tömmer; nästa nya öppnar en ny ruta. En rad
+ * kommer innan någon trycker Stäng läggs överst i samma ruta, med ljud igen.
+ * Stäng (eller Escape) stänger och tömmer; nästa nya öppnar en ny ruta. En rad
  * öppnar Beställningar med den beställningen markerad (och tömmer beställningarna i rutan:
  * alla nya står där under Nya; förfrågningarna står kvar). En cateringförfrågan har samma ljud och
  * ruta ("Ny cateringförfrågan") och öppnar förfrågan; likaså kundens ändringsönskan på en offert
@@ -54,6 +55,17 @@ export function OrderAlert({ guardMs = OK_GUARD_MS }: { guardMs?: number } = {})
   const shownOrders = ordersEnabled ? open : []
   const shownRequests = cateringEnabled ? requests : []
   if (shownOrders.length + shownRequests.length === 0) return null
+  function openOrder(orderId: string) {
+    // Beställningarna stängs först (frågar sidan om osparat syns frågan, inte gömd under rutan); förfrågningarna står kvar.
+    acknowledgeKind('orders')
+    closeHelpChat()
+    const go = () => {
+      requestOrderFocus(orderId)
+      if (window.location.pathname !== '/bestallningar') navigate(ORDERS_PATH)
+    }
+    if (pathname === '/bestallningar') go()
+    else requestLeave(go)
+  }
   return (
     <OrderAlertDialog
       orders={shownOrders}
@@ -63,18 +75,12 @@ export function OrderAlert({ guardMs = OK_GUARD_MS }: { guardMs?: number } = {})
       latest={latest}
       guardMs={guardMs}
       onOk={acknowledgeOrders}
-      onOpen={(orderId) => {
-        // Beställningarna stängs först (frågar sidan om osparat syns frågan, inte gömd under rutan); förfrågningarna står kvar.
-        acknowledgeKind('orders')
-        const go = () => {
-          requestOrderFocus(orderId)
-          if (window.location.pathname !== '/bestallningar') navigate(ORDERS_PATH)
-        }
-        if (pathname === '/bestallningar') go()
-        else requestLeave(go)
-      }}
+      // Flera: den nyaste markeras (sidan byter till listan även när den redan visar borden eller köket).
+      onOpenAll={() => openOrder(shownOrders[0].orderId)}
+      onOpen={openOrder}
       onOpenRequest={(requestId) => {
         acknowledgeKind('catering')
+        closeHelpChat()
         const target = `/catering/${locationId}/${requestId}`
         if (pathname === target) return
         requestLeave(() => navigate(target))
@@ -126,6 +132,7 @@ export function OrderAlertDialog({
   latest,
   onOk,
   onOpen,
+  onOpenAll,
   onOpenRequest,
   guardMs = OK_GUARD_MS,
 }: {
@@ -136,6 +143,7 @@ export function OrderAlertDialog({
   latest: readonly string[]
   onOk: () => void
   onOpen: (orderId: string) => void
+  onOpenAll?: () => void
   onOpenRequest?: (requestId: string) => void
   guardMs?: number
 }) {
@@ -271,6 +279,18 @@ export function OrderAlertDialog({
     onOk()
   }
 
+  // Ett enda steg vidare: beställningen, förfrågan eller offerten. Blandat har bara lapparna.
+  const primary = mixed
+    ? null
+    : count > 1
+      ? onlyRequests ? null : { label: 'Visa beställningarna', run: () => onOpenAll?.() }
+      : list[0].kind === 'order'
+        ? { label: 'Visa beställningen', run: () => onOpen(list[0].id) }
+        : {
+            label: isChangeRequest(list[0].request) || isCustomerSigned(list[0].request) ? 'Visa offerten' : 'Visa förfrågan',
+            run: () => onOpenRequest?.((list[0] as Extract<Entry, { kind: 'request' }>).request.requestId),
+          }
+
   return (
     <ModalOverlay className="order-alert-overlay">
       <div
@@ -329,9 +349,21 @@ export function OrderAlertDialog({
           {announce}
         </p>
         <div className="modal-actions order-alert-actions">
-          <button ref={okRef} type="button" className="btn primary square order-alert-ok" onClick={ok}>
-            OK
+          <button ref={okRef} type="button" className="btn outline square order-alert-ok" onClick={ok}>
+            Stäng
           </button>
+          {primary && (
+            <button
+              type="button"
+              className="btn primary square order-alert-show"
+              onClick={(e) => {
+                if (guarded(e)) e.preventDefault()
+                else primary.run()
+              }}
+            >
+              {primary.label}
+            </button>
+          )}
         </div>
       </div>
     </ModalOverlay>

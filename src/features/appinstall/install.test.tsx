@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -111,6 +111,14 @@ describe('each phone and browser gets its own steps', () => {
     expect(phone.browser).toBe('inapp')
     expect(steps[0].text).toContain(`Öppna sidan i **${target}** först`)
     expect(steps[0].action).toBe('copy')
+  })
+
+  it('a big Android tablet that asks for the desktop site is still an Android tablet', () => {
+    const ua = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.0.0 Safari/537.36'
+    const at = (platform: string, maxTouchPoints: number) => detectPhone({ userAgent: ua, platform, maxTouchPoints }, '')
+    expect(at('Linux armv81', 5)).toMatchObject({ os: 'android', tablet: true, browser: 'chrome' })
+    // En Linux-dator med pekskärm är fortfarande en dator.
+    expect(at('Linux x86_64', 10)).toBeNull()
   })
 
   it('a computer has no steps', () => {
@@ -275,6 +283,47 @@ describe('gone once it is on the phone', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Installera' }))
     act(() => void window.dispatchEvent(new Event('appinstalled')))
     await waitFor(() => expect(card()).toBeNull())
+  })
+
+  it('gone after a direct install also where the browser never says so (Opera), and the whole guide is there again for a new phone', async () => {
+    as(CHROME)
+    installPwa()
+    sessionStorage.setItem('booqy-install-step', JSON.stringify({ step: 2, phone: null }))
+    open()
+    await screen.findByRole('heading', { name: 'Lägg Booqy på hemskärmen' })
+    act(() => void window.dispatchEvent(Object.assign(new Event('beforeinstallprompt'), { prompt: async () => {}, userChoice: Promise.resolve({ outcome: 'accepted' }) })))
+    await userEvent.click(screen.getByRole('button', { name: 'Installera' }))
+    await waitFor(() => expect(card()).toBeNull())
+    expect(navVisible(installItem, null)).toBe(false)
+    sessionStorage.clear()
+    render(<MemoryRouter><DesktopAppCard /></MemoryRouter>)
+    await userEvent.click(screen.getByRole('button', { name: 'Visa guiden igen' }))
+    expect(screen.getByText('Steg 1 av 4')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Annan telefon eller webbläsare' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Safari, iOS 26' }))
+    expect(screen.getByText('Steg 1 av 5')).toBeInTheDocument()
+  })
+
+  it('an install offer in the middle of the guide shows the install button, never "open it" before it is installed', async () => {
+    as(CHROME)
+    installPwa()
+    open()
+    await userEvent.click(await screen.findByRole('button', { name: 'Visa hur' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Nästa' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Nästa' }))
+    act(() => void window.dispatchEvent(Object.assign(new Event('beforeinstallprompt'), { prompt: async () => {}, userChoice: Promise.resolve({ outcome: 'dismissed' }) })))
+    const sheet = screen.getByRole('dialog')
+    expect(sheet).toHaveTextContent('Steg 1 av 2')
+    // Sagt nej i rutan: menyn, från där man var.
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Installera' }))
+    expect(await within(sheet).findByText('Steg 3 av 4')).toBeInTheDocument()
+  })
+
+  it('help: the phone guide has its button on a phone, not on a computer', () => {
+    as(safari('26.0'))
+    expect(actionAllowed(help.actions![0], null)).toBe(true)
+    as(ipad('26.0'), { touch: 0 })
+    expect(actionAllowed(help.actions![0], null)).toBe(false)
   })
 
   it('Android Chrome finds the installed app by itself', async () => {

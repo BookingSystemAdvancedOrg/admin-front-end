@@ -3120,7 +3120,7 @@
         "windows",
         "linux"
       ],
-      "answer": "Booqy Admin finns som app för Mac, Windows och Linux, med samma inloggning som här. Ladda ner appen längst ned i vänstermenyn öppnar Inställningar, Den här enheten, Appen. Där markeras filen för din dator när den går att avgöra säkert.",
+      "answer": "Booqy Admin finns som app för telefonen, Mac, Windows och Linux, med samma inloggning som här. På telefonen trycker du på Installera appen i menyn. På datorn: Ladda ner appen längst ned i vänstermenyn öppnar Inställningar, Den här enheten, Appen. Där markeras filen för din dator när den går att avgöra säkert.",
       "steps": [
         "Öppna Ladda ner appen längst ned i vänstermenyn.",
         "Ladda ner filen som rekommenderas för din dator, eller välj i listan.",

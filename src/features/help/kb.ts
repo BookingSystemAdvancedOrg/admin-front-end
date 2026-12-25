@@ -4,7 +4,7 @@ import type { Tenant } from '../../shared/tenant'
 import { AREAS, canOpen } from '../../shared/access'
 import type { Area } from '../../shared/access'
 import { isDesktopShell } from '../../shared/desktopDownloads'
-import { inPhoneApp } from '../appinstall/install'
+import { detectPhone, inPhoneApp } from '../appinstall/install'
 import { pathAllowedBy, planAllows } from '../../shared/plan'
 import { branchVisible, isBranch } from '../installningar/settingsTree'
 import data from './helpKb.json'
@@ -194,6 +194,8 @@ export function actionAllowed(action: HelpAction, tenant: Tenant | null): boolea
   if (typeof action?.to !== 'string' || typeof action.label !== 'string' || !action.label.trim()) return false
   if (!(ROUTE_PATTERNS as readonly string[]).includes(action.to) || action.to.includes(':')) return false
   if (action.to === '/settings/payments') return false
+  // Guiden för hemskärmen öppnas på telefonen; på datorn leder samma länk till skrivbordsappen.
+  if (action.id === 'app-pa-telefonen-open' && !detectPhone()) return false
   if ((isDesktopShell() || inPhoneApp()) && (action.to === '/ladda-ner' || action.hash === 'skrivbordsappen')) return false
   const item = NAV_ITEMS.find((n) => onItem(action.to, n))
   if (item && !navVisible(item, tenant)) return false

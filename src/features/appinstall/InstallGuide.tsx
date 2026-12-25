@@ -45,7 +45,10 @@ export function useInstallButton() {
     e.currentTarget.focus({ preventScroll: true })
     if (!canPrompt) return show()
     void prompt().then((ok) => {
-      if (ok) toast('Booqy läggs på hemskärmen. Öppna appen därifrån.', { tone: 'success' })
+      if (!ok) return
+      // Opera säger aldrig till själv (appinstalled) att appen är på plats.
+      setKnownInstalled('seen')
+      toast('Booqy läggs på hemskärmen. Öppna appen därifrån.', { tone: 'success' })
     })
   }
   return { label: canPrompt ? 'Installera' : 'Visa hur', press, show, sheet: open ? <InstallSheet onClose={close} /> : null }
@@ -116,9 +119,14 @@ export function InstallSheet({ onClose }: { onClose: () => void }) {
 
   const detected = detectPhone()
   const phone = place.phone ?? detected ?? CHOICES[0].items[0].phone
-  const steps = stepsFor(phone, !place.phone && canPrompt)
-  // Installerad med knappen här i guiden: direkt till "Öppna från hemskärmen".
-  const at = installed ? steps.length - 1 : Math.min(place.step, steps.length - 1)
+  const direct = !place.phone && canPrompt
+  const steps = stepsFor(phone, direct)
+  // Installerad medan guiden är öppen: direkt till "Öppna från hemskärmen".
+  // Öppnas guiden senare, för en ny telefon, går den att bläddra som vanligt.
+  const [before, setBefore] = useState(installed)
+  const done = installed && !before
+  // Kan webbläsaren installera direkt är steget knappen, också när erbjudandet kommer mitt i guiden.
+  const at = done ? steps.length - 1 : direct ? 0 : Math.min(place.step, steps.length - 1)
   const step = steps[at]
   const last = at === steps.length - 1
   const ends = step.drawing.kind === 'home'
@@ -132,6 +140,10 @@ export function InstallSheet({ onClose }: { onClose: () => void }) {
   useLayoutEffect(() => {
     if (body.current) body.current.scrollTop = 0
   }, [at, choosing, phone])
+
+  useEffect(() => {
+    if (done) savePlace(START)
+  }, [done])
 
   function next() {
     if (!last) return go({ ...place, step: at + 1 })
@@ -196,6 +208,7 @@ export function InstallSheet({ onClose }: { onClose: () => void }) {
                       className="btn outline"
                       onClick={() => {
                         setChoosing(false)
+                        setBefore(installed)
                         go({ step: 0, phone: c.phone })
                         box.current?.focus({ preventScroll: true })
                       }}
@@ -228,7 +241,7 @@ export function InstallSheet({ onClose }: { onClose: () => void }) {
               </button>
             )}
             {copied === 'no' && <p className="install-sheet__hint install-sheet__address">Skriv adressen själv: {link}</p>}
-            <p className="install-sheet__upright">Håll telefonen upprätt, så ser det ut som på bilden.</p>
+            {!ends && <p className="install-sheet__upright">Håll telefonen upprätt, så ser det ut som på bilden.</p>}
           </div>
         </div>
       )}
@@ -245,11 +258,11 @@ export function InstallSheet({ onClose }: { onClose: () => void }) {
           <>
             {step.keep && <p className="install-sheet__keep">{step.keep}</p>}
             <div className="install-sheet__nav">
-              {at > 0 && !installed && (
+              {at > 0 && !done && (
                 <BackButton onClick={() => go({ ...place, step: at - 1 })} />
               )}
               {step.action === 'install' ? (
-                <button type="button" className="btn primary" onClick={() => void prompt()}>
+                <button type="button" className="btn primary" onClick={() => void prompt().then((ok) => ok && setKnownInstalled('seen'))}>
                   Installera
                 </button>
               ) : (

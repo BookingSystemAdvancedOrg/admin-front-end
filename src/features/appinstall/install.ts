@@ -5,7 +5,7 @@
  */
 import { useEffect, useSyncExternalStore } from 'react'
 import { isDesktopShell, isPhoneOrTablet } from '../../shared/desktopDownloads'
-import { isIos, isStandalone, phoneKind, showPhoneInstallNav } from '../../shared/pwa'
+import { isIos, isStandalone, showPhoneInstallNav } from '../../shared/pwa'
 import { isSupportNow } from '../../shared/support'
 import { INSTALL_KNOWN_KEY, INSTALL_LATER_KEY, INSTALL_SAVED_KEY_PREFIX } from '../../shared/storageRegistry'
 import { phoneAppsOnAccount, savePhoneAppOnAccount } from '../guide/guideApi'
@@ -52,6 +52,9 @@ export function detectPhone(nav: Nav = navigator, referrer: string = document.re
               : 'chrome'
   return { os: 'android', tablet: !/Mobile/.test(ua), browser, version: major(/Chrome\/(\d+)/) }
 }
+
+/** Slags telefon eller surfplatta; null på en dator. */
+const kindHere = (): PhoneApp | null => detectPhone()?.os ?? null
 
 /** Där knappen verkligen sitter på skärmen. */
 export type Spot = 'bottom-left' | 'bottom-center' | 'bottom-right' | 'top-right'
@@ -150,7 +153,7 @@ function iosSteps(phone: Phone): Step[] {
     const more: Step =
       version >= 27
         ? { text: 'Tryck på **Visa mer**.', drawing: list('top', [null, null, 'Visa mer'], 2) }
-        : { text: 'Tryck på **•••**.', drawing: list('top', [null, null, '•••'], 2) }
+        : { text: 'Tryck på **•••** i rutan som öppnas.', drawing: list('top', [null, null, '•••'], 2) }
     return [share, more, { text: `Tryck på **${ADD_ROW}**.`, drawing: list('top', [null, ADD_ROW, null], 1) }, addApp, IOS_FINAL]
   }
 
@@ -360,8 +363,8 @@ let accountUser: string | null = null
  * ('seen'), användaren sa det ('told') eller kontot har den på samma slags telefon.
  */
 export function knownInstalled(): boolean {
-  const kind = phoneKind()
-  return read(INSTALL_KNOWN_KEY) !== null || (kind !== 'other' && (account ?? []).includes(kind))
+  const kind = kindHere()
+  return read(INSTALL_KNOWN_KEY) !== null || (kind !== null && (account ?? []).includes(kind))
 }
 export function setKnownInstalled(how: 'seen' | 'told'): void {
   write(INSTALL_KNOWN_KEY, how)
@@ -375,7 +378,7 @@ export function hiddenForNow(): boolean {
 
 /** Den installerade appen på en telefon eller surfplatta: inget om att installera visas. */
 export function inPhoneApp(): boolean {
-  return phoneKind() !== 'other' && (isStandalone() || !!window.matchMedia?.('(display-mode: minimal-ui)').matches)
+  return kindHere() !== null && (isStandalone() || !!window.matchMedia?.('(display-mode: minimal-ui)').matches)
 }
 
 /** Kan vi erbjuda appen här: telefon i webbläsaren, inte installerad, inte Booqy-support. */
@@ -431,8 +434,8 @@ const ACCOUNT_WAIT_MS = 4000
 export function usePhoneAppSync(user: string | null): void {
   useInstallState()
   useEffect(() => {
-    const kind = phoneKind()
-    if (!user || kind === 'other' || isDesktopShell() || isSupportNow()) return
+    const kind = kindHere()
+    if (!user || !kind || isSupportNow()) return
     if (inPhoneApp()) {
       const key = `${INSTALL_SAVED_KEY_PREFIX}${user}`
       if (user.includes('@') || read(key) === kind) return

@@ -10,7 +10,7 @@
 .install-card h2 { margin: 0; font: 700 18px/1.25 var(--font); color: var(--ink); text-wrap: balance; }
 .install-card svg { display: block; }
 .install-card__go { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding-right: 4px; }
-.install-card__go .btn { flex: 1 1 180px; min-height: 48px; font-size: 16px; font-weight: 700; }
+.install-card__go .btn { flex: 1 1 130px; min-height: 48px; font-size: 16px; font-weight: 700; }
 .install-card__go .install-link { flex: 1 1 auto; }
 
 .install-x {

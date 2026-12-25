@@ -74,6 +74,7 @@
   background: var(--bq-surface);
 }
 .queue-card .table-chip-link {
+  margin-right: 4px;
   vertical-align: middle;
 }
 /* Med mer än raden får kortet luft även nedtill. */

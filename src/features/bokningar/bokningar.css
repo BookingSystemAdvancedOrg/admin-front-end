@@ -231,7 +231,7 @@
   flex: 1 0 100%;
   margin: 4px 0;
   border: 0;
-  border-top: 1px solid color-mix(in srgb, var(--ink) 18%, transparent);
+  border-top: 1px solid var(--border);
 }
 
 .booking-details {
@@ -354,7 +354,7 @@
   gap: 6px;
   min-height: 40px;
   padding: 0 12px;
-  border: 1px solid color-mix(in srgb, var(--ink) 60%, transparent);
+  border: 1px solid var(--border);
   border-radius: var(--r-md);
   background: var(--glass-surface);
   font-size: 13px;
@@ -1161,6 +1161,16 @@
 
   .bookings-table .btn.bk-row-btn svg {
     display: none;
+  }
+
+  /* "Behåll bokningen" och "Avboka bordet" får plats i rutan, annars under varandra. */
+  .booking-panel .modal-actions {
+    flex-wrap: wrap;
+  }
+
+  .booking-panel .modal-actions > .btn {
+    flex: 1 1 auto;
+    padding-inline: 14px;
   }
 
   /* Arket är högt, så att nästa steg hamnar i övre halvan. */

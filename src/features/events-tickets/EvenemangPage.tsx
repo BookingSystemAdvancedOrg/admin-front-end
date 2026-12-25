@@ -510,7 +510,7 @@ function Orders({ locationId, eventId, onChanged }: { locationId: string; eventI
                   <div className="evenemang-order-cell" role="cell" data-label="Biljetter">{o.qty}</div>
                   <div className="evenemang-order-cell" role="cell" data-label="Belopp">{kr(o.amountOre)}</div>
                   <div className="evenemang-order-cell" role="cell" data-label="Tid">{when(o.paidAt ?? o.createdAt)}</div>
-                  <div className="evenemang-order-cell evenemang-order-status" role="cell" data-label="Status">{orderStatus(o)}{o.refundFailed ? <RefundFailedNote /> : null}</div>
+                  <div className="evenemang-order-cell evenemang-order-status" role="cell" data-label="Status">{orderStatus(o)}{o.refundFailed ? <> <RefundFailedNote /></> : null}</div>
                   <div className="evenemang-order-actions" role="cell">
                     {refundable.map((t, i) => (
                       <Button key={t.ticketId} size="sm" variant="ghost"

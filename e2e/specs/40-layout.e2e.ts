@@ -52,7 +52,6 @@ test.describe('Admin: Layout', () => {
       /Publicerad och aktiverad som version \d+ - gäller nu/,
       /Publicerad som version \d+\. Den tar över \d{1,2} \p{L}+ \d{4}/u,
       /Version \d+ är publicerad men gäller inte än, för .+ tar redan över/,
-      /Version \d+ är publicerad men inte aktiverad: En annan version väntar redan på att ta över/,
       /Version \d+ är publicerad men inte aktiverad: Det finns bokningar på bord som inte finns i den nya layouten/,
     ].map((r) => r.source).join('|'), 'u'))
     // QR-beställning vid bordet är borttagen (2026-11-17): ingen QR-knapp i layouten.

@@ -25,7 +25,7 @@ import { FloorMap } from '../table-order/FloorMap'
 import { DROP_IN_PATH, newOrderPath } from '../table-order/links'
 import { SeatConfirm } from '../table-order/SeatConfirm'
 import { StayExtend } from '../table-order/StayExtend'
-import { addDays, errorMessage, mockDayReservations, todayIn, updateReservation } from '../../bokningar/bookingsApi'
+import { addDays, errorMessage, mockDayReservations, storedEnd, todayIn, updateReservation } from '../../bokningar/bookingsApi'
 import { isApiConfigured } from '../../../shared/api'
 import { canOrder, firstName, seatedGuest } from '../table-order/tableState'
 import { tableTitle } from '../../../shared/tables'
@@ -412,7 +412,7 @@ export function TablesBoard({ locationId, isOwner, canDropIn = false, arrivals =
       const current = isApiConfigured() ? undefined
         : [...mockDayReservations(todayIn('Europe/Stockholm')), ...mockDayReservations(addDays(todayIn('Europe/Stockholm'), -1))]
           .find((r) => r.reservationId === id)
-      await updateReservation(locationId, id, { endTime, overrideRule: true }, current)
+      await updateReservation(locationId, id, { endTime: storedEnd(endTime), overrideRule: true }, current)
       setNotice(`Förlängt till ${endTime}`)
       version.current = undefined
       void refresh()
@@ -428,7 +428,7 @@ export function TablesBoard({ locationId, isOwner, canDropIn = false, arrivals =
     const guest = table?.guest
     if (!table || !guest || guest.reservationId !== reservationId || guest.status !== 'arrived') return null
     return (
-      <StayExtend guest={guest} nextStartsAt={table.nextStartsAt} now={now} busy={busy.has(guest.reservationId)}
+      <StayExtend guest={guest} nextStartsAt={table.nextStartsAt} closesAt={data?.eveningClosesAt} now={now} busy={busy.has(guest.reservationId)}
         onExtend={canExtend ? (endTime) => void extend(guest, endTime) : undefined} />
     )
   }

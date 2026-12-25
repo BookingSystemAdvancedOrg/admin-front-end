@@ -13,12 +13,15 @@ import type { TableGuest } from './types'
 export function StayExtend({
   guest,
   nextStartsAt,
+  closesAt,
   now,
   busy = false,
   onExtend,
 }: {
   guest: TableGuest
   nextStartsAt?: string | null
+  /** The evening's closing time when it is past midnight (TabsResponse.eveningClosesAt). */
+  closesAt?: string | null
   now: number
   busy?: boolean
   /** Without it (no Bokningar access): the time only, no Förläng. */
@@ -28,7 +31,7 @@ export function StayExtend({
   const hold = holdWindow(guest, live)
   if (!hold) return null
   const late = holdProgress(hold, live)
-  const options = extendOptions(guest, hold, live, nextStartsAt)
+  const options = extendOptions(guest, hold, live, nextStartsAt, closesAt)
   const blocked = options.some((o) => !o.ok)
   return (
     <div className="stay-extend" role="group" aria-label="Bordstid">

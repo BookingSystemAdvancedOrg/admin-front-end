@@ -1386,11 +1386,45 @@ export function dayLabel(date: string): string {
   return s.charAt(0).toUpperCase() + s.slice(1)
 }
 
-/** Minuter efter starttiden för en gäst som inte kommit, idag i restaurangens tid; annars 0. */
-export function lateMinutes(r: Pick<Reservation, 'status' | 'date' | 'startTime'>, now: Date, timeZone = 'Europe/Stockholm'): number {
-  if (r.status !== 'reserved' || r.date !== todayIn(timeZone, now)) return 0
-  const minutes = (clock: string) => Number(clock.slice(0, 2)) * 60 + Number(clock.slice(3, 5))
-  return Math.max(0, minutes(clockLabel(now.toISOString(), timeZone)) - minutes(r.startTime))
+/** "18:30" -> 1110. */
+export const minuteOfDay = (clock: string) => Number(clock.slice(0, 2)) * 60 + Number(clock.slice(3, 5))
+
+/**
+ * Bokningens slut i minuter från midnatt den dag den börjar: 23:00-00:30
+ * slutar 1470. Servern sparar ett slut vid midnatt som 23:59, här 1440.
+ */
+export function endMinuteOf(r: Pick<Reservation, 'startTime' | 'endTime'>): number {
+  if (r.endTime === '23:59') return DAY_MINUTES
+  const end = minuteOfDay(r.endTime)
+  return end <= minuteOfDay(r.startTime) ? end + DAY_MINUTES : end
+}
+const DAY_MINUTES = 24 * 60
+
+/** Sluttiden som den läses: midnatt är 00:00, inte 23:59. */
+export const readEnd = (clock: string) => (clock === '23:59' ? '00:00' : clock)
+
+/** "22:00-00:00". */
+export const timeSpan = (r: Pick<Reservation, 'startTime' | 'endTime'>) => `${r.startTime}-${readEnd(r.endTime)}`
+
+/** Sluttiden som servern vill ha den: midnatt är 23:59 (också för en äldre server). */
+export const storedEnd = (clock: string) => (clock === '00:00' ? '23:59' : clock)
+
+/** Gårdagens bokning som går över midnatt och inte är slut än: den hör till kvällen som pågår. */
+export function stillTonight(
+  r: Pick<Reservation, 'status' | 'date' | 'startTime' | 'endTime' | 'leftAt'>, now: Date, timeZone = 'Europe/Stockholm',
+): boolean {
+  return ACTIVE_STATUSES.includes(r.status) && !r.leftAt && r.date === addDays(todayIn(timeZone, now), -1)
+    && endMinuteOf(r) - DAY_MINUTES > minuteOfDay(clockLabel(now.toISOString(), timeZone))
+}
+
+/** Minuter efter starttiden för en gäst som inte kommit, i restaurangens tid: idag, eller igår kväll över midnatt; annars 0. */
+export function lateMinutes(
+  r: Pick<Reservation, 'status' | 'date' | 'startTime' | 'endTime' | 'leftAt'>, now: Date, timeZone = 'Europe/Stockholm',
+): number {
+  if (r.status !== 'reserved') return 0
+  const clock = minuteOfDay(clockLabel(now.toISOString(), timeZone))
+  if (stillTonight(r, now, timeZone)) return clock + DAY_MINUTES - minuteOfDay(r.startTime)
+  return r.date === todayIn(timeZone, now) ? Math.max(0, clock - minuteOfDay(r.startTime)) : 0
 }
 
 /**

@@ -730,6 +730,23 @@ describe('time rules in the forms', () => {
     expect(screen.queryByRole('button', { name: 'Ändra' })).toBeNull()
   })
 
+  it('a table that is taken after midnight names that booking', async () => {
+    const user = userEvent.setup()
+    getAvailability.mockResolvedValue(avail([
+      { startTime: '23:00', endTime: '01:00', layoutVersion: 1, tables: [{ tableId: '4', seats: 4 }] },
+    ]))
+    updateReservation.mockRejectedValue(new ApiError(409, 'table_taken', { fromServer: true }))
+    const seated = booking({ status: 'arrived', startTime: '23:00', endTime: '01:00' })
+    listReservations.mockImplementation(async (_loc: string, day: string) => (day === seated.date
+      ? [booking({ reservationId: 'before', startTime: '18:00', endTime: '20:00', tableIds: ['4'] })]
+      : [booking({ reservationId: 'next', date: day, startTime: '00:30', endTime: '02:30', tableIds: ['4'] })]))
+    render(<ReservationModal today={TODAY} reservation={seated} isOwner onChanged={() => {}} onClose={() => {}} />)
+    await user.click(screen.getByRole('button', { name: 'Ändra' }))
+    await user.click(await screen.findByRole('button', { name: /^Bord 4, 4 pl, ledigt/ }))
+    await user.click(screen.getByRole('button', { name: 'Spara' }))
+    expect(await screen.findByText(/Bordet är upptaget från 00:30\./)).toBeInTheDocument()
+  })
+
   it('a table that is taken names when the next booking starts', async () => {
     const user = userEvent.setup()
     getAvailability.mockResolvedValue(avail([
@@ -918,11 +935,36 @@ describe('ReservationModal extend', () => {
 
   it('never starts on a shorter end for a booking past midnight', async () => {
     const user = userEvent.setup()
+    updateReservation.mockResolvedValue(ruled({ startTime: '23:00', endTime: '01:00' }))
     render(<ReservationModal today={TODAY} reservation={ruled({ startTime: '23:00', endTime: '00:30' })} isOwner onChanged={() => {}} onClose={() => {}} />)
+    await user.click(screen.getByRole('button', { name: 'Förläng' }))
+    // The rule's 30 minutes more, as for any other booking.
+    expect(screen.getByLabelText('Ny sluttid')).toHaveValue(String(25 * 60))
+    await user.click(screen.getByRole('button', { name: 'Förläng' }))
+    expect(updateReservation).toHaveBeenCalledWith('loc-1', 'r1', { endTime: '01:00' }, expect.anything())
+  })
+
+  it('extends to midnight and past it', async () => {
+    const user = userEvent.setup()
+    const late = ruled({ startTime: '22:00', endTime: '23:59', bookingRule: { ...ruled().bookingRule!, durationMinutes: 120 } })
+    updateReservation.mockResolvedValue({ ...late, endTime: '00:30' })
+    render(<ReservationModal today={TODAY} reservation={late} isOwner onChanged={() => {}} onClose={() => {}} />)
+    expect(screen.getByText(/22:00-00:00 · 2 pers/)).toBeInTheDocument()
+    expect(screen.queryByText(/ · nu /)).toBeNull()
     await user.click(screen.getByRole('button', { name: 'Förläng' }))
     expect(screen.getByLabelText('Ny sluttid')).toHaveValue(String(24 * 60 + 30))
     await user.click(screen.getByRole('button', { name: 'Förläng' }))
-    expect(updateReservation).not.toHaveBeenCalled()
+    expect(updateReservation).toHaveBeenCalledWith('loc-1', 'r1', { endTime: '00:30' }, expect.anything())
+  })
+
+  it('sends an end at midnight as the server stores it', async () => {
+    const user = userEvent.setup()
+    updateReservation.mockResolvedValue(ruled())
+    render(<ReservationModal today={TODAY} reservation={ruled({ startTime: '22:30', endTime: '00:15' })} isOwner onChanged={() => {}} onClose={() => {}} />)
+    await user.click(screen.getByRole('button', { name: 'Förläng' }))
+    await chooseOption(screen.getByLabelText('Ny sluttid'), String(24 * 60))
+    await user.click(screen.getByRole('button', { name: 'Korta bokningen' }))
+    expect(updateReservation).toHaveBeenCalledWith('loc-1', 'r1', { endTime: '23:59' }, expect.anything())
   })
 
   it('needs an explicit override beyond the rule', async () => {
@@ -972,6 +1014,12 @@ describe('ReservationModal history', () => {
       />,
     )
     expect(screen.getByText(/Sluttid ändrad · 21:00 till 20:30/)).toBeInTheDocument()
+  })
+
+  it('reads an end at midnight as 00:00', () => {
+    const history = [{ action: 'extended', by: 'x', at: '2026-10-12T21:30:00Z', previous: '23:59', endTime: '00:30' }]
+    render(<ReservationModal today={TODAY} reservation={booking({ history })} isOwner onChanged={() => {}} onClose={() => {}} />)
+    expect(screen.getByText(/ · 00:00 till 00:30/)).toBeInTheDocument()
   })
 
   it('names edited fields in Swedish and hides internal keys', () => {

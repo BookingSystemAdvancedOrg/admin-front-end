@@ -545,3 +545,49 @@ describe('BokningarPage, late guests and opening from elsewhere', () => {
     await waitFor(() => expect(screen.getByTestId('at')).toHaveTextContent(/^\/telefon$/))
   })
 })
+
+describe('just after midnight', () => {
+  // 00:20 in Stockholm on 13 October.
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-10-12T22:20:00Z') })
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+  const night = (over: Partial<Reservation>) => booking({ date: '2026-10-12', startTime: '23:00', endTime: '01:00', ...over })
+
+  it('Idag keeps the bookings still running from last evening, marked igår', async () => {
+    listReservations.mockImplementation(async (_loc: string, day: string) => (day === '2026-10-13'
+      ? [booking({ reservationId: 'today', date: day, startTime: '18:00', endTime: '20:00', customerName: 'Dagens', partySize: 4 })]
+      : [
+          night({ reservationId: 'late', customerName: 'Sena' }),
+          night({ reservationId: 'here', customerName: 'Sitter', status: 'arrived', startTime: '22:30', endTime: '00:30' }),
+          night({ reservationId: 'over', customerName: 'Slut', startTime: '22:15', endTime: '00:15' }),
+          night({ reservationId: 'cut', customerName: 'Midnatt', endTime: '23:59' }),
+          night({ reservationId: 'left', customerName: 'Gått', status: 'arrived', leftAt: '2026-10-12T22:00:00Z' }),
+        ]))
+    changeStatus.mockResolvedValue(night({ reservationId: 'late', customerName: 'Sena', status: 'arrived' }))
+    render(<MemoryRouter initialEntries={['/bokningar']}><BokningarPage /></MemoryRouter>)
+
+    const row = (await screen.findByText('Sena')).closest('tr')!
+    expect(row).toHaveTextContent('23:00 igår')
+    expect(row).toHaveTextContent('Sen 80 min')
+    expect(screen.getByText('Sitter')).toBeInTheDocument()
+    expect(screen.getByText('Dagens').closest('tr')).not.toHaveTextContent('igår')
+    for (const gone of ['Slut', 'Midnatt', 'Gått']) expect(screen.queryByText(gone)).toBeNull()
+
+    await userEvent.click(within(row).getByRole('button', { name: 'Anlänt: Sena 23:00' }))
+    await waitFor(() => expect(changeStatus).toHaveBeenCalledWith('loc-1', 'late', 'arrived'))
+    // The strip under the row names the guest too.
+    const now = () => screen.getByText('Sena', { selector: '.cell-strong' }).closest('tr')
+    await waitFor(() => expect(now()).toHaveTextContent('Anlänt'))
+    expect(now()).toHaveTextContent('igår')
+  })
+
+  it('another day asks for that day only', async () => {
+    listReservations.mockResolvedValue([])
+    render(<MemoryRouter initialEntries={['/bokningar?datum=2026-10-20']}><BokningarPage /></MemoryRouter>)
+    await waitFor(() => expect(listReservations).toHaveBeenLastCalledWith('loc-1', '2026-10-20'))
+    expect(listReservations).not.toHaveBeenCalledWith('loc-1', '2026-10-19')
+  })
+})

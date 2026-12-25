@@ -317,3 +317,37 @@ describe('answered requests leave the box', () => {
     expect(playOrderAlert).not.toHaveBeenCalled()
   })
 })
+
+describe('one slightly old answer that misses a request', () => {
+  const complete = (list: RequestSummary[]) => feedCatering('loc-1', list, 'other', { complete: true, startedAt: Date.now() + 1 })
+
+  it('does not dismiss an active alert for good: it alerts again with the next answer', () => {
+    setCateringScope('loc-1')
+    complete([])
+    complete([req(1)])
+    expect(playOrderAlert).toHaveBeenCalledTimes(1)
+    complete([])
+    complete([req(1)])
+    expect(getAlertSnapshot().requests.map((r) => r.requestId)).toEqual(['req-1'])
+    expect(playOrderAlert).toHaveBeenCalledTimes(2)
+  })
+
+  it('the same after a reload, when the first answer misses the request in the box', () => {
+    forgetOrderAlerts()
+    sessionStorage.setItem(CATERING_ALERT_KEY, JSON.stringify({ v: 1, loc: 'loc-1', seen: ['req-1'], open: ['req-1'], at: Date.now() }))
+    localStorage.setItem('booqy-catering-pinged:loc-1', JSON.stringify([{ id: 'req-1', at: Date.now() }]))
+    complete([])
+    complete([req(1)])
+    expect(getAlertSnapshot().requests.map((r) => r.requestId)).toEqual(['req-1'])
+  })
+
+  it('a request someone answered does not alert again', () => {
+    setCateringScope('loc-1')
+    complete([])
+    complete([req(1)])
+    complete([])
+    complete([req(1, { status: 'offer_sent' })])
+    expect(getAlertSnapshot().requests).toEqual([])
+    expect(playOrderAlert).toHaveBeenCalledTimes(1)
+  })
+})

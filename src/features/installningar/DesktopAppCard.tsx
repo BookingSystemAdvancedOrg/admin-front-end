@@ -13,7 +13,9 @@ import {
   type InstallShell,
   type Recommendation,
 } from '../../shared/desktopDownloads'
-import { phoneKind, usePwaInstall } from '../../shared/pwa'
+import { usePwaInstall } from '../../shared/pwa'
+import { accountChecked, inPhoneApp, installOffered, knownInstalled, useInstallState } from '../appinstall/install'
+import { useInstallButton } from '../appinstall/InstallGuide'
 import './desktopApp.css'
 
 const LABELS: Record<DesktopOs, { title: string; detail: string; button: string }> = {
@@ -36,8 +38,8 @@ function badge(rec: Recommendation): string {
  * säger hur man öppnar den första gången (Gatekeeper och SmartScreen).
  */
 export function DesktopAppCard({ heading = true }: { heading?: boolean }) {
-  // I skrivbordsappen finns inget att ladda ner: kortet visas inte alls.
-  if (isDesktopShell()) return null
+  // I den installerade appen (dator eller telefon) finns inget att ladda ner: kortet visas inte alls.
+  if (isDesktopShell() || inPhoneApp()) return null
   // Telefon och surfplatta: ingen fillista, appen installeras från webbläsaren.
   if (isPhoneOrTablet({ ua: navigator.userAgent, platform: navigator.platform, maxTouchPoints: navigator.maxTouchPoints })) {
     return <PhoneInstallBody />
@@ -95,81 +97,49 @@ function useFlashOnHash() {
   return { ref, flash }
 }
 
-/** iOS Dela-ikonen (ruta med pil uppåt) och Lägg till-ikonen (ruta med plus). */
-function ShareGlyph() {
-  return (
-    <svg className="phone-install__glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-      <path d="M12 3.5v11M8 7.5l4-4 4 4M7.5 10.5H6a1.5 1.5 0 0 0-1.5 1.5v7A1.5 1.5 0 0 0 6 20.5h12a1.5 1.5 0 0 0 1.5-1.5v-7a1.5 1.5 0 0 0-1.5-1.5h-1.5" />
-    </svg>
-  )
-}
-function AddGlyph() {
-  return (
-    <svg className="phone-install__glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-      <rect x="4" y="4" width="16" height="16" rx="3.5" />
-      <path d="M12 8.5v7M8.5 12h7" />
-    </svg>
-  )
-}
-
-/** Telefonens kort: installera Booqy Admin som app på hemskärmen. */
+/**
+ * Telefonens kort: samma guide som på Översikt. Menyvalet, /ladda-ner och
+ * hjälpen leder hit (#skrivbordsappen) och öppnar guiden direkt.
+ */
 function PhoneInstallBody() {
   const { ref, flash } = useFlashOnHash()
-  const { canPrompt, installed, prompt } = usePwaInstall()
-  const kind = phoneKind()
+  const { hash, key } = useLocation()
+  const { installed } = usePwaInstall()
+  useInstallState()
+  const { label, press, show, sheet } = useInstallButton()
+  const have = installed || knownInstalled()
+  const ready = accountChecked()
+  // En gång per besök via länken, när vi vet att appen inte redan finns.
+  const opened = useRef<string | null>(null)
+  useEffect(() => {
+    if (hash !== '#skrivbordsappen' || !ready || opened.current === key) return
+    opened.current = key
+    if (installOffered()) show()
+  }, [hash, key, ready, show])
 
   return (
     <section
       id="skrivbordsappen"
       ref={ref}
       tabIndex={-1}
-      className={flash ? 'admin-card table-card desktop-app phone-install is-flash' : 'admin-card table-card desktop-app phone-install'}
+      className={flash ? 'admin-card table-card desktop-app is-flash' : 'admin-card table-card desktop-app'}
     >
       <h2 className="card-title">Appen på telefonen</h2>
-      {installed ? (
-        <p className="desktop-app__now">Appen är installerad. Öppna Booqy Admin från hemskärmen.</p>
+      {have ? (
+        <p className="desktop-app__now">
+          Appen är installerad.{' '}
+          <button type="button" className="install-link" onClick={show}>
+            Visa guiden igen
+          </button>
+        </p>
       ) : (
-        <>
-          {kind === 'ios' ? (
-            <ol className="phone-install__steps">
-              <li>
-                <span className="phone-install__icon"><ShareGlyph /></span>
-                <span>Tryck på <strong>Dela</strong> i Safari (längst ned, på iPad uppe till höger).</span>
-              </li>
-              <li>
-                <span className="phone-install__icon"><AddGlyph /></span>
-                <span>Scrolla och välj <strong>Lägg till på hemskärmen</strong>.</span>
-              </li>
-              <li>
-                <span className="phone-install__icon phone-install__icon--text">Lägg till</span>
-                <span>Tryck <strong>Lägg till</strong> uppe till höger. Appen hamnar på hemskärmen.</span>
-              </li>
-            </ol>
-          ) : canPrompt ? (
-            <p className="desktop-app__pick">
-              <button type="button" className="btn primary" onClick={() => void prompt()}>
-                Installera appen
-              </button>
-            </p>
-          ) : (
-            <ol className="phone-install__steps">
-              <li>
-                <span className="phone-install__icon phone-install__icon--text">⋮</span>
-                <span>Tryck på menyn <strong>⋮</strong> uppe till höger i Chrome.</span>
-              </li>
-              <li>
-                <span className="phone-install__icon"><AddGlyph /></span>
-                <span>Välj <strong>Installera app</strong> eller <strong>Lägg till på startskärmen</strong>.</span>
-              </li>
-            </ol>
-          )}
-          {kind === 'ios' && (
-            <p className="cell-muted phone-install__note">
-              Första gången i appen loggar du in en gång till; hemskärmsappen har egen inloggning.
-            </p>
-          )}
-        </>
+        <p className="desktop-app__pick">
+          <button type="button" className="btn primary" onClick={press}>
+            {label}
+          </button>
+        </p>
       )}
+      {sheet}
     </section>
   )
 }

@@ -1,3 +1,4 @@
+import { InstallCard } from '../appinstall/InstallGuide'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { sameData, useLiveRefresh } from '../../shared/live'
 import type { CSSProperties } from 'react'
@@ -478,6 +479,7 @@ export default function OversiktPage() {
             ))}
           </section>
         )}
+        <InstallCard />
         {seeBookings && (
           <NextGuests
             today={data.today}

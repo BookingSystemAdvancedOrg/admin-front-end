@@ -76,3 +76,27 @@
       'copy copy';
   }
 }
+
+/* 320 px: dagen och knapparna på en rad, från-till på en rad. */
+@media (max-width: 359px) {
+  .settings-branch .hours-editor {
+    padding: 0 8px;
+  }
+
+  .settings-branch .hours-editor .hours-editor-row {
+    column-gap: 4px;
+  }
+
+  .settings-branch .hours-editor-actions {
+    gap: 0;
+  }
+
+  .settings-branch .hours-editor-actions .link-action {
+    padding-inline: 4px;
+  }
+
+  .settings-branch .hours-editor-interval .time-input {
+    width: 4.8em;
+    padding-inline: 8px;
+  }
+}

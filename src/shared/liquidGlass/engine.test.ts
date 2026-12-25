@@ -158,7 +158,7 @@ describe('withAlpha', () => {
 
 describe('admin registry', () => {
   it('never turns reading surfaces and floating bars into glass (solid, ds.css)', () => {
-    const solid = ['help-panel', 'modal', 'modal-actions--pinned', 'row-menu-list', 'bq-dock', 'bq-bar--stuck', 'to-menu-bar', 'to-sendbar', 'tab-detail', 'to-sheet']
+    const solid = ['help-panel', 'modal', 'modal-actions--pinned', 'row-menu-list', 'guide-bubble', 'bq-dock', 'bq-bar--stuck', 'to-menu-bar', 'to-sendbar', 'tab-detail', 'to-sheet']
     class Observer {
       observe() {}
       unobserve() {}
@@ -180,7 +180,7 @@ describe('admin registry', () => {
 
   it('gives every one of them the solid surface', () => {
     const css = ['../ds.css', '../../features/help/helpChat.css'].map((f) => readFileSync(join(__dirname, f), 'utf8')).join('\n')
-    for (const c of ['help-panel', 'modal', 'modal-actions--pinned', 'row-menu-list', 'bq-dock', 'bq-bar--stuck', 'to-menu-bar', 'to-sendbar', 'tab-detail', 'to-sheet']) {
+    for (const c of ['help-panel', 'modal', 'modal-actions--pinned', 'row-menu-list', 'guide-bubble', 'bq-dock', 'bq-bar--stuck', 'to-menu-bar', 'to-sendbar', 'tab-detail', 'to-sheet']) {
       expect(css, c).toMatch(new RegExp(`\\.${c}(,[^{}]*)?\\s*\\{[^{}]*background: var\\(--bq-surface\\)`))
     }
   })

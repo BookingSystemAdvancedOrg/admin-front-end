@@ -11,7 +11,7 @@ import type { LiquidGlassOptions } from './engine'
  *
  * Not glass on purpose: what people read or type in, and every bar that
  * floats over the page (.help-panel, .modal and its pinned buttons, .bq-dock,
- * .bq-bar--stuck, .row-menu-list, the order bars and sheets) is solid
+ * .bq-bar--stuck, .row-menu-list, .guide-bubble, the order bars and sheets) is solid
  * var(--bq-surface), see ds.css. Receipts (.auth-card, .stat-tile) are opaque white
  * paper; scrims (.modal-overlay, .palette-backdrop, .tab-detail-scrim,
  * .booqy-curtain) are a plain tint; sticky table header cells are a solid
@@ -41,7 +41,6 @@ export const ADMIN_GLASS: NonNullable<LiquidGlassOptions['registry']> = {
     content('.chart-tip'),
     content('.bg-menu'),
     content('.stree-results'),
-    content('.guide-bubble'),
     content('.shortcut-sheet'),
     content('.context-menu'),
     content('.booqy-update'),

@@ -61,7 +61,7 @@ describe('eventImage helpers', () => {
   })
 })
 
-const SAVE = /^Spara( igen)?$/
+const SAVE = /^Spara( igen| utkast)?$/
 
 describe('EventEditor image', () => {
   it('shows the saved image with its alt text and keeps it on save', async () => {

@@ -83,7 +83,7 @@ describe('FloorBooking', () => {
     await user.clear(screen.getByLabelText('Namn'))
     await user.type(screen.getByLabelText('Namn'), 'Anna')
     await waitFor(() => expect(hasUnsaved()).toBe(true))
-    await user.click(screen.getByRole('button', { name: /^Boka/ }))
+    await user.click(screen.getByRole('button', { name: /^Placera vid bord \d/ }))
     await waitFor(() => expect(createManualReservation).toHaveBeenCalled())
     await waitFor(() => expect(hasUnsaved()).toBe(false))
   })

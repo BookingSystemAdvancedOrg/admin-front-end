@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -14,18 +14,26 @@ vi.mock('./insightsApi', () => ({
     `/insights?${f.from}|${f.to}|${f.locationId}|${f.service}|${f.channel}|${f.compare}|${f.ahead ?? 0}`,
 }))
 
-/** Anropen för Fördjupning (perioden), inte översikten överst (ahead). */
+/** Anropen för perioden, inte veckorna och de kommande dagarna (ahead). */
 const periodCalls = () => fetchInsights.mock.calls.filter((c) => !c[0].ahead)
 vi.mock('../../shared/api', async (orig) => ({ ...(await orig<typeof import('../../shared/api')>()), isApiConfigured: () => true }))
-vi.mock('../../shared/AdminTopbar', () => ({ AdminTopbar: ({ title }: { title: string }) => <h1>{title}</h1> }))
+vi.mock('../../shared/AdminTopbar', () => ({
+  AdminTopbar: ({ title, subtitle }: { title: string; subtitle?: string }) => (
+    <header>
+      <h1>{title}</h1>
+      <p data-testid="scope">{subtitle}</p>
+    </header>
+  ),
+}))
 vi.mock('../bokningar/bookingsApi', () => ({ todayIn: () => '2026-10-22' }))
 
 let tenant: Record<string, unknown>
+let sidebar = 'loc-1'
 vi.mock('../../shared/tenant', async (orig) => {
   const real = await orig<typeof import('../../shared/tenant')>()
   return {
     ...real,
-    useTenant: () => ({ tenant, locationId: 'loc-1' }),
+    useTenant: () => ({ tenant, locationId: sidebar }),
     currentLocation: () => ({ locationId: 'loc-1', name: 'Roma', timezone: 'Europe/Stockholm' }),
   }
 })
@@ -39,6 +47,10 @@ function Where() {
   const l = useLocation()
   return <output data-testid="where">{l.search}</output>
 }
+
+const loadedPage = () => screen.findByRole('button', { name: 'Förklaring: Gäster' })
+const openFilter = () => userEvent.click(screen.getByRole('button', { name: /^Filter/ }))
+const section = (title: string) => screen.getByText(title, { selector: '.ds-acc-title' }).closest('details')!
 
 function renderAt(path = '/statistik') {
   return render(
@@ -60,38 +72,78 @@ function renderAt(path = '/statistik') {
 
 beforeEach(() => {
   localStorage.clear()
+  sidebar = 'loc-1'
   fetchInsights.mockReset()
   fetchInsights.mockImplementation(async (f: Filters) => sampleInsights(f, '2026-10-22', tenant.role === 'owner_user'))
   tenant = { role: 'owner_user', locations, entitlements: { features: { reservations: true, ordering: true, catering: true, marketing: true } } }
 })
 
 describe('StatistikPage', () => {
-  it('puts today, the coming bookings, guests per week and no-shows first, the rest folded', async () => {
+  it('puts the figures first: tickets, revenue, the coming days, the rest folded', async () => {
     renderAt()
-    expect(await screen.findByRole('region', { name: 'Idag' })).toBeInTheDocument()
+    await loadedPage()
+    expect(await screen.findByRole('region', { name: 'Omsättning per dag' })).toBeInTheDocument()
     expect(screen.getByRole('region', { name: 'Kommande bokningar' })).toBeInTheDocument()
-    expect(screen.getByRole('region', { name: 'Gäster per vecka' })).toBeInTheDocument()
-    expect(screen.getByRole('region', { name: 'Uteblivna' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Förklaring: Bokningar idag' })).toBeInTheDocument()
-    // Översikten: åtta veckor bakåt och sju dagar framåt, alltid live.
+    expect(document.querySelectorAll('.sk-kpi')).toHaveLength(6)
+    expect(screen.queryByRole('heading', { name: 'Fördjupning' })).toBeNull()
+    expect(screen.queryByRole('navigation', { name: 'Avsnitt' })).toBeNull()
+    // Åtta veckor bakåt och sju dagar framåt, alltid live; diagrammen ligger under Gäster.
     expect(fetchInsights).toHaveBeenCalledWith(
       expect.objectContaining({ from: '2026-08-31', to: '2026-10-22', compare: 'none', ahead: 7 }),
       expect.anything(),
     )
-    expect(await screen.findByRole('heading', { name: 'Fördjupning' })).toBeInTheDocument()
-    expect(await screen.findByText('Så gick det')).toBeInTheDocument()
-    for (const title of ['Så gick det', 'Omsättning', 'Gäster och bokningar', 'Beläggning']) {
-      expect(screen.getByText(title, { selector: '.ds-acc-title' }).closest('details')).not.toHaveAttribute('open')
+    for (const title of ['Gäster och bokningar', 'Beläggning']) expect(section(title)).not.toHaveAttribute('open')
+    for (const name of ['Gäster per vecka', 'Uteblivna']) {
+      expect(section('Gäster och bokningar').querySelector(`section[aria-label="${name}"]`)).not.toBeNull()
     }
-    // Flera platser: alla platser som standard.
-    expect(periodCalls()[0][0]).toMatchObject({ locationId: 'all', compare: 'previous' })
+    expect(section('Gäster och bokningar').textContent).toContain('Senaste 8 veckorna, oavsett vald period')
+  })
+
+  it('follows the location in the sidebar unless the address says otherwise', async () => {
+    const first = renderAt()
+    await loadedPage()
+    expect(periodCalls().at(-1)?.[0]).toMatchObject({ locationId: 'loc-1', compare: 'previous' })
+    expect(screen.getByTestId('scope')).toHaveTextContent('Roma')
+    first.unmount()
+    sidebar = 'loc-2'
+    const second = renderAt()
+    await loadedPage()
+    expect(periodCalls().at(-1)?.[0]).toMatchObject({ locationId: 'loc-2' })
+    expect(screen.getByTestId('scope')).toHaveTextContent('Roma Söder')
+    second.unmount()
+    renderAt('/statistik?loc=all')
+    await loadedPage()
+    expect(periodCalls().at(-1)?.[0]).toMatchObject({ locationId: 'all' })
+    expect(screen.getByTestId('scope')).toHaveTextContent('Alla platser')
+  })
+
+  it('has yesterday one press away and names the real dates of the comparison', async () => {
+    const user = userEvent.setup()
+    renderAt()
+    await loadedPage()
+    await user.click(screen.getByRole('button', { name: 'Igår' }))
+    await waitFor(() => expect(periodCalls().at(-1)?.[0]).toMatchObject({ from: '2026-10-21', to: '2026-10-21' }))
+    const card = await screen.findByRole('region', { name: 'Omsättning per dag' })
+    await waitFor(() => expect(card.textContent).toContain('14 okt'))
+  })
+
+  it('swaps a chart for its table with one button', async () => {
+    const user = userEvent.setup()
+    renderAt()
+    await loadedPage()
+    const card = within(await screen.findByRole('region', { name: 'Kommande bokningar' }))
+    expect(card.queryByRole('table')).toBeNull()
+    await user.click(card.getByRole('button', { name: 'Tabell' }))
+    expect(card.getByRole('table')).toBeInTheDocument()
+    expect(card.queryByRole('img')).toBeNull()
+    expect(card.getByRole('region', { name: /tabell$/ })).toHaveAttribute('tabindex', '0')
   })
 
   it('shows nothing about bookings without reservations in the plan, even with old data', async () => {
     tenant = { ...tenant, entitlements: { features: { ordering: true } } }
     renderAt()
-    expect(await screen.findByText('Så gick det')).toBeInTheDocument()
-    expect(screen.queryByRole('region', { name: 'Idag' })).toBeNull()
+    expect(await screen.findByRole('region', { name: 'Omsättning per dag' })).toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'Kommande bokningar' })).toBeNull()
     for (const title of ['Gäster och bokningar', 'Beläggning', 'Catering', 'Hemsidan']) {
       expect(screen.queryByText(title, { selector: '.ds-acc-title' })).toBeNull()
     }
@@ -103,7 +155,8 @@ describe('StatistikPage', () => {
   it('has no booking channel filter without reservations, and ignores an old ?channel=', async () => {
     tenant = { ...tenant, entitlements: { features: { ordering: true } } }
     renderAt('/statistik?channel=phone')
-    expect(await screen.findByText('Så gick det')).toBeInTheDocument()
+    await screen.findByRole('region', { name: 'Omsättning per dag' })
+    await openFilter()
     expect(screen.queryByLabelText('Bokningskanal')).toBeNull()
     expect(screen.getByLabelText('Pass')).toBeInTheDocument()
     expect(periodCalls().every((c) => c[0].channel === 'all')).toBe(true)
@@ -121,9 +174,10 @@ describe('StatistikPage', () => {
 
   it('has the booking channel filter and Hemsidan bookings with reservations', async () => {
     renderAt()
-    expect(await screen.findByLabelText('Bokningskanal')).toBeInTheDocument()
-    const web = (await screen.findByText('Hemsidan', { selector: '.ds-acc-title' })).closest('details')!
-    expect(web.querySelector('dl')?.textContent).toContain('Bokningar')
+    await loadedPage()
+    await openFilter()
+    expect(screen.getByLabelText('Bokningskanal')).toBeInTheDocument()
+    expect(section('Hemsidan').querySelector('dl')?.textContent).toContain('Bokningar')
   })
 
   it('remembers which sections are open', async () => {
@@ -134,12 +188,12 @@ describe('StatistikPage', () => {
     first.unmount()
     renderAt()
     expect((await screen.findByText('Beläggning', { selector: '.ds-acc-title' })).closest('details')).toHaveAttribute('open')
-    expect(screen.getByText('Så gick det', { selector: '.ds-acc-title' }).closest('details')).not.toHaveAttribute('open')
+    expect(section('Gäster och bokningar')).not.toHaveAttribute('open')
   })
 
   it('counts again right after a booking is saved', async () => {
     renderAt()
-    await screen.findByText('Så gick det')
+    await loadedPage()
     const before = fetchInsights.mock.calls.length
     act(() => {
       window.dispatchEvent(new CustomEvent('booqy:data-changed', { detail: { path: '/locations/loc-1/reservations' } }))
@@ -151,17 +205,21 @@ describe('StatistikPage', () => {
   it('puts the filters in the address and asks again', async () => {
     const user = userEvent.setup()
     renderAt()
-    await screen.findByText('Så gick det')
+    await loadedPage()
     await user.click(screen.getByRole('button', { name: 'Denna månad' }))
+    await openFilter()
     await chooseOption(screen.getByLabelText('Pass'), 'lunch')
     await chooseOption(screen.getByLabelText('Jämför med'), 'year')
     await waitFor(() => expect(screen.getByTestId('where').textContent).toBe('?period=month&service=lunch&compare=year'))
     expect(periodCalls().at(-1)?.[0]).toMatchObject({ from: '2026-10-01', to: '2026-10-22', service: 'lunch', compare: 'year' })
+    expect(screen.getByRole('button', { name: 'Filter (2)' })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Rensa filter' }))
+    await waitFor(() => expect(screen.getByTestId('where').textContent).toBe('?period=month'))
   })
 
   it('opens a custom period from the address', async () => {
     renderAt('/statistik?period=custom&from=2026-01-01&to=2026-06-30&loc=loc-2')
-    await screen.findByText('Så gick det')
+    await loadedPage()
     expect(periodCalls()[0][0]).toMatchObject({ from: '2026-01-01', to: '2026-06-30', locationId: 'loc-2' })
     expect(screen.getByLabelText('Från')).toHaveValue('01/01/2026')
   })
@@ -172,6 +230,9 @@ describe('StatistikPage', () => {
     expect(await screen.findByText(/Belopp visas bara för ägaren/)).toBeInTheDocument()
     expect(screen.queryAllByText(/Omsättning|kr$/)).toHaveLength(0)
     expect(screen.getAllByText('Tillagningstid').length).toBeGreaterThan(0)
+    expect(screen.getByRole('region', { name: 'Gäster per dag' })).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: /kortgaranti|bordstid|tillagningstid|avbokningsreglerna/i })).toBeNull()
+    await openFilter()
     expect(screen.queryByLabelText('Plats')).not.toBeInTheDocument()
   })
 
@@ -193,10 +254,33 @@ describe('StatistikPage', () => {
     expect(screen.getByRole('button', { name: 'Visa med exempeldata' })).toBeInTheDocument()
   })
 
-  it('says so when the figures cannot be fetched', async () => {
+  it('says once that the figures cannot be fetched, and tries everything again', async () => {
+    const user = userEvent.setup()
     fetchInsights.mockRejectedValue(new Error('nope'))
     renderAt()
-    const alerts = await screen.findAllByRole('alert')
-    expect(alerts.map((a) => a.textContent).join(' ')).toMatch(/Dagens siffror kunde inte visas.*Siffrorna kunde inte visas/)
+    expect(await screen.findByRole('alert')).toHaveTextContent('Siffrorna kunde inte visas.')
+    expect(screen.getAllByRole('alert')).toHaveLength(1)
+    expect(screen.getByRole('combobox', { name: 'Ladda ner' })).toBeDisabled()
+    fetchInsights.mockImplementation(async (f: Filters) => sampleInsights(f, '2026-10-22', true))
+    await user.click(screen.getByRole('button', { name: 'Försök igen' }))
+    await loadedPage()
+    expect(await screen.findByRole('region', { name: 'Kommande bokningar' })).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('keeps the old figures, dimmed, while a new period is fetched', async () => {
+    const user = userEvent.setup()
+    renderAt()
+    await loadedPage()
+    let answer: () => void = () => {}
+    fetchInsights.mockImplementation(
+      (f: Filters) => new Promise((resolve) => (answer = () => resolve(sampleInsights(f, '2026-10-22', true)))),
+    )
+    await user.click(screen.getByRole('button', { name: 'Förra veckan' }))
+    await waitFor(() => expect(document.querySelector('[aria-busy="true"]')).not.toBeNull())
+    expect(screen.getByRole('button', { name: 'Förklaring: Gäster' })).toBeInTheDocument()
+    expect(screen.getByRole('combobox', { name: 'Ladda ner' })).toBeDisabled()
+    act(() => answer())
+    await waitFor(() => expect(document.querySelector('[aria-busy="true"]')).toBeNull())
   })
 })

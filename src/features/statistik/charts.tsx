@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react'
+import { useContext, useEffect, useId, useRef, useState } from 'react'
 import type { RefObject } from 'react'
 import { ChartTip } from '../../shared/ChartTip'
 import { useChartTip } from '../../shared/chartTipState'
@@ -6,14 +6,15 @@ import type { TipContent } from '../../shared/chartTipState'
 import { reducedMotion } from '../../shared/motion/countUp'
 import { spreadStyle, staggerStyle } from '../../shared/motion/stagger'
 import { axisTicks, heatStep, niceMax, tickLabel } from './chartScale'
+import { ChartTableView } from './chartView'
 import { fmtPct } from './stats'
 
 /**
  * Små SVG-diagram i admin-panelens tryckstil, utan beroenden: bläck på
  * papper, skrivarens röda för det som sticker ut, stål för förra perioden.
  * Varje diagram ritas i kortets verkliga bredd (texten behåller sin
- * storlek på mobil), namnger sina värden för skärmläsare och har en tabell
- * bakom "Visa som tabell". Staplarna växer upp en gång; med "minska
+ * storlek på mobil), namnger sina värden för skärmläsare och kan visas som
+ * tabell (kortets knapp Tabell). Staplarna växer upp en gång; med "minska
  * rörelse" står allt stilla. Varje punkt visar ett verktygstips vid hovring,
  * tryck och tangentbord (ChartTip).
  */
@@ -37,9 +38,9 @@ function useWidth(fallback = 640): [RefObject<HTMLElement | null>, number] {
 }
 
 /**
- * Tabellen bakom varje diagram, för skärmläsare och för den som vill ha
- * siffrorna. Långa tabeller rullar inom sig själva med rubrikraden (och i
- * en matris även första kolumnen) kvar på plats.
+ * Tabellen bakom varje diagram, för den som vill ha siffrorna. Långa tabeller
+ * rullar inom sig själva med rubrikraden (och i en matris även första
+ * kolumnen) kvar på plats.
  */
 export function ChartTable({ caption, head, rows, rowHeaders = false }: {
   caption: string
@@ -49,8 +50,7 @@ export function ChartTable({ caption, head, rows, rowHeaders = false }: {
   rowHeaders?: boolean
 }) {
   return (
-    <details className="sk-table">
-      <summary>Visa som tabell</summary>
+    <div className="sk-table">
       <div className="sk-table-scroll" tabIndex={0} role="region" aria-label={`${caption}, tabell`}>
         <table className={rowHeaders ? 'sk-table-matrix' : undefined}>
           <caption className="sr-only">{caption}</caption>
@@ -80,7 +80,7 @@ export function ChartTable({ caption, head, rows, rowHeaders = false }: {
           </tbody>
         </table>
       </div>
-    </details>
+    </div>
   )
 }
 
@@ -99,6 +99,10 @@ export interface ColumnPoint {
   title: string
   /** Extra rad i verktygstipset, t.ex. "i 12 bokningar". */
   detail?: string
+  /** Verktygstipsets rubrik när etiketten inte räcker ("v.52, hittills"). */
+  heading?: string
+  /** Stapeln som kortets rubrik nämner. */
+  highlight?: boolean
 }
 
 /** Stående staplar per dag, förra perioden som en grå linje över samma dagar. */
@@ -124,6 +128,8 @@ export function ColumnChart({
   const id = useId()
   const [ref, W] = useWidth()
   const tip = useChartTip(points.length)
+  const asTable = useContext(ChartTableView)
+  if (asTable) return <ChartTable caption={ariaLabel} head={tableHead} rows={tableRows} />
   if (points.length === 0 || points.every((p) => p.value === 0 && !p.previous)) return <Empty text="Inget att visa i perioden." />
   const hasPrev = points.some((p) => p.previous !== undefined)
   const max = niceMax(Math.max(...points.map((p) => Math.max(p.value, p.previous ?? 0)), 1))
@@ -135,11 +141,11 @@ export function ColumnChart({
   const slot = innerW / points.length
   // bars never overlap: a long period (a year of days) gets thin bars, not a solid block
   const barW = Math.min(30, Math.max(slot * 0.62, Math.min(4, slot * 0.85)))
-  // one marker per day only while the markers have room; otherwise the line alone
-  const dense = slot < 10
   const y = (v: number) => PAD.top + innerH - (Math.max(0, v) / max) * innerH
   const x = (i: number) => left + slot * i + slot / 2
-  const labelEvery = Math.ceil(points.length / Math.max(3, Math.floor(innerW / 64)))
+  // mono, about 6,4 px per character: "Mån" fits seven across a phone, "25 nov" fewer
+  const labelW = Math.max(...points.map((p) => p.label.length)) * 6.4 + 10
+  const labelEvery = Math.ceil(points.length / Math.max(3, Math.floor(innerW / labelW)))
   const peak = points.reduce((best, p, i) => (p.value > points[best].value ? i : best), 0)
   const line = hasPrev
     ? points
@@ -150,7 +156,7 @@ export function ColumnChart({
   const ap = a !== null ? points[a] : null
   const content: TipContent | null = ap
     ? {
-        heading: ap.label,
+        heading: ap.heading ?? ap.label,
         rows: [
           { label: seriesLabel, value: format(ap.value), tone: 'ink' },
           ...(hasPrev && ap.previous !== undefined ? [{ label: previousLabel ?? 'Förra perioden', value: format(ap.previous), tone: 'line' as const }] : []),
@@ -159,7 +165,7 @@ export function ColumnChart({
       }
     : null
   return (
-    <figure className="sk-chart chart-tip-host" ref={ref as RefObject<HTMLElement>}>
+    <figure className="sk-chart sk-columns chart-tip-host" ref={ref as RefObject<HTMLElement>}>
       <svg
         viewBox={`0 0 ${W} ${H}`}
         width={W}
@@ -187,7 +193,7 @@ export function ColumnChart({
               width={barW}
               height={Math.max(0, PAD.top + innerH - y(p.value))}
               rx={2}
-              className={`sk-bar sk-bar--grow${i === peak && p.value > 0 ? ' sk-bar--peak' : ''}`}
+              className={`sk-bar sk-bar--grow${p.highlight ? ' sk-bar--peak' : ''}`}
               style={spreadStyle(i, points.length)}
             />
             {i % labelEvery === 0 && (
@@ -197,12 +203,7 @@ export function ColumnChart({
             )}
           </g>
         ))}
-        {hasPrev && <path d={line} pathLength={1} className={`sk-line sk-line--draw${dense ? ' sk-line--dense' : ''}`} />}
-        {hasPrev &&
-          !dense &&
-          points.map((p, i) => (
-            <circle key={p.key} cx={x(i)} cy={y(p.previous ?? 0)} r={2.4} className="sk-dot sk-dot--in" style={spreadStyle(i, points.length)} />
-          ))}
+        {hasPrev && <path d={line} className="sk-line sk-line--draw" />}
         {points[peak].value > 0 && (
           <text
             x={Math.min(Math.max(x(peak), left + 40), W - PAD.right - 40)}
@@ -222,19 +223,18 @@ export function ColumnChart({
         at={ap ? { x: x(a!), y: Math.min(y(ap.value), hasPrev ? y(ap.previous ?? 0) : Infinity) } : null}
         content={content}
       />
-      <figcaption className="sk-legend">
-        <span>
-          <i className="sk-swatch sk-swatch--ink" aria-hidden="true" />
-          {seriesLabel}
-        </span>
-        {hasPrev && previousLabel && (
+      {hasPrev && previousLabel && (
+        <figcaption className="sk-legend">
+          <span>
+            <i className="sk-swatch sk-swatch--bar" aria-hidden="true" />
+            {seriesLabel}
+          </span>
           <span>
             <i className="sk-swatch sk-swatch--line" aria-hidden="true" />
             {previousLabel}
           </span>
-        )}
-      </figcaption>
-      <ChartTable caption={ariaLabel} head={tableHead} rows={tableRows} />
+        </figcaption>
+      )}
     </figure>
   )
 }
@@ -249,9 +249,11 @@ export interface BarRow {
   heading?: string
   /** Extra rad i verktygstipset, t.ex. "8 gäster". */
   detail?: string
+  /** Stapeln som kortets rubrik nämner (lika stora märks båda). */
+  highlight?: boolean
 }
 
-/** Liggande staplar (timmar, veckodagar): den största i rött, värdet vid spetsen. */
+/** Liggande staplar (timmar, veckodagar): värdet vid spetsen. */
 export function BarChart({ rows, format, seriesLabel, ariaLabel, tableHead, tableRows }: {
   rows: BarRow[]
   format: (v: number) => string
@@ -264,6 +266,8 @@ export function BarChart({ rows, format, seriesLabel, ariaLabel, tableHead, tabl
   const id = useId()
   const [ref, W] = useWidth()
   const tip = useChartTip(rows.length)
+  const asTable = useContext(ChartTableView)
+  if (asTable) return <ChartTable caption={ariaLabel} head={tableHead} rows={tableRows} />
   if (rows.length === 0 || rows.every((r) => r.value === 0)) return <Empty text="Inget att visa i perioden." />
   const max = Math.max(...rows.map((r) => r.value), 1)
   const rowH = 26
@@ -272,7 +276,6 @@ export function BarChart({ rows, format, seriesLabel, ariaLabel, tableHead, tabl
   const valueW = 56
   const h = rows.length * rowH + 6
   const innerW = Math.max(40, W - labelW - valueW - 8)
-  const peak = rows.reduce((best, r, i) => (r.value > rows[best].value ? i : best), 0)
   const a = tip.active
   const ar = a !== null ? rows[a] : null
   const cyOf = (i: number) => i * rowH + rowH / 2 + 3
@@ -303,7 +306,7 @@ export function BarChart({ rows, format, seriesLabel, ariaLabel, tableHead, tabl
                 width={Math.max(r.value > 0 ? 3 : 0, w)}
                 height={16}
                 rx={2}
-                className={`sk-bar sk-bar--row${i === peak ? ' sk-bar--peak' : ''}`}
+                className={`sk-bar sk-bar--row${r.highlight ? ' sk-bar--peak' : ''}`}
                 style={staggerStyle(i)}
               />
               <text x={labelW + Math.max(r.value > 0 ? 3 : 0, w) + 8} y={cy + 4} className="sk-value">
@@ -319,16 +322,15 @@ export function BarChart({ rows, format, seriesLabel, ariaLabel, tableHead, tabl
       <ChartTip
         tip={tip}
         at={ar ? { x: labelW + Math.max(ar.value > 0 ? 3 : 0, (ar.value / max) * innerW) / 2, y: cyOf(a!) - 8 } : null}
-        content={ar ? { heading: ar.heading ?? ar.label, rows: [{ label: seriesLabel, value: format(ar.value), tone: a === peak ? 'red' : 'ink' }], note: ar.detail } : null}
+        content={ar ? { heading: ar.heading ?? ar.label, rows: [{ label: seriesLabel, value: format(ar.value), tone: 'ink' }], note: ar.detail } : null}
       />
-      <ChartTable caption={ariaLabel} head={tableHead} rows={tableRows} />
     </figure>
   )
 }
 
 /* --- Ringen ---------------------------------------------------------------- */
 
-export type RingTone = 'ink' | 'red' | 'steel' | 'muted'
+export type RingTone = 'ink' | 'red' | 'danger' | 'steel' | 'muted'
 
 export interface RingSegment {
   key: string
@@ -400,7 +402,7 @@ export function Ring({ title, segments, total, centerLabel, empty, format, value
   const mid = as ? ((starts[a!] + (C * as.share) / 2) / C) * 2 * Math.PI - Math.PI / 2 : 0
   return (
     <figure className="sk-ring chart-tip-host" aria-labelledby={`${id}-t`}>
-      <figcaption className="sk-ring-title" id={`${id}-t`}>
+      <figcaption className="sr-only" id={`${id}-t`}>
         {title}
       </figcaption>
       <svg
@@ -454,7 +456,7 @@ export function Ring({ title, segments, total, centerLabel, empty, format, value
             ? {
                 heading: as.label,
                 rows: [
-                  { label: 'Andel', value: fmtPct(as.share * 100), tone: as.tone },
+                  { label: 'Andel', value: fmtPct(as.share * 100), tone: as.tone === 'danger' ? 'red' : as.tone },
                   { label: valueLabel, value: format(as.value) },
                 ],
               }
@@ -500,6 +502,8 @@ export function Heatmap({ rows, cols, cells, ariaLabel, tableHead, tableRows }: 
   const id = useId()
   const [ref, W] = useWidth()
   const tip = useChartTip(rows.length * cols.length, cols.length)
+  const asTable = useContext(ChartTableView)
+  if (asTable) return <ChartTable caption={ariaLabel} head={tableHead} rows={tableRows} rowHeaders />
   if (cells.length === 0 || cols.length === 0) return <Empty text="Inga öppettider eller bord att räkna på i perioden." />
   const labelW = 40
   const top = 22
@@ -583,7 +587,6 @@ export function Heatmap({ rows, cols, cells, ariaLabel, tableHead, tableRows }: 
           </span>
         ))}
       </figcaption>
-      <ChartTable caption={ariaLabel} head={tableHead} rows={tableRows} rowHeaders />
     </figure>
   )
 }

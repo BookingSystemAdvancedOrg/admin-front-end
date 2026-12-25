@@ -7,6 +7,7 @@ import {
   setGlassBackdrop,
 } from './glassBackdrop'
 import { withBusy } from './motion/busy'
+import { shrink } from './shrinkImage'
 
 /**
  * Egna bilder bakom glaset: ett bibliotek per användare på servern (upp till
@@ -78,21 +79,13 @@ export function syncBackdropImage(): void {
   if (readGlassBackdrop().mode === 'image') void refreshBackdropImage()
 }
 
-async function shrink(file: File): Promise<{ blob: Blob; width: number; height: number }> {
+async function shrinkBackdrop(file: File) {
   const bitmap = await createImageBitmap(file)
-  const scale = Math.min(1, MAX_SIDE / Math.max(bitmap.width, bitmap.height))
-  const width = Math.max(1, Math.round(bitmap.width * scale))
-  const height = Math.max(1, Math.round(bitmap.height * scale))
-  const canvas = document.createElement('canvas')
-  canvas.width = width
-  canvas.height = height
-  const ctx = canvas.getContext('2d')
-  if (!ctx) throw new Error('canvas')
-  ctx.drawImage(bitmap, 0, 0, width, height)
-  bitmap.close?.()
-  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.86))
-  if (!blob) throw new Error('encode')
-  return { blob, width, height }
+  try {
+    return await shrink(bitmap, { maxSide: MAX_SIDE, type: 'image/jpeg', quality: 0.86 })
+  } finally {
+    bitmap.close?.()
+  }
 }
 
 /** Skickar formuläret till lagringen med förlopp (fetch har inget uppladdningsförlopp). */
@@ -117,7 +110,7 @@ export async function uploadBackdrop(
   return withBusy(async () => {
     let shrunk: Awaited<ReturnType<typeof shrink>>
     try {
-      shrunk = await shrink(file)
+      shrunk = await shrinkBackdrop(file)
     } catch {
       return 'unreadable' as const
     }

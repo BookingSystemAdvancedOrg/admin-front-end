@@ -3,7 +3,7 @@ import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useState } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { ApiError } from '../../shared/api'
+import { ApiError, NetworkError } from '../../shared/api'
 import { ReservationModal } from './ReservationModal'
 import { NewReservationModal } from './NewReservationModal'
 import { SlotTablePicker, SLOT_REFRESH_MS } from './SlotTablePicker'
@@ -13,6 +13,7 @@ import { chooseOption } from '../../test/select'
 import { testPlan } from '../../test/layout'
 
 const changeStatus = vi.fn()
+const listReservations = vi.fn()
 const paymentAction = vi.fn()
 const getReservation = vi.fn()
 const updateReservation = vi.fn()
@@ -29,6 +30,7 @@ vi.mock('../bestallningar/table-order/tableOrderApi', async (orig) => ({
 vi.mock('./bookingsApi', async (orig) => ({
   ...(await orig<typeof import('./bookingsApi')>()),
   changeStatus: (...a: unknown[]) => changeStatus(...a),
+  listReservations: (...a: unknown[]) => listReservations(...a),
   paymentAction: (...a: unknown[]) => paymentAction(...a),
   getReservation: (...a: unknown[]) => getReservation(...a),
   updateReservation: (...a: unknown[]) => updateReservation(...a),
@@ -80,7 +82,7 @@ function booking(over: Partial<Reservation> = {}): Reservation {
 }
 
 beforeEach(() => {
-  for (const fn of [changeStatus, paymentAction, getReservation, updateReservation, getAvailability, createManualReservation, resendGuaranteeLink, sendCardLink, loadGuaranteePolicy, setGuestLeft]) {
+  for (const fn of [changeStatus, paymentAction, getReservation, updateReservation, getAvailability, createManualReservation, resendGuaranteeLink, sendCardLink, loadGuaranteePolicy, setGuestLeft, listReservations]) {
     fn.mockReset()
   }
   loadGuaranteePolicy.mockResolvedValue({ enabled: true, minPartySize: 4, noShowFeePerPerson: 250, lateCancelFeePerPerson: 100, cancelCutoffHours: 24 })
@@ -338,6 +340,7 @@ const PHONE_BOOKING = {
   source: 'phone',
   notifyGuest: true,
   guarantee: 'sms',
+  requestId: expect.stringMatching(/^[0-9a-f]{32}$/),
 }
 
 describe('NewReservationModal', () => {
@@ -407,7 +410,34 @@ describe('NewReservationModal', () => {
       name: 'Anna',
       source: 'walk_in',
       notifyGuest: false,
+      requestId: expect.any(String),
     })
+  })
+
+  it('a retry after a lost answer sends the same requestId; an edit or a definite no makes a new one', async () => {
+    const user = userEvent.setup()
+    createManualReservation
+      .mockRejectedValueOnce(new NetworkError())
+      .mockRejectedValueOnce(new NetworkError())
+      .mockRejectedValueOnce(new ApiError(409, 'changed_retry', { fromServer: true }))
+      .mockResolvedValue(booking({ reservationId: 'new' }))
+    await fillNewBooking(user)
+    await user.type(phoneField(), '+46701234567')
+    const id = (call: number) => createManualReservation.mock.calls[call][1].requestId
+    const book = async (name: string, calls: number) => {
+      await user.click(await screen.findByRole('button', { name }))
+      await waitFor(() => expect(createManualReservation).toHaveBeenCalledTimes(calls))
+    }
+    await book('Boka', 1)
+    await book('Boka', 2)
+    expect(id(1)).toBe(id(0))
+    await user.type(screen.getByLabelText('Namn'), ' Berg')
+    await book('Boka', 3)
+    expect(id(2)).not.toBe(id(1))
+    // The server said a definite no (409): the same body is a new attempt.
+    await book('Boka', 4)
+    expect(createManualReservation.mock.calls[3][1]).toEqual({ ...createManualReservation.mock.calls[2][1], requestId: expect.any(String) })
+    expect(id(3)).not.toBe(id(2))
   })
 
   it('a landline shows at the phone field and Boka utan kort books without the card', async () => {
@@ -620,22 +650,57 @@ describe('time rules in the forms', () => {
     expect(getAvailability).toHaveBeenLastCalledWith('loc-1', '2026-10-12', { walkIn: false })
   })
 
-  it('an arrived party cannot outgrow its tables without undoing the arrival', async () => {
+  it('an arrived party that outgrows its table cannot be saved until it has a bigger one', async () => {
     const user = userEvent.setup()
-    render(
-      <ReservationModal
-        today={TODAY}
-        reservation={booking({ status: 'arrived', seats: 4 })}
-        isOwner
-        onChanged={() => {}}
-        onClose={() => {}}
-      />,
-    )
+    getAvailability.mockResolvedValue(avail([
+      { startTime: '19:00', endTime: '21:00', layoutVersion: 1, tables: [{ tableId: '4', seats: 4 }] },
+    ]))
+    render(<ReservationModal today={TODAY} reservation={booking({ status: 'arrived', seats: 4 })} isOwner onChanged={() => {}} onClose={() => {}} />)
     await user.click(screen.getByRole('button', { name: 'Ändra' }))
     await user.clear(screen.getByLabelText('Antal personer'))
     await user.type(screen.getByLabelText('Antal personer'), '5')
-    expect(screen.getByText(/Borden har bara 4 platser/)).toBeInTheDocument()
+    const bigger = await screen.findByRole('button', { name: /^Bord 4, 4 pl, ledigt/ })
     expect(screen.getByRole('button', { name: 'Spara' })).toBeDisabled()
+    await user.click(bigger)
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Spara' })).toBeEnabled())
+  })
+
+  it('an arrived online booking moves tables; date and time stay locked', async () => {
+    const user = userEvent.setup()
+    const seated = booking({ status: 'arrived', source: 'online', seats: 4 })
+    getAvailability.mockResolvedValue(avail([
+      { startTime: '19:00', endTime: '21:00', layoutVersion: 1, tables: [{ tableId: '4', seats: 4 }] },
+    ]))
+    updateReservation.mockResolvedValue({ ...seated, tableIds: ['4'] })
+    render(<ReservationModal today={TODAY} reservation={seated} isOwner={false} onChanged={() => {}} onClose={() => {}} />)
+    await user.click(screen.getByRole('button', { name: 'Ändra' }))
+    await user.click(await screen.findByRole('button', { name: /^Bord 4, 4 pl, ledigt/ }))
+    await user.click(screen.getByRole('button', { name: /^Bord 3, .*valt/ }))
+    expect(screen.getByLabelText('Datum')).toBeDisabled()
+    expect(document.getElementById('slot-time')).toBeDisabled()
+    expect(screen.queryByText('Drop-in bokas alltid idag.')).toBeNull()
+    await user.click(screen.getByRole('button', { name: 'Spara' }))
+    await waitFor(() => expect(updateReservation).toHaveBeenCalled())
+    expect(updateReservation.mock.calls[0][2]).toEqual({ tableIds: ['4'] })
+  })
+
+  it('a booking that has left cannot move', () => {
+    render(<ReservationModal today={TODAY} reservation={booking({ status: 'arrived', leftAt: '2026-10-12T18:00:00Z' })} isOwner onChanged={() => {}} onClose={() => {}} />)
+    expect(screen.queryByRole('button', { name: 'Ändra' })).toBeNull()
+  })
+
+  it('a table that is taken names when the next booking starts', async () => {
+    const user = userEvent.setup()
+    getAvailability.mockResolvedValue(avail([
+      { startTime: '19:00', endTime: '21:00', layoutVersion: 1, tables: [{ tableId: '4', seats: 4 }] },
+    ]))
+    updateReservation.mockRejectedValue(new ApiError(409, 'table_taken', { fromServer: true }))
+    listReservations.mockResolvedValue([booking({ reservationId: 'next', startTime: '20:30', endTime: '22:30', tableIds: ['4'] })])
+    render(<ReservationModal today={TODAY} reservation={booking({ status: 'arrived' })} isOwner onChanged={() => {}} onClose={() => {}} />)
+    await user.click(screen.getByRole('button', { name: 'Ändra' }))
+    await user.click(await screen.findByRole('button', { name: /^Bord 4, 4 pl, ledigt/ }))
+    await user.click(screen.getByRole('button', { name: 'Spara' }))
+    expect(await screen.findByText(/Bordet är upptaget från 20:30\./)).toBeInTheDocument()
   })
 
   it('a drop-in is booked today and the date cannot be changed', async () => {

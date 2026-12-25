@@ -6,7 +6,7 @@ import { onPageAction, takePageAction } from '../../shared/nav'
 import { CtaButton } from '../../shared/CtaButton'
 import { Num } from '../../shared/motion/Num'
 import { AdminTopbar } from '../../shared/AdminTopbar'
-import { isApiConfigured } from '../../shared/api'
+import { isApiConfigured, ApiError } from '../../shared/api'
 import { currentLocation, hasFeature, useTenant } from '../../shared/tenant'
 import { useSupport } from '../../shared/support'
 import { canOpen } from '../../shared/access'
@@ -34,6 +34,7 @@ import {
   LOCATION_NOT_BOOKABLE,
   feeSummary,
   isCancelled,
+  getReservation,
   listReservations,
   MOCK_LOCATION_ID,
   todayIn,
@@ -193,6 +194,44 @@ export default function BokningarPage() {
   const { labelsFor } = useBookingLabels(locationId, items)
   const error = !loading && loaded ? loaded.error : null
 
+  // Den öppna rutan står kvar, med det som skrivits, också när bokningen lämnat listan.
+  const found = openId ? items.find((r) => r.reservationId === openId) : undefined
+  const [kept, setKept] = useState<Reservation | null>(null)
+  if (found && found !== kept) setKept(found)
+  const open = openId ? found ?? (kept?.reservationId === openId ? kept : null) : null
+  const [goneId, setGoneId] = useState<string | null>(null)
+  if (found && goneId === openId) setGoneId(null)
+  // Annan plats eller dag: rutan hör inte dit.
+  const [openKey, setOpenKey] = useState(key)
+  if (openKey !== key) {
+    setOpenKey(key)
+    setOpenId(null)
+    setKept(null)
+    setGoneId(null)
+  }
+  const openRef = useRef(openId)
+  useEffect(() => {
+    openRef.current = openId
+  }, [openId])
+  // Borta ur listan (flyttad eller borttagen): hämtas en gång för sig.
+  const looked = useRef<string | null>(null)
+  const lookUp = useCallback(async (list: Reservation[]) => {
+    const id = openRef.current
+    if (!id || list.some((r) => r.reservationId === id)) {
+      looked.current = null
+      return
+    }
+    if (!locationId || looked.current === id) return
+    looked.current = id
+    try {
+      const now = await getReservation(locationId, id)
+      if (openRef.current === id) setKept(now)
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 404) setGoneId(id)
+      else looked.current = null
+    }
+  }, [locationId])
+
   // Hämtar dagens lista. `quiet`: en levande omhämtning, som inte visar ett
   // fel när listan redan syns (nästa puls försöker igen).
   const seq = useRef(0)
@@ -206,8 +245,10 @@ export default function BokningarPage() {
     // Bara det senast startade svaret gäller: ett äldre som kommer sist skriver inte över.
     const id = ++seq.current
     try {
-      const list = await listReservations(locationId, date)
+      // En levande omhämtning får 10 s: nästa puls försöker ändå igen.
+      const list = await (quiet ? listReservations(locationId, date, 10_000) : listReservations(locationId, date))
       if (current.current !== key || edits.current !== at || id !== seq.current) return true
+      void lookUp(list)
       setLoaded((prev) => (prev?.key === key && !prev.error && sameData(prev.items, list) ? prev : { key, items: list, error: null }))
       return true
     } catch (err) {
@@ -222,7 +263,7 @@ export default function BokningarPage() {
       })
       return false
     }
-  }, [key, locationId, date])
+  }, [key, locationId, date, lookUp])
 
   useEffect(() => {
     void fetchList(false)
@@ -309,7 +350,6 @@ export default function BokningarPage() {
   const guests = active.reduce((sum, r) => sum + r.partySize, 0)
   const cancelledCount = items.length - items.filter((r) => !isCancelled(r.status)).length
   const arrived = items.filter((r) => r.status === 'arrived').length
-  const open = items.find((r) => r.reservationId === openId) ?? null
   const openOrder = open ? orderFor(open) : null
   const guidedRow = guided ? items.find((r) => r.reservationId === guided && r.status === 'arrived' && !r.leftAt) ?? null : null
   const guidedOrder = guidedRow ? orderFor(guidedRow) : null
@@ -613,6 +653,7 @@ export default function BokningarPage() {
       {open && (
         <ReservationModal
           leaveVia={leaveVia}
+          gone={goneId === open.reservationId}
           key={open.reservationId}
           reservation={open}
           isOwner={isOwner}

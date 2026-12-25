@@ -99,6 +99,7 @@ export function SlotTablePicker({
   keep,
   walkIn = false,
   seated = false,
+  locked = false,
   refreshKey = 0,
   onChange,
   onSeats,
@@ -115,8 +116,10 @@ export function SlotTablePicker({
   /** Bokningens egen tid och egna bord (och deras platser totalt). */
   keep?: { date: string; startTime: string; tableIds: string[]; seats?: number }
   walkIn?: boolean | 'running'
-  /** En sittande drop-in flyttas: vid dess egen tid (t.ex. 14:35) går de bord att välja som är lediga nu. */
+  /** En sittande gäst flyttas: vid bokningens egen tid (t.ex. 14:35) går de bord att välja som är lediga nu. */
   seated?: boolean
+  /** Dag och tid står fast, bara borden går att ändra. */
+  locked?: boolean
   refreshKey?: number
   onChange: (next: SlotValue) => void
   /** Valda bords platser (null = okänt än), så formuläret kan stänga av Spara när de inte rymmer sällskapet. */
@@ -399,7 +402,7 @@ export function SlotTablePicker({
             value={date}
             min={today}
             max={lastBookableDate(today)}
-            disabled={Boolean(walkIn)}
+            disabled={locked || Boolean(walkIn)}
             onChange={(e) =>
               e.target.value && pick({ date: e.target.value, startTime: '', tableIds: [] })
             }
@@ -414,7 +417,7 @@ export function SlotTablePicker({
             <Select
               id="slot-time"
               value={startTime}
-              disabled={loading || times.length === 0}
+              disabled={locked || loading || times.length === 0}
               onChange={(e) => {
                 const same = ownSlot && ownSlot.startTime === e.target.value
                 pick({ date, startTime: e.target.value, tableIds: same ? ownSlot.tableIds : [] })

@@ -1,6 +1,6 @@
 import type { CSSProperties, ReactNode } from 'react'
 import { InfoTooltip } from '../../shared/InfoTooltip'
-import { Num } from '../../shared/motion/Num'
+import { Num, REVEAL_MS } from '../../shared/motion/Num'
 import { useTrendPop } from '../../shared/motion/useTrendPop'
 import { toneClass } from '../../shared/trend'
 import type { Trend } from '../../shared/trend'
@@ -36,7 +36,7 @@ export function Tile({
 }) {
   // En egen varningsfärg (t.ex. många uteblivna) går före tonen mot förra perioden.
   const trendTone = !tone && trend ? trend.tone : 'neutral'
-  const valueRef = useTrendPop<HTMLElement>(trendTone, 700)
+  const valueRef = useTrendPop<HTMLElement>(trendTone, REVEAL_MS)
   const tip = [info, detail && !/[.!?]$/.test(detail) ? `${detail}.` : detail].filter(Boolean).join(' ')
   // Rutan visar bara rubrik och siffra; förändringen är ett litet chip (pil och procent).
   return (

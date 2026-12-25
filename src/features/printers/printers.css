@@ -778,3 +778,8 @@
     transform: none;
   }
 }
+
+/* Raden under rubriken: luft till rubrikens (i), så att fingret träffar rätt. */
+.cat-routing-tables {
+  margin-top: 8px;
+}

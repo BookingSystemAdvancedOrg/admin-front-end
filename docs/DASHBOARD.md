@@ -33,13 +33,26 @@ are owner-only (the insights API returns `money: false` for staff).
 
 ## Statistik: "how did the period go, and why?"
 
-- **Så gick det**: owner order is Omsättning, Bokningar, Gäster, Snittorder,
-  Uteblivna, Beläggning (revenue first, then volume, spend, losses). Staff
-  order is Gäster, Bokningar, Beläggning, Uteblivna, Beställningar,
-  Tillagningstid (no amounts).
-- **Att göra**: the generated suggestions, before the charts.
-- **Varför**: for owners the revenue-per-day chart comes first (Omsättning),
-  then guests and bookings, occupancy, orders and menu, catering, website.
+The answer comes first, top to bottom:
+
+1. **Period bar**: Igår, Denna vecka, Förra veckan, 30 dagar, Denna månad,
+   Förra månaden, Mer; Filter and Ladda ner (one dropdown below 1025 px).
+   The page follows the sidebar's location unless the address has `loc`
+   (`?loc=all` for all locations); the subtitle states the scope.
+2. **Six tickets**: owner order is Omsättning, Bokningar, Gäster, Snittorder,
+   Uteblivna, Beläggning; staff order is Gäster, Bokningar, Beläggning,
+   Uteblivna, Beställningar, Tillagningstid (no amounts).
+3. **Omsättning**, always open (staff, and plans without ordering and
+   catering: Gäster per dag). Up to 45 days by day, up to 180 by week, above
+   that by month.
+4. **Att göra**: at most three, hidden when empty.
+5. **Kommande 7 dagar**.
+6. Folded: Gäster och bokningar (also the weekly charts, always the last
+   eight weeks), Beläggning, Beställningar och meny, Catering, Hemsidan.
+
+Comparisons are weekday against weekday (the API's `compare`), and Idag is
+never coloured: the day is not over. Explanations and advice sit in the (i);
+a card with a chart has a Tabell button.
 
 ## Beställningar and Catering
 

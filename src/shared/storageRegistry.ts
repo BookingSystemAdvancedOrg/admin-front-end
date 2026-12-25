@@ -231,7 +231,7 @@ export const STORAGE_REGISTRY: readonly StorageEntry[] = [
     name: `${STATISTIK_OPEN_KEY_PREFIX}{användar-id}`,
     kind: 'localStorage',
     setBy: 'Booqy',
-    purpose: 'Vilka avsnitt under Fördjupning på Statistik du har fällt ut, så att sidan ser likadan ut nästa gång. Inga personuppgifter.',
+    purpose: 'Vilka avsnitt på Statistik du har fällt ut, så att sidan ser likadan ut nästa gång. Inga personuppgifter.',
     lifetime: 'Tills du rensar webbläsaren',
     category: 'nödvändig',
   },

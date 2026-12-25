@@ -3372,15 +3372,18 @@
         "dagens",
         "gäster hade vi"
       ],
-      "answer": "Gäster idag står överst på Statistik, under Idag.",
+      "answer": "Välj perioden Idag på Statistik. Gäster står överst.",
       "steps": [],
       "actions": [
         {
           "id": "live-gaster-idag-open",
           "label": "Visa på Statistik",
           "to": "/statistik",
+          "query": {
+            "period": "today"
+          },
           "highlight": [
-            "help:kpi:gaster-idag"
+            "help:kpi:gaster"
           ]
         }
       ],
@@ -3408,15 +3411,18 @@
         "hur många bokningar",
         "bokningar hade vi"
       ],
-      "answer": "Bokningar idag står överst på Statistik, under Idag.",
+      "answer": "Välj perioden Idag på Statistik. Bokningar står överst.",
       "steps": [],
       "actions": [
         {
           "id": "live-bokningar-idag-open",
           "label": "Visa på Statistik",
           "to": "/statistik",
+          "query": {
+            "period": "today"
+          },
           "highlight": [
-            "help:kpi:bokningar-idag"
+            "help:kpi:bokningar"
           ]
         }
       ],
@@ -3429,7 +3435,7 @@
     },
     {
       "id": "live-har-kommit",
-      "route": "/statistik",
+      "route": "/bokningar",
       "title": "Har kommit idag",
       "audience": "all",
       "feature": "reservations",
@@ -3443,16 +3449,13 @@
         "dag",
         "dagens"
       ],
-      "answer": "Har kommit står överst på Statistik, under Idag.",
+      "answer": "Vilka som har kommit ser du i dagens lista på Bokningar.",
       "steps": [],
       "actions": [
         {
           "id": "live-har-kommit-open",
-          "label": "Visa på Statistik",
-          "to": "/statistik",
-          "highlight": [
-            "help:kpi:har-kommit"
-          ]
+          "label": "Visa på Bokningar",
+          "to": "/bokningar"
         }
       ],
       "live": {
@@ -3478,15 +3481,18 @@
         "dag",
         "dagens"
       ],
-      "answer": "Beläggning idag står överst på Statistik, under Idag.",
+      "answer": "Välj perioden Idag på Statistik. Beläggning står överst.",
       "steps": [],
       "actions": [
         {
           "id": "live-belaggning-idag-open",
           "label": "Visa på Statistik",
           "to": "/statistik",
+          "query": {
+            "period": "today"
+          },
           "highlight": [
-            "help:kpi:belaggning-idag"
+            "help:kpi:belaggning"
           ]
         }
       ],
@@ -3511,15 +3517,18 @@
         "dag",
         "dagens"
       ],
-      "answer": "Uteblivna finns på Statistik.",
+      "answer": "Välj perioden Idag på Statistik. Uteblivna står överst.",
       "steps": [],
       "actions": [
         {
           "id": "live-uteblev-idag-open",
           "label": "Visa på Statistik",
           "to": "/statistik",
+          "query": {
+            "period": "today"
+          },
           "highlight": [
-            "help:kpi:bokningar-idag"
+            "help:kpi:uteblivna"
           ]
         }
       ],

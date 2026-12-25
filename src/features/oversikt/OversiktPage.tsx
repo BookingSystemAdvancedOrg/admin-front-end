@@ -11,7 +11,6 @@ import { AdminTopbar } from '../../shared/AdminTopbar'
 import { currentLocation, hasFeature, useTenant } from '../../shared/tenant'
 import { planAllows } from '../../shared/plan'
 import { canOpen } from '../../shared/access'
-import type { Area } from '../../shared/access'
 
 import {
   activeOrders,
@@ -34,24 +33,24 @@ import type { RequestSummary } from '../catering/cateringApi'
 import { getPrintStatus } from '../bestallningar/printApi'
 import { ORDERS_PATH } from '../bestallningar/table-order/links'
 import type { PrintStatus } from '../bestallningar/printApi'
-import { tableNames } from '../../shared/tables'
 import { useBookingLabels } from '../../shared/bookingTables'
-import { TableLinks } from '../../shared/TableLinks'
+import { NextGuests } from './NextGuests'
+import { CtaButton } from '../../shared/CtaButton'
+import { TodoTicket } from './TodoTicket'
+import { useWaitingCallbacks } from '../../shared/callbacksStore'
 import {
   ACTIVE_STATUSES,
-  statusClass,
-  statusLabel,
+  changeStatus,
+  errorMessage,
   listReservations,
   todayIn,
 } from '../bokningar/bookingsApi'
 import type { Reservation } from '../bokningar/bookingsApi'
-import { SAMPLE_REVENUE_LAST_WEEK, SAMPLE_TABLE_LABELS, sampleData, sampleModeOn, setSampleMode } from './sample'
+import { SAMPLE_REVENUE_LAST_WEEK, sampleData, sampleModeOn, setSampleMode } from './sample'
 import { addDays } from '../statistik/stats'
 import { trendOf } from '../../shared/trend'
 import type { Trend } from '../../shared/trend'
 import { Icon } from '../../shared/Icon'
-import type { IconName } from '../../shared/Icon'
-import { Disclosure } from '../../shared/Disclosure'
 import { SkelRows } from '../../shared/Skeleton'
 import './setup.css'
 import './oversikt.css'
@@ -61,18 +60,6 @@ import { SetupStepItem } from './SetupStepItem'
 import { setupProgress } from './setupProgress'
 import { SmsNotice, SmsUsageLine } from '../../shared/smsUsage'
 import { PeakMoment, PeakSuccess } from '../../shared/motion/PeakSuccess'
-
-// Genvägskorten längst ned som länkar till de andra sidorna. Ägaren får
-// Statistik i stället för "Se alla bokningar" (dagens bokningar har redan
-// "Visa alla" ovanför).
-// Länkar till en sida som inte ingår i planen visas inte (plan.ts).
-const QUICK_LINKS: { to: string; icon: IconName; label: string; ownerOnly?: boolean; staffOnly?: boolean; area?: Area }[] = [
-  { to: '/statistik?period=month', icon: 'chart', label: 'Månadens statistik', ownerOnly: true },
-  { to: '/meny', icon: 'book', label: 'Hantera meny', area: 'meny' },
-  { to: '/layout', icon: 'tool-floor', label: 'Redigera layout', area: 'layout' },
-  { to: '/bokningar', icon: 'calendar', label: 'Se alla bokningar', staffOnly: true, area: 'bokningar' },
-  { to: '/installningar', icon: 'gear', label: 'Inställningar' },
-]
 
 /** Kom igång-steg som handlar om pengar, avtal eller personalens konton: inte för Booqy-support. */
 const SUPPORT_HIDDEN_STEPS: string[] = ['stripe', 'dpa', 'staff']
@@ -192,6 +179,8 @@ export default function OversiktPage() {
     print: hasOrdering ? shown.print : null,
   }
   const { labelsFor } = useBookingLabels(sample ? null : locationId, data.today ?? [])
+  const phoneOn = hasFeature(tenant, 'phoneAgent') && canOpen(tenant, 'telefon')
+  const callbacks = useWaitingCallbacks(locationId, phoneOn && !sample)
 
   const fetchOverview = useCallback((locationId: string): Promise<OverviewData> => {
     // När hämtningen startade: ett svar som är äldre än ett larm tar inte bort dess rad.
@@ -254,13 +243,48 @@ export default function OversiktPage() {
       })
       .finally(() => setRetrying(false))
   }
+  // Klockan för "Sen 12 min" och vilka som fortfarande är på väg.
+  const [now, setNow] = useState(() => new Date())
+  useEffect(() => {
+    const id = window.setInterval(() => setNow(new Date()), 30_000)
+    return () => window.clearInterval(id)
+  }, [])
+
+  // Anlänt direkt i listan. edits: ett svar som hämtades före ändringen skriver inte över den.
+  const edits = useRef(0)
+  const [arriving, setArriving] = useState<string | null>(null)
+  const [justArrived, setJustArrived] = useState(false)
+  // Felet hör till en viss gäst: det visas bara medan hen fortfarande står som bokad i listan.
+  const [arriveError, setArriveError] = useState<{ id: string; text: string } | null>(null)
+  useEffect(() => {
+    if (!justArrived) return
+    const id = window.setTimeout(() => setJustArrived(false), 700)
+    return () => window.clearTimeout(id)
+  }, [justArrived])
+  const arrive = async (r: Reservation) => {
+    if (!locationId || arriving) return
+    setArriving(r.reservationId)
+    setArriveError(null)
+    try {
+      const updated = await changeStatus(locationId, r.reservationId, 'arrived')
+      edits.current += 1
+      setJustArrived(true)
+      setFetched((prev) => prev.today && { ...prev, today: prev.today.map((x) => (x.reservationId === updated.reservationId ? updated : x)) } || prev)
+    } catch (err) {
+      setArriveError({ id: r.reservationId, text: `${r.customerName || 'Gäst'}: ${errorMessage(err, 'Anlänt sparades inte.')}` })
+    } finally {
+      setArriving(null)
+    }
+  }
+
   // Levande: dagens bokningar, beställningar och förfrågningar uppdateras av sig själva.
   useLiveRefresh(async () => {
     if (!locationId) return
+    const at = edits.current
     const d = await fetchOverview(locationId)
     setFetched((prev) => {
       if (prev.forLocation !== d.forLocation) return prev
-      const next = keepKnown(prev, d)
+      const next = keepKnown(prev, edits.current === at ? d : { ...d, today: prev.today })
       return sameData(prev, next) ? prev : next
     })
     // false = längre väntan till nästa försök.
@@ -272,7 +296,6 @@ export default function OversiktPage() {
   const setup = fetched.setup
   // Steg som leder till en sida utanför planen (servern kan vara äldre) visas inte.
   const steps = isOwner ? stepsFromServer(setup, locationId).filter((s) => planAllows(s.to, tenant) && (!support || !SUPPORT_HIDDEN_STEPS.includes(s.id))) : []
-  const remaining = steps.filter((s) => s.done === false).length
   // "Hoppa över" / "Ångra": servern svarar med hela listan, som ersätter den vi har.
   const [skipping, setSkipping] = useState<string | null>(null)
   const [skipError, setSkipError] = useState<string | null>(null)
@@ -285,10 +308,8 @@ export default function OversiktPage() {
       .catch((err) => setSkipError(errorText(err, skipped ? `${step.label} kunde inte hoppas över.` : 'Det gick inte att ångra.')))
       .finally(() => setSkipping(null))
   }
-  // Kom igång (bara ägaren): direkt under nyckeltalen så länge något är kvar
-  // (eller inte gick att kontrollera), längst ned som liten bekräftelse när
-  // allt är klart. Nyckeltalen står alltid först: "hur går dagen, vad
-  // behöver mig nu" ska synas utan att scrolla, även på telefonen.
+  // Kom igång (bara ägaren): under gästerna så länge något är kvar (eller inte
+  // gick att kontrollera), längst ned som liten bekräftelse när allt är klart.
   const setupFailed = isOwner && !loading && setup === null
   const setupIncomplete = isOwner && !loading && (setupFailed || steps.some((s) => s.done !== true))
   const setupComplete = isOwner && !loading && steps.length > 0 && steps.every((s) => s.done === true)
@@ -312,6 +333,50 @@ export default function OversiktPage() {
   )
   const freshLabels = steps.filter((s) => progress.fresh.includes(s.id)).map((s) => s.label)
   const [finishSeen, setFinishSeen] = useState(false)
+  // En ny restaurang (ingen meny, ingen layout, inga bokningar eller beställningar) ser Kom igång först och öppen.
+  const isNew = setupIncomplete && !sample
+    && !(seeBookings && data.today === null) && !(hasOrdering && data.orders === null)
+    && steps.some((s) => s.id === 'menu' && s.done === false)
+    && steps.every((s) => s.id !== 'layout' || s.done === false)
+    && !data.today?.length && !data.orders?.length
+  const [setupOpen, setSetupOpen] = useState<boolean | null>(null)
+  const listOpen = setupOpen ?? isNew
+  const nextStep = steps.find((s) => s.done === false) ?? steps.find((s) => s.done === null)
+
+  const setupCard = setupIncomplete && (
+    <section className="admin-card activity-card setup-card setup-card--open" aria-label="Kom igång" data-tour="getting-started">
+      <div className="setup-bar">
+        <h2 className="card-title">
+          Kom igång{!setupFailed && <> <Num>{doneCount}</Num> av {steps.length}</>}
+        </h2>
+        {!setupFailed && !steps.some((s) => s.done === false) && <span className="cell-muted">Kunde inte kontrollera allt</span>}
+        {!setupFailed && (
+          <>
+            <progress className="setup-progress" max={steps.length} value={doneCount} aria-label="Klara steg" />
+            {nextStep && (
+              <Link className="btn outline square setup-next" to={nextStep.to}>
+                {nextStep.label}
+              </Link>
+            )}
+            <button type="button" className="link-action setup-all" aria-expanded={listOpen} onClick={() => setSetupOpen(!listOpen)}>
+              {listOpen ? 'Dölj' : 'Visa alla'}
+            </button>
+          </>
+        )}
+      </div>
+      {freshLabels.length > 0 && (
+        <p className="setup-fresh">
+          <PeakSuccess text={freshLabels.length === 1 ? `${freshLabels[0]}: klart` : `${freshLabels.length} steg klara`} />
+        </p>
+      )}
+      {setupFailed ? (
+        <ErrorNote text={faultText(fetched.errors.setup, 'Kom igång kunde inte visas.')} onRetry={retryOverview} />
+      ) : (
+        listOpen && pendingList
+      )}
+      {skipError && <ErrorNote text={skipError} />}
+    </section>
+  )
 
   const todayActive = data.today
     ? data.today.filter((r) => ACTIVE_STATUSES.includes(r.status))
@@ -326,24 +391,14 @@ export default function OversiktPage() {
   // Dagen hittills mot samma veckodag förra veckan fram till samma klockslag.
   const revenueBefore = sample ? SAMPLE_REVENUE_LAST_WEEK : revenueUntil(data.ordersLastWeek, clockIn(timezone), timezone)
   const inProgress = activeOrders(data.orders)
-  const todo = todoQueue(data.today, data.catering, sample ? null : data.print)
+  const todo = todoQueue(data.today, data.catering, sample ? null : data.print, callbacks)
 
   const stats: {
     label: string
     value: string
     to: string
-    tone?: 'attention'
     trend?: Trend
   }[] = [
-    ...(seeBookings || hasOrdering || hasCatering
-      ? [{
-          label: 'Att hantera',
-          value: todo ? String(todo.total) : '-',
-          // Till det mest brådskande först.
-          to: todo?.items[0]?.to ?? (seeBookings ? '/bokningar' : hasOrdering ? ORDERS_PATH : '/catering'),
-          tone: todo && todo.total > 0 ? ('attention' as const) : undefined,
-        }]
-      : []),
     ...(seeBookings
       ? [{
           label: 'Bokningar idag',
@@ -396,7 +451,13 @@ export default function OversiktPage() {
 
   return (
     <>
-      <AdminTopbar title="Översikt" />
+      <AdminTopbar
+        title="Översikt"
+        keepDate
+        actions={seeBookings ? (
+          <CtaButton label="Ny bokning" icon="plus" className="oversikt-new" onClick={() => navigate('/bokningar/ny')} />
+        ) : undefined}
+      />
       <main className="admin-main">
         {sample && (
           <div className="sample-notice" role="status">
@@ -408,67 +469,29 @@ export default function OversiktPage() {
         )}
         {acceptedNotice}
         {isOwner && !support && <SmsNotice usage={tenant?.smsUsage} />}
+        {isNew && setupCard}
+        {!loading && todo && todo.total > 0 && <TodoTicket items={todo.items} sample={sample} />}
         {stats.length > 0 && (
-          <section className="stats-row" aria-label="Idag" style={{ '--stat-cols': stats.length } as CSSProperties}>
+          <section className="stats-row oversikt-stats" aria-label="Idag" style={{ '--stat-cols': stats.length } as CSSProperties}>
             {stats.map((stat, i) => (
               <StatTile key={stat.label} {...stat} loading={loading} index={i} />
             ))}
           </section>
         )}
-        {isOwner && !support && tenant?.smsUsage && !loading && (
-          <section className="admin-card sms-usage-card" aria-label="SMS i månaden">
-            <SmsUsageLine usage={tenant.smsUsage} />
-          </section>
-        )}
-
-        {setupIncomplete && (
-          <section className="admin-card activity-card setup-card" aria-label="Kom igång" data-tour="getting-started">
-            <div className="card-head">
-              <div>
-                <h2 className="card-title">Kom igång</h2>
-              </div>
-              {!setupFailed && (
-                <span className="cell-muted">
-                  {remaining === 0 ? 'Kunde inte kontrollera allt' : <><Num>{doneCount}</Num> av {steps.length} klara</>}
-                </span>
-              )}
-            </div>
-            {freshLabels.length > 0 && (
-              <p className="setup-fresh">
-                <PeakSuccess text={freshLabels.length === 1 ? `${freshLabels[0]}: klart` : `${freshLabels.length} steg klara`} />
-              </p>
-            )}
-            {setupFailed
-              ? <ErrorNote text={faultText(fetched.errors.setup, 'Kom igång kunde inte visas.')} onRetry={retryOverview} />
-              : pendingList}
-            {skipError && <ErrorNote text={skipError} />}
-          </section>
-        )}
-
-        {seeBookings && <div className="oversikt-row">
-          <section className="admin-card bookings-card" aria-label="Dagens bokningar">
-            <div className="card-head">
-              <h2 className="card-title">Dagens bokningar</h2>
-              <Link className="card-link" to="/bokningar">
-                Visa alla
-                <Icon name="arrow-right" size={16} />
-              </Link>
-            </div>
-            {todayActive && todayActive.length > 0 ? (
-              <ul className="today-list">
-                {todayActive.slice(0, 8).map((r) => (
-                  <li key={r.reservationId}>
-                    <span className="cell-strong">{r.startTime}</span>
-                    <span>
-                      {r.customerName || 'Gäst'} · <span className="keep-line"><Num>{r.partySize}</Num> pers ·</span> {sample ? tableNames(r.tableIds, SAMPLE_TABLE_LABELS) : <TableLinks ids={r.tableIds} labels={labelsFor(r)} date={r.date} />}
-                    </span>
-                    <span className={`status-badge ${statusClass(r)}`}>
-                      {statusLabel(r)}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            ) : loading || retrying ? (
+        {seeBookings && (
+          <NextGuests
+            today={data.today}
+            now={now}
+            timeZone={timezone}
+            labelsFor={labelsFor}
+            sample={sample}
+            busy={arriving !== null || justArrived}
+            arriving={arriving}
+            onOpen={(r) => navigate('/bokningar', { state: { open: r.reservationId } })}
+            onArrive={(r) => void arrive(r)}
+          >
+            {arriveError && data.today?.some((r) => r.reservationId === arriveError.id && r.status === 'reserved') && <ErrorNote text={arriveError.text} />}
+            {todayActive && todayActive.length > 0 ? null : loading || retrying ? (
               <SkelRows n={3} cols={3} />
             ) : todayActive === null ? (
               <ErrorNote text={faultText(data.errors.today, 'Dagens bokningar kunde inte visas.')} onRetry={retryOverview} />
@@ -480,14 +503,10 @@ export default function OversiktPage() {
                 </button>
               </p>
             )}
-            {todayActive && todayActive.length > 8 && (
-              <Link className="card-link" to="/bokningar">
-                + {todayActive.length - 8} till
-              </Link>
-            )}
-          </section>
+          </NextGuests>
+        )}
 
-        </div>}
+        {!isNew && setupCard}
 
         {isOwner && (seeBookings || hasOrdering || hasCatering) && (
           <MonthCard
@@ -500,21 +519,11 @@ export default function OversiktPage() {
           />
         )}
 
-        <Disclosure title="Genvägar" className="ds-acc--line">
-          <section className="quick-links-row" aria-label="Genvägar">
-            {QUICK_LINKS.filter((link) => (link.ownerOnly ? isOwner : link.staffOnly ? !isOwner : true) && (!link.area || canOpen(tenant, link.area)) && planAllows(link.to, tenant)).map((link) => (
-              <Link key={link.to + link.label} className="admin-card quick-link" to={link.to}>
-                <span className="quick-link-label">
-                  <span className="quick-link-icon" aria-hidden="true">
-                    <Icon name={link.icon} size={20} />
-                  </span>
-                  {link.label}
-                </span>
-                <Icon name="arrow-right" size={18} className="quick-link-arrow" />
-              </Link>
-            ))}
+        {isOwner && !support && tenant?.smsUsage && !loading && (
+          <section className="admin-card sms-usage-card" aria-label="SMS i månaden">
+            <SmsUsageLine usage={tenant.smsUsage} />
           </section>
-        </Disclosure>
+        )}
 
         {setupComplete && progress.finished && !finishSeen && (
           <PeakMoment text="Kom igång är klart" sub="Restaurangen är redo för gäster" onDone={() => setFinishSeen(true)} />

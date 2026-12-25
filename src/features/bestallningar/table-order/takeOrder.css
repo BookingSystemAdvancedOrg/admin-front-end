@@ -2394,7 +2394,7 @@ body:has(.to-root) .help-launcher {
   height: 28px;
   border-radius: 50%;
   background: #1d6b3a;
-  box-shadow: 0 0 0 2px #fff;
+  box-shadow: 0 1px 4px rgba(26, 18, 14, 0.4);
   color: #fff;
 }
 .to-map-table.is-klar .to-map-top {
@@ -2661,11 +2661,16 @@ body:has(.to-root) .help-launcher {
   top: -16px;
   right: -16px;
 }
-/* Free tables: solid white with a brown edge, dark ink in both themes. */
+/* Free tables: solid white, dark ink in both themes. The thin line is a state
+   outline like the booked table's dashes, so white shows on the light floor. */
 .to-map-table.is-free .to-map-top,
 .to-map--walkup .to-map-table.is-free .to-map-top {
   background: #fff;
-  box-shadow: 0 0 0 1px #6b4a2e;
+  box-shadow: none;
+}
+.to-map-table.is-free:not(.is-selected, .is-highlight, :focus-visible) .to-map-top {
+  outline: 1px solid #6b4a2e;
+  outline-offset: -1px;
 }
 .to-map-table.is-free .to-map-text {
   opacity: 1;
@@ -2693,8 +2698,9 @@ body:has(.to-root) .help-launcher {
   color: var(--ink);
   color-scheme: light;
 }
-.to-tile.has-count {
-  box-shadow: inset 0 0 0 2px #6b4a2e;
+.to-tile.has-count,
+:root[data-theme='dark'] .to-tile.has-count {
+  background: #f0dfcd;
 }
 .to-sheet {
   background: var(--bq-surface);

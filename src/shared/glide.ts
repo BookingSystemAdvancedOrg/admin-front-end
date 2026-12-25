@@ -29,6 +29,17 @@ const GROUPS: [string, 'track' | 'bare', 'always'?][] = [
 
 const ACTIVE = ".active, .on, [aria-pressed='true'], [aria-selected='true'], [aria-checked='true']"
 
+/** Knappar som byter bredd utan att DOM:en ändras (typsnittet kommer sent) flyttar det valda. */
+const watched = new WeakSet<Element>()
+const sizes = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => placeAll())
+function watch(items: Element[]) {
+  for (const item of items) {
+    if (!sizes || watched.has(item)) continue
+    watched.add(item)
+    sizes.observe(item)
+  }
+}
+
 function place(bar: HTMLElement, kind: 'track' | 'bare', always?: 'always') {
   const items = Array.from(bar.children).filter((c): c is HTMLElement => c instanceof HTMLElement && c.matches('button, a'))
   const on = items.find((c) => c.matches(ACTIVE))
@@ -38,6 +49,7 @@ function place(bar: HTMLElement, kind: 'track' | 'bare', always?: 'always') {
     if (options.length < 2 || (!on && !always)) return
     bar.dataset.glide = kind
   }
+  watch(items)
   if (!on || !on.getClientRects().length) {
     delete bar.dataset.glideOn
     return

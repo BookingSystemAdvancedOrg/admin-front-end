@@ -1,8 +1,9 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import CallBadge from './CallBadge'
 import CallbacksPanel from './CallbacksPanel'
+import { UNDO_MS } from './CallbacksTab'
 import TelefonPage from './TelefonPage'
 import * as api from './api'
 import { ApiError } from '../../shared/api'
@@ -105,6 +106,28 @@ describe('TelefonPage', () => {
     expect(screen.getByRole('tab', { name: 'Inställningar' })).toHaveAttribute('aria-selected', 'true')
   })
 
+  it('opens Återuppringningar from the link, for staff too, with the count on the tab', async () => {
+    tenant = STAFF
+    vi.mocked(api.listCallbacks).mockResolvedValue([{ callbackId: 'cb1', callId: 'c1', name: 'Anna', phone: '+46701112233', topic: 'Allergier',
+      preferredTime: null, status: 'open', createdAt: '2026-11-05T18:00:00Z', closedAt: null, note: '', version: 1 }])
+    renderAt('/telefon?flik=uppringningar')
+    const tab = await screen.findByRole('tab', { name: /Återuppringningar/ })
+    expect(tab).toHaveAttribute('aria-selected', 'true')
+    await waitFor(() => expect(tab).toHaveTextContent('1 väntar'))
+  })
+
+  it('a call row says under a minute, and the call page offers the booking and a call back to the owner', async () => {
+    tenant = OWNER
+    vi.mocked(api.listCalls).mockResolvedValue({ calls: [{ ...CALL, durationSec: 40 }], cursor: null })
+    vi.mocked(api.getCall).mockResolvedValue({ ...CALL, billedMinutes: 1, turns: [], disclosure: {} })
+    renderAt()
+    expect(await screen.findByText('Under 1 min')).toBeInTheDocument()
+    fireEvent.click(screen.getByText('Bord för fyra 19:30'))
+    expect(await screen.findByRole('heading', { name: 'Bord för fyra 19:30' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Visa bokningen' }).getAttribute('href')).toContain('bokning=r1')
+    expect(screen.getByRole('link', { name: 'Ring upp' })).toHaveAttribute('href', 'tel:+46701112233')
+  })
+
   it('lists the calls with outcome and counter-offer, staff without caller numbers or settings', async () => {
     tenant = STAFF
     renderAt()
@@ -185,21 +208,50 @@ describe('TelefonPage', () => {
 })
 
 describe('Bokningar slots', () => {
-  it('lists open callbacks with a tel: link and closes one', async () => {
+  const panel = () => render(<MemoryRouter><CallbacksPanel locationId="loc-1" date="2026-11-05" /></MemoryRouter>)
+
+  it('lists open callbacks oldest first; Klar can be undone, and closes only after six seconds', async () => {
+    const cb: api.Callback = { callbackId: 'cb1', callId: 'c1', name: 'Anna', phone: '+46701112233', topic: 'Allergier',
+      preferredTime: 'efter 15', status: 'open', createdAt: '2026-11-05T18:00:00Z', closedAt: null, note: '', version: 1 }
+    const later = { ...cb, callbackId: 'cb2', name: 'Bo', phone: '+46709998877', preferredTime: null, createdAt: '2026-11-05T19:00:00Z' }
+    vi.mocked(api.listCallbacks).mockResolvedValue([later, cb])
+    vi.mocked(api.closeCallback).mockResolvedValue({ ...cb, status: 'closed' })
+    panel()
+    const link = await screen.findByRole('link', { name: 'Ring upp Anna' })
+    expect(link).toHaveAttribute('href', 'tel:+46701112233')
+    expect(screen.getAllByRole('listitem')[0]).toHaveTextContent('Anna')
+    expect(screen.getByText('Ring helst: efter 15')).toBeInTheDocument()
+    expect(screen.getAllByRole('link', { name: 'Visa samtalet' })[0]).toHaveAttribute('href', '/telefon/samtal/c1')
+
+    vi.useFakeTimers()
+    fireEvent.click(screen.getAllByRole('button', { name: 'Klar' })[0])
+    await act(() => vi.advanceTimersByTimeAsync(UNDO_MS - 100))
+    fireEvent.click(screen.getByRole('button', { name: 'Ångra' }))
+    await act(() => vi.advanceTimersByTimeAsync(UNDO_MS))
+    expect(api.closeCallback).not.toHaveBeenCalled()
+
+    fireEvent.click(screen.getAllByRole('button', { name: 'Klar' })[0])
+    vi.mocked(api.listCallbacks).mockResolvedValue([later])
+    await act(() => vi.advanceTimersByTimeAsync(UNDO_MS))
+    expect(api.closeCallback).toHaveBeenCalledWith('loc-1', cb)
+    expect(screen.queryByText('Anna')).not.toBeInTheDocument()
+    vi.useRealTimers()
+  })
+
+  it('closes at once when the page is left inside the undo time', async () => {
     const cb: api.Callback = { callbackId: 'cb1', callId: 'c1', name: 'Anna', phone: '+46701112233', topic: 'Allergier',
       preferredTime: null, status: 'open', createdAt: '2026-11-05T18:00:00Z', closedAt: null, note: '', version: 1 }
-    vi.mocked(api.listCallbacks).mockResolvedValueOnce([cb]).mockResolvedValueOnce([])
+    vi.mocked(api.listCallbacks).mockResolvedValue([cb])
     vi.mocked(api.closeCallback).mockResolvedValue({ ...cb, status: 'closed' })
-    render(<CallbacksPanel locationId="loc-1" date="2026-11-05" />)
-    const link = await screen.findByRole('link', { name: 'Ring upp +46701112233' })
-    expect(link).toHaveAttribute('href', 'tel:+46701112233')
-    fireEvent.click(screen.getByRole('button', { name: 'Klar' }))
+    const view = panel()
+    fireEvent.click(await screen.findByRole('button', { name: 'Klar' }))
+    view.unmount()
     await waitFor(() => expect(api.closeCallback).toHaveBeenCalledWith('loc-1', cb))
   })
 
   it('a failed callbacks load is not shown as nobody waiting', async () => {
     vi.mocked(api.listCallbacks).mockRejectedValueOnce(new ApiError(503, 'service_unavailable', { code: 'service_unavailable', fromServer: true }))
-    render(<CallbacksPanel locationId="loc-1" date="2026-11-05" />)
+    panel()
     expect(await screen.findByRole('button', { name: 'Försök igen' })).toBeInTheDocument()
     expect(screen.queryByText('Inga återuppringningar.')).not.toBeInTheDocument()
     expect(screen.queryByLabelText('0 väntar')).not.toBeInTheDocument()

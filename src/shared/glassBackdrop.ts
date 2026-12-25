@@ -4,8 +4,8 @@ import { reducedMotion } from './motion/countUp'
 /**
  * Bakgrunden bakom glaset ("Bakgrund" under Inställningar, Den här enheten, Utseende och ljud).
  *
- * - Booqys bakgrund (läget 'clear', standard, inget sparat): skarpa band i
- *   Booqys bruna och vinrött, i skrivbordsappen och webbläsaren.
+ * - Booqys bakgrund (läget 'clear', standard, inget sparat): off-white med en
+ *   svag diagonal, i skrivbordsappen och webbläsaren.
  * - Färg (bara om man väljer det): glaset ligger över ett färgfält i den
  *   valda färgen.
  *

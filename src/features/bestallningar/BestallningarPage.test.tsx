@@ -83,7 +83,7 @@ describe('BestallningarPage', () => {
     const tillagas = screen.getByRole('region', { name: 'Tillagas' })
     expect(within(tillagas).getByText('Bord 5')).toBeInTheDocument()
     expect(screen.getByText('Avslutade idag (1)')).toBeInTheDocument()
-    expect(screen.getByText(/Tar emot beställningar · sista beställning 21:45/)).toBeInTheDocument()
+    expect(screen.getByText('Öppet · ca 20 min · till 21:45')).toBeInTheDocument()
   })
 
   it('starts a new order with one click (the confirmation SMS) - no ready before that', async () => {
@@ -233,7 +233,8 @@ describe('BestallningarPage', () => {
     listOrders.mockResolvedValue(list([order()]))
     render(<BestallningarPage />)
     const nya = await screen.findByRole('region', { name: 'Nya' })
-    expect(within(nya).getByText(/285,50 kr/).closest('p')).toHaveTextContent(/285,50 kr · lovad ca/)
+    expect(within(nya).getByText(/285,50 kr/).closest('p')).toHaveTextContent(/285,50 kr$/)
+    expect(within(nya).getByText('Hämtas 18:20')).toBeInTheDocument()
   })
 
   it('warns when a Swish refund did not reach the guest, on the card and in the done list', async () => {
@@ -271,8 +272,8 @@ describe('BestallningarPage', () => {
     render(<BestallningarPage />)
     await chooseOption(await screen.findByLabelText('Pausa beställningar'), '30')
     expect(pauseOrdering).toHaveBeenCalledWith('loc-1', 30)
-    expect(await screen.findByText(/Pausat till/)).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: 'Ta emot beställningar igen' }))
+    expect(await screen.findByText(/Pausad till 18:30/)).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: /Öppna igen/ }))
     expect(pauseOrdering).toHaveBeenLastCalledWith('loc-1', 0)
   })
 
@@ -347,6 +348,43 @@ describe('BestallningarPage', () => {
   })
 })
 
+
+describe('page top', () => {
+  it('shows the status line on every view and a short button on the phone', async () => {
+    vi.stubGlobal('matchMedia', (q: string) => ({ matches: q.includes('599px'), media: q, addEventListener() {}, removeEventListener() {} }))
+    listOrders.mockResolvedValue(list([order()]))
+    window.history.replaceState(null, '', '/bestallningar')
+    render(<MemoryRouter><BestallningarPage /></MemoryRouter>)
+    expect(await screen.findByText('Öppet · ca 20 min · till 21:45')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Ny order vid bord' })).toHaveTextContent('Ny order')
+    expect(screen.queryByText('Omsättning idag')).toBeNull()
+    vi.unstubAllGlobals()
+  })
+})
+
+describe('promised times', () => {
+  it.each([
+    ['2026-10-12T16:11:00Z', 'om 9 min', ''],
+    ['2026-10-12T16:15:00Z', 'om 5 min', 'is-soon'],
+    ['2026-10-12T16:21:00Z', 'Sen 1 min', 'is-late'],
+  ])('at %s shows %s', async (now, text, tone) => {
+    vi.useFakeTimers({ shouldAdvanceTime: true, now: new Date(now) })
+    listOrders.mockResolvedValue(list([order()]))
+    render(<BestallningarPage />)
+    const sub = await screen.findByText(text)
+    expect(sub.parentElement!.className).toBe(`ticket-time ${tone}`.trim())
+  })
+
+  it('puts the order due first on top', async () => {
+    listOrders.mockResolvedValue(list([
+      order(), order({ orderId: 'b'.repeat(32), number: 8, readyEstimate: '2026-10-12T16:05:00Z' }),
+    ]))
+    render(<BestallningarPage />)
+    const nya = await screen.findByRole('region', { name: 'Nya' })
+    expect(within(nya).getAllByRole('article').map((a) => a.getAttribute('aria-label')))
+      .toEqual(['Beställning 8, Avhämtning', 'Beställning 7, Avhämtning'])
+  })
+})
 
 describe('Betalda för sent', () => {
   const late = (extra: Partial<Order> = {}) => order({

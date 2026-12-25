@@ -324,7 +324,9 @@ export default function BokningarPage() {
 
   function replace(updated: Reservation) {
     const moved = updated.date !== date || updated.locationId !== locationId
-    if (moved) setOpenId(null)
+    // Flyttad härifrån: rutan stängs. Var den redan borta ur listan står den kvar med svaret (t.ex. varför länken inte gick).
+    if (moved && found) setOpenId(null)
+    else if (moved) setKept(updated)
     if (loaded?.key !== key) {
       // Dagens lista har inte kommit än: hämta den igen (den har ändringen).
       setReload((n) => n + 1)
@@ -447,7 +449,7 @@ export default function BokningarPage() {
           <>
             <section className="stats-row" aria-label="Dagens siffror">
               {tiles.map((t, i) => (
-                <StatTile key={t.label} {...t} value={unknown ? '-' : t.value} loading={loading} index={i} />
+                <StatTile key={t.label} {...t} value={unknown ? '-' : t.value} loading={loading} index={i} pace="service" />
               ))}
             </section>
             <section className="admin-card table-card">
@@ -544,7 +546,7 @@ export default function BokningarPage() {
                       {g.id !== 'all' && (
                         <tr className="bk-stage" data-flip={`stage-${g.id}`}>
                           <th colSpan={rowButtons ? 6 : 5} scope="rowgroup">
-                            {g.label} <span className="bk-stage-n"><Num>{String(g.rows.length)}</Num></span>
+                            {g.label} <span className="bk-stage-n"><Num pace="service">{String(g.rows.length)}</Num></span>
                           </th>
                         </tr>
                       )}
@@ -586,7 +588,7 @@ export default function BokningarPage() {
                             <div className="cell-muted">{SOURCE_LABEL[r.source]}</div>
                           )}
                         </td>
-                        <td className="bk-pers" data-label="Pers"><Num>{r.partySize}</Num></td>
+                        <td className="bk-pers" data-label="Pers"><Num pace="service">{r.partySize}</Num></td>
                         <td className="bk-tables"><TableLinks ids={r.tableIds} labels={labelsFor(r)} date={r.date} /></td>
                         <td className="bk-status">
                           <span className={`status-badge ${statusClass(r)}${r.status === 'arrived' && (justArrived === r.reservationId || guided === r.reservationId) ? ' m-stamp' : ''}`}>

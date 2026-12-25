@@ -10,6 +10,10 @@
 .telefon-section > .bq-bar {
   width: max-content;
 }
+.telefon-section .count-pill {
+  margin-left: var(--bq-space-2);
+  vertical-align: middle;
+}
 .telefon-section + [role='tabpanel'] {
   min-width: 0;
 }
@@ -261,6 +265,9 @@
 .telefon-checklist__row.is-waiting {
   color: var(--bq-muted);
 }
+.telefon-checklist__row.is-waiting .telefon-checklist__value {
+  font-size: var(--bq-text-sm);
+}
 /* Numret bryts aldrig mitt i ("+46 10 000 00" och "01" på var sin rad). */
 .telefon-checklist__value .telefon-mono {
   white-space: nowrap;
@@ -272,7 +279,20 @@
 @container (max-width: 399px) {
   .telefon-checklist__row {
     grid-template-columns: auto minmax(0, 1fr);
+    column-gap: var(--bq-space-2);
     row-gap: 0;
+  }
+  /* "Efter Booqy-nummer" ryms bredvid namnet: två rader hade skjutit Börja under menyns plus. */
+  .telefon-checklist__row.is-waiting {
+    grid-template-columns: auto auto minmax(0, 1fr);
+  }
+  .telefon-checklist__row.is-waiting .telefon-checklist__value {
+    grid-column: 3;
+    text-align: right;
+    font-size: var(--bq-text-xs);
+  }
+  .telefon-checklist {
+    margin-bottom: var(--bq-space-2);
   }
   .telefon-checklist__value {
     grid-column: 2;

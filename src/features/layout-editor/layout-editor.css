@@ -1801,6 +1801,14 @@
   }
 }
 
+/* Över 1100 px men utan plats bredvid kontrollerna: flikarna på raden under. */
+@media (min-width: 1101px) and (max-width: 1599px) {
+  .editor-row .floor-tabs {
+    top: 68px;
+    max-width: calc(100% - 376px);
+  }
+}
+
 /* Gick planen inte att hämta: felet och "Försök igen" över en tom, låst rityta. */
 .layout-load-failed {
   position: absolute;

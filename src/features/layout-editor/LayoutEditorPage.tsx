@@ -2332,7 +2332,7 @@ function LayoutEditor() {
           >
             <LayoutPrep done={!resolvingLocation && (!awaitingDraft || loadFailed)} />
             {loadFailed && (
-              <div className="layout-load-failed" onPointerDown={(e) => e.stopPropagation()}>
+              <div className="layout-load-failed" style={{ paddingLeft: inset + 16 }} onPointerDown={(e) => e.stopPropagation()}>
                 <ErrorNote text={loadError} onRetry={retryLoad} alwaysRetry />
               </div>
             )}

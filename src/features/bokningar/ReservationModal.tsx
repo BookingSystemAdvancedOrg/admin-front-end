@@ -1,7 +1,7 @@
 import { ChangedNote } from '../../shared/ChangedNote'
 import { useSupport } from '../../shared/support'
 import { canComeBack, stillSeated } from '../bestallningar/table-order/tableState'
-import { setGuestLeft, tabErrorText } from '../bestallningar/table-order/tableOrderApi'
+import { moveGuestTables, setGuestLeft, tabErrorText } from '../bestallningar/table-order/tableOrderApi'
 import { serverChanges } from '../../shared/merge'
 import { useCallback, useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
@@ -57,7 +57,7 @@ import type { GuaranteePolicy } from '../installningar/locationApi'
 import { useBookingLabels } from '../../shared/bookingTables'
 import { TableLinks } from '../../shared/TableLinks'
 import { PhoneInput } from '../../shared/PhoneInput'
-import { ApiError } from '../../shared/api'
+import { ApiError, isApiConfigured } from '../../shared/api'
 import { minutesLabel } from '../installningar/bookingTime'
 import { useModalFocus } from '../../shared/useModalFocus'
 import ModalOverlay from '../../shared/ModalOverlay'
@@ -378,8 +378,10 @@ export function ReservationModal({
             reservation={r}
             today={today}
             gone={gone}
-            onSaved={(u) => {
+            takesOrders={leaveVia !== 'bookings'}
+            onSaved={(u, warning) => {
               onChanged(u)
+              if (warning) setError(warning)
               if (u.partyChange) {
                 setPartyResult(u.partyChange)
                 setPanel('party')
@@ -921,13 +923,17 @@ function EditForm({
   reservation: latest,
   today,
   gone,
+  takesOrders,
   onSaved,
   onCancel,
 }: {
   reservation: Reservation
   today: string
   gone: boolean
-  onSaved: (r: Reservation) => void
+  /** Restaurangen tar bordsbeställningar: en sittande gästs öppna beställning följer med till det nya bordet. */
+  takesOrders: boolean
+  /** `warning`: bordet är bytt, men köket fick ingen bong. */
+  onSaved: (r: Reservation, warning?: string) => void
   onCancel: () => void
 }) {
   // Bokningen som formuläret öppnades med: bara det du ändrar mot den skickas,
@@ -1045,15 +1051,38 @@ function EditForm({
     if (gone || busy || !dirty) return
     setBusy(true)
     setError(null)
+    let at = r.tableIds
+    let moving = seated && takesOrders && edit.tableIds !== undefined && tablesChanged
     try {
-      onSaved(await updateReservation(r.locationId, r.reservationId, edit, r))
+      let send = edit
+      let warning: string | undefined
+      if (moving) {
+        const warnings = await moveGuestTables(r.locationId, r.reservationId, slot.tableIds)
+        if (warnings) {
+          at = slot.tableIds
+          warning = warnings.map((w) => w.text).filter(Boolean).join(' ') || undefined
+          // Borden är bytta. Utan API ändras bokningen här ändå, så då skickas hela ändringen.
+          if (isApiConfigured()) {
+            send = { ...edit }
+            delete send.tableIds
+          }
+        }
+        moving = false
+      }
+      onSaved(
+        Object.keys(send).length > 0
+          ? await updateReservation(r.locationId, r.reservationId, send, r)
+          : await getReservation(r.locationId, r.reservationId),
+        warning,
+      )
     } catch (err) {
-      const taken = seated && err instanceof ApiError && err.message === 'table_taken'
-      setError(taken ? await takenText(r, slot.tableIds) : errorMessage(err))
-      if (isStaleSlotError(err)) {
+      const taken = seated && err instanceof ApiError && err.code === 'table_taken'
+      const said = taken && typeof err.details?.message === 'string' ? err.details.message : ''
+      setError(said || (taken ? await takenText(r, slot.tableIds) : moving ? tabErrorText(err).text : errorMessage(err)))
+      if (isStaleSlotError(err) || (err instanceof ApiError && err.code === 'table_has_open_order')) {
         // Den nya tiden/bordet gick inte längre: tillbaka till bokningens egen
         // tid och hämta om listan.
-        setSlot({ date: r.date, startTime: r.startTime, tableIds: r.tableIds })
+        setSlot({ date: r.date, startTime: r.startTime, tableIds: at })
         setRefreshKey((n) => n + 1)
       }
       setBusy(false)

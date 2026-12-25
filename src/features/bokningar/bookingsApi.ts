@@ -1032,7 +1032,8 @@ export function mockPartyChange(
   const noShow = cardOnFile ? perPerson(g?.noShowFee, g?.noShowFeePerPerson) * to : (cardNeeded?.noShowFee ?? 0)
   const lateCancel = cardOnFile ? perPerson(g?.lateCancelFee, g?.lateCancelFeePerPerson) * to : (cardNeeded?.lateCancelFee ?? 0)
   const cutoff = cardOnFile ? g?.cancelCutoffHours : cardNeeded?.cutoffHours
-  const contact = Boolean(prev.customerEmail || prev.customerPhone)
+  // Som servern: bara när ett meddelande kan gå iväg (ett sms kräver ett riktigt mobilnummer).
+  const contact = Boolean(prev.customerEmail) || mockTextable(prev.customerPhone)
   // Som servern (mark-arrived _card_link): en ny kortlänk i sms när kortet behövs
   // och ingen länk står kvar (en länk vars sms säkert inte gick skickas igen).
   let linkSent = false

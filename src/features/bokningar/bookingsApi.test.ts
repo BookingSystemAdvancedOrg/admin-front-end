@@ -429,6 +429,8 @@ describe('mockPartyChange', () => {
     expect(mockPartyChange(base, 4, { waiveCard: true })).toMatchObject({ cardNeeded: null, change: { cardRequired: false, cardWaived: true, noShowFee: 0 } })
     expect(mockPartyChange(base, 3).change).toMatchObject({ cardRequired: false, noShowFee: 0 })
     expect(mockPartyChange(base, 4, { notifyGuest: false }).change.notified).toBe(false)
+    // Ett sms går inte till en fast telefon: utan e-post får gästen inget besked.
+    expect(mockPartyChange({ ...base, customerEmail: undefined, customerPhone: '+46812345678' }, 3).change.notified).toBe(false)
   })
 
   it('asks for no card for an arrived guest, a walk-in or a pending booking', () => {

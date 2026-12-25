@@ -14,6 +14,7 @@ import {
   mockGetMenu,
   mockGetTab,
   mockGuestLeft,
+  mockGuestTables,
   mockList,
   mockMove,
   mockOpen,
@@ -24,7 +25,7 @@ import {
   mockVoid,
 } from './tableOrderMock'
 import { noteServerTime } from './serverClock'
-import type { Course, HeldEdit, NewItem, SendResult, Tab, TabMenu, TabsResponse, VoidReason } from './types'
+import type { Course, HeldEdit, NewItem, SendResult, SendWarning, Tab, TabMenu, TabsResponse, VoidReason } from './types'
 
 export { mockSentRounds } from './tableOrderMock'
 
@@ -194,6 +195,22 @@ export function setGuestLeft(locationId: string, reservationId: string, left: bo
   return post<{ left: boolean }>(path, {})
 }
 
+/**
+ * Andra bord för en gäst som sitter: bokningen och gästens öppna beställningar flyttas tillsammans.
+ * Samma bord igen ändrar inget, så ett nytt försök är ofarligt. null = en äldre backend som inte
+ * kan det (vägen saknas, eller kräver Beställningar): bokningen får ändras som förut.
+ */
+export async function moveGuestTables(locationId: string, reservationId: string, tableIds: string[]): Promise<SendWarning[] | null> {
+  const path = `${base(locationId)}/guests/${encodeURIComponent(reservationId)}/move`
+  if (!isApiConfigured()) return mockWrite(path, () => mockGuestTables(reservationId, tableIds))
+  try {
+    return (await post<{ warnings: SendWarning[] }>(path, { tableIds })).warnings
+  } catch (err) {
+    if (err instanceof ApiError && (err.status === 403 || err.code === 'not_found' || err.code === 'route_not_found')) return null
+    throw err
+  }
+}
+
 export function reopenTab(locationId: string, tabId: string, body: { requestId: string }): Promise<Tab> {
   if (!isApiConfigured()) return mockWrite(tabPath(locationId, tabId), () => mockReopen(tabId, body))
   return post<{ tab: Tab }>(tabPath(locationId, tabId, '/reopen'), body).then((r) => r.tab)
@@ -272,6 +289,7 @@ const KNOWN: Record<string, string> = {
   guest_moved: 'Gästen sitter vid ett annat bord nu. Välj bord igen.',
   guest_has_open_order: 'Gästen har en öppen beställning. Stäng den först.',
   table_taken: 'Bordet har bokats av någon annan, så gästen kan inte flyttas tillbaka. Välj ett annat bord.',
+  guest_has_orders: 'Gästen har flera öppna beställningar. Flytta dem i Beställningar.',
   booking_changed: 'Någon annan ändrade bokningen. Försök igen.',
   booking_not_found: 'Bokningen finns inte längre. Välj bord igen.',
   reopen_expired: 'Det går bara att ångra inom 15 minuter.',

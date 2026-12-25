@@ -153,6 +153,7 @@ describe('apiFetch och ett 401', () => {
 
     await expect(apiFetch('/tenant')).rejects.toMatchObject({ status: 401, code: 'account_disabled' })
     expect(auth.signOutDisabled).toHaveBeenCalledTimes(1)
+    expect(auth.signOutDisabled).toHaveBeenCalledWith('tok')
     expect(auth.refreshAfterUnauthorized).not.toHaveBeenCalled()
     expect(fetchMock).toHaveBeenCalledTimes(1)
   })

@@ -509,7 +509,7 @@ export function AdminLayout() {
           <MotionScope>
             {!support && <DpaBanner />}
             {/* Sidans kod hämtas när den öppnas (App.tsx); under tiden samma skelett som när restaurangen hämtas. */}
-            <PageBoundary resetKey={pathname}>
+            <PageBoundary resetKey={`${locationId ?? ''}${pathname}`}>
               <Suspense fallback={<div className="admin-main"><SkelPage label="Hämtar sidan"><SkelTiles /><SkelCard rows={5} /></SkelPage></div>}>
                 <RoleGate>
                   <Outlet key={locationId ?? 'no-location'} />

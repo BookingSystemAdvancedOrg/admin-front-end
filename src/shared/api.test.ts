@@ -4,12 +4,14 @@ const auth = vi.hoisted(() => ({
   AuthUnavailableError: class AuthUnavailableError extends Error {},
   getAccessToken: vi.fn(() => Promise.resolve<string | null>('tok')),
   refreshAfterUnauthorized: vi.fn(() => Promise.resolve<string | null>('tok2')),
+  signOutDisabled: vi.fn(),
 }))
 
 vi.mock('../features/auth/cognito', () => ({
   AuthUnavailableError: auth.AuthUnavailableError,
   getAccessToken: auth.getAccessToken,
   refreshAfterUnauthorized: auth.refreshAfterUnauthorized,
+  signOutDisabled: auth.signOutDisabled,
 }))
 
 async function loadApi() {
@@ -141,6 +143,17 @@ describe('apiFetch och ett 401', () => {
     const { apiFetch } = await loadApi()
 
     await expect(apiFetch('/tenant')).rejects.toMatchObject({ status: 401 })
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('ett avstängt konto loggas ut direkt, utan förnyelse och utan nytt anrop', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(json(401, { error: 'account_disabled' }))
+    vi.stubGlobal('fetch', fetchMock)
+    const { apiFetch } = await loadApi()
+
+    await expect(apiFetch('/tenant')).rejects.toMatchObject({ status: 401, code: 'account_disabled' })
+    expect(auth.signOutDisabled).toHaveBeenCalledTimes(1)
+    expect(auth.refreshAfterUnauthorized).not.toHaveBeenCalled()
     expect(fetchMock).toHaveBeenCalledTimes(1)
   })
 

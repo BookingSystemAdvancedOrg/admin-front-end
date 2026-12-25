@@ -1,4 +1,4 @@
-import { AuthUnavailableError, getAccessToken, refreshAfterUnauthorized } from '../features/auth/cognito'
+import { AuthUnavailableError, getAccessToken, refreshAfterUnauthorized, signOutDisabled } from '../features/auth/cognito'
 import { busyEnd, busyStart } from './motion/busy'
 import { markPlanPending } from './planPending'
 import { markSupportEnded } from './supportEnded'
@@ -120,6 +120,16 @@ async function toApiError(res: Response): Promise<ApiError> {
   } catch {
     // CloudFront/API Gateway kan svara med HTML eller tom text (502/504).
     return new ApiError(res.status, text || res.statusText, { code: res.status === 404 ? 'route_not_found' : statusCode(res.status), fromServer: true, requestId: requestIdOf(res) })
+  }
+}
+
+/** 401 `account_disabled`: kontot är avstängt, en ny token hjälper inte. */
+async function isAccountDisabled(res: Response): Promise<boolean> {
+  try {
+    const body = (await res.clone().json()) as { error?: string; code?: string }
+    return body.code === 'account_disabled' || body.error === 'account_disabled'
+  } catch {
+    return false
   }
 }
 
@@ -262,10 +272,11 @@ export async function apiFetch<T>(
     res = await send(token)
     // Ett 401 loggar inte ut direkt: förnya en gång och försök igen. Bara om
     // servern säger att sessionen är slut visas inloggningen (AuthContext).
-    if (res.status === 401 && token) {
+    if (res.status === 401 && token && !(await isAccountDisabled(res))) {
       const fresh = await refreshAfterUnauthorized(token)
       if (fresh) res = await send(fresh)
     }
+    if (res.status === 401 && token && (await isAccountDisabled(res))) signOutDisabled()
     ok = res.ok
   } catch (err) {
     attempt?.stop()

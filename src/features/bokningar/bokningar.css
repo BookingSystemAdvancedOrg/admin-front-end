@@ -1231,6 +1231,30 @@
   }
 }
 
+/* Små telefoner: Idag är lika stor som pilarna, så att datumet får sin rad. */
+@media (max-width: 360px) {
+  .bookings-head {
+    margin-inline: -6px;
+  }
+
+  .bookings-head .day-nav,
+  .bookings-head .day-tools {
+    gap: 2px;
+  }
+
+  .bookings-head .day-tools .btn.square {
+    width: 44px;
+    min-width: 44px;
+    padding-inline: 0;
+    font-size: 13px;
+  }
+
+  .bookings-head .day-nav-label .card-title {
+    font-size: 13px;
+    text-wrap: balance;
+  }
+}
+
 /* Minsta telefonen: rubrikerna och dagen får plats. */
 @media (max-width: 360px) {
   .stats-row.bookings-stats .stat-tile-label {

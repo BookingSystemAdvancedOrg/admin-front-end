@@ -285,7 +285,8 @@ function LayoutEditor() {
   // klickades och motsvarande punkt på golvet.
   const [menu, setMenu] = useState<{ x: number; y: number; target: SelItem | null; at: { x: number; y: number } } | null>(null)
   const [tool, setTool] = useState<Tool>('select')
-  const narrow = useMedia('(max-width: 1100px)')
+  // Under 1500 px ryms inte alla knapparna bredvid rubriken på en rad.
+  const narrow = useMedia('(max-width: 1499px)')
   const [confirmEl, ask] = useConfirm()
   // 3D först; valet 2D/3D minns den här datorn eller plattan.
   const [is3d, setIs3d] = useState(() => readLayoutView() !== '2d')
@@ -1586,7 +1587,7 @@ function LayoutEditor() {
     const c = at ?? freeTableSpot(floor.tables, { shape, ...size }, viewCentre(), visibleArea())
     const t: TableElement = {
       id: `t${n}-${shape}-${nextId.current++}`,
-      label: `T${n}`,
+      label: String(n),
       shape,
       seats,
       zone: 'Mitten',
@@ -1671,7 +1672,7 @@ function LayoutEditor() {
         clip,
         times,
         () => `${clip.kind === 'wall' ? 'w' : 't'}${nextId.current++}-kopia`,
-        () => `T${n++}`,
+        () => String(n++),
       ),
     )
     const tables = outs.flatMap((o) => (o.kind === 'table' ? [o.table] : []))
@@ -1757,7 +1758,7 @@ function LayoutEditor() {
       unit,
       GRID * 2,
       () => `t${nextId.current++}-rad`,
-      () => `T${n++}`,
+      () => String(n++),
     )
     if (row.length === 0) {
       warn('Det finns ingen plats för fler bord åt det hållet.')
@@ -2640,7 +2641,7 @@ function LayoutEditor() {
                   {selected.length > 1
                     ? `${selected.length} element valda`
                     : selectedTable
-                    ? tableTitle(selectedTable.label.replace(/^T(?=\d)/, ''))
+                    ? tableTitle(selectedTable.label)
                     : selectedWall
                       ? 'Vägg'
                       : selectedOpening

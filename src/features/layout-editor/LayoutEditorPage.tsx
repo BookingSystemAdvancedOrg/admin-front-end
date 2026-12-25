@@ -2201,7 +2201,7 @@ function LayoutEditor() {
         title="Layout"
         actions={
           <span className="row-actions layout-actions">
-            <span className="cell-muted">{versionLabel}</span>
+            <span className="cell-muted" title={versionLabel || undefined}>{versionLabel}</span>
             {!narrow && moreActions}
             {!readOnly && (
               <>

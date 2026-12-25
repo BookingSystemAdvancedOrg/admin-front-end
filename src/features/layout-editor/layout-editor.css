@@ -1882,12 +1882,22 @@
     flex-wrap: nowrap;
   }
 
+  /* Rubriken delas aldrig: versionens namn kortas först. */
   .admin-topbar:has(.layout-actions) .admin-topbar-side {
+    flex: 0 1 auto;
+  }
+
+  .admin-topbar:has(.layout-actions) .admin-topbar-tools {
     flex: none;
   }
 
+  .admin-topbar:has(.layout-actions) .admin-topbar-actions,
+  .layout-actions {
+    min-width: 0;
+  }
+
   .admin-topbar:has(.layout-actions) .admin-topbar-titles {
-    flex: 1 1 0;
+    flex: 1 0 7rem;
   }
 
   .admin-topbar:has(.layout-actions) .admin-topbar-titles p {
@@ -1899,6 +1909,13 @@
   .layout-actions > * {
     flex: none;
     white-space: nowrap;
+  }
+
+  .layout-actions > .cell-muted {
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   .admin-topbar:has(.layout-actions) .palette-trigger {

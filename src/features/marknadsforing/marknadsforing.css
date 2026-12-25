@@ -284,34 +284,14 @@
 }
 
 @media (min-width: 601px) {
-  /* listan ryms alltid, så "..."-menyn får sväva ovanför raderna utan att klippas */
-  .mk-sub-scroll.table-scroll {
-    overflow: visible;
-  }
-
   @container mk-sub-list (max-width: 1000px) {
     .mk-sub-table .row-actions.row-actions--inline {
       display: none;
     }
 
     .mk-sub-table .row-menu {
-      position: relative;
       display: inline-grid;
       justify-items: end;
-    }
-
-    .mk-sub-table .row-menu-list {
-      position: absolute;
-      top: 100%;
-      right: 0;
-      z-index: 30;
-      box-shadow: var(--liquid-edge), var(--elev-2, 0 8px 24px rgb(0 0 0 / 0.18));
-    }
-
-    .mk-sub-table .row-menu-list > * {
-      justify-content: flex-start;
-      width: 100%;
-      text-align: left;
     }
   }
 
@@ -967,4 +947,94 @@ p.mk-send-preview {
 
 .mk-c-actions {
   white-space: nowrap;
+}
+
+/* Telefonen: en rullista på 48 px i stället för flikraderna. */
+.b-select.mk-tab-select {
+  display: none;
+}
+
+@media (max-width: 599px) {
+  .b-select.mk-tab-select {
+    display: flex;
+    width: 100%;
+    min-height: 48px;
+    font-weight: 600;
+  }
+
+  .mk-tabs.mk-tabs--select,
+  .mk-tabs.mk-tabs--select[data-glide='track'] {
+    display: none !important;
+  }
+
+  .mk-tab-select ~ .mk-panel {
+    margin-top: 0;
+  }
+}
+
+/* Telefonen: en kampanj är ett litet kort, siffrorna två och två. */
+@media (max-width: 600px) {
+  .data-table.mk-campaigns:not(.keep-table) tr {
+    display: grid !important;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: start;
+    gap: 6px 12px;
+  }
+
+  .data-table.mk-campaigns:not(.keep-table) td {
+    text-align: left;
+  }
+
+  .data-table.mk-campaigns:not(.keep-table) .mk-c-status {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    text-align: right;
+  }
+
+  .data-table.mk-campaigns:not(.keep-table) .mk-c-num {
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* "Skickade 238" på en rad */
+  .data-table.mk-campaigns:not(.keep-table) .mk-c-num::before {
+    display: inline;
+    margin-right: 0.4em;
+    font-size: 13px;
+  }
+
+  .mk-campaigns .mk-c-rate {
+    display: inline;
+    margin-left: 0.3em;
+  }
+
+  .mk-campaigns .mk-c-rate::before {
+    content: '(';
+  }
+
+  .mk-campaigns .mk-c-rate::after {
+    content: ')';
+  }
+
+  .data-table.mk-campaigns:not(.keep-table) .mk-c-codes,
+  .data-table.mk-campaigns:not(.keep-table) .mk-c-actions {
+    grid-column: 1 / -1;
+  }
+
+  .data-table.mk-campaigns:not(.keep-table) .mk-c-none,
+  .data-table.mk-campaigns:not(.keep-table) tr[data-status='draft'] :is(.mk-c-num, .mk-c-codes),
+  .data-table.mk-campaigns:not(.keep-table) .mk-c-actions:empty {
+    display: none;
+  }
+
+  .data-table.mk-campaigns:not(.keep-table) .mk-c-actions {
+    display: flex;
+    justify-content: flex-end;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .data-table.mk-campaigns:not(.keep-table) .mk-c-actions::before {
+    display: none;
+  }
 }

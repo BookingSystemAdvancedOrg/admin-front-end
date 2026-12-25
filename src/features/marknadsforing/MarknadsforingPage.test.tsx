@@ -122,7 +122,7 @@ describe('MarknadsforingPage', () => {
   it('shows no booking or order figures the plan does not have', async () => {
     renderAt()
     expect(await screen.findByText('120')).toBeInTheDocument()
-    expect(screen.queryByText('Bokningar via webbplatsen')).toBeNull()
+    expect(screen.queryByText('Webbokningar')).toBeNull()
     expect(screen.queryByText('Beställningar')).toBeNull()
     expect(screen.queryByRole('columnheader', { name: 'Bokningar' })).toBeNull()
     expect(screen.queryByText('Dag med bokning via webbplatsen')).toBeNull()
@@ -137,7 +137,7 @@ describe('MarknadsforingPage', () => {
     expect(screen.getByText('Instagram')).toBeInTheDocument()
     expect(screen.getByText('varmeny')).toBeInTheDocument()
     expect(screen.getByText('42')).toBeInTheDocument()
-    expect(screen.getByText('Bokningar via webbplatsen')).toBeInTheDocument()
+    expect(screen.getByText('Webbokningar')).toBeInTheDocument()
     expect(screen.getByText('Beställningar')).toBeInTheDocument()
     expect(screen.getAllByRole('columnheader', { name: 'Bokningar' })).toHaveLength(2)
   })

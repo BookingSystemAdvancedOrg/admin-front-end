@@ -987,10 +987,19 @@
   display: none;
 }
 
-/* Surfplattan på höjden: sidomenyn tar plats, "Avbokade" ska rymmas i sin lapp. */
+.bookings-stats {
+  --bk-cols: 1fr 1fr 1fr 1.2fr; /* Kommer, Här nu, Gäster, Avbokade */
+}
+
+.bookings-stats--day {
+  --bk-cols: 1.3fr 1fr 1.1fr 1.2fr; /* Bokningar, Gäster, Anlända, Avbokade */
+}
+
+/* Surfplattan på höjden: sidomenyn tar plats. --bk-cols: längre
+   ord får bredare lapp, så att alla ryms. */
 @media (min-width: 601px) and (max-width: 899px) {
   .stats-row.bookings-stats {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: var(--bk-cols);
     gap: 8px;
   }
 
@@ -1009,11 +1018,27 @@
   }
 }
 
+/* Smalast bredvid sidomenyn (delad skärm): samma rad, tätare. */
+@media (min-width: 601px) and (max-width: 680px) {
+  .stats-row.bookings-stats {
+    gap: 4px;
+  }
+
+  .bookings-stats .stat-tile {
+    padding-inline: 3px;
+  }
+
+  .stats-row.bookings-stats .stat-tile-label {
+    font-size: 10px;
+    letter-spacing: 0;
+  }
+}
+
 /* --- Telefonen ------------------------------------------------------------- */
 @media (max-width: 600px) {
   /* Fyra lappar i en remsa. */
   .stats-row.bookings-stats {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: var(--bk-cols);
     grid-auto-rows: 64px;
     gap: 6px;
   }
@@ -1027,6 +1052,7 @@
   .bookings-stats .stat-tile-label {
     grid-column: 1 / -1;
     font-size: 11px;
+    letter-spacing: 0.02em;
   }
 
   .stats-row.bookings-stats .stat-tile-value {
@@ -1234,7 +1260,7 @@
 }
 
 /* Remsan är en rad även på en smal yta bredvid menyn. */
-@media (min-width: 601px) {
+@media (min-width: 900px) {
   .stats-row.bookings-stats {
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }

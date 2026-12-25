@@ -1,11 +1,15 @@
 import { test, expect } from '@playwright/test'
 import { watch } from '../lib/watch'
 import { ready } from '../lib/ui'
+import { cancelBookings, watchBookings } from '../lib/cleanup'
 import { bookedBack, openNewBooking } from '../lib/booking'
 import { Api, stockholmDate } from '../lib/api'
 import { PHONE, RUN } from '../lib/data'
 
 test.describe('Chaos', () => {
+  test.beforeEach(({ page }) => watchBookings(page))
+  test.afterEach(({ page }) => cancelBookings(page))
+
   test('rapid random clicks across the menu do not crash the app', async ({ page }, info) => {
     const w = watch(page)
     await page.goto('/')

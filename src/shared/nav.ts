@@ -5,7 +5,7 @@ import { canOpen } from './access'
 import type { Area } from './access'
 import type { Tenant } from './tenant'
 import { showDownloadNav } from './desktopDownloads'
-import { showPhoneInstallNav } from './pwa'
+import { installOffered } from '../features/appinstall/install'
 import { supportAllowsPath, supportOf } from './support'
 
 // Sidomenyns länkar, i korta grupper i den ordning man behöver dem: överblicken,
@@ -108,7 +108,7 @@ export function navVisible(item: NavItem, tenant: Tenant | null): boolean {
     (!item.feature || hasFeature(tenant, item.feature)) &&
     (!item.area || canOpen(tenant, item.area)) &&
     (!item.browserOnly || showDownloadNav()) &&
-    (!item.phoneOnly || showPhoneInstallNav())
+    (!item.phoneOnly || installOffered())
   )
 }
 

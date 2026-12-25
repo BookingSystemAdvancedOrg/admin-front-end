@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties } from 'react'
 import { createPortal } from 'react-dom'
+import { useInstallState } from '../features/appinstall/install'
 import { Link, useLocation } from 'react-router-dom'
 import { usePageTransition } from './motion/viewTransition'
 import { useGuardedNavigate } from './LeaveGuard'
@@ -53,7 +54,9 @@ export function BottomNav({
 
   // Restaurangen ändras live (plan, roll): raden och arket räknas om här.
   const slots = useMemo(() => dockSlots(tenant), [tenant])
-  const groups = useMemo(() => sheetGroups(tenant, dockPaths(slots)), [tenant, slots])
+  const install = useInstallState()
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- install: Installera appen försvinner när appen finns
+  const groups = useMemo(() => sheetGroups(tenant, dockPaths(slots)), [tenant, slots, install])
   const sheetTours = useMemo(() => {
     const tours = new Set(groups.flatMap((g) => g.items.map((i) => i.tour)))
     if ((tenant?.locations.length ?? 0) > 1) tours.add('location-picker')

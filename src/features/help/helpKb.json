@@ -3070,6 +3070,41 @@
       ]
     },
     {
+      "id": "app-pa-telefonen",
+      "route": "/installningar",
+      "title": "Booqy på telefonens hemskärm",
+      "audience": "all",
+      "keywords": [
+        "hemskärm",
+        "hemskärmen",
+        "startskärm",
+        "startskärmen",
+        "telefon app",
+        "app på telefonen",
+        "app i mobilen",
+        "mobilapp",
+        "iphone",
+        "ipad",
+        "android",
+        "samsung",
+        "lägg till på hemskärmen"
+      ],
+      "answer": "Lägg Booqy på telefonens hemskärm så öppnas det som en egen app. Guiden visar ett steg i taget för just din telefon och webbläsare.",
+      "steps": [
+        "Öppna Booqy Admin i webbläsaren på telefonen.",
+        "Tryck på Visa hur på Översikt, eller på Installera appen i menyn.",
+        "Följ stegen, öppna Booqy från hemskärmen och logga in en gång."
+      ],
+      "actions": [
+        {
+          "id": "app-pa-telefonen-open",
+          "label": "Visa hur",
+          "to": "/installningar",
+          "hash": "skrivbordsappen"
+        }
+      ]
+    },
+    {
       "id": "ladda-ner-appen",
       "route": "/installningar",
       "title": "Skrivbordsappen",

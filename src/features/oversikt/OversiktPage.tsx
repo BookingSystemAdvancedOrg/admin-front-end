@@ -1,3 +1,4 @@
+import { InstallCard } from '../appinstall/InstallGuide'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { sameData, useLiveRefresh } from '../../shared/live'
 import type { CSSProperties } from 'react'
@@ -415,6 +416,7 @@ export default function OversiktPage() {
             ))}
           </section>
         )}
+        <InstallCard />
         {isOwner && !support && tenant?.smsUsage && !loading && (
           <section className="admin-card sms-usage-card" aria-label="SMS i månaden">
             <SmsUsageLine usage={tenant.smsUsage} />

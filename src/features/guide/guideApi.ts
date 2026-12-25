@@ -59,3 +59,28 @@ export async function markGuideDoneOnAccount(): Promise<void> {
     // Webbläsaren minns det ändå; nästa avslut försöker igen.
   }
 }
+
+/** Slags telefon som har Booqy på hemskärmen. */
+export type PhoneApp = 'ios' | 'android'
+
+/** Telefonerna användaren har appen på, enligt kontot. Saknas fältet, eller går det inte att fråga: inga. */
+export async function phoneAppsOnAccount(): Promise<PhoneApp[]> {
+  if (!isApiConfigured() || isSupportNow()) return []
+  try {
+    const { phoneApps } = await apiFetch<{ phoneApps?: unknown }>('/users/me/guide')
+    return Array.isArray(phoneApps) ? phoneApps.filter((p): p is PhoneApp => p === 'ios' || p === 'android') : []
+  } catch {
+    return []
+  }
+}
+
+/** Lägger till telefonen på kontot (övriga fält rörs inte). false = försök igen nästa start. */
+export async function savePhoneAppOnAccount(phoneApp: PhoneApp): Promise<boolean> {
+  if (!isApiConfigured() || isSupportNow()) return false
+  try {
+    await apiFetch('/users/me/guide', { method: 'PUT', body: JSON.stringify({ phoneApp }), quiet: true })
+    return true
+  } catch {
+    return false
+  }
+}

@@ -1,0 +1,115 @@
+/* "Lägg Booqy på hemskärmen": kortet på Översikt och guiden (InstallGuide.tsx).
+   Samma form som phoneApp/installGuide.css i Booqy Console. */
+.admin-card.install-card {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) 44px;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 10px 14px 14px;
+}
+.install-card h2 { margin: 0; font: 700 18px/1.25 var(--font); color: var(--ink); text-wrap: balance; }
+.install-card svg { display: block; }
+.install-card__go { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding-right: 4px; }
+.install-card__go .btn { flex: 1 1 180px; min-height: 48px; font-size: 16px; font-weight: 700; }
+.install-card__go .install-link { flex: 1 1 auto; }
+
+.install-x {
+  display: grid; place-items: center; width: 44px; height: 44px; padding: 0;
+  border: 0; border-radius: 50%; background: transparent; color: var(--muted);
+}
+.install-link {
+  min-height: 44px; padding: 0 8px; border: 0; background: transparent; color: var(--muted);
+  font: 600 15px/1.3 var(--font); text-decoration: underline; text-underline-offset: 0.2em;
+}
+
+/* Under rutor och larmet för nya beställningar (280, 1200), över allt annat. */
+.install-sheet {
+  position: fixed; inset: 0; z-index: 270; display: flex; flex-direction: column;
+  background: var(--surface); color: var(--ink); overscroll-behavior: contain;
+  padding: env(safe-area-inset-top) max(16px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+}
+.install-sheet p, .install-sheet h3 { margin: 0; }
+.install-sheet__head { display: grid; grid-template-columns: 1fr 44px; align-items: center; flex: none; padding-top: 6px; touch-action: none; }
+.install-sheet__count { font: 700 17px/1.2 var(--font); }
+.install-sheet__bar { grid-column: 1 / -1; display: flex; gap: 6px; padding: 4px 0 8px; }
+.install-sheet__bar span { flex: 1; height: 5px; border-radius: 3px; background: var(--neutral-fill); }
+.install-sheet__bar .is-done { background: var(--cta-ink); }
+
+.install-sheet__body { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; align-items: center; gap: 12px; }
+.install-sheet__words { flex: none; display: flex; flex-direction: column; align-items: center; gap: 8px; width: 100%; max-width: 32rem; text-align: center; padding-bottom: 4px; }
+.install-sheet__text { font: 500 21px/1.35 var(--font); text-wrap: balance; }
+.install-sheet__text strong { font-weight: 800; }
+.install-sheet__hint { font: 500 16px/1.4 var(--font); color: var(--muted); text-wrap: balance; }
+.install-sheet__address { overflow-wrap: anywhere; user-select: all; -webkit-user-select: all; }
+.install-sheet__upright { display: none; }
+.install-sheet__words .btn { min-height: 48px; background: var(--neutral-fill); }
+.install-sheet__other {
+  display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 6px 14px; border: 0; border-radius: var(--r-pill);
+  background: var(--neutral-fill); color: var(--ink); font: 600 15px/1.3 var(--font);
+}
+
+.install-sheet__foot { flex: none; display: flex; flex-direction: column; align-items: center; gap: 6px; width: 100%; max-width: 32rem; margin: 0 auto; padding-top: 8px; }
+.install-sheet__keep { font: 600 15px/1.35 var(--font); color: var(--ink); text-align: center; text-wrap: balance; }
+.install-sheet__nav { display: flex; gap: 8px; width: 100%; }
+.install-sheet__nav .btn { flex: 0 0 auto; }
+.install-sheet__nav .btn.primary { flex: 1 1 0; font-weight: 700; }
+.install-sheet__foot .btn { min-height: 52px; padding: 0 12px; font-size: 17px; }
+.install-sheet__foot .btn.outline { background: var(--neutral-fill); color: var(--ink); }
+.install-sheet .install-sheet__foot .back-btn { align-self: auto; min-height: 52px; padding-inline: 14px 20px; justify-content: center; }
+.install-sheet__nav .back-btn > span { white-space: nowrap; }
+.install-sheet .install-sheet__foot > .back-btn { width: 100%; }
+
+.install-sheet__choices { flex: 1; min-height: 0; overflow-y: auto; width: 100%; max-width: 32rem; margin: 0 auto; }
+.install-sheet__choices h3 { padding: 12px 0 8px; font: 700 18px/1.3 var(--font); }
+.install-sheet__choices ul { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.install-sheet__choices .btn { width: 100%; min-height: 48px; padding: 8px 16px; justify-content: flex-start; white-space: normal; text-align: left; font-size: 16px; background: var(--neutral-fill); color: var(--ink); }
+
+/* Teckningen, i appens egna färger. */
+.pd { flex: 1 1 0; min-height: 190px; width: 100%; max-height: 460px; }
+.pd--tablet { max-height: 620px; }
+.pd-frame { fill: var(--bg); stroke: var(--ink); stroke-width: 4; }
+.pd-fill { fill: var(--neutral-fill); }
+.pd-screen { fill: var(--surface); }
+.pd-line { fill: var(--muted); opacity: 0.32; }
+.pd-ink { fill: var(--ink); }
+.pd-target, .pd-on { fill: var(--cta-ink); }
+.pd-knob { fill: var(--surface); }
+.pd-ring { fill: none; stroke: var(--cta-ink); stroke-width: 5; }
+.pd-arrow { fill: none; stroke: var(--cta-ink); stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; }
+.pd-glyph { fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; }
+.pd-glyph--on { stroke: var(--surface); }
+.pd-text { fill: var(--ink); font-family: var(--font); font-weight: 650; }
+.pd-text--on { fill: var(--surface); font-weight: 750; }
+.pd-pulse { fill: var(--cta-ink); opacity: 0; transform-box: fill-box; transform-origin: center; }
+
+/* Låg skärm: mindre teckning, och knappen "Min knapp ser ut så här" före tipset. */
+@media (orientation: portrait) and (max-height: 560px) {
+  .pd { min-height: 150px; }
+  .install-sheet__words { gap: 6px; }
+  .install-sheet__text { font-size: 20px; }
+  .install-sheet__other { order: 1; }
+  .install-sheet__hint { order: 2; font-size: 15px; }
+}
+
+/* Liggande telefon: teckningen till vänster, orden till höger. */
+@media (orientation: landscape) and (max-height: 500px) {
+  .install-sheet__body { flex-direction: row; justify-content: center; gap: 20px; }
+  .pd { flex: 0 0 32%; height: 100%; min-height: 0; }
+  .install-sheet__words { flex: 1; max-height: 100%; overflow-y: auto; }
+  .install-sheet__text { font-size: 19px; }
+  .install-sheet__upright { display: block; font: 600 15px/1.35 var(--font); }
+  .install-sheet__foot { flex-flow: row wrap; justify-content: space-between; max-width: none; gap: 0 16px; padding-top: 4px; }
+  .install-sheet__keep { display: none; }
+  .install-sheet__nav { flex: 1 1 260px; order: 1; }
+  .install-sheet__foot .btn, .install-sheet .install-sheet__foot .back-btn { min-height: 44px; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .install-sheet { animation: install-up 260ms var(--ease) both; transition: translate 200ms var(--ease); }
+  .pd-pulse { animation: install-pulse 1.8s var(--ease) infinite; }
+}
+@keyframes install-up { from { opacity: 0; transform: translateY(32px); } }
+@keyframes install-pulse {
+  from { opacity: 0.5; scale: 1; }
+  to { opacity: 0; scale: 1.6; }
+}

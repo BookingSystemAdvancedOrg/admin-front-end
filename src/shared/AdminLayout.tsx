@@ -11,6 +11,7 @@ import { LogoutConfirm } from './LogoutConfirm'
 import { syncBackdropImage } from './backdropStore'
 import { MyAvatarButton } from './ProfilePicture'
 import { DesktopHint } from './DesktopHint'
+import { usePhoneAppSync } from '../features/appinstall/install'
 import type { TenantErrorCode } from './tenant'
 import './admin.css'
 import './brand.css'
@@ -91,6 +92,8 @@ export function AdminLayout() {
   const { email, sub, groups, logout } = useAuth()
   const { tenant, status, error, locationId, refresh } = useTenant()
   const support = useSupport()
+  // Appen på telefonen: sparas på kontot, och webbläsaren slutar föreslå den.
+  usePhoneAppSync(status === 'ready' ? (sub ?? email ?? null) : null)
   // Restaurangen (platser, Stripe-läget, avtalet, abonnemanget) är levande som
   // sidorna: ändras den på annat håll syns det av sig självt.
   useLiveRefresh(() => refresh(), { enabled: status === 'ready' && isApiConfigured() })

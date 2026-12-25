@@ -440,6 +440,21 @@ describe('NewReservationModal', () => {
     expect(id(3)).not.toBe(id(2))
   })
 
+  it('keeps the requestId after a no that is not about the booking (too many calls)', async () => {
+    const user = userEvent.setup()
+    createManualReservation
+      .mockRejectedValueOnce(new NetworkError())
+      .mockRejectedValueOnce(new ApiError(429, 'Too Many Requests', { fromServer: true }))
+      .mockResolvedValue(booking({ reservationId: 'new' }))
+    await fillNewBooking(user)
+    await user.type(phoneField(), '+46701234567')
+    for (const calls of [1, 2, 3]) {
+      await user.click(await screen.findByRole('button', { name: /^(Boka|Försök igen)$/ }))
+      await waitFor(() => expect(createManualReservation).toHaveBeenCalledTimes(calls))
+    }
+    expect(new Set(createManualReservation.mock.calls.map((c) => c[1].requestId)).size).toBe(1)
+  })
+
   it('a landline shows at the phone field and Boka utan kort books without the card', async () => {
     const user = userEvent.setup()
     createManualReservation
@@ -701,6 +716,23 @@ describe('time rules in the forms', () => {
     await user.click(await screen.findByRole('button', { name: /^Bord 4, 4 pl, ledigt/ }))
     await user.click(screen.getByRole('button', { name: 'Spara' }))
     expect(await screen.findByText(/Bordet är upptaget från 20:30\./)).toBeInTheDocument()
+  })
+
+  it.each([
+    ['a booking after the visit', { startTime: '21:30', endTime: '23:00' }],
+    ['a party that sat there first', { startTime: '18:30', endTime: '20:00' }],
+  ])('a taken table never names the time of %s', async (_what, other) => {
+    const user = userEvent.setup()
+    getAvailability.mockResolvedValue(avail([
+      { startTime: '19:00', endTime: '21:00', layoutVersion: 1, tables: [{ tableId: '4', seats: 4 }] },
+    ]))
+    updateReservation.mockRejectedValue(new ApiError(409, 'table_taken', { fromServer: true }))
+    listReservations.mockResolvedValue([booking({ reservationId: 'other', tableIds: ['4'], ...other })])
+    render(<ReservationModal today={TODAY} reservation={booking({ status: 'arrived' })} isOwner onChanged={() => {}} onClose={() => {}} />)
+    await user.click(screen.getByRole('button', { name: 'Ändra' }))
+    await user.click(await screen.findByRole('button', { name: /^Bord 4, 4 pl, ledigt/ }))
+    await user.click(screen.getByRole('button', { name: 'Spara' }))
+    expect(await screen.findByText(/Någon hann boka bordet\. Välj ett annat bord\./)).toBeInTheDocument()
   })
 
   it('a drop-in is booked today and the date cannot be changed', async () => {

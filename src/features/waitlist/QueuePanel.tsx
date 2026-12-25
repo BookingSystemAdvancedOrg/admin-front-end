@@ -1,9 +1,13 @@
 import { useLiveRefresh } from '../../shared/live'
+import { Icon } from '../../shared/Icon'
 import { useCallback, useEffect, useState } from 'react'
-import { Bar, Button, Card, Field, Input, Modal, toast } from '@booqy/brand'
-import { errorText, focusErrorField } from '../../shared/errors'
+import { Bar, Button, Card, Modal, toast } from '@booqy/brand'
+import { errorText } from '../../shared/errors'
+import { useConfirm } from '../../shared/ConfirmDialog'
+import { RowActions } from '../../shared/RowActions'
+import { useMinute } from '../bokningar/screen'
+import { WalkInModal } from './WalkInModal'
 import { ErrorNote } from '../../shared/ErrorNote'
-import { SkelCard } from '../../shared/Skeleton'
 import { useTables } from '../../shared/tables'
 import { useTenant } from '../../shared/tenant'
 import { TableLinks } from '../../shared/TableLinks'
@@ -12,10 +16,7 @@ import { clockLabel } from '../bokningar/bookingsApi'
 import {
   ERRORS,
   STATUS_LABEL,
-  addWalkIn,
-  QUEUE_MAX_PARTY,
   getQueue,
-  newEntryId,
   offerTable,
   removeEntry,
   seatNow,
@@ -33,6 +34,9 @@ export default function QueuePanel({ locationId, date }: { locationId: string; d
   const [picking, setPicking] = useState<{ entry: Entry; mode: 'offer' | 'seat' } | null>(null)
   const [adding, setAdding] = useState(false)
   const [loadError, setLoadError] = useState<string | null>(null)
+  const [listed, setListed] = useState(false)
+  const [confirmEl, ask] = useConfirm()
+  const now = useMinute()
   const { labels } = useTables(locationId)
   // Utan bordsnamn (laddar eller misslyckades): aldrig bordens id.
   const where = (ids: string[]) => <TableLinks ids={ids} labels={labels} date={date} />
@@ -69,19 +73,44 @@ export default function QueuePanel({ locationId, date }: { locationId: string; d
   if (!queue) {
     return loadError
       ? <Card title="Kö"><ErrorNote text={loadError} onRetry={() => { setLoadError(null); void load() }} /></Card>
-      : <SkelCard rows={2} cols={2} aside={false} />
+      : <section className="admin-card queue-card queue-card--loading" aria-busy="true" aria-label="Hämtar kön" />
   }
   const open = queue.entries.filter((e) => e.status === 'waiting' || e.status === 'offered')
-  const waiting = open.filter((e) => e.status === 'waiting').length
   const byId = new Map(queue.entries.map((e) => [e.entryId, e]))
   const first = queue.suggestions[0]
   const firstEntry = first ? byId.get(first.entryId) : undefined
 
+  const offered = open.find((e) => e.status === 'offered')
+  // Raden visar den som väntar på ett bord; erbjudna står på raden under.
+  const next = open.find((e) => e.status === 'waiting') ?? open[0]
+  const waited = next ? Math.max(0, Math.floor((now.getTime() - Date.parse(next.joinedAt)) / 60_000)) : 0
+
+  async function remove(e: Entry) {
+    if (!(await ask({ title: `Ta bort ${e.name} ur kön?`, confirmLabel: 'Ta bort', danger: true }))) return
+    await run(`remove-${e.entryId}`, () => removeEntry(locationId, e), 'Gästen togs inte bort ur kön.')
+  }
+
   return (
-    <Card title={<>Kö <span className="status-badge" aria-label={`${waiting} väntar`}>{waiting}</span></>}
-      actions={<Button size="sm" onClick={() => setAdding(true)}>Ställ i kö</Button>}>
+    <section className="admin-card queue-card" aria-label="Kö">
+      <div className="queue-line">
+        <h2 className="queue-title">
+          {next ? (
+            <button type="button" className="queue-toggle" aria-expanded={listed} onClick={() => setListed((v) => !v)}>
+              <span>Kö {open.length} · {next.name}, {next.partySize} pers · {waited} min</span>
+              <Icon name="chevron-down" size={16} />
+            </button>
+          ) : 'Kö 0'}
+        </h2>
+        <Button size="sm" variant="secondary" onClick={() => setAdding(true)}>Ställ i kö</Button>
+      </div>
       {!queue.settings.enabled ? (
         <p className="cell-muted">Kön är avstängd.</p>
+      ) : null}
+      {offered ? (
+        <p className="queue-offered">
+          Väntar på svar: {offered.name}, {offered.partySize} pers
+          {offered.offer ? ` · svar senast ${clockLabel(offered.offer.expiresAt, timezone)}` : ''}
+        </p>
       ) : null}
       {first && firstEntry ? (
         <Bar variant="banner" tone="info" action={
@@ -90,10 +119,10 @@ export default function QueuePanel({ locationId, date }: { locationId: string; d
             Erbjud bord
           </Button>
         }>
-          {where(first.tableIds)} är ledigt för {firstEntry.name}, {firstEntry.partySize} pers.
+          <span>{where(first.tableIds)} ledigt · {firstEntry.name}, {firstEntry.partySize} pers</span>
         </Bar>
       ) : null}
-      {open.length === 0 ? <p className="admin-empty">Ingen i kö.</p> : (
+      {listed && open.length > 0 ? (
         <ol className="queue-list">
           {open.map((e) => (
             <li key={e.entryId} className="queue-row">
@@ -108,25 +137,27 @@ export default function QueuePanel({ locationId, date }: { locationId: string; d
                   {!e.phone ? <span className="cell-muted"> Inget nummer</span> : null}
                 </span>
               </div>
-              <Bar variant="action" label={`Kö: ${e.name}`}>
-                {e.status === 'waiting' ? (
-                  <Button size="sm" variant="secondary" onClick={() => setPicking({ entry: e, mode: 'offer' })}>Erbjud bord</Button>
-                ) : null}
-                <Button size="sm" busy={busy === `seat-${e.entryId}`}
+              <div className="queue-actions-row">
+                <Button variant="primary" busy={busy === `seat-${e.entryId}`}
                   onClick={() => (e.status === 'offered'
                     ? void run(`seat-${e.entryId}`, () => seatNow(locationId, e), 'Gästen placerades inte.')
                     : setPicking({ entry: e, mode: 'seat' }))}>
-                  Placera nu
+                  Placera
                 </Button>
-                <Button size="sm" variant="ghost" busy={busy === `remove-${e.entryId}`}
-                  onClick={() => void run(`remove-${e.entryId}`, () => removeEntry(locationId, e), 'Gästen togs inte bort ur kön.')}>
-                  Ta bort
-                </Button>
-              </Bar>
+                {e.status === 'waiting' ? (
+                  <Button variant="secondary" onClick={() => setPicking({ entry: e, mode: 'offer' })}>Erbjud bord</Button>
+                ) : null}
+                <RowActions label={`Fler val för ${e.name}`} menu="always">
+                  <button type="button" className="row-action danger" disabled={busy === `remove-${e.entryId}`} onClick={() => void remove(e)}>
+                    Ta bort
+                  </button>
+                </RowActions>
+              </div>
             </li>
           ))}
         </ol>
-      )}
+      ) : null}
+      {confirmEl}
       {picking ? (
         <TablePickModal locationId={locationId} date={date} entry={picking.entry} mode={picking.mode}
           suggested={picking.mode === 'offer' ? queue.suggestions.find((s) => s.entryId === picking.entry.entryId)?.startTime : undefined}
@@ -140,7 +171,7 @@ export default function QueuePanel({ locationId, date }: { locationId: string; d
           }} />
       ) : null}
       {adding ? <WalkInModal locationId={locationId} onClose={() => setAdding(false)} onAdded={() => { setAdding(false); void load() }} /> : null}
-    </Card>
+    </section>
   )
 }
 
@@ -157,7 +188,7 @@ function TablePickModal({ locationId, date, entry, mode, suggested, onClose, onP
       footer={
         <Bar variant="action" label="Välj bord">
           <Button variant="ghost" onClick={onClose}>Avbryt</Button>
-          <Button disabled={!value.startTime || value.tableIds.length === 0} onClick={() => onPicked(value)}>
+          <Button variant="primary" disabled={!value.startTime || value.tableIds.length === 0} onClick={() => onPicked(value)}>
             {mode === 'offer' ? 'Erbjud' : 'Placera'}
           </Button>
         </Bar>
@@ -165,51 +196,6 @@ function TablePickModal({ locationId, date, entry, mode, suggested, onClose, onP
       <SlotTablePicker locationId={locationId} date={date} today={date} startTime={value.startTime}
         tableIds={value.tableIds} partySize={entry.partySize} walkIn={mode === 'seat' ? true : 'running'}
         keep={own} seated={Boolean(own)} onChange={setValue} />
-    </Modal>
-  )
-}
-
-const WALKIN_FIELDS = { name: 'walkin-name', partySize: 'walkin-party', phone: 'walkin-phone' }
-const WALKIN_CODES = { invalid_party_size: WALKIN_FIELDS.partySize, invalid_phone: WALKIN_FIELDS.phone, already_queued: WALKIN_FIELDS.phone }
-
-function WalkInModal({ locationId, onClose, onAdded }: { locationId: string; onClose: () => void; onAdded: () => void }) {
-  const [entryId] = useState(newEntryId)
-  const [name, setName] = useState('')
-  const [party, setParty] = useState('2')
-  const [phone, setPhone] = useState('')
-  const [saving, setSaving] = useState(false)
-
-  async function save(e: React.FormEvent) {
-    e.preventDefault()
-    setSaving(true)
-    try {
-      await addWalkIn(locationId, { entryId, name: name.trim(), partySize: Number(party), ...(phone.trim() ? { phone: phone.trim() } : {}) })
-      toast(`${name.trim()} står i kö.`, { tone: 'success' })
-      onAdded()
-    } catch (err) {
-      toast(errorText(err, 'Gästen ställdes inte i kö.', ERRORS), { tone: 'danger' })
-      // Tillbaka till fältet som är fel, med Ställ i kö kvar att trycka igen.
-      focusErrorField(err, WALKIN_FIELDS, WALKIN_CODES)
-    } finally {
-      setSaving(false)
-    }
-  }
-
-  return (
-    <Modal open title="Ställ i kö" onClose={onClose}>
-      <form className="form-grid" onSubmit={save} aria-label="Ställ i kö">
-        <Field label="Namn" required><Input id={WALKIN_FIELDS.name} value={name} maxLength={80} required onChange={(e) => setName(e.target.value)} /></Field>
-        <Field label="Antal personer" required>
-          <Input id={WALKIN_FIELDS.partySize} type="number" min={1} max={QUEUE_MAX_PARTY} value={party} required onChange={(e) => setParty(e.target.value)} />
-        </Field>
-        <Field label="Mobilnummer" hint="Sms när bordet är klart.">
-          <Input id={WALKIN_FIELDS.phone} type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} />
-        </Field>
-        <Bar variant="action" label="Ställ i kö">
-          <Button type="button" variant="ghost" onClick={onClose}>Avbryt</Button>
-          <Button type="submit" busy={saving} busyLabel="Sparar…" disabled={!name.trim()}>Ställ i kö</Button>
-        </Bar>
-      </form>
     </Modal>
   )
 }

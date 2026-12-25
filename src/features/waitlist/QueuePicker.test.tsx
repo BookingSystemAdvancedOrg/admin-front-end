@@ -29,10 +29,11 @@ const sara: api.Entry = {
 
 describe('QueuePanel table picker', () => {
   // Placera sits the party down now (the server books the walk-in slot); an offer keeps the running times.
-  it.each([['Placera nu', 'walkIn:true'], ['Erbjud bord', 'walkIn:running']])('%s asks for %s', async (button, expected) => {
+  it.each([['Placera', 'walkIn:true'], ['Erbjud bord', 'walkIn:running']])('%s asks for %s', async (button, expected) => {
     vi.mocked(api.getQueue).mockResolvedValue({ settings: { enabled: true, holdMinutes: 10, maxWaiting: 50, publicJoin: true, version: 1 }, entries: [sara], suggestions: [] })
     render(<MemoryRouter><QueuePanel locationId="loc-1" date="2026-11-04" /></MemoryRouter>)
-    fireEvent.click(await screen.findByRole('button', { name: button }))
+    fireEvent.click(await screen.findByRole('button', { name: /^Kö 1/ }))
+    fireEvent.click(screen.getByRole('button', { name: button }))
     expect(await screen.findByText(expected)).toBeInTheDocument()
   })
 })
@@ -53,7 +54,8 @@ describe('QueuePanel offer time', () => {
 
   it('starts the manual choice at the suggestion time and sends it', async () => {
     render(<MemoryRouter><QueuePanel locationId="loc-1" date="2026-11-04" /></MemoryRouter>)
-    fireEvent.click((await screen.findAllByRole('button', { name: 'Erbjud bord' }))[1])
+    fireEvent.click(await screen.findByRole('button', { name: /^Kö 1/ }))
+    fireEvent.click(screen.getAllByRole('button', { name: 'Erbjud bord' })[1])
     fireEvent.click(await screen.findByRole('button', { name: 'välj bord 4' }))
     fireEvent.click(screen.getByRole('button', { name: 'Erbjud' }))
     await waitFor(() => expect(api.offerTable).toHaveBeenCalledWith('loc-1', sara, ['t4'], '18:35'))

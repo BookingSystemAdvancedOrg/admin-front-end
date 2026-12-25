@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { MemoryRouter } from 'react-router-dom'
 import QueuePanel from './QueuePanel'
@@ -44,7 +44,8 @@ describe('QueuePanel', () => {
     render(<MemoryRouter><QueuePanel locationId="loc-1" date="2026-11-04" /></MemoryRouter>)
     const link = await screen.findByRole('link', { name: 'Bord 4, visa i bordskartan' })
     expect(link).toHaveAttribute('href', tableHref('t4', '2026-11-04'))
-    expect(document.body.textContent).toContain('Bord 4 är ledigt för Sara, 2 pers.')
+    expect(document.body.textContent).toContain('Bord 4 ledigt · Sara, 2 pers')
+    fireEvent.click(screen.getByRole('button', { name: /^Kö 1 · Sara, 2 pers/ }))
     expect(screen.getByText('Sms ej skickat')).toBeInTheDocument()
     fireEvent.click(screen.getAllByRole('button', { name: 'Erbjud bord' })[0])
     await waitFor(() => expect(api.offerTable).toHaveBeenCalledWith('loc-1', sara, ['t4'], '18:00'))
@@ -53,9 +54,10 @@ describe('QueuePanel', () => {
   it('seats a waiting guest at a picked table', async () => {
     vi.mocked(api.seatNow).mockResolvedValue({ entry: { ...sara, status: 'seated' }, reservationId: 'r1' })
     render(<MemoryRouter><QueuePanel locationId="loc-1" date="2026-11-04" /></MemoryRouter>)
-    fireEvent.click(await screen.findByRole('button', { name: 'Placera nu' }))
-    fireEvent.click(await screen.findByRole('button', { name: 'Välj bord 9' }))
+    fireEvent.click(await screen.findByRole('button', { name: /^Kö 1/ }))
     fireEvent.click(screen.getByRole('button', { name: 'Placera' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Välj bord 9' }))
+    fireEvent.click(screen.getAllByRole('button', { name: 'Placera' }).at(-1)!)
     await waitFor(() => expect(api.seatNow).toHaveBeenCalledWith('loc-1', sara, ['t9']))
   })
 
@@ -79,7 +81,7 @@ describe('QueuePanel errors', () => {
     render(<MemoryRouter><QueuePanel locationId="loc-1" date="2026-11-04" /></MemoryRouter>)
     fireEvent.click(await screen.findByRole('button', { name: 'Ställ i kö' }))
     fireEvent.change(screen.getByLabelText(/Namn/), { target: { value: 'Ali' } })
-    fireEvent.change(screen.getByLabelText(/Mobilnummer/), { target: { value: '123' } })
+    fireEvent.change(screen.getByLabelText(/Mobilnummer/), { target: { value: '070 123 45 67' } })
     fireEvent.click(screen.getAllByRole('button', { name: 'Ställ i kö' }).at(-1)!)
     const phone = screen.getByLabelText(/Mobilnummer/)
     await waitFor(() => expect(phone).toHaveFocus())
@@ -92,7 +94,7 @@ describe('QueuePanel errors', () => {
     vi.mocked(api.getQueue).mockResolvedValue({ settings, entries: [{ ...sara, status: 'offered', offer: { reservationId: 'r1', tableIds: ['t4'], startTime: '18:00', endTime: '20:00', expiresAt: '2026-11-04T16:10:00Z' } }],
       suggestions: [{ entryId: 'e1', tableIds: ['t4'], startTime: '18:00' }] })
     const { container } = render(<MemoryRouter><QueuePanel locationId="loc-1" date="2026-11-04" /></MemoryRouter>)
-    expect(await screen.findByText('Ett bord är ledigt för Sara, 2 pers.')).toBeInTheDocument()
+    await waitFor(() => expect(container.textContent).toContain('Ett bord ledigt · Sara, 2 pers'))
     expect(container.textContent).not.toContain('t4')
   })
 
@@ -102,7 +104,43 @@ describe('QueuePanel errors', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Försök igen' }))
     const link = await screen.findByRole('link', { name: 'Bord 4, visa i bordskartan' })
     expect(link).toHaveAttribute('href', tableHref('t4', '2026-11-04'))
-    expect(document.body.textContent).toContain('Bord 4 är ledigt för Sara, 2 pers.')
+    expect(document.body.textContent).toContain('Bord 4 ledigt · Sara, 2 pers')
+  })
+
+  it('an empty queue is one line, and a walk-in is checked before it is sent', async () => {
+    vi.mocked(api.getQueue).mockResolvedValue({ settings, entries: [], suggestions: [] })
+    render(<MemoryRouter><QueuePanel locationId="loc-1" date="2026-11-04" /></MemoryRouter>)
+    expect(await screen.findByRole('heading', { name: 'Kö 0' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Ställ i kö' }))
+    fireEvent.change(screen.getByLabelText(/Mobilnummer/), { target: { value: '123' } })
+    fireEvent.click(screen.getAllByRole('button', { name: 'Ställ i kö' }).at(-1)!)
+    expect(screen.getByText('Fyll i namnet.')).toBeInTheDocument()
+    await waitFor(() => expect(screen.getByLabelText(/Namn/)).toHaveFocus())
+    expect(screen.getByLabelText(/Mobilnummer/)).toHaveAttribute('aria-invalid', 'true')
+    expect(api.addWalkIn).not.toHaveBeenCalled()
+  })
+
+  it('the line names the first guest still waiting for a table, not the one already offered', async () => {
+    const offer = { reservationId: 'r1', tableIds: ['t4'], startTime: '18:00', endTime: '20:00', expiresAt: '2026-11-04T16:10:00Z' }
+    vi.mocked(api.getQueue).mockResolvedValue({ settings, entries: [{ ...sara, entryId: 'e2', name: 'Bo', status: 'offered', offer }, sara], suggestions: [] })
+    render(<MemoryRouter><QueuePanel locationId="loc-1" date="2026-11-04" /></MemoryRouter>)
+    fireEvent.click(await screen.findByRole('button', { name: /^Kö 2 · Sara, 2 pers/ }))
+    expect(screen.getAllByRole('button', { name: 'Placera' })[0]).toHaveClass('bq-btn--primary')
+  })
+
+  it('removes a guest from the queue only after a confirm, and shows an offer waiting for an answer', async () => {
+    const offer = { reservationId: 'r1', tableIds: ['t4'], startTime: '18:00', endTime: '20:00', expiresAt: '2026-11-04T16:10:00Z' }
+    vi.mocked(api.getQueue).mockResolvedValue({ settings, entries: [sara, { ...sara, entryId: 'e2', name: 'Bo', status: 'offered', offer }], suggestions: [] })
+    vi.mocked(api.removeEntry).mockResolvedValue({ ...sara, status: 'removed' })
+    render(<MemoryRouter><QueuePanel locationId="loc-1" date="2026-11-04" /></MemoryRouter>)
+    expect(await screen.findByText('Väntar på svar: Bo, 2 pers · svar senast 17:10')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /^Kö 2/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Fler val för Sara' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Ta bort' }))
+    expect(screen.getByRole('alertdialog')).toHaveTextContent('Ta bort Sara ur kön?')
+    expect(api.removeEntry).not.toHaveBeenCalled()
+    fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Ta bort' }))
+    await waitFor(() => expect(api.removeEntry).toHaveBeenCalledWith('loc-1', sara))
   })
 })
 

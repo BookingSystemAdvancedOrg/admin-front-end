@@ -1,4 +1,4 @@
-import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
+import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -433,5 +433,115 @@ describe('BokningarPage, the open booking leaves the list', () => {
     await waitFor(() => expect(changeStatus).toHaveBeenCalled())
     await waitFor(() => expect(dialog.querySelector('.status-badge')).toHaveTextContent('Anlänt'))
     expect(dialog).toBeInTheDocument()
+  })
+})
+
+describe('BokningarPage, late guests and opening from elsewhere', () => {
+  const page = (entry: string | { pathname: string; search?: string; state?: unknown } = '/bokningar') =>
+    render(
+      <MemoryRouter initialEntries={[entry]}>
+        <BokningarPage />
+        <Where />
+      </MemoryRouter>,
+    )
+
+  it.each([
+    ['19:04', null],
+    ['19:05', 'Sen 5 min'],
+    ['19:15', 'Sen 15 min'],
+  ])('at %s shows %s for a booking at 19:00', async (clock, badge) => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    vi.setSystemTime(new Date(`2026-11-14T${clock}:00+01:00`))
+    listReservations.mockResolvedValue([booking({ customerName: 'Sara Ek', customerPhone: '+46709876543' })])
+    page()
+    await screen.findByText('Sara Ek')
+    if (!badge) {
+      expect(screen.queryByText(/^Sen \d/)).toBeNull()
+      expect(screen.queryByRole('link', { name: 'Ring Sara Ek' })).toBeNull()
+      return
+    }
+    expect(screen.getByText(badge).classList.contains('danger')).toBe(badge === 'Sen 15 min')
+    const call = screen.getByRole('link', { name: 'Ring Sara Ek' })
+    expect(call).toHaveAttribute('href', 'tel:+46709876543')
+    await userEvent.setup({ advanceTimers: vi.advanceTimersByTime }).click(call)
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('counts up each minute without a reload', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    vi.setSystemTime(new Date('2026-11-14T19:04:00+01:00'))
+    listReservations.mockResolvedValue([booking()])
+    page()
+    await screen.findByText('Lamo')
+    await act(async () => {
+      vi.advanceTimersByTime(65_000)
+    })
+    expect(screen.getByText('Sen 5 min')).toBeInTheDocument()
+    expect(document.querySelector('.bk-stage th')).toHaveTextContent(/Kommer .* · 1 sen/)
+  })
+
+  it('opens the booking the router state names, then forgets it', async () => {
+    listReservations.mockResolvedValue([booking()])
+    page({ pathname: '/bokningar', state: { open: 'r1' } })
+    expect(await screen.findByRole('dialog', { name: 'Bokning' })).toHaveTextContent('Lamo')
+    expect(screen.getByTestId('at')).toHaveTextContent(/^\/bokningar$/)
+  })
+
+  it('opens ?datum=&bokning= on its day and clears the address', async () => {
+    listReservations.mockResolvedValue([booking({ date: '2026-12-01' })])
+    page('/bokningar?datum=2026-12-01&bokning=r1')
+    expect(await screen.findByRole('dialog', { name: 'Bokning' })).toHaveTextContent('Lamo')
+    expect(listReservations).toHaveBeenLastCalledWith('loc-1', '2026-12-01')
+    expect(screen.getByTestId('at')).toHaveTextContent(/^\/bokningar$/)
+  })
+
+  it('says when the named booking is gone', async () => {
+    listReservations.mockResolvedValue([])
+    getReservation.mockRejectedValue(new ApiError(404, 'reservation not found', { fromServer: true }))
+    page('/bokningar?bokning=gone')
+    expect(await screen.findByText('Bokningen finns inte längre.')).toBeInTheDocument()
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('answers again when the same missing booking is opened twice, and the notice goes with the day', async () => {
+    const user = userEvent.setup()
+    listReservations.mockResolvedValue([])
+    getReservation.mockRejectedValue(new ApiError(404, 'reservation not found', { fromServer: true }))
+    function Again() {
+      const go = useNavigate()
+      return <button type="button" onClick={() => go('/bokningar', { state: { open: 'gone' } })}>Igen</button>
+    }
+    render(<MemoryRouter initialEntries={['/bokningar?bokning=gone']}><BokningarPage /><Again /></MemoryRouter>)
+    await screen.findByText('Bokningen finns inte längre.')
+    await user.click(screen.getByRole('button', { name: 'Nästa dag' }))
+    await waitFor(() => expect(screen.queryByText('Bokningen finns inte längre.')).toBeNull())
+    await user.click(screen.getByRole('button', { name: 'Föregående dag' }))
+    await user.click(screen.getByRole('button', { name: 'Igen' }))
+    expect(await screen.findByText('Bokningen finns inte längre.')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Igen' }))
+    await waitFor(() => expect(getReservation).toHaveBeenCalledTimes(3))
+    expect(await screen.findByText('Bokningen finns inte längre.')).toBeInTheDocument()
+  })
+
+  it('Back goes to the page the guest was opened from', async () => {
+    const user = userEvent.setup()
+    listReservations.mockResolvedValue([booking()])
+    function Back() {
+      const go = useNavigate()
+      return <button type="button" onClick={() => go(-1)}>Bakåt</button>
+    }
+    render(
+      <MemoryRouter initialEntries={['/telefon', '/bokningar?bokning=r1']} initialIndex={1}>
+        <Routes>
+          <Route path="/bokningar" element={<BokningarPage />} />
+          <Route path="*" element={<p>annan sida</p>} />
+        </Routes>
+        <Back />
+        <Where />
+      </MemoryRouter>,
+    )
+    await screen.findByRole('dialog', { name: 'Bokning' })
+    await user.click(screen.getByRole('button', { name: 'Bakåt' }))
+    await waitFor(() => expect(screen.getByTestId('at')).toHaveTextContent(/^\/telefon$/))
   })
 })

@@ -31,10 +31,11 @@ export default defineConfig({
     storageState: '.auth/owner.json',
   },
   // Guest site from the local customer-front-end checkout, against the real dev
-  // API: Stripe's test card is only used on a localhost page.
+  // API: Stripe's test card is only used on a localhost page. E2E_GUEST_DIR
+  // when the checkout is not next to this one (a git worktree).
   webServer: process.env.E2E_NO_GUEST ? undefined : {
     command: 'npx vite --port 7181 --strictPort',
-    cwd: '../../customer-front-end',
+    cwd: process.env.E2E_GUEST_DIR ?? '../../customer-front-end',
     url: 'http://localhost:7181',
     reuseExistingServer: true,
     timeout: 120_000,

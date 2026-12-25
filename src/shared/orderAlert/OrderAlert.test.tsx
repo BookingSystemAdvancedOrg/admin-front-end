@@ -23,6 +23,7 @@ vi.mock('../../features/bestallningar/ordersApi', async (orig) => ({
   listOrders: (...a: unknown[]) => listOrders(...a),
 }))
 
+const { clock } = await import('../../features/bestallningar/ordersApi')
 const { OrderAlert, OrderAlertDialog } = await import('./OrderAlert')
 const { ALERT_POLL_MS } = await import('./watch')
 const { acknowledgeOrders, feedCatering, feedOrders, getWaitingCounts, resetOrderAlerts, settleCatering, takeOrderFocus } = await import('./store')
@@ -68,6 +69,14 @@ describe('waiting counts', () => {
   })
 })
 
+describe('an order for later in the waiting count', () => {
+  it('waits for the kitchen only from its time', () => {
+    const at = (min: number) => new Date(Date.now() + min * 60_000).toISOString()
+    feedOrders('loc-1', [order(1, { pickupAt: at(60), kitchenAt: at(40) }), order(2, { pickupAt: at(15), kitchenAt: at(-5) })])
+    expect(getWaitingCounts().orders).toBe(1)
+  })
+})
+
 describe('OrderAlertDialog', () => {
   const props = { muted: false, rev: 1, latest: [] as string[], onOk: vi.fn(), onOpen: vi.fn(), guardMs: 0 }
 
@@ -82,6 +91,13 @@ describe('OrderAlertDialog', () => {
     const slip = within(dialog).getByRole('button', { name: /Öppna #1, Gäst 1, \d\d:\d\d, 355 kr/ })
     expect(slip).toHaveTextContent('Burgarmeny, 2 × Toast Skagen')
     expect(within(dialog).queryByText('Tryck för att slå på ljudet')).toBeNull()
+  })
+
+  it('says when an order for later is collected', () => {
+    const pickupAt = '2026-11-21T19:00:00Z'
+    render(<OrderAlertDialog {...props} orders={[order(1, { pickupAt })]} />)
+    const slip = screen.getByRole('button', { name: new RegExp(`, hämtas ${clock(pickupAt)}, 355 kr`) })
+    expect(slip).toHaveTextContent(`Hämtas ${clock(pickupAt)}`)
   })
 
   it('one order opens in one press; several go to the list; a mixed list only has Stäng', () => {

@@ -178,6 +178,11 @@
   font: 700 17px/1.4 var(--font);
 }
 
+/* Knappens luft ska inte se ut som ett hål efter punkten. */
+.booking-summary .table-chip-link {
+  margin-left: -6px;
+}
+
 .booking-row-actions {
   display: grid;
   flex: 1 0 100%;
@@ -349,7 +354,7 @@
   gap: 6px;
   min-height: 40px;
   padding: 0 12px;
-  border: 1px solid color-mix(in srgb, var(--ink) 60%, transparent);
+  border: 1px solid var(--border);
   border-radius: var(--r-md);
   background: var(--glass-surface);
   font-size: 13px;
@@ -398,6 +403,7 @@
 }
 
 .booking-form .field-hint.error {
+  font-size: 14px;
   color: var(--danger);
 }
 
@@ -1010,6 +1016,12 @@
   .bookings-head {
     flex-wrap: nowrap;
     gap: 6px;
+    margin-bottom: 0;
+    padding-block: 0;
+  }
+
+  .data-table.bookings-table tbody .bk-stage:first-child th {
+    padding-block: 4px;
   }
 
   .bookings-head .day-nav {
@@ -1104,6 +1116,7 @@
 
   .data-table.bookings-table:not(.keep-table) tr.booking-row > td.bk-tables {
     grid-area: tables;
+    margin-left: -8px;
   }
 
   .data-table.bookings-table:not(.keep-table) tr.booking-row > td.bk-status {
@@ -1150,11 +1163,33 @@
     display: none;
   }
 
+  /* "Behåll bokningen" och "Avboka bordet" får plats i rutan, annars under varandra. */
+  .booking-panel .modal-actions {
+    flex-wrap: wrap;
+  }
+
+  .booking-panel .modal-actions > .btn {
+    flex: 1 1 auto;
+    padding-inline: 14px;
+  }
+
   /* Arket är högt, så att nästa steg hamnar i övre halvan. */
   .modal-overlay.modal-overlay--drawer > .booking-modal {
     min-height: 85dvh;
     align-content: start;
     justify-content: flex-start;
+  }
+}
+
+/* Minsta telefonen: rubrikerna och dagen får plats. */
+@media (max-width: 360px) {
+  .stats-row.bookings-stats .stat-tile-label {
+    font-size: 10px;
+    letter-spacing: 0;
+  }
+
+  .day-nav-label .card-title {
+    font-size: 14px;
   }
 }
 

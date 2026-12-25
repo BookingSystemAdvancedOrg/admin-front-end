@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event'
 import { useState } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError, NetworkError } from '../../shared/api'
+import { LeaveGuard } from '../../shared/LeaveGuard'
 import { ReservationModal } from './ReservationModal'
 import { NewReservationModal } from './NewReservationModal'
 import { SlotTablePicker, SLOT_REFRESH_MS } from './SlotTablePicker'
@@ -1636,5 +1637,29 @@ describe('ReservationModal closing', () => {
       vi.useRealTimers()
       spy.mockRestore()
     }
+  })
+})
+
+describe('closing the booking with something unsaved', () => {
+  it('asks first, and keeps what was typed when staying', async () => {
+    const user = userEvent.setup()
+    const onClose = vi.fn()
+    getAvailability.mockResolvedValue(avail([]))
+    render(
+      <MemoryRouter>
+        <ReservationModal today={TODAY} reservation={booking()} isOwner onChanged={() => {}} onClose={onClose} />
+        <LeaveGuard />
+      </MemoryRouter>,
+    )
+    await user.click(screen.getByRole('button', { name: 'Ändra' }))
+    await user.type(screen.getByLabelText('Namn'), ' Ny')
+    const typed = (screen.getByLabelText('Namn') as HTMLInputElement).value
+    await user.click(screen.getByRole('button', { name: 'Stäng' }))
+    await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Stanna kvar' }))
+    expect(onClose).not.toHaveBeenCalled()
+    expect(screen.getByLabelText('Namn')).toHaveValue(typed)
+    await user.click(screen.getByRole('button', { name: 'Stäng' }))
+    await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Lämna utan att spara' }))
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
   })
 })

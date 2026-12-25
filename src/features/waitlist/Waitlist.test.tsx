@@ -120,6 +120,14 @@ describe('QueuePanel errors', () => {
     expect(api.addWalkIn).not.toHaveBeenCalled()
   })
 
+  it('the line names the first guest still waiting for a table, not the one already offered', async () => {
+    const offer = { reservationId: 'r1', tableIds: ['t4'], startTime: '18:00', endTime: '20:00', expiresAt: '2026-11-04T16:10:00Z' }
+    vi.mocked(api.getQueue).mockResolvedValue({ settings, entries: [{ ...sara, entryId: 'e2', name: 'Bo', status: 'offered', offer }, sara], suggestions: [] })
+    render(<MemoryRouter><QueuePanel locationId="loc-1" date="2026-11-04" /></MemoryRouter>)
+    fireEvent.click(await screen.findByRole('button', { name: /^Kö 2 · Sara, 2 pers/ }))
+    expect(screen.getAllByRole('button', { name: 'Placera' })[0]).toHaveClass('bq-btn--primary')
+  })
+
   it('removes a guest from the queue only after a confirm, and shows an offer waiting for an answer', async () => {
     const offer = { reservationId: 'r1', tableIds: ['t4'], startTime: '18:00', endTime: '20:00', expiresAt: '2026-11-04T16:10:00Z' }
     vi.mocked(api.getQueue).mockResolvedValue({ settings, entries: [sara, { ...sara, entryId: 'e2', name: 'Bo', status: 'offered', offer }], suggestions: [] })

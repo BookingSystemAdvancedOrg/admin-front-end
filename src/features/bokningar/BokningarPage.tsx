@@ -129,7 +129,7 @@ export default function BokningarPage() {
     const id = state?.open ?? params.get('bokning')
     const day = params.get('datum')
     if (!state?.created && !id && !day) return
-    if (day && /^\d{4}-\d{2}-\d{2}$/.test(day)) setDate(day)
+    if (day && /^\d{4}-\d{2}-\d{2}$/.test(day) && !Number.isNaN(Date.parse(day))) setDate(day)
     if (id) {
       setWanted(id)
       setMissing(false)
@@ -237,6 +237,7 @@ export default function BokningarPage() {
     setOpenId(null)
     setKept(null)
     setGoneId(null)
+    setMissing(false)
   }
   const openRef = useRef(openId)
   useEffect(() => {
@@ -273,14 +274,22 @@ export default function BokningarPage() {
     const ask = `${key}|${wanted}`
     if (asked.current === ask) return
     asked.current = ask
+    // Ett svar för en annan dag eller bokning än den man nu väntar på gäller inte.
+    const mine = () => {
+      if (asked.current !== ask) return false
+      asked.current = null
+      return true
+    }
     getReservation(locationId, wanted).then(
       (r) => {
+        if (!mine()) return
         if (r.date !== date) return setDate(r.date)
         setKept(r)
         setOpenId(wanted)
         setWanted(null)
       },
       (err) => {
+        if (!mine()) return
         if (err instanceof ApiError && err.status === 404) setMissing(true)
         else setRowError(errorMessage(err, 'Bokningen kunde inte visas.'))
         setWanted(null)
@@ -434,7 +443,7 @@ export default function BokningarPage() {
   }, [searchOpen])
   const lateCount = visible.filter((r) => late(r) >= 5).length
   const queueSlot = locationId && slotVisible(tenant, 'bokningar.panel.waitlist') ? (
-    <div className="bk-queue">
+    <div className="bk-queue" key={key}>
       <Slot id="bokningar.panel.waitlist" props={{ locationId, date }} />
     </div>
   ) : null
@@ -442,6 +451,10 @@ export default function BokningarPage() {
   const datePicker = (
     <DateInput aria-label="Välj datum" value={date} onChange={(e) => e.target.value && setDate(e.target.value)} />
   )
+  const openRow = (id: string) => {
+    setMissing(false)
+    setOpenId(id)
+  }
   let rowIndex = 0
   const landedOrder = landed?.source === 'walk_in' ? orderFor(items.find((r) => r.reservationId === landed.reservationId) ?? landed) : null
 
@@ -647,12 +660,12 @@ export default function BokningarPage() {
                         style={st.style}
                         className={`booking-row${isCancelled(r.status) || g.id === 'done' ? ' muted' : ''}${landed?.reservationId === r.reservationId ? ' m-landed' : ''}${st.className}`}
                         tabIndex={0}
-                        onClick={() => setOpenId(r.reservationId)}
+                        onClick={() => openRow(r.reservationId)}
                         onKeyDown={(e) => {
                           if (e.target !== e.currentTarget) return
                           if (e.key === 'Enter' || e.key === ' ') {
                             e.preventDefault()
-                            setOpenId(r.reservationId)
+                            openRow(r.reservationId)
                           }
                         }}
                       >

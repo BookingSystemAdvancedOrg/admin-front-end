@@ -56,7 +56,7 @@ export function WalkInModal({ locationId, initialParty = 2, onClose, onAdded }: 
         </Field>
         <Bar variant="action" label="Ställ i kö">
           <Button type="button" variant="ghost" onClick={onClose}>Avbryt</Button>
-          <Button type="submit" busy={saving} busyLabel="Sparar…">Ställ i kö</Button>
+          <Button type="submit" variant="primary" busy={saving} busyLabel="Sparar…">Ställ i kö</Button>
         </Bar>
       </form>
     </Modal>

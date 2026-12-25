@@ -160,9 +160,9 @@ export function clock(iso: string): string {
   return new Date(iso).toLocaleTimeString('sv-SE', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Stockholm' })
 }
 
-/** Dagens datum i Stockholm, "2026-11-05". */
-export function today(): string {
-  return new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Stockholm' })
+/** Dagens datum i restaurangens tidszon (utan den Stockholm), "2026-11-05". */
+export function today(zone?: string | null): string {
+  return new Date().toLocaleDateString('sv-SE', { timeZone: zone || 'Europe/Stockholm' })
 }
 
 export const KIND_LABEL: Record<Kind, string> = { check_in: 'In', check_out: 'Ut' }

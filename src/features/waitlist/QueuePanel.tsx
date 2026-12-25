@@ -118,7 +118,7 @@ export default function QueuePanel({ locationId, date }: { locationId: string; d
             Erbjud bord
           </Button>
         }>
-          {where(first.tableIds)} ledigt · {firstEntry.name}, {firstEntry.partySize} pers
+          <span>{where(first.tableIds)} ledigt · {firstEntry.name}, {firstEntry.partySize} pers</span>
         </Bar>
       ) : null}
       {listed && open.length > 0 ? (

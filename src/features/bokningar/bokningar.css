@@ -1010,6 +1010,7 @@
   .bookings-head {
     flex-wrap: nowrap;
     gap: 6px;
+    margin-bottom: 4px;
   }
 
   .bookings-head .day-nav {
@@ -1155,6 +1156,18 @@
     min-height: 85dvh;
     align-content: start;
     justify-content: flex-start;
+  }
+}
+
+/* Minsta telefonen: rubrikerna och dagen får plats. */
+@media (max-width: 360px) {
+  .stats-row.bookings-stats .stat-tile-label {
+    font-size: 10px;
+    letter-spacing: 0;
+  }
+
+  .day-nav-label .card-title {
+    font-size: 14px;
   }
 }
 

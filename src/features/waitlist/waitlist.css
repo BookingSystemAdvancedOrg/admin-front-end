@@ -69,6 +69,10 @@
   gap: var(--bq-space-2);
   padding: 2px 12px;
 }
+/* Med mer än raden får kortet luft även nedtill. */
+.queue-card:has(> :nth-child(2)) {
+  padding-bottom: 12px;
+}
 .queue-card--loading {
   box-sizing: border-box;
   min-height: 48px;

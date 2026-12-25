@@ -114,9 +114,15 @@ describe('tablet header CSS (ds.css)', () => {
 
   it('puts the tools beside the title and the page buttons on one row below', () => {
     expect(from).toBeGreaterThan(-1)
-    expect(rule('.admin-topbar-titles h1')).toMatch(/grid-area:\s*1 \/ 1;/)
-    expect(rule('.admin-topbar-tools')).toMatch(/grid-area:\s*1 \/ 2;/)
-    expect(rule('.admin-topbar-actions')).toMatch(/grid-area:\s*3 \/ 1/)
+    const order = (sel: string) => Number(/order:\s*(\d)/.exec(rule(sel))?.[1])
+    expect(['.admin-topbar-titles h1', '.admin-topbar-tools', '.admin-topbar-titles p', '.admin-topbar-actions', '.admin-topbar-date'].map(order)).toEqual([1, 2, 3, 4, 5])
+    expect(rule('.admin-topbar-titles p')).toMatch(/flex:\s*1 0 100%/)
+  })
+
+  it('moves the tools to the next row when the title does not fit, instead of splitting the word (iPad mini)', () => {
+    expect(tablet).toMatch(/^@media[^{]*\{\s*\.admin-right > \.admin-topbar \{[^}]*flex-wrap: wrap;/)
+    expect(rule('.admin-topbar-titles h1')).toMatch(/flex:\s*1 1 auto/)
+    expect(rule('.admin-topbar-tools')).toMatch(/flex:\s*none/)
   })
 
   it('shows the tools as 44 px icons and keeps their names for screen readers', () => {

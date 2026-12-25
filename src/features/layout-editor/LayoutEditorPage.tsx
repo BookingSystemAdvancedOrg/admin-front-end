@@ -2408,7 +2408,7 @@ function LayoutEditor() {
             </div>
 
             <div
-              className={isRotating ? 'floor-world no-anim' : 'floor-world'}
+              className={['floor-world', is3d && 'is-3d', isRotating && 'no-anim'].filter(Boolean).join(' ')}
               style={{
                 ['--tilt' as string]: is3d ? `${tilt}deg` : '0deg',
                 ['--spin' as string]: `${spin}deg`,

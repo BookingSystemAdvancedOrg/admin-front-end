@@ -44,4 +44,13 @@ describe('look with real data', () => {
     expect(css).toMatch(/--label-fit: min\(1, max\(cos\(var\(--tilt, 0deg\)\), calc\(1 \/ var\(--zoom, 1\)\)\)\)/)
     expect(css).toMatch(/scale\(var\(--label-fit\)\)/)
   })
+
+  it('paints the state of a table on a solid top, so the body never shines through', () => {
+    const css = read('features/layout-editor/layout-scene.css')
+    for (const state of ['free', 'small']) expect(css).toMatch(new RegExp(`linear-gradient\\(var\\(--floor-${state}, [^;]*\\) var\\(--surface\\);`))
+  })
+
+  it('puts the number beside the seats on the low 3D tables of the layout editor', () => {
+    expect(read('features/layout-editor/layout-editor.css')).toMatch(/\.floor-world\.is-3d \.table-labels \{\s*flex-flow: row wrap;/)
+  })
 })

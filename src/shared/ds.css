@@ -1568,7 +1568,8 @@ html.drawer-lock body {
 /* Surfplatta: rubriken till vänster och verktygen som ikoner till höger på
    samma rad (namnen finns kvar för skärmläsare och som tips); sidans knappar
    på raden under, med datumet till höger. Utan knappar står datumet direkt
-   under platsraden. */
+   under platsraden. Ryms inte rubriken bredvid verktygen (iPad mini, liggande
+   telefon) flyttar verktygen till raden under: ett ord delas aldrig. */
 @media (max-width: 1100px) {
   .admin-topbar-side {
     display: contents;
@@ -1577,9 +1578,10 @@ html.drawer-lock body {
 
 @media (min-width: 601px) and (max-width: 1100px) {
   .admin-right > .admin-topbar {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
+    display: flex;
+    flex-wrap: wrap;
     align-items: center;
+    justify-content: flex-start;
     gap: var(--space-3) var(--space-4);
   }
 
@@ -1589,17 +1591,20 @@ html.drawer-lock body {
   }
 
   .admin-right > .admin-topbar .admin-topbar-titles h1 {
-    grid-area: 1 / 1;
+    flex: 1 1 auto;
+    order: 1;
+    min-width: 0;
   }
 
   .admin-right > .admin-topbar .admin-topbar-titles p {
-    grid-area: 2 / 1 / auto / -1;
+    flex: 1 0 100%;
+    order: 3;
     margin-top: calc(-1 * var(--space-3));
   }
 
   .admin-topbar-tools {
-    grid-area: 1 / 2;
-    align-self: start;
+    flex: none;
+    order: 2;
   }
 
   .admin-topbar-tools .palette-trigger {
@@ -1629,24 +1634,23 @@ html.drawer-lock body {
   }
 
   .admin-topbar-actions {
-    grid-area: 3 / 1 / auto / -1;
+    flex: 0 1 auto;
+    order: 4;
     justify-content: flex-start;
     margin-left: 0;
   }
 
   .admin-topbar-date {
-    grid-area: 3 / 1 / auto / -1;
+    flex: 1 0 100%;
+    order: 5;
     margin-top: calc(-1 * var(--space-2));
   }
 
-  /* Datum och knappar på samma rad. */
+  /* Datum och knappar på samma rad när båda ryms, annars datumet under. */
   .admin-topbar-side:has(.admin-topbar-actions) .admin-topbar-date {
+    flex: none;
     margin-top: 0;
-    justify-self: end;
-  }
-
-  .admin-topbar-side:has(.admin-topbar-date) .admin-topbar-actions {
-    margin-right: 200px;
+    margin-left: auto;
   }
 }
 

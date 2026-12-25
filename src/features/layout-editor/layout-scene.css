@@ -67,13 +67,15 @@
   inset: calc(-10px / var(--zoom, 1));
 }
 
+/* Lägesfärgerna är delvis genomskinliga: utan en tät yta under lyste bordets
+   ljusa kropp igenom (ett band längs framkanten och för svag text i mörkt). */
 .scene-table .table-top {
-  background: var(--floor-free, var(--tint-green));
+  background: linear-gradient(var(--floor-free, var(--tint-green)) 0 100%) var(--surface);
   transition: background 0.15s, box-shadow 0.15s;
 }
 
 .scene-table.is-small .table-top {
-  background: var(--floor-small, var(--tint-orange));
+  background: linear-gradient(var(--floor-small, var(--tint-orange)) 0 100%) var(--surface);
 }
 
 .scene-table.is-full .table-top,

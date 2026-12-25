@@ -111,7 +111,7 @@ export function dishStatusLabel(dish: Schedulable, now: Date, timeZone: string):
   }
 }
 
-export type StatusFilter = 'alla' | 'active' | 'resting' | 'scheduled' | 'expired' | 'inactive'
+export type StatusFilter = 'alla' | 'active' | 'resting' | 'scheduled' | 'expired' | 'inactive' | 'unanswered'
 
 /** Status-filtret: "Aktiva" = syns för gäster nu, "Inaktiva" = avstängda.
  * Utan schema blir det samma resultat som det gamla aktiv/inaktiv-filtret. */

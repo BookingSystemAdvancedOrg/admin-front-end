@@ -1,6 +1,7 @@
 import { RowActions } from '../../shared/RowActions'
 import { Num } from '../../shared/motion/Num'
 import { Slot } from '../../shared/slots'
+import { allergenText } from './data'
 import type { Dish } from './data'
 import { dishStatus, dishStatusLabel, effectiveActive } from './schedule'
 import type { DishStatus } from './schedule'
@@ -61,6 +62,7 @@ export function DishRow({
   const timed = { ...dish, serving }
   const status = dishStatus(timed, now, timeZone)
   const hours = servingLabel(serving)
+  const allergens = allergenText(dish)
   return (
     <tr
       className={[canEdit && 'dish-row', added && 'is-new'].filter(Boolean).join(' ') || undefined}
@@ -85,6 +87,7 @@ export function DishRow({
         {dish.name}
         {dish.description && <div className="cell-muted">{dish.description}</div>}
         {hours && <div className="dish-hours">{hours}</div>}
+        <div className={allergens ? 'dish-allergy' : 'dish-allergy is-missing'}>{allergens ?? 'Allergener saknas'}</div>
       </td>
       <td className="cell-price">
         <Num>{`${dish.price} kr`}</Num>

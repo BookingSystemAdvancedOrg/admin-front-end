@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react'
+import { cleanup, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import { DishRow } from './DishRow'
@@ -55,6 +55,15 @@ describe('DishRow', () => {
     await user.click(toggle)
     expect(onToggle).not.toHaveBeenCalled()
     expect(onOpen).toHaveBeenCalledWith(expired)
+  })
+
+  it('never lets unanswered allergens look like none', () => {
+    const { row } = setup()
+    expect(within(row).getByText('Allergener saknas')).toHaveClass('is-missing')
+    cleanup()
+    expect(within(setup({ dish: { ...dish, allergensNone: true } }).row).getByText('Inga allergener')).not.toHaveClass('is-missing')
+    cleanup()
+    expect(within(setup({ dish: { ...dish, allergens: ['fish', 'milk', 'eggs'] } }).row).getByText('Fisk, mjölk, ägg')).toBeInTheDocument()
   })
 
   it('keeps the switch on for a dish whose end time is still ahead', () => {

@@ -12,7 +12,7 @@ import { AdminTopbar } from '../../shared/AdminTopbar'
 import { useLocationId } from '../../shared/location'
 import { currentLocation, useTenant } from '../../shared/tenant'
 import { DEFAULT_TIMEZONE } from '../installningar/data'
-import { categoryName, DEFAULT_CATEGORIES } from './data'
+import { allergenText, categoryName, DEFAULT_CATEGORIES } from './data'
 import type { Dish, DishCategory, MenuCategoryEntry } from './data'
 import { DishModal } from './DishModal'
 import type { DishFormValues } from './DishModal'
@@ -259,7 +259,7 @@ export default function MenyPage() {
       return false
     }
     if (filterCategory !== 'alla' && d.category !== filterCategory) return false
-    if (!matchesStatus(filterStatus, statusOf(d))) return false
+    if (filterStatus === 'unanswered' ? allergenText(d) !== null : !matchesStatus(filterStatus, statusOf(d))) return false
     if (priceMin !== null && Number.isFinite(priceMin) && d.price < priceMin) {
       return false
     }
@@ -402,6 +402,8 @@ export default function MenyPage() {
       components: values.components,
       allergens: values.allergens,
       options: values.options,
+      // Bara när svaret är eller var "inga", så ett äldre API utan fältet inte påverkas.
+      ...(values.allergensNone || editBase?.allergensNone ? { allergensNone: values.allergensNone ? true : null } : {}),
     }
     // Fokuspunkten skickas bara när den inte är mitten (ny rätt) eller när
     // den ändrats (dishChanges), så äldre API:er utan fältet inte påverkas.
@@ -538,6 +540,7 @@ export default function MenyPage() {
                 <option value="scheduled">Schemalagda</option>
                 <option value="expired">Utgångna</option>
                 <option value="inactive">Avstängda</option>
+                <option value="unanswered">Allergener saknas</option>
               </Select>
             </div>
             {hasActiveFilters && filteredDishes.length > 0 && (

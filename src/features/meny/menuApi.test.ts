@@ -397,3 +397,18 @@ describe('uploadMenuImage shrinks photos', () => {
     expect(sent()).toEqual(['image/jpeg', 250 * KB, 'image/jpeg', 250 * KB])
   })
 })
+
+describe('allergensNone', () => {
+  const base = toDish({
+    menuItemId: 'm', name: 'A', description: '', price: 1, category: 'mains', imageKey: null, active: true,
+    createdBy: 'u', createdAt: '', updatedBy: 'u', updatedAt: '',
+  })
+
+  it('tells unanswered apart from none, and sends it only when it changes', () => {
+    expect(base.allergensNone).toBeUndefined()
+    expect(dishChanges(base, dishAsCreate(base))).toEqual({})
+    expect(dishChanges(base, { ...dishAsCreate(base), allergensNone: true })).toEqual({ allergensNone: true })
+    const none = { ...base, allergensNone: true }
+    expect(dishChanges(none, { ...dishAsCreate(none), allergens: ['fish'], allergensNone: null })).toEqual({ allergens: ['fish'], allergensNone: null })
+  })
+})

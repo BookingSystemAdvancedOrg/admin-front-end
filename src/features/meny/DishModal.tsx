@@ -67,6 +67,8 @@ export interface DishFormValues {
   /** Meny/combo: delarna (tomma namn är borttagna). */
   components: DishComponent[]
   allergens: Allergen[]
+  /** Svarat "inga av de 14". */
+  allergensNone?: boolean
   options: OptionGroup[]
 }
 
@@ -157,6 +159,7 @@ export function DishModal({
       (categories.some((c) => c.categoryId === 'mains') ? 'mains' : categories[0]?.categoryId ?? 'mains'),
   )
   const [allergens, setAllergens] = useState<Allergen[]>(initial?.allergens ?? [])
+  const [none, setNone] = useState(initial?.allergensNone === true)
   const [optionDrafts, setOptionDrafts] = useState<DraftGroup[]>(() => toDraft(initial?.options))
   const [price, setPrice] = useState(initial ? String(initial.price) : '')
   const [openedAt] = useState(() => Date.now())
@@ -205,7 +208,7 @@ export function DishModal({
 
   // Ändrat något i formuläret? Då frågar ett klick utanför eller Escape först.
   const snapshot = JSON.stringify([
-    name, description, category, allergens, optionDrafts, removeImage, price, active, pauseChoice, alcohol,
+    name, description, category, allergens, none, optionDrafts, removeImage, price, active, pauseChoice, alcohol,
     imageFile ? [imageFile.name, imageFile.size] : null, imageFocus, fromInput, untilMode, untilMode === 'date' ? untilInput : '',
     servingMode, servingMode === 'chosen' ? periods : null, station, parts,
   ])
@@ -297,6 +300,7 @@ export function DishModal({
           .map((p) => ({ name: p.name.trim(), ...(p.station ? { station: p.station } : {}) }))
           .filter((p) => p.name),
         allergens: ALLERGENS.filter((a) => allergens.includes(a)),
+        ...(none ? { allergensNone: true } : {}),
         options: optionsResult.groups,
       })
     } catch (err) {
@@ -478,15 +482,27 @@ export function DishModal({
 
         <fieldset className="dish-allergens">
           <legend>Allergener</legend>
-          <div className="meny-checks">
+          <div className="meny-allergens">
+            <label className="meny-allergen meny-allergen-none">
+              <input
+                type="checkbox"
+                checked={none}
+                onChange={() => {
+                  setNone(!none)
+                  setAllergens([])
+                }}
+              />
+              Inga av de 14
+            </label>
             {ALLERGENS.map((a) => (
-              <label key={a} className="meny-check">
+              <label key={a} className="meny-allergen">
                 <input
                   type="checkbox"
                   checked={allergens.includes(a)}
-                  onChange={() =>
+                  onChange={() => {
+                    setNone(false)
                     setAllergens((prev) => (prev.includes(a) ? prev.filter((x) => x !== a) : [...prev, a]))
-                  }
+                  }}
                 />
                 {ALLERGEN_LABEL[a]}
               </label>

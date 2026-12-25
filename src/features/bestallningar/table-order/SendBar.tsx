@@ -43,7 +43,7 @@ export function SendBar({
       <button type="button" className="to-sendbar-sum" onClick={onToggle} aria-expanded={open} aria-controls="to-sheet">
         {phone ? (
           <>
-            <span className="to-sendbar-count">{summary}</span>
+            <span className="to-sendbar-count">{count ? summary : 'Redan skickat'}</span>
             <span className="to-sendbar-courses">{courses}</span>
             <span className="to-sendbar-open">
               <Icon name="chevron-down" size={20} className="to-flip" />

@@ -48,6 +48,13 @@ describe('food ready', () => {
     expect(screen.getByRole('button', { name: /Skicka efterrätt/ })).toHaveClass('primary')
   })
 
+  it('fills only one Serverad when two courses are ready', () => {
+    const t = tab({ readyAt: '2026-11-19T18:10:00Z' }, [item({ itemId: 'i2', course: 'starters' })])
+    card(t)
+    expect(screen.getByRole('button', { name: 'Förrätt serverad' })).toHaveClass('primary')
+    expect(screen.getByRole('button', { name: 'Varmrätt serverad' })).toHaveClass('outline')
+  })
+
   it('loads the whole list at every poll while something is cooking', () => {
     const cooking = tab({})
     cooking.rounds[0]!.tickets![0]!.status = 'preparing'

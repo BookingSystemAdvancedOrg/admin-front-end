@@ -440,7 +440,7 @@ export function FloorMap({ floors, tables, tabs, now, onPick, selectedId, disabl
       {tools ? createPortal(controls, tools) : <div className="to-map-tools">{controls}</div>}
       <div className="to-map-main" ref={mainRef}>
       {(food.length > 0 || waiting.length > 0) && (
-        <div className="to-waiting" role="group" aria-label={food.length ? READY_FOOD_TEXT : 'Redo att beställa'}>
+        <div className={`to-waiting${food.length ? ' has-food' : ''}`} role="group" aria-label={food.length ? READY_FOOD_TEXT : 'Redo att beställa'}>
           {food.map(({ table: t, course }) => (
             <button key={`${t.tableId}-${course}`} type="button" className="to-waiting-guest to-waiting-klar" onClick={() => onPick(t)}>
               <Icon name="check" size={18} /> {tableTitle(t.label)} · {readyLabel(course)}

@@ -122,7 +122,7 @@ export function TabCard({
         <div key={course} className="tab-ready">
           <span className="tab-ready-text"><Icon name="check" size={16} /> {readyLabel(course)}</span>
           {servable && onServe && (
-            <button type="button" className={`btn ${nextHeldCourse(tab) ? 'outline' : 'primary'} square`} disabled={busy}
+            <button type="button" className={`btn ${nextHeldCourse(tab) || course !== food[0] ? 'outline' : 'primary'} square`} disabled={busy}
               aria-label={`${readyLabel(course).replace(' klar', '')} serverad`} onClick={() => onServe(tab, course)}>
               Serverad
             </button>

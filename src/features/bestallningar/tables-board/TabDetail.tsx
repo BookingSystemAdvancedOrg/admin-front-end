@@ -174,7 +174,7 @@ export function TabDetail({
                 <span className="tab-ready">
                   <span className="tab-ready-text"><Icon name="check" size={16} /> Klar</span>
                   {servable && (
-                    <button type="button" className={`btn ${held.length ? 'outline' : 'primary'} square`} disabled={busy}
+                    <button type="button" className={`btn ${held.length || g.course !== food[0] ? 'outline' : 'primary'} square`} disabled={busy}
                       aria-label={`${COURSE_LABEL[g.course]} serverad`} onClick={() => onServe!(g.course)}>
                       Serverad
                     </button>

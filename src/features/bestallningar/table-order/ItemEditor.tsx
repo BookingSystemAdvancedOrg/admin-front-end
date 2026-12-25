@@ -42,6 +42,8 @@ export function ItemEditor({
   const [options, setOptions] = useState<TabOption[]>(line?.options ?? [])
   const [note, setNote] = useState(line?.allergy ? '' : line?.note ?? '')
   const [allergic, setAllergic] = useState(line?.allergy ? line.note ?? '' : '')
+  // Both are saved as one note: the kitchen note only gets what the allergy leaves.
+  const noteRoom = Math.max(0, NOTE_MAX - (allergic.trim() ? allergic.trim().length + 2 : 0))
   const allergyRef = useRef<HTMLInputElement>(null)
   useEffect(() => {
     if (!focusNote) return
@@ -128,12 +130,12 @@ export function ItemEditor({
             <span className="sr-only">Notering till köket</span>
             <textarea
               value={note}
-              maxLength={NOTE_MAX}
+              maxLength={noteRoom}
               rows={2}
               placeholder="Notering"
               onChange={(e) => setNote(e.target.value)}
             />
-            <span className="to-note-count cell-muted" aria-hidden="true">{note.length}/{NOTE_MAX}</span>
+            <span className="to-note-count cell-muted" aria-hidden="true">{note.length}/{noteRoom}</span>
           </label>
         </fieldset>
 

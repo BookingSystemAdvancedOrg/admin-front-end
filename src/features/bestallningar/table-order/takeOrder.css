@@ -2332,7 +2332,7 @@ body:has(.to-root) .help-launcher {
   height: 6px;
   margin-top: -3px;
   border-radius: 50%;
-  background: var(--accent, #7fb8f0);
+  background: #8a5a34;
 }
 .to-waiting .to-waiting-guest .to-waiting-table {
   color: #6b4a2e;
@@ -2408,6 +2408,18 @@ body:has(.to-root) .help-launcher {
 .to-legend .is-klar .to-legend-swatch {
   border-radius: 50%;
   background: #1d6b3a;
+}
+
+/* Narrow: one row that scrolls, so several ready chips do not push the map down. */
+@media (max-width: 899px) {
+  .to-waiting.has-food {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    padding: 4px;
+  }
+  .to-waiting.has-food > * {
+    flex: none;
+  }
 }
 
 /* --- Allergi och notering ------------------------------------------------- */

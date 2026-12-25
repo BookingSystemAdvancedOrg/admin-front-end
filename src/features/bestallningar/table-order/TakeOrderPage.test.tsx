@@ -485,6 +485,25 @@ describe('phone', () => {
     expect(await screen.findByRole('button', { name: 'Allergi: nötter, Cola' })).toBeInTheDocument()
     expect(screen.getByRole('region', { name: 'Beställning' })).toHaveTextContent('1 rätt')
   })
+
+  it('keeps the way to what was already sent, without Skicka', async () => {
+    h.phone = true
+    const user = userEvent.setup()
+    renderAt('/bestallningar/bord/ny?bord=mock-t3')
+    await user.click(within(await screen.findByRole('dialog', { name: 'Åsa Öberg' })).getByRole('button', { name: 'Lägg till' }))
+    const bar = await screen.findByRole('region', { name: 'Beställning' })
+    expect(within(bar).queryByRole('button', { name: /^Skicka/ })).toBeNull()
+    await user.click(within(bar).getByRole('button', { name: /Redan skickat/ }))
+    expect(within(screen.getByRole('dialog', { name: 'Beställning' })).getByText(/Redan skickat/)).toBeInTheDocument()
+  })
+
+  it('leaves the kitchen note only the room the allergy does not take', async () => {
+    const user = await open()
+    await user.click(screen.getByRole('button', { name: /^Cola, / }))
+    await user.click(screen.getByRole('button', { name: 'Allergi / notering, Cola' }))
+    await user.type(screen.getByRole('textbox', { name: 'Vilken allergi?' }), 'nötter')
+    expect(screen.getByRole('textbox', { name: 'Notering till köket' })).toHaveAttribute('maxlength', '132')
+  })
 })
 
 describe('an unanswered send survives leaving the page', () => {

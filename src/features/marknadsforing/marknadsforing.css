@@ -945,9 +945,6 @@ p.mk-send-preview {
   flex-wrap: wrap;
 }
 
-.mk-c-actions {
-  white-space: nowrap;
-}
 
 /* Telefonen: en rullista på 48 px i stället för flikraderna. */
 .b-select.mk-tab-select {
@@ -972,35 +969,78 @@ p.mk-send-preview {
   }
 }
 
-/* Telefonen: en kampanj är ett litet kort, siffrorna två och två. */
-@media (max-width: 600px) {
-  .data-table.mk-campaigns:not(.keep-table) tr {
+/* Smalt kort (telefon och surfplatta): en kampanj är ett litet kort, siffrorna två och två. */
+.mk-camp-scroll {
+  container: mk-campaigns / inline-size;
+}
+
+.mk-c-actions .row-actions.row-actions--inline {
+  flex-wrap: wrap;
+}
+
+@container mk-campaigns (max-width: 800px) {
+  .data-table.mk-campaigns {
+    display: block;
+    min-width: 0 !important;
+  }
+
+  .data-table.mk-campaigns thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .data-table.mk-campaigns tbody {
+    display: block;
+  }
+
+  .data-table.mk-campaigns tr {
     display: grid !important;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     align-items: start;
     gap: 6px 12px;
+    padding: 14px 0;
+    border-top: 1px solid var(--border);
   }
 
-  .data-table.mk-campaigns:not(.keep-table) td {
+  .data-table.mk-campaigns tbody tr:first-child {
+    border-top: 0;
+  }
+
+  .data-table.mk-campaigns td {
+    display: block;
+    min-width: 0;
+    padding: 0 !important;
+    border: 0 !important;
+    background: none !important;
     text-align: left;
   }
 
-  .data-table.mk-campaigns:not(.keep-table) .mk-c-status {
+  .data-table.mk-campaigns .mk-c-status {
     display: flex;
     flex-direction: column;
     align-items: flex-end;
     text-align: right;
   }
 
-  .data-table.mk-campaigns:not(.keep-table) .mk-c-num {
+  .data-table.mk-campaigns .mk-c-status::before {
+    display: none;
+  }
+
+  .data-table.mk-campaigns .mk-c-num {
     font-variant-numeric: tabular-nums;
   }
 
   /* "Skickade 238" på en rad */
-  .data-table.mk-campaigns:not(.keep-table) .mk-c-num::before {
+  .data-table.mk-campaigns :is(.mk-c-num, .mk-c-codes)::before {
+    content: attr(data-label);
     display: inline;
     margin-right: 0.4em;
     font-size: 13px;
+    font-weight: 500;
+    color: var(--muted);
   }
 
   .mk-campaigns .mk-c-rate {
@@ -1016,25 +1056,23 @@ p.mk-send-preview {
     content: ')';
   }
 
-  .data-table.mk-campaigns:not(.keep-table) .mk-c-codes,
-  .data-table.mk-campaigns:not(.keep-table) .mk-c-actions {
+  .data-table.mk-campaigns :is(.mk-c-codes, .mk-c-actions) {
     grid-column: 1 / -1;
   }
 
-  .data-table.mk-campaigns:not(.keep-table) .mk-c-none,
-  .data-table.mk-campaigns:not(.keep-table) tr[data-status='draft'] :is(.mk-c-num, .mk-c-codes),
-  .data-table.mk-campaigns:not(.keep-table) .mk-c-actions:empty {
-    display: none;
-  }
-
-  .data-table.mk-campaigns:not(.keep-table) .mk-c-actions {
+  .data-table.mk-campaigns .mk-c-actions {
     display: flex;
     justify-content: flex-end;
     align-items: center;
     gap: 8px;
   }
 
-  .data-table.mk-campaigns:not(.keep-table) .mk-c-actions::before {
+  .data-table.mk-campaigns :is(.mk-c-none, .mk-c-actions:empty),
+  .data-table.mk-campaigns tr[data-status='draft'] :is(.mk-c-num, .mk-c-codes) {
+    display: none;
+  }
+
+  .data-table.mk-campaigns .mk-c-actions::before {
     display: none;
   }
 }

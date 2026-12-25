@@ -542,7 +542,7 @@ export function CampaignsTab({ onOpen, support = false }: { onOpen: (tab: TabId)
           <p className="cell-muted">Inga kampanjer än.</p>
         )}
         {campaigns && campaigns.length > 0 && (
-          <div className="table-scroll" tabIndex={0}>
+          <div className="table-scroll mk-camp-scroll" tabIndex={0}>
             <table className="data-table mk-campaigns">
               <thead>
                 <tr>
@@ -606,7 +606,7 @@ export function CampaignsTab({ onOpen, support = false }: { onOpen: (tab: TabId)
                         <td className={c.discount ? 'mk-c-codes' : 'mk-c-codes mk-c-none'} data-label="Rabattkoder">
                           {c.discount ? (
                             <>
-                              <Num>{s.codesRedeemed ?? 0}</Num>
+                              <span><Num>{s.codesRedeemed ?? 0}</Num></span>
                               <div className="cell-muted">av <Num>{s.codes ?? 0}</Num> skickade</div>
                               {!support && (s.codesRedeemed ?? 0) > 0 && (
                                 <div className="cell-muted">

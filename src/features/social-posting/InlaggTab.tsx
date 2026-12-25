@@ -96,7 +96,7 @@ export default function InlaggTab() {
   }
 
   const newPost = (filled: boolean) => (
-    <Button size="sm" variant={filled ? undefined : 'secondary'} onClick={() => setPicking(true)}>Nytt inlägg</Button>
+    <Button size="sm" variant={filled ? 'primary' : 'secondary'} onClick={() => setPicking(true)}>Nytt inlägg</Button>
   )
 
   return (
@@ -228,12 +228,12 @@ function Editor({ post, listing, onClose, onChanged, onDeleted }: {
               <Button variant="secondary" busy={busy === 'cancel'} onClick={() => void run('cancel', () => cancelPost(post), 'Avbrutet.', 'Inlägget avbröts inte.')}>Avbryt</Button>
             ) : null}
             {when ? (
-              <Button disabled={!channels.length || post.status === 'published'} busy={busy === 'schedule'}
+              <Button variant="primary" disabled={!channels.length || post.status === 'published'} busy={busy === 'schedule'}
                 onClick={() => void run('schedule', async () => schedulePost(await saved(), { scheduledAt: toUtc(when) }), 'Schemalagt.', 'Inlägget schemalades inte.')}>
                 Schemalägg
               </Button>
             ) : (
-              <Button disabled={!channels.length || post.status === 'published'} busy={busy === 'now'} busyLabel="Publicerar…"
+              <Button variant="primary" disabled={!channels.length || post.status === 'published'} busy={busy === 'now'} busyLabel="Publicerar…"
                 onClick={() => void run('now', async () => schedulePost(await saved(), { now: true }), 'Publiceras nu.', 'Inlägget publicerades inte.')}>
                 Publicera nu
               </Button>

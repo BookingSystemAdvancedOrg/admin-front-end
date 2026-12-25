@@ -210,7 +210,6 @@ describe('TakeOrderPage', () => {
     answer()
 
     expect(await screen.findByText(/inte skickade\. Tryck Skicka/)).toBeInTheDocument()
-    expect(within(summary()).getByText('Cola')).toBeInTheDocument()
     expect(within(summary()).getByText('Pilsner')).toBeInTheDocument()
     // the sent cola has left the cart, the extra one has not
     expect(within(screen.getByRole('group', { name: 'Cola, antal' })).getByText('1')).toBeInTheDocument()

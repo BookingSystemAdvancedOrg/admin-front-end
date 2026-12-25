@@ -366,7 +366,7 @@ describe('dagar som sparats på en annan plats', () => {
     expect(await screen.findByText(/Torsdag 24 december har ändrats på en annan plats/)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Använd' })).toBeInTheDocument()
     expect(updateLocation).not.toHaveBeenCalled()
-    await user.click(screen.getByRole('button', { name: 'Spara dagar' }))
+    await user.click(screen.getByRole('button', { name: 'Spara igen' }))
     expect(updateLocation).toHaveBeenCalledWith('loc-1', { specialDays: [xmas] })
   })
 })

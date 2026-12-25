@@ -65,8 +65,8 @@ describe('Beställningar som Booqy-support', () => {
     expect(screen.queryByText('Omsättning idag')).not.toBeInTheDocument()
     await act(async () => {})
     expect(document.body.textContent).not.toMatch(/NaN|undefined|\bkr\b/)
-    // förra veckans omsättning hämtas inte
-    expect(listOrders).toHaveBeenCalledTimes(1)
+    // förra veckans omsättning hämtas inte; bara idag och det som är kvar sedan igår
+    expect(listOrders.mock.calls.map(([, day]) => day)).toEqual([undefined, '2026-10-11'])
   })
 })
 

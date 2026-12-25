@@ -455,7 +455,7 @@ export function TablesBoard({ locationId, isOwner, canDropIn = false, arrivals =
       <p className="sr-only" aria-live="polite">{announce}</p>
       <section className="stats-row tables-stats" aria-label="Bord just nu">
         {tiles.map((t, i) => (
-          <StatTile key={t.label} {...t} loading={data === null} index={i} />
+          <StatTile key={t.label} {...t} loading={data === null} index={i} pace="service" />
         ))}
       </section>
       {loadError && <ErrorNote text={booqyFaultText('Bordsbeställningarna kunde inte visas.')} />}
@@ -545,7 +545,7 @@ export function TablesBoard({ locationId, isOwner, canDropIn = false, arrivals =
             {!support && closed.length > 0 && (
               <details className="admin-card orders-done tables-closed">
                 <summary>
-                  Stängda idag (<Num>{String(closed.length)}</Num>)
+                  Stängda idag (<Num pace="service">{String(closed.length)}</Num>)
                 </summary>
                 <ul>
                   {closed.map((t) => (
@@ -553,7 +553,7 @@ export function TablesBoard({ locationId, isOwner, canDropIn = false, arrivals =
                       <span>
                         {tabTitle(t)}
                         {t.guestName ? ` · ${t.guestName}` : ''} · {clock(t.closedAt)}
-                        {t.closedByName ? ` · ${t.closedByName}` : ''} · <Num>{kronor(t.referenceTotal)}</Num>
+                        {t.closedByName ? ` · ${t.closedByName}` : ''} · <Num pace="service">{kronor(t.referenceTotal)}</Num>
                       </span>
                       {canReopen(t, now) && !data.tables.find((x) => x.tableId === t.tableId)?.tabId && (
                         <button type="button" className="btn outline square orders-done-refund" disabled={busy.has(t.tabId)}

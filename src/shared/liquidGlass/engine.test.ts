@@ -185,6 +185,12 @@ describe('admin registry', () => {
     }
   })
 
+  it('keeps the pinned buttons in the table dialogs solid, so rows never show through them', () => {
+    const read = (f: string) => readFileSync(join(__dirname, f), 'utf8')
+    expect(read('../../features/bestallningar/tables-board/tablesBoard.css')).toMatch(/\.board-dialog-actions \{[^}]*background: var\(--glass-modal/)
+    expect(read('../ds.css')).toMatch(/\.modal,[^{}]*\{[^}]*--glass-modal: var\(--bq-surface\)/)
+  })
+
   it('has no receipt or scrim in it (those are paper and plain tint)', () => {
     const selectors = Object.values(ADMIN_GLASS)
       .flat()

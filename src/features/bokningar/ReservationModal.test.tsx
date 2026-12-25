@@ -375,17 +375,18 @@ describe('NewReservationModal', () => {
     expect(onCreated).toHaveBeenCalled()
   })
 
-  it('a phone booking needs the phone: Boka stays off and the field says why after leaving it', async () => {
+  it('a phone booking needs the phone: Boka sends nothing and the field says why', async () => {
     const user = userEvent.setup()
     await fillNewBooking(user)
-    expect(screen.getByRole('button', { name: 'Boka' })).toBeDisabled()
     expect(screen.queryByText('Skriv gästens telefonnummer.')).toBeNull()
     await user.click(phoneField())
     await user.tab()
     expect(screen.getByText('Skriv gästens telefonnummer.')).toBeInTheDocument()
     await user.type(phoneField(), '070')
     expect(screen.getByText('Numret ser fel ut. Skriv det så här: 070 123 45 67.')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Boka' })).toBeDisabled()
+    await user.click(screen.getByRole('button', { name: 'Boka' }))
+    expect(createManualReservation).not.toHaveBeenCalled()
+    expect(phoneField()).toHaveFocus()
   })
 
   it('a drop-in books without a phone and without a card link', async () => {
@@ -589,11 +590,16 @@ describe('NewReservationModal', () => {
     expect(screen.getByText('En bokning med kortlänk får alltid sin bekräftelse när kortet är sparat.')).toBeInTheDocument()
   })
 
-  it('keeps Boka disabled until a table and name are chosen', async () => {
+  it('Boka without a time or a name sends nothing and says what is missing', async () => {
+    const user = userEvent.setup()
     getAvailability.mockResolvedValue(avail([]))
     render(<NewReservationModal locationId="loc-1" initialDate="2026-10-12" today={TODAY} onCreated={() => {}} onCancel={() => {}} />)
     expect(await screen.findByText('Inga lediga tider')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Boka' })).toBeDisabled()
+    await user.click(screen.getByRole('button', { name: 'Boka' }))
+    expect(screen.getByText('Välj en tid.')).toBeInTheDocument()
+    expect(screen.getByText('Skriv gästens namn.')).toBeInTheDocument()
+    expect(screen.getByText('Skriv ett telefonnummer.')).toBeInTheDocument()
+    expect(createManualReservation).not.toHaveBeenCalled()
   })
 
   it('drop-ins ask for the walk-in times (running slot included)', async () => {

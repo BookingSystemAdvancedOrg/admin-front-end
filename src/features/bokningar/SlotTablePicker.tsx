@@ -8,6 +8,7 @@ import { ErrorNote } from '../../shared/ErrorNote'
 import { Icon } from '../../shared/Icon'
 import { Loading } from '../../shared/Loading'
 import { Select } from '../../shared/Select'
+import type { useFormCheck } from '../../shared/useFormCheck'
 import { loadActiveLayout, loadVersionPlans } from '../layout-editor/activeLayout'
 import type { ActivePlan, VersionPlans } from '../layout-editor/activeLayout'
 import type { TableElement } from '../layout-editor/data'
@@ -103,6 +104,7 @@ export function SlotTablePicker({
   refreshKey = 0,
   onChange,
   onSeats,
+  check,
 }: {
   locationId: string
   date: string
@@ -124,6 +126,8 @@ export function SlotTablePicker({
   onChange: (next: SlotValue) => void
   /** Valda bords platser (null = okänt än), så formuläret kan stänga av Spara när de inte rymmer sällskapet. */
   onSeats?: (seats: number | null) => void
+  /** Felen som visas när man trycker på knappen i ett nytt bokningsformulär. */
+  check?: Pick<ReturnType<typeof useFormCheck<'time' | 'table'>>, 'errors' | 'field' | 'message'>
 }) {
   const [slots, setSlots] = useState<AvailabilitySlot[] | null>(null)
   const [day, setDay] = useState<DayStatus | null>(null)
@@ -418,6 +422,7 @@ export function SlotTablePicker({
               id="slot-time"
               value={startTime}
               disabled={locked || loading || times.length === 0}
+              {...check?.field('time')}
               onChange={(e) => {
                 const same = ownSlot && ownSlot.startTime === e.target.value
                 pick({ date, startTime: e.target.value, tableIds: same ? ownSlot.tableIds : [] })
@@ -433,6 +438,7 @@ export function SlotTablePicker({
               ))}
             </Select>
           )}
+          {check?.errors.time && <p {...check.message('time')}>{check.errors.time}</p>}
         </div>
       </div>
       {notice && (
@@ -449,8 +455,9 @@ export function SlotTablePicker({
         <ErrorNote text={error} />
       )}
       {startTime && !loading && (
-        <div className="table-picker slot-map floor-map-scope" role="group" aria-label="Bordskarta">
+        <div className="table-picker slot-map floor-map-scope" role="group" aria-label="Bordskarta" tabIndex={-1} {...check?.field('table')}>
           <p className="form-section-label">Bord</p>
+          {check?.errors.table && <p {...check.message('table')}>{check.errors.table}</p>}
           {planState === 'loading' && <Loading label="Hämtar bordskartan" />}
           {/* Också utan nät går kartan att hämta igen (inget annat hämtar den). */}
           {planState === 'error' && <ErrorNote text={res?.error} onRetry={retryPlan} alwaysRetry />}

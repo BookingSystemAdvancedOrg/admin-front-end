@@ -371,9 +371,34 @@ function view(tab: StoredTab, now = Date.now()): Tab {
     ...copy,
     rounds: copy.rounds.map((r) => ({
       ...r,
-      tickets: r.tickets.map((t) => ({ stationId: t.stationId, stationName: t.stationName, status: ticketStatus(t, r, now) })),
+      sourceId: `${copy.tabId}r${r.round}`,
+      tickets: r.tickets.map((t) => ticketView(t, r, now)),
     })),
   }
+}
+
+/** As the server: a ready ticket counts as served after 15 minutes. */
+function ticketView(t: MockTicket, round: StoredRound, now: number): RoundTicket {
+  const status = ticketStatus(t, round, now)
+  const out: RoundTicket = { stationId: t.stationId, stationName: t.stationName, status }
+  if (status !== 'ready') return out
+  const readyAt = Date.parse(round.at) + (t.fixed ? MIN : 12 * MIN)
+  const servedAt = t.servedAt ?? (now - readyAt >= 15 * MIN ? new Date(readyAt + 15 * MIN).toISOString() : undefined)
+  return { ...out, readyAt: new Date(readyAt).toISOString(), ...(servedAt ? { servedAt } : {}) }
+}
+
+export function mockServe(sourceId: string, stationId: string): Promise<{ ok: true }> {
+  return later(() => {
+    for (const tab of db().tabs.values()) {
+      for (const r of tab.rounds) {
+        if (`${tab.tabId}r${r.round}` !== sourceId) continue
+        const ticket = r.tickets.find((t) => t.stationId === stationId)
+        if (ticket) ticket.servedAt = new Date().toISOString()
+      }
+    }
+    db().version += 1
+    return { ok: true as const }
+  })
 }
 
 function fail(status: number, code: string, message: string, tab?: StoredTab): never {

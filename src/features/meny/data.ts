@@ -7,6 +7,7 @@
  * kategorierna, vars id är API:ts gamla värden (starters, mains ...).
  */
 
+import { ALLERGEN_LABEL } from '../catering/cateringApi'
 import type { Allergen } from '../catering/cateringApi'
 import type { ImageFocus } from './imageFocus'
 import type { ServingPeriod } from './serving'
@@ -98,6 +99,8 @@ export interface Dish {
   components?: DishComponent[]
   /** EU-allergener som rätten innehåller. */
   allergens?: Allergen[]
+  /** Restaurangen har svarat "inga av de 14". Varken det eller allergener = inte besvarat. */
+  allergensNone?: boolean
   /** Tillval gästen väljer vid beställning (Storlek, Extra ...). */
   options?: OptionGroup[]
   /** Senast sparad (API:ts updatedAt); skickas med vid ändring så att en äldre flik inte skriver över. */
@@ -109,3 +112,10 @@ export interface DishComponent {
   station?: string | null
 }
 
+
+/** "Fisk, mjölk, ägg", "Inga allergener", eller null när frågan inte är besvarad. */
+export function allergenText(dish: Pick<Dish, 'allergens' | 'allergensNone'>): string | null {
+  if (!dish.allergens?.length) return dish.allergensNone ? 'Inga allergener' : null
+  const text = dish.allergens.map((a) => ALLERGEN_LABEL[a].toLowerCase()).join(', ')
+  return text.charAt(0).toUpperCase() + text.slice(1)
+}

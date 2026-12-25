@@ -31,7 +31,14 @@ export interface TabItem {
   voidReason?: VoidReason | 'before_send' | 'closed'
 }
 
-export interface RoundTicket { stationId: string; stationName: string; status: TicketStatus }
+export interface RoundTicket {
+  stationId: string
+  stationName: string
+  status: TicketStatus
+  readyAt?: string
+  /** A ready ticket that no longer waits on the pass. */
+  servedAt?: string
+}
 
 export interface TabRound {
   round: number
@@ -41,6 +48,8 @@ export interface TabRound {
   courses: Course[]
   itemIds: string[]
   dispatched: boolean
+  /** The round's tickets on the server, for Serverad. */
+  sourceId?: string
   stations: { stationId: string; stationName: string; printers: number; fallback: boolean }[]
   tickets?: RoundTicket[]
   fromLabel?: string
@@ -116,6 +125,8 @@ export interface TabMenuItem {
   categoryId: string
   alcohol: boolean
   allergens: string[]
+  /** The restaurant answered: none of the 14. Missing and no allergens = not filled in. */
+  allergensNone?: boolean
   options: { name: string; required: boolean; maxChoices: number; choices: { name: string; price: number }[] }[]
   imageKey: string | null
   imageFocus?: { x: number; y: number } | null

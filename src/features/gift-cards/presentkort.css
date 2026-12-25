@@ -187,10 +187,6 @@
   display: inline;
   padding: 0;
 }
-/* Hela raden öppnar kortet. */
-.presentkort-row {
-  cursor: pointer;
-}
 .presentkort-balance {
   margin: 0 0 var(--bq-space-3);
   color: var(--bq-muted);
@@ -207,7 +203,6 @@
   background: none;
   font: 600 var(--bq-text-base) var(--bq-font-sans);
   color: var(--danger-ink);
-  cursor: pointer;
 }
 .presentkort-settings {
   margin-top: var(--bq-space-4);

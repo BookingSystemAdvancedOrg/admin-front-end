@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
-import { stepsFor } from './steps'
+import { shortGuide, stepsFor } from './steps'
 import type { GuideContext, GuideStep } from './steps'
 import { guideDoneOnAccount, markGuideDoneOnAccount, rememberLocally, seenLocally } from './guideApi'
 import './guide.css'
@@ -10,11 +10,9 @@ import { BackButton } from '../../shared/BackButton'
 /**
  * Introduktionsguide ("tutorial") för nya användare av admin-appen.
  *
- * Guiden går sida för sida (Översikt, Inställningar del för del, Meny,
- * Bokningar, Beställningar, Catering, Layout) och visar en bubbla i taget
- * vid knappen eller delen den förklarar (element med `data-tour="..."`);
- * resten av sidan tonas ner. "Nästa" visar nästa bubbla, "Hoppa över"
- * avslutar.
+ * Den korta guiden (högst fem steg, steps.ts shortGuide) visar en bubbla i
+ * taget vid knappen eller delen den förklarar (element med `data-tour="..."`);
+ * resten av sidan tonas ner. Övriga steg spelas del för del från Hjälp.
  *
  * Den startar av sig själv EN gång per användare - första gången hen
  * loggar in - och sparas på kontot, så den kommer inte tillbaka på en annan
@@ -23,7 +21,8 @@ import { BackButton } from '../../shared/BackButton'
  */
 
 interface GuideApi {
-  start: () => void
+  /** Utan grupp: den korta guiden. Med grupp (en rad på Hjälp): bara den delen. */
+  start: (group?: string) => void
   active: boolean
   /** Målet (data-tour) för steget guiden står på eller väntar på; null utan mål. */
   target: string | null
@@ -88,16 +87,20 @@ export function GuideProvider({
    */
   const stayPut = useRef(false)
 
-  const start = useCallback(() => {
+  /** En del från Hjälp ändrar inte om guiden är visad. */
+  const part = useRef(false)
+
+  const start = useCallback((group?: string) => {
+    part.current = typeof group === 'string'
     stayPut.current = false
     direction.current = 1
     setIndex(0)
     setShown(null)
-    setSteps(stepsFor(contextRef.current))
+    setSteps(part.current ? stepsFor(contextRef.current).filter((s) => s.group === group) : shortGuide(contextRef.current))
   }, [])
 
   const finish = useCallback(() => {
-    if (user) {
+    if (user && !part.current) {
       rememberLocally(user)
       void markGuideDoneOnAccount()
     }
@@ -171,6 +174,7 @@ export function GuideProvider({
           waiting={waiting}
           number={shown?.number ?? 1}
           total={steps.length}
+          intro={!part.current}
           onNext={() => {
             stayPut.current = false
             direction.current = 1
@@ -280,6 +284,7 @@ function GuideOverlay({
   waiting,
   number,
   total,
+  intro,
   onNext,
   onBack,
   onSkip,
@@ -288,6 +293,8 @@ function GuideOverlay({
   waiting: boolean
   number: number
   total: number
+  /** Den korta guiden: första knappen heter Visa mig. */
+  intro: boolean
   onNext: () => void
   onBack?: () => void
   onSkip: () => void
@@ -385,7 +392,7 @@ function GuideOverlay({
                 <BackButton onClick={onBack} />
               )}
               <button ref={nextRef} type="button" className="btn primary square" onClick={onNext}>
-                {number === 1 ? 'Visa mig' : last ? 'Klar' : 'Nästa'}
+                {last ? 'Klar' : intro && number === 1 ? 'Visa mig' : 'Nästa'}
               </button>
             </span>
           </div>

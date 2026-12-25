@@ -1,6 +1,7 @@
 import { RowActions } from '../../shared/RowActions'
 import { Num } from '../../shared/motion/Num'
 import { Slot } from '../../shared/slots'
+import { allergenText } from './data'
 import type { Dish } from './data'
 import { dishStatus, dishStatusLabel, effectiveActive } from './schedule'
 import type { DishStatus } from './schedule'
@@ -36,15 +37,12 @@ export function DishRow({
   onPause,
   onDelete,
   onPreview,
-  categoryLabel,
-  categoryTone = -1,
   categoryServing,
+  added = false,
 }: {
   dish: Dish
-  /** Kategorins namn (platsens egna kategorier). */
-  categoryLabel: string
-  /** Kategorins plats i listan, för färgen; -1 = neutral. */
-  categoryTone?: number
+  /** Nyss tillagd: raden lyser en kort stund. */
+  added?: boolean
   /** Kategorins serveringstider: gäller när rätten saknar egna. */
   categoryServing?: ServingPeriod[] | null
   index: number
@@ -64,9 +62,11 @@ export function DishRow({
   const timed = { ...dish, serving }
   const status = dishStatus(timed, now, timeZone)
   const hours = servingLabel(serving)
+  const allergens = allergenText(dish)
   return (
     <tr
-      className={canEdit ? 'dish-row' : undefined}
+      className={[canEdit && 'dish-row', added && 'is-new'].filter(Boolean).join(' ') || undefined}
+      data-dish={dish.id}
       tabIndex={canEdit ? 0 : undefined}
       aria-label={canEdit ? `${dish.name}, öppna för att redigera` : undefined}
       data-help={index === 0 ? 'meny:rad' : undefined}
@@ -87,14 +87,12 @@ export function DishRow({
         {dish.name}
         {dish.description && <div className="cell-muted">{dish.description}</div>}
         {hours && <div className="dish-hours">{hours}</div>}
-      </td>
-      <td>
-        <span className={`status-badge${categoryTone >= 0 ? ` cat-tone-${categoryTone % 4}` : ''}`}>{categoryLabel}</span>
+        <div className={allergens ? 'dish-allergy' : 'dish-allergy is-missing'}>{allergens ?? 'Allergener saknas'}</div>
       </td>
       <td className="cell-price">
         <Num>{`${dish.price} kr`}</Num>
       </td>
-      <td>
+      <td className="dish-cell-status">
         <span className="dish-status">
           <button
             type="button"
@@ -121,24 +119,25 @@ export function DishRow({
         </span>
       </td>
       <td className="right">
-        <RowActions label="Åtgärder för rätten" tour={index === 0 ? 'menu-row-actions' : undefined}>
+        <RowActions label="Åtgärder för rätten" menu="always" tour={index === 0 ? 'menu-row-actions' : undefined}>
           <button
             type="button"
-            className="link-action"
+            className="row-action"
             disabled={!canEdit || busy}
             onClick={() => onOpen(dish)}
           >
             Redigera
           </button>
+          {locationId && <Slot id="meny.dish.share" props={{ locationId, menuItemId: dish.id }} />}
+          <span className="meny-menu-line" role="separator" />
           <button
             type="button"
-            className="link-action danger"
+            className="row-action danger"
             disabled={!canEdit || busy}
             onClick={() => onDelete(dish)}
           >
             Radera
           </button>
-          {locationId && <Slot id="meny.dish.share" props={{ locationId, menuItemId: dish.id }} />}
         </RowActions>
       </td>
     </tr>

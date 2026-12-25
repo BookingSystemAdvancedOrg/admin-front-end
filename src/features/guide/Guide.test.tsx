@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { GuideProvider, useGuide } from './Guide'
-import { stepsFor } from './steps'
+import { shortGuide, stepsFor } from './steps'
 
 const account = vi.hoisted(() => ({
   done: false as boolean | null,
@@ -35,7 +35,9 @@ function Nav() {
       {['oversikt', 'bokningar', 'bestallningar', 'meny', 'catering', 'layout', 'installningar', 'hjalp'].map((n) => (
         <a key={n} data-tour={`nav-${n}`}>{n}</a>
       ))}
-      <button type="button" onClick={start}>Starta guiden</button>
+      <a data-tour="getting-started-nav" />
+      <button type="button" onClick={() => start()}>Starta guiden</button>
+      <button type="button" onClick={() => start('meny')}>Visa Meny</button>
     </nav>
   )
 }
@@ -52,7 +54,6 @@ function Pages({ emptyMenu = false }: { emptyMenu?: boolean }) {
             {['profil', 'betalningar', 'notiser', 'avbokning', 'bestallning', 'skrivare', 'dagar', 'bord'].map((t) => (
               <button key={t} type="button" data-tour={`settings-tab-${t}`}>{t}</button>
             ))}
-            <button type="button" data-tour="settings-save">Spara ändringar</button>
           </div>
         }
       />
@@ -122,85 +123,77 @@ async function next(user: ReturnType<typeof userEvent.setup>, name = 'Nästa') {
 }
 
 describe('Guide', () => {
-  it('starts for a new owner and walks page by page: Kom igång, settings branch by branch, then the menu CRUD', async () => {
+  it('starts for a new owner with at most five steps and saves that it was shown', async () => {
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
     await renderGuide()
-    const total = stepsFor({ isOwner: true, features: ALL }).length
 
     expect(screen.getByRole('dialog', { name: 'Välkommen till Booqy Admin' })).toBeInTheDocument()
-    expect(screen.getByText(`1 av ${total}`)).toBeInTheDocument()
+    expect(screen.getByText('Fem saker att känna till.')).toBeInTheDocument()
+    expect(screen.getByText('1 av 5')).toBeInTheDocument()
     // Startad av sig själv: stannar på sidan man öppnade (direktlänk).
     expect(screen.getByTestId('where')).toHaveTextContent('/bokningar')
 
     await next(user, 'Visa mig')
-    expect(screen.getByRole('dialog', { name: 'Översikt' })).toBeInTheDocument()
-    expect(screen.getByTestId('where')).toHaveTextContent(/^\/$/)
-    await next(user)
-    expect(screen.getByRole('dialog', { name: 'Kom igång' })).toBeInTheDocument()
-
-    await next(user)
-    expect(screen.getByRole('dialog', { name: 'Inställningar' })).toBeInTheDocument()
-    expect(screen.getByTestId('where')).toHaveTextContent(/^\/installningar$/)
-    await next(user)
-    expect(screen.getByRole('dialog', { name: 'Profil och kontakt' })).toBeInTheDocument()
-    expect(screen.getByTestId('where')).toHaveTextContent('/installningar#profil')
-    await next(user)
-    expect(screen.getByRole('dialog', { name: 'Spara' })).toBeInTheDocument()
-    await next(user)
-    expect(screen.getByRole('dialog', { name: 'Öppettider och avvikande dagar' })).toBeInTheDocument()
-    expect(screen.getByTestId('where')).toHaveTextContent('/installningar#dagar')
-    await next(user)
-    expect(screen.getByRole('dialog', { name: 'Personal' })).toBeInTheDocument()
-    expect(screen.getByTestId('where')).toHaveTextContent('/personal')
-
-    for (const title of ['Betalningar', 'Notiser', 'Avbokning och kortgaranti', 'Beställning online', 'Kvittoskrivare', 'Bokning']) {
-      await next(user)
+    for (const title of ['Översikt', 'Bokningar', 'Beställningar']) {
       expect(screen.getByRole('dialog', { name: title })).toBeInTheDocument()
+      await next(user)
     }
-
-    await next(user)
-    expect(screen.getByRole('dialog', { name: 'Meny' })).toBeInTheDocument()
-    expect(screen.getByTestId('where')).toHaveTextContent('/meny')
-    await next(user)
-    expect(screen.getByRole('dialog', { name: 'Lägg till en rätt' })).toBeInTheDocument()
-    await next(user)
-    expect(screen.getByRole('dialog', { name: 'Dölj en rätt tillfälligt' })).toBeInTheDocument()
-    await next(user)
-    expect(screen.getByRole('dialog', { name: 'Ändra eller ta bort' })).toBeInTheDocument()
-
-    await user.click(screen.getByRole('button', { name: 'Tillbaka' }))
-    await settle()
-    expect(screen.getByRole('dialog', { name: 'Dölj en rätt tillfälligt' })).toBeInTheDocument()
+    expect(screen.getByRole('dialog', { name: 'Kom igång' })).toBeInTheDocument()
+    await next(user, 'Klar')
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(account.marked).toBe(1)
   })
 
-  it('shows staff no Kom igång and no settings tabs - and no ordering/catering steps without those features', async () => {
+  it('ends at Hjälp for staff, and leaves out what the plan or role lacks', async () => {
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
     await renderGuide({ owner: false, features: {} })
-    const staffSteps = stepsFor({ isOwner: false, features: {} })
-    expect(staffSteps.some((s) => s.ownerOnly || s.feature)).toBe(false)
-    expect(screen.getByText(`1 av ${staffSteps.length}`)).toBeInTheDocument()
-
+    expect(screen.getByText('Tre saker att känna till.')).toBeInTheDocument()
     await next(user, 'Visa mig')
     expect(screen.getByRole('dialog', { name: 'Översikt' })).toBeInTheDocument()
     await next(user)
-    expect(screen.getByRole('dialog', { name: 'Inställningar' })).toBeInTheDocument()
-    await next(user)
+    expect(screen.getByRole('dialog', { name: 'Hjälp' })).toBeInTheDocument()
+    expect(shortGuide({ isOwner: false, features: ALL, allows: (p) => p !== '/bokningar' }).map((s) => s.id))
+      .toEqual(['welcome', 'oversikt', 'bestallningar', 'hjalp'])
+  })
+
+  it('plays one part from Hjälp without changing the done flag', async () => {
+    account.done = true
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+    await renderGuide()
+    await user.click(screen.getByRole('button', { name: 'Visa Meny' }))
+    await settle()
     expect(screen.getByRole('dialog', { name: 'Meny' })).toBeInTheDocument()
+    expect(screen.getByText('1 av 4')).toBeInTheDocument()
+    for (const title of ['Lägg till en rätt', 'Dölj en rätt tillfälligt', 'Ändra eller ta bort']) {
+      await next(user)
+      expect(screen.getByRole('dialog', { name: title })).toBeInTheDocument()
+    }
+    await user.click(screen.getByRole('button', { name: 'Tillbaka' }))
+    await settle()
+    expect(screen.getByRole('dialog', { name: 'Dölj en rätt tillfälligt' })).toBeInTheDocument()
+    await next(user)
+    await next(user, 'Klar')
+    expect(account.marked).toBe(0)
   })
 
   it('moves past steps whose button is not on the page (e.g. an empty menu)', async () => {
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
-    await renderGuide({ owner: false, features: { reservations: true }, emptyMenu: true })
-    await next(user, 'Visa mig')
-    await next(user)
-    await next(user)
-    expect(screen.getByRole('dialog', { name: 'Meny' })).toBeInTheDocument()
+    await renderGuide({ owner: false, features: {}, emptyMenu: true, autoStart: false })
+    await user.click(screen.getByRole('button', { name: 'Visa Meny' }))
+    await settle()
     await next(user)
     expect(screen.getByRole('dialog', { name: 'Lägg till en rätt' })).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Nästa' }))
-    // Två steg utan mål i rad, sedan ett sidbyte - ett tidshopp per steg.
     for (let i = 0; i < 4; i++) await settle(500)
-    expect(screen.getByRole('dialog', { name: 'Bokningar' })).toBeInTheDocument()
+    // Båda stegen hoppades över: inget mer i delen, guiden stänger.
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('gives every step outside the short guide a part that Hjälp can play', () => {
+    const all = stepsFor({ isOwner: true, features: { ...ALL, marketing: true, events: true, giftCards: true, guestCrm: true, phoneAgent: true, personalliggare: true }, locations: 2 })
+    expect(all.filter((s) => !s.group).map((s) => s.id)).toEqual(['welcome', 'hjalp'])
+    const parts = new Set(all.filter((s) => s.section).map((s) => s.group))
+    for (const s of all) if (s.group) expect(parts).toContain(s.group)
   })
 
   it('is saved on the account when skipped, and only Hjälp brings it back', async () => {

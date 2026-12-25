@@ -80,12 +80,12 @@ function sheetPageLabels(): string[] {
   const s = sheet() ?? openSheet()
   return within(within(s).getByRole('navigation', { name: 'Fler sidor' }))
     .getAllByRole('link')
-    .map((a) => a.textContent ?? '')
+    .map((a) => a.getAttribute('aria-label') ?? a.textContent ?? '')
 }
 function sidebarLabels(): string[] {
   const main = screen.getByRole('navigation', { name: 'Huvudmeny' })
   const foot = screen.getByRole('navigation', { name: 'Inställningar och hjälp' })
-  return [...within(main).getAllByRole('link'), ...within(foot).getAllByRole('link')].map((a) => a.textContent ?? '')
+  return [...within(main).getAllByRole('link'), ...within(foot).getAllByRole('link')].map((a) => a.getAttribute('aria-label') ?? a.textContent ?? '')
 }
 
 beforeEach(() => {
@@ -297,16 +297,21 @@ describe('BottomNav on phones', () => {
   it('opens the sheet for a guide step that points into it', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
     try {
-      setTenant({}, { locations: TWO })
+      // Personalens korta guide slutar vid Hjälp, som ligger i arket.
+      setTenant({}, { role: 'staff_user' })
       renderAt()
       fireEvent.click(within(openSheet()).getByRole('button', { name: 'Starta guiden' }))
-      await act(async () => {
-        vi.advanceTimersByTime(300)
-      })
-      // välkomststeget först, sedan platsväljaren som ligger i arket
-      fireEvent.click(screen.getByRole('button', { name: /Visa mig|Nästa/ }))
+      // Stega tills guiden kommer till det som ligger i arket.
+      for (let i = 0; i < 6; i++) {
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(700)
+        })
+        if (sheet()) break
+        const next = screen.queryByRole('button', { name: /^(Visa mig|Nästa)$/ })
+        if (next) fireEvent.click(next)
+      }
       await waitFor(() => expect(sheet()).not.toBeNull())
-      expect(sheet()!.querySelector('[data-tour="location-picker"]')).not.toBeNull()
+      expect(sheet()!.querySelector('[data-tour="nav-hjalp"]')).not.toBeNull()
       // arket öppnat av guiden fångar inte fokus
       expect(sheet()).not.toHaveAttribute('aria-modal')
     } finally {

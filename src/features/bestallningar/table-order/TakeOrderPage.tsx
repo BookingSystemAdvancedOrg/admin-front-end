@@ -23,6 +23,8 @@ import type { Floor } from '../../layout-editor/data'
 import { getReservation } from '../../bokningar/bookingsApi'
 import type { Reservation } from '../../bokningar/bookingsApi'
 import { flyToPrinter } from '../../printers/fly'
+import { PrinterFault } from '../PrinterFault'
+import '../bestallningar.css'
 import {
   addLine,
   cartCount,
@@ -33,11 +35,12 @@ import {
   needsOptions,
   reconcile,
   replaceLine,
+  sendPreview,
   setQuantity,
   toNewItems,
 } from './cart'
 import type { CartLine, LineExtra } from './cart'
-import { COURSE_LABEL, defaultHold } from './courses'
+import { COURSE_LABEL, COURSE_ORDER, defaultHold } from './courses'
 import { clearDraft, loadDraft, loadPickerView, saveDraft, saveDraftJob, savePickerView } from './draft'
 import type { Draft, DraftJob, PickerView } from './draft'
 import { elapsed } from './FloorMap'
@@ -169,7 +172,7 @@ export default function TakeOrderPage() {
   const [namedTry, setNamedTry] = useState(0)
   const [tableSheet, setTableSheet] = useState(false)
   const [optionFor, setOptionFor] = useState<TabMenuItem | null>(null)
-  const [editing, setEditing] = useState<{ item: TabMenuItem; line: CartLine | null } | null>(null)
+  const [editing, setEditing] = useState<{ item: TabMenuItem; line: CartLine | null; note?: boolean } | null>(null)
   const [sheetOpen, setSheetOpen] = useState(false)
 
   // The order sheet is a modal: focus moves into it on open (the bar that
@@ -555,6 +558,12 @@ export default function TakeOrderPage() {
     if (last) edit((prev) => setQuantity(prev, last.key, last.quantity - 1))
   }
 
+  /** The allergy and note buttons: the line as it is, never a new one. */
+  function editNote(line: CartLine | undefined) {
+    const item = line && menu?.items.find((i) => i.menuItemId === line.menuItemId)
+    if (line && item) setEditing({ item, line, note: true })
+  }
+
   function restoreDraft() {
     if (!draft) return
     const own = draft.tabId ? tabs.find((t) => t.tabId === draft.tabId) ?? null : null
@@ -800,6 +809,13 @@ export default function TakeOrderPage() {
   )
 
   const sendLabel = retry ? 'Försök igen' : 'Skicka'
+  // Dishes already on the open tab: on a phone the bar stays for them, without Skicka.
+  const sentCount = tab?.items.reduce((n, i) => n + (i.state === 'void' ? 0 : i.quantity), 0) ?? 0
+  const waiting = sendPreview(lines, hold, menu).waiting
+  const courseText = waiting.length
+    ? `Väntar: ${waiting.map((w) => `${COURSE_LABEL[w.course]} ${w.quantity}`).join(' · ')}`
+    : COURSE_ORDER.map((c) => ({ c, n: cartCount(lines.filter((l) => l.course === c)) }))
+      .filter((x) => x.n > 0).map((x) => `${COURSE_LABEL[x.c]} ${x.n}`).join(' · ')
   const who = table ? partyText({ name: shownGuest ?? '', tableLabel: tab?.tableLabel ?? table.label }) : ''
   const sendBtn = (
     <button
@@ -896,6 +912,7 @@ export default function TakeOrderPage() {
         const item = line && menu?.items.find((i) => i.menuItemId === line.menuItemId)
         if (line && item) setEditing({ item, line })
       }}
+      onNote={(key) => editNote(lines.find((l) => l.key === key))}
       tab={tab}
       footer={footer}
     />
@@ -1002,14 +1019,25 @@ export default function TakeOrderPage() {
     body = (
       <>
         {table && current && (
-          <div className="to-banner" role="region" aria-label="Du beställer för">
+          <div className={`to-banner${layout === 'phone' ? ' to-banner--phone' : ''}`} role="region" aria-label="Du beställer för">
             <button type="button" className="to-banner-who" onClick={() => setTableSheet(true)}
               aria-label={`${who}, ändra gäster eller namn`}>
-              {shownGuest && <span className="to-banner-name">{shownGuest}</span>}
-              <span className="to-banner-meta">
-                <span className="to-banner-table">{tableTitle(tab?.tableLabel ?? table.label)}</span>
-                {shownCovers ? <span>{shownCovers} pers</span> : null}
-              </span>
+              {layout === 'phone' ? (
+                // one row: "Bord 4 · Anna Berg · 4 pers"
+                <>
+                  <span className="to-banner-table">{tableTitle(tab?.tableLabel ?? table.label)}</span>
+                  {shownGuest && <span className="to-banner-name">{shownGuest}</span>}
+                  {shownCovers ? <span className="to-banner-meta">{shownCovers} pers</span> : null}
+                </>
+              ) : (
+                <>
+                  {shownGuest && <span className="to-banner-name">{shownGuest}</span>}
+                  <span className="to-banner-meta">
+                    <span className="to-banner-table">{tableTitle(tab?.tableLabel ?? table.label)}</span>
+                    {shownCovers ? <span>{shownCovers} pers</span> : null}
+                  </span>
+                </>
+              )}
             </button>
             <button type="button" className="btn outline square to-banner-change" onClick={() => setChangingTable(true)}>Byt bord</button>
           </div>
@@ -1024,7 +1052,9 @@ export default function TakeOrderPage() {
           )}
           {menu ? (
             <MenuGrid menu={menu} lines={lines} onAdd={onTileAdd} onRemoveOne={onTileRemove}
-              onEdit={(item) => setEditing({ item, line: null })} />
+              onEdit={(item) => setEditing({ item, line: null })}
+              onNote={layout === 'phone' ? (item) => editNote([...lines].reverse().find((l) => l.menuItemId === item.menuItemId)) : undefined}
+              onOrder={() => setSheetOpen(true)} />
           ) : menuError ? (
             <ErrorNote text={booqyFaultText('Menyn kunde inte visas.')} onRetry={() => locationId && getTabMenu(locationId).then(setMenu, () => setMenuError(true))} />
           ) : (
@@ -1047,9 +1077,10 @@ export default function TakeOrderPage() {
               </div>,
               document.body,
             )}
-            {!sheetOpen && !(done && lines.length === 0) && (
+            {!sheetOpen && !(done && lines.length === 0) && !(layout === 'phone' && lines.length === 0 && !sentCount) && (
               <SendBar count={cartCount(lines)} total={cartTotal(lines)} open={sheetOpen} onToggle={() => setSheetOpen((o) => !o)}
-                send={layout === 'sheet' ? sendBtn : null} label={who} style={frameStyle} />
+                send={layout === 'phone' && lines.length === 0 ? null : sendBtn} label={who} style={frameStyle} phone={layout === 'phone'}
+                courses={lines.length ? courseText : sentCount === 1 ? '1 rätt' : `${sentCount} rätter`} />
             )}
           </>
         ) : (
@@ -1075,17 +1106,18 @@ export default function TakeOrderPage() {
   return (
     <>
       <AdminTopbar title={title} actions={<BackButton to={boardPath(null)}>Bord</BackButton>} />
-      <div className={`admin-main to-root to-root--${layout}`} ref={rootRef} style={frameStyle}>
+      <main className={`admin-main to-root to-root--${layout}`} ref={rootRef} style={frameStyle} data-dock-hide={layout === 'phone' ? '' : undefined}>
+        <PrinterFault locationId={locationId} />
         {body}
         {sheetMode && step === 'menu' && !sheetOpen && ((done && lines.length === 0) || error || notice) && createPortal(
-          <div className="to-float" style={frameStyle}>
+          <div className={`to-float${layout === 'phone' ? ' to-float--phone' : ''}`} style={frameStyle}>
             {notice && <p className="to-notice" role="status">{notice}</p>}
             {error && <ErrorNote text={error} onRetry={retry ? () => void send() : undefined} />}
             {done && lines.length === 0 && doneBox}
           </div>,
           document.body,
         )}
-      </div>
+      </main>
       {optionFor && (
         <OptionSheet item={optionFor} onClose={() => setOptionFor(null)} onAdd={(options) => {
           add(optionFor, { options })
@@ -1093,7 +1125,7 @@ export default function TakeOrderPage() {
         }} />
       )}
       {editing && (
-        <ItemEditor item={editing.item} line={editing.line} onClose={() => setEditing(null)} onSave={(extra) => {
+        <ItemEditor item={editing.item} line={editing.line} focusNote={editing.note} onClose={() => setEditing(null)} onSave={(extra) => {
           const { item, line } = editing
           setEditing(null)
           if (line) edit((prev) => replaceLine(prev, line.key, makeLine(item, extra)))

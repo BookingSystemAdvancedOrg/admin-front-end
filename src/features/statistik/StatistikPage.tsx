@@ -182,11 +182,11 @@ export default function StatistikPage() {
     return (
       <>
         <AdminTopbar title="Statistik" />
-        <div className="admin-main">
+        <main className="admin-main">
           <section className="admin-card table-card tenant-notice">
             <h2 className="card-title">Bara för ägaren</h2>
           </section>
-        </div>
+        </main>
       </>
     )
   }
@@ -195,14 +195,14 @@ export default function StatistikPage() {
     return (
       <>
         <AdminTopbar title="Statistik" />
-        <div className="admin-main">
+        <main className="admin-main">
           <section className="admin-card table-card tenant-notice">
             <h2 className="card-title">Ingen plats än</h2>
             <Link className="card-link" to="/installningar">
               Till inställningar →
             </Link>
           </section>
-        </div>
+        </main>
       </>
     )
   }
@@ -348,7 +348,7 @@ export default function StatistikPage() {
   return (
     <>
       <AdminTopbar title="Statistik" />
-      <div className="admin-main sk-page">
+      <main className="admin-main sk-page">
         {showSample && (
           <div className="sample-notice" role="status">
             <span className="sample-stamp">Exempel</span>
@@ -1081,7 +1081,7 @@ export default function StatistikPage() {
 
           </>
         )}
-      </div>
+      </main>
     </>
   )
 }

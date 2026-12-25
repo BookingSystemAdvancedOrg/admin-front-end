@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { activeFilterCount, filtersFrom, filtersToParams, presetRange, signals, toCsv } from './insights'
+import { activeFilterCount, dishesCsv, filtersFrom, filtersToParams, presetRange, signals, toCsv } from './insights'
+import { isBranch } from '../installningar/settingsTree'
 import type { Filters, InsightsSummary } from './insights'
 import { sampleInsights, sampleSummary } from './insightsSample'
 
@@ -12,7 +13,9 @@ function filters(extra: Partial<Filters> = {}): Filters {
 describe('periods', () => {
   it('presets end today and start where they should', () => {
     expect(presetRange('today', TODAY)).toEqual({ from: TODAY, to: TODAY })
+    expect(presetRange('yesterday', TODAY)).toEqual({ from: '2026-10-21', to: '2026-10-21' })
     expect(presetRange('week', TODAY)).toEqual({ from: '2026-10-19', to: TODAY })
+    expect(presetRange('lastWeek', TODAY)).toEqual({ from: '2026-10-12', to: '2026-10-18' })
     expect(presetRange('month', TODAY)).toEqual({ from: '2026-10-01', to: TODAY })
     expect(presetRange('lastMonth', TODAY)).toEqual({ from: '2026-09-01', to: '2026-09-30' })
     expect(presetRange('quarter', TODAY)).toEqual({ from: '2026-10-01', to: TODAY })
@@ -41,7 +44,7 @@ describe('filters in the address', () => {
     const p = filtersToParams(f, 'loc-1')
     expect(p.toString()).toBe('period=custom&from=2026-10-01&to=2026-10-10&service=lunch&compare=year')
     expect(filtersFrom(p, TODAY, 'loc-1')).toEqual(f)
-    expect(activeFilterCount(f, 'loc-1')).toBe(2)
+    expect(activeFilterCount(f)).toBe(2)
   })
 })
 
@@ -52,7 +55,7 @@ function summary(extra: Partial<InsightsSummary> = {}): InsightsSummary {
 describe('Att göra', () => {
   it('names a high no-show rate first and links to the guarantee settings', () => {
     const out = signals(summary({ bookings: 200, noShowPct: 12, noShows: 24, heat: [] }), null)
-    expect(out[0]).toMatchObject({ id: 'noshow', to: '/installningar' })
+    expect(out[0]).toMatchObject({ id: 'noshow', to: '/installningar#avbokning' })
     expect(out[0].title).toContain('12')
     expect(out.length).toBeLessThanOrEqual(3)
   })
@@ -80,7 +83,38 @@ describe('Att göra', () => {
   })
 })
 
+describe('Att göra-länkarna', () => {
+  it('open a part of Inställningar that exists', () => {
+    const heat = [0, 1, 2].flatMap((weekday) => [11, 12, 18, 19].map((hour) => ({ weekday, hour, occupancy: hour < 15 ? 95 : 60 })))
+    const all = [
+      summary({ bookings: 200, noShowPct: 12, lateCancelPct: 30, heat: [] }),
+      summary({ bookings: 200, noShowPct: 1, lateCancelPct: 1, orders: 50, latePct: 60, prepMinutes: 30, heat }),
+    ].flatMap((s) => signals(s, null))
+    const hashes = all.filter((s) => s.to.includes('#')).map((s) => s.to.split('#')[1])
+    expect(new Set(hashes)).toEqual(new Set(['avbokning', 'bord', 'bestallning']))
+    expect(hashes.every(isBranch)).toBe(true)
+  })
+})
+
+describe('the period before', () => {
+  it('matches weekday against weekday, as the server does', () => {
+    const compare = (from: string, to: string, mode: Filters['compare'] = 'previous') =>
+      sampleInsights(filters({ preset: 'custom', from, to, compare: mode }), TODAY, true).compare
+    expect(compare('2026-10-19', '2026-10-21')).toMatchObject({ from: '2026-10-12', to: '2026-10-14' })
+    expect(compare('2026-09-23', '2026-10-22')).toMatchObject({ from: '2026-08-19', to: '2026-09-17' })
+    expect(compare('2026-10-19', '2026-10-21', 'year')).toMatchObject({ from: '2025-10-20', to: '2025-10-22' })
+  })
+})
+
 describe('CSV', () => {
+  it('lists every dish, with amounts only when the answer has them', () => {
+    const owner = sampleInsights(filters(), TODAY, true)
+    const lines = dishesCsv(owner).replace('\ufeff', '').trim().split('\r\n')
+    expect(lines[0]).toBe('Rätt;Antal;Omsättning kr')
+    expect(lines).toHaveLength(owner.current.dishes.length + 1)
+    expect(dishesCsv(sampleInsights(filters(), TODAY, false))).not.toContain('kr')
+  })
+
   it('writes one row per day with Swedish separators, amounts only for the owner', () => {
     const owner = toCsv(sampleInsights(filters({ preset: 'custom', from: '2026-10-19', to: '2026-10-20' }), TODAY, true))
     const lines = owner.replace('﻿', '').trim().split('\r\n')

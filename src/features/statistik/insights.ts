@@ -127,21 +127,26 @@ export interface InsightsResponse {
 
 /* --- Filtren ------------------------------------------------------------------ */
 
-export type PresetId = 'today' | 'week' | 'd30' | 'month' | 'lastMonth' | 'quarter' | 'year' | 'custom'
+export type PresetId = 'today' | 'yesterday' | 'week' | 'lastWeek' | 'd30' | 'month' | 'lastMonth' | 'quarter' | 'year' | 'custom'
 export type Service = 'all' | 'lunch' | 'dinner'
 export type Channel = 'all' | 'online' | 'phone' | 'onsite'
 export type CompareMode = 'previous' | 'year' | 'none'
 
+/** De sex första står framme i periodraden; resten ligger under Mer. */
 export const PRESETS: { id: PresetId; label: string }[] = [
-  { id: 'today', label: 'Idag' },
+  { id: 'yesterday', label: 'Igår' },
   { id: 'week', label: 'Denna vecka' },
+  { id: 'lastWeek', label: 'Förra veckan' },
   { id: 'd30', label: '30 dagar' },
   { id: 'month', label: 'Denna månad' },
   { id: 'lastMonth', label: 'Förra månaden' },
+  { id: 'today', label: 'Idag' },
   { id: 'quarter', label: 'Kvartal' },
   { id: 'year', label: 'År' },
   { id: 'custom', label: 'Anpassat' },
 ]
+export const MAIN_PRESETS = PRESETS.slice(0, 6)
+export const MORE_PRESETS = PRESETS.slice(6)
 
 export const SERVICES: { id: Service; label: string }[] = [
   { id: 'all', label: 'Hela dagen' },
@@ -157,7 +162,7 @@ export const CHANNELS: { id: Channel; label: string }[] = [
 ]
 
 export const COMPARES: { id: CompareMode; label: string }[] = [
-  { id: 'previous', label: 'Föregående period' },
+  { id: 'previous', label: 'Samma veckodagar innan' },
   { id: 'year', label: 'Samma period förra året' },
   { id: 'none', label: 'Ingen jämförelse' },
 ]
@@ -183,6 +188,12 @@ export function presetRange(preset: Exclude<PresetId, 'custom'>, today: string):
   switch (preset) {
     case 'today':
       return { from: today, to: today }
+    case 'yesterday':
+      return { from: addDays(today, -1), to: addDays(today, -1) }
+    case 'lastWeek': {
+      const monday = addDays(today, -((t.getDay() + 6) % 7))
+      return { from: addDays(monday, -7), to: addDays(monday, -1) }
+    }
     case 'week':
       return { from: addDays(today, -((t.getDay() + 6) % 7)), to: today }
     case 'd30':
@@ -245,14 +256,13 @@ export function filtersToParams(f: Filters, defaultLocation: string): URLSearchP
   return p
 }
 
-/** Hur många filter som avviker från standard (mobilens "Filter (2)"). */
-export function activeFilterCount(f: Filters, defaultLocation: string): number {
-  return [f.locationId !== defaultLocation, f.service !== 'all', f.channel !== 'all', f.compare !== 'previous'].filter(Boolean)
-    .length
+/** Hur många filter under "Filter" som avviker från standard; platsen har ett eget fält. */
+export function activeFilterCount(f: Filters): number {
+  return [f.service !== 'all', f.channel !== 'all', f.compare !== 'previous'].filter(Boolean).length
 }
 
 export function compareLabel(mode: CompareMode): string {
-  return mode === 'year' ? 'samma period förra året' : mode === 'none' ? '' : 'förra perioden'
+  return mode === 'year' ? 'samma period förra året' : mode === 'none' ? '' : 'samma veckodagar innan'
 }
 
 /* --- Text --------------------------------------------------------------------- */
@@ -340,7 +350,7 @@ export function signals(
       weight: 50 + s.noShowPct,
       title: `${fmtPct(s.noShowPct)} av gästerna kom inte`,
       text: 'Kräv kortgaranti för större sällskap och skicka en påminnelse dagen före.',
-      to: '/installningar',
+      to: '/installningar#avbokning',
       linkLabel: 'Ställ in kortgaranti',
     })
   }
@@ -350,7 +360,7 @@ export function signals(
       weight: 40 + s.lateCancelPct,
       title: `${fmtPct(s.lateCancelPct)} avbokas sent`,
       text: 'Flytta gränsen för fri avbokning eller ta en avgift för sena avbokningar.',
-      to: '/installningar',
+      to: '/installningar#avbokning',
       linkLabel: 'Till avbokningsreglerna',
     })
   }
@@ -375,7 +385,7 @@ export function signals(
         weight: 35 + (high.occupancy - 85),
         title: `Fullt på ${name(high)}`,
         text: `${fmtPct(high.occupancy)} av bordstiden är bokad. Korta bordstiden eller flytta gäster till kvällens första sittning.`,
-        to: '/installningar',
+        to: '/installningar#bord',
         linkLabel: 'Ändra bordstid',
       })
     }
@@ -426,7 +436,7 @@ export function signals(
       weight: 32 + s.latePct / 4,
       title: `${fmtPct(s.latePct)} av beställningarna blev klara sent`,
       text: `Det tar ${fmtDecimal(s.prepMinutes)} minuter i snitt. Lägg till några minuter i tidsestimatet vid rusning.`,
-      to: '/installningar',
+      to: '/installningar#bestallning',
       linkLabel: 'Ändra tillagningstid',
     })
   }
@@ -478,16 +488,29 @@ export function toCsv(r: InsightsResponse): string {
     cells.push(csvNumber(d.visits))
     return cells
   })
-  const escape = (c: string) => (/[;"\n]/.test(c) ? `"${c.replace(/"/g, '""')}"` : c)
-  return '﻿' + [head, ...rows].map((row) => row.map(escape).join(';')).join('\r\n') + '\r\n'
+  return csvText([head, ...rows])
 }
 
-export function csvFileName(r: InsightsResponse, locationName: string | null): string {
+function csvText(rows: string[][]): string {
+  // En rätt kan heta vad som helst: börjar fältet som en formel får det en apostrof framför.
+  const safe = (c: string) => (/^[=+@\t\r]/.test(c) ? `'${c}` : c)
+  const escape = (c: string) => (/[;"\n]/.test(c) ? `"${c.replace(/"/g, '""')}"` : c)
+  return '\ufeff' + rows.map((row) => row.map((c) => escape(safe(c))).join(';')).join('\r\n') + '\r\n'
+}
+
+/** Alla sålda rätter i perioden; omsättningen bara när svaret har belopp. */
+export function dishesCsv(r: InsightsResponse): string {
+  const head = ['Rätt', 'Antal']
+  if (r.money) head.push('Omsättning kr')
+  return csvText([head, ...r.current.dishes.map((d) => [d.name, csvNumber(d.quantity), ...(r.money ? [csvNumber((d.revenue ?? 0) / 100, 2)] : [])])])
+}
+
+export function csvFileName(r: InsightsResponse, locationName: string | null, kind = 'statistik'): string {
   const slug = (locationName || 'alla-platser')
     .toLowerCase()
     .normalize('NFD')
     .replace(/[̀-ͯ]/g, '')
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-|-$/g, '')
-  return `statistik-${slug || 'plats'}-${r.range.from}-${r.range.to}.csv`
+  return `${kind}-${slug || 'plats'}-${r.range.from}-${r.range.to}.csv`
 }

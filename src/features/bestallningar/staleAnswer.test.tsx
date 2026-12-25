@@ -85,8 +85,8 @@ describe('ett svar som hämtades före en ändring', () => {
   it('flyttar inte tillbaka bongen på köksskärmen', async () => {
     const user = userEvent.setup()
     const ticket: StationTicket = {
-      sourceId: 'o1', orderId: 'o1', stationId: 'kok', stationName: 'Kök', status: 'sent', number: 12, mode: 'pickup',
-      entries: [{ name: 'Soppa', quantity: 1 }],
+      sourceId: 'o1', orderId: 'o1', stationId: 'kok', stationName: 'Kök', status: 'sent', number: 12, mode: 'pickup', allergy: false,
+      entries: [{ name: 'Soppa', quantity: 1, course: 'mains' }],
     }
     listTickets.mockResolvedValue([ticket])
     setTicketStatus.mockResolvedValue({ ...ticket, status: 'preparing' })

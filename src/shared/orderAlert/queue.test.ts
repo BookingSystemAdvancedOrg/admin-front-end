@@ -190,3 +190,20 @@ describe('order alert queue', () => {
     expect(ids(state.open)).toEqual(['order-3'])
   })
 })
+
+describe('an order for later the same day', () => {
+  const inAnHour = () => new Date(Date.now() + 3_600_000).toISOString()
+  const aMinuteAgo = () => new Date(Date.now() - 60_000).toISOString()
+
+  it('alerts when the kitchen should start, not when it was placed', () => {
+    const waiting = order(2, { kitchenAt: inAnHour() })
+    const { alerts } = run([[order(1)], [order(1), waiting], [order(1), waiting],
+      [order(1), order(2, { kitchenAt: aMinuteAgo() })], [order(1), order(2, { kitchenAt: aMinuteAgo() })]])
+    expect(alerts).toEqual([[], [], [], ['order-2'], []])
+  })
+
+  it('alerts at its time also when it was already waiting at login, and never when started early', () => {
+    expect(run([[order(1, { kitchenAt: inAnHour() })], [order(1, { kitchenAt: aMinuteAgo() })]]).alerts).toEqual([[], ['order-1']])
+    expect(run([[order(1, { kitchenAt: inAnHour() })], [order(1, { kitchenAt: inAnHour(), status: 'preparing' })]]).alerts).toEqual([[], []])
+  })
+})

@@ -64,6 +64,10 @@ export interface Order {
   notes?: string
   createdAt?: string
   confirmedAt?: string
+  /** Gästens valda hämtningstid senare samma dag; saknas = så snart som möjligt. */
+  pickupAt?: string
+  /** Med pickupAt: när köket ska börja, då bongen kommer. */
+  kitchenAt?: string
   readyEstimate?: string
   readyAt?: string
   completedAt?: string
@@ -107,6 +111,11 @@ function base(locationId: string): string {
   return `/locations/${encodeURIComponent(locationId)}/orders`
 }
 
+/** Beställd till senare i dag: köket börjar inte än. */
+export function isLater(order: Pick<Order, 'status' | 'paidLate' | 'kitchenAt'>, now: number): boolean {
+  return order.status === 'confirmed' && !order.paidLate && Date.parse(order.kitchenAt ?? '') > now
+}
+
 /** Utan API: en avhämtning med burgarmeny, dryck och allergi (köks- och barbong), en Swish-återbetalning som inte kom fram och en avslutad med presentkort. */
 export function mockOrders(): OrderList {
   const now = Date.now()
@@ -143,6 +152,13 @@ export function mockOrders(): OrderList {
         giftCard: { last4: '1234', debitedOre: 10000 }, paidWith: { method: 'apple_pay', brand: 'mastercard', last4: '4444' },
         customerPhone: '070-555 12 34', confirmedAt: at(55), completedAt: at(30),
         lines: [line('pasta', 'Pasta Carbonara', 155, 2)],
+      },
+      {
+        orderId: 'mockorder00000000000000000000004', locationId: 'mock', number: 13, status: 'confirmed',
+        paymentStatus: 'paid', mode: 'pickup', totalAmount: 25000, refundable: 25000, paidWith: { method: 'swish' },
+        customerName: 'Karin Ek', customerPhone: '070-222 33 44', confirmedAt: at(1),
+        pickupAt: at(-150), readyEstimate: at(-150), kitchenAt: at(-130),
+        lines: [line('pizza', 'Pizza Margherita', 125, 2)],
       },
     ],
   }

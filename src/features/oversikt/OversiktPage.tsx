@@ -480,7 +480,8 @@ export default function OversiktPage() {
         {seeBookings && (
           <NextGuests
             today={data.today}
-            nowClock={clockIn(timezone, now)}
+            now={now}
+            timeZone={timezone}
             labelsFor={labelsFor}
             sample={sample}
             busy={arriving !== null || justArrived}

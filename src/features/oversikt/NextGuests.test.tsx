@@ -13,7 +13,7 @@ function renderCard(today: Reservation[], nowClock: string) {
   const onArrive = vi.fn()
   render(
     <MemoryRouter>
-      <NextGuests today={today} nowClock={nowClock} labelsFor={() => null} sample={false} busy={false} arriving={null} onOpen={onOpen} onArrive={onArrive} />
+      <NextGuests today={today} now={new Date(`2026-12-23T${nowClock}:00+01:00`)} timeZone="Europe/Stockholm" labelsFor={() => null} sample={false} busy={false} arriving={null} onOpen={onOpen} onArrive={onArrive} />
     </MemoryRouter>,
   )
   return { onOpen, onArrive }

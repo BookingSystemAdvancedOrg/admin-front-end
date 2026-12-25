@@ -3,9 +3,9 @@ import type { ReactNode } from 'react'
 import { Icon } from '../../shared/Icon'
 import { TableLinks } from '../../shared/TableLinks'
 import { tableNames } from '../../shared/tables'
-import { statusClass, statusLabel } from '../bokningar/bookingsApi'
+import { lateMinutes, statusClass, statusLabel } from '../bokningar/bookingsApi'
 import type { Reservation } from '../bokningar/bookingsApi'
-import { nextGuests } from './overview'
+import { clockIn, nextGuests } from './overview'
 import { SAMPLE_TABLE_LABELS } from './sample'
 
 const SHOWN = 6
@@ -16,7 +16,8 @@ const SHOWN = 6
  */
 export function NextGuests({
   today,
-  nowClock,
+  now,
+  timeZone,
   labelsFor,
   sample,
   busy,
@@ -26,7 +27,8 @@ export function NextGuests({
   children,
 }: {
   today: Reservation[] | null
-  nowClock: string
+  now: Date
+  timeZone: string | null
   labelsFor: (r: Reservation) => Map<string, string> | null
   sample: boolean
   /** Ett Anlänt sparas (eller sparades nyss): ett dubbeltryck når inte nästa rad. */
@@ -37,7 +39,8 @@ export function NextGuests({
   /** Det som står i kortet i stället för listan (laddar, fel, tom dag) eller under den. */
   children?: ReactNode
 }) {
-  const next = today ? nextGuests(today, nowClock) : null
+  const zone = timeZone || 'Europe/Stockholm'
+  const next = today ? nextGuests(today, clockIn(zone, now)) : null
   const active = today?.some((r) => r.status === 'reserved' || r.status === 'pending' || r.status === 'arrived')
   return (
     <section className="admin-card bookings-card next-card" aria-label="Näst på tur">
@@ -54,8 +57,9 @@ export function NextGuests({
           <p className="admin-empty">{next.waiting === 0 ? 'Alla har kommit' : 'Inga fler på väg'}</p>
         ) : (
           <ul className="next-list">
-            {next.rows.slice(0, SHOWN).map(({ reservation: r, late }) => {
+            {next.rows.slice(0, SHOWN).map((r) => {
               const name = r.customerName || 'Gäst'
+              const late = lateMinutes(r, now, zone)
               return (
                 <li key={r.reservationId} className="next-row">
                   <span className="next-time">{r.startTime}</span>

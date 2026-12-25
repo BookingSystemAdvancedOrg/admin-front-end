@@ -228,7 +228,7 @@
 
 /* Ny bokning i sidhuvudet från 600 px; på telefonen finns den i Bokningar. */
 @media (max-width: 599px) {
-  .oversikt-new {
+  .admin-topbar .oversikt-new {
     display: none;
   }
 }

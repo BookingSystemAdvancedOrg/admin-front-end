@@ -213,18 +213,11 @@ const GIVE_UP_MIN = 90
 
 const minutes = (clock: string) => Number(clock.slice(0, 2)) * 60 + Number(clock.slice(3, 5))
 
-export interface NextGuest {
-  reservation: Reservation
-  /** Minuter efter starttiden (bara bokade), annars 0. */
-  late: number
-}
-
 /** Dagens gäster som inte kommit än, tidigast först, och hur många som sitter här. */
-export function nextGuests(today: Reservation[], nowClock: string): { rows: NextGuest[]; here: number; waiting: number } {
+export function nextGuests(today: Reservation[], nowClock: string): { rows: Reservation[]; here: number; waiting: number } {
   const coming = today.filter((r) => r.status === 'reserved' || r.status === 'pending')
   const rows = coming
-    .map((r) => ({ reservation: r, late: r.status === 'reserved' ? Math.max(0, minutes(nowClock) - minutes(r.startTime)) : 0 }))
-    .filter((g) => minutes(nowClock) - minutes(g.reservation.startTime) <= GIVE_UP_MIN)
-    .sort((a, b) => a.reservation.startTime.localeCompare(b.reservation.startTime))
+    .filter((r) => minutes(nowClock) - minutes(r.startTime) <= GIVE_UP_MIN)
+    .sort((a, b) => a.startTime.localeCompare(b.startTime))
   return { rows, here: today.filter((r) => r.status === 'arrived' && !r.leftAt).length, waiting: coming.length }
 }

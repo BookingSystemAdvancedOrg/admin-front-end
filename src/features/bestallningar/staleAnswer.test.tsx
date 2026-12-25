@@ -100,3 +100,40 @@ describe('ett svar som hämtades före en ändring', () => {
     expect(screen.queryByRole('button', { name: 'Påbörja' })).toBeNull()
   })
 })
+
+describe('en öppen restaurang efter midnatt', () => {
+  const ago = (min: number) => new Date(Date.now() - min * 60_000).toISOString()
+  it('behåller gårdagens obetjänade beställning på tavlan när datumet byts, och den går att göra klar', async () => {
+    const user = userEvent.setup()
+    const cooking = { ...order(7, 'preparing'), confirmedAt: ago(10) }
+    const forgotten = { ...order(3, 'preparing'), confirmedAt: ago(13 * 60) }
+    let day = list([cooking, forgotten])
+    const days = () => listOrders.mockImplementation(async (_l: string, date?: string) =>
+      !date ? day : { ...list(date === '2026-10-12' ? [cooking, forgotten] : []), date })
+    days()
+    moveOrder.mockResolvedValue({ ...cooking, status: 'ready' })
+    render(<BestallningarPage />)
+    await screen.findByText('#7')
+    expect(screen.queryByText('Igår')).toBeNull()
+
+    day = { ...list([]), date: '2026-10-13' }
+    await poll()
+    const cooks = screen.getByRole('region', { name: 'Tillagas' })
+    expect(await within(cooks).findByText('#7')).toBeInTheDocument()
+    expect(within(cooks).getByText('Igår')).toBeInTheDocument()
+    expect(screen.queryByText('#3')).toBeNull()
+
+    await user.click(screen.getByRole('button', { name: 'Klar - skicka sms' }))
+    expect(moveOrder).toHaveBeenCalledWith('loc-1', expect.objectContaining({ orderId: 'order-7' }), 'ready')
+    expect(await within(screen.getByRole('region', { name: 'Klara' })).findByText('#7')).toBeInTheDocument()
+  })
+
+  it('hämtar den också när sidan öppnas efter midnatt', async () => {
+    listOrders.mockImplementation(async (_l: string, date?: string) =>
+      !date ? { ...list([]), date: '2026-10-13' }
+        : { ...list(date === '2026-10-12' ? [{ ...order(9), confirmedAt: ago(20) }] : []), date })
+    render(<BestallningarPage />)
+    const fresh = await screen.findByRole('region', { name: 'Nya' })
+    expect(await within(fresh).findByText('#9')).toBeInTheDocument()
+  })
+})

@@ -211,6 +211,13 @@
   font: 700 22px/1 var(--sans);
 }
 
+.order-earlier {
+  padding: 4px 8px;
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  font: 700 12px/1 var(--sans);
+}
+
 .order-time {
   margin-left: auto;
   color: var(--muted);

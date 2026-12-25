@@ -504,7 +504,8 @@ describe('Betalda för sent', () => {
     expect(markRepaid).toHaveBeenCalledWith('loc-1', stuck)
     await vi.waitFor(() => expect(screen.queryByRole('region', { name: 'Betalda för sent' })).toBeNull())
     // The server's own list: no day is read for it (last week's day is for the revenue).
-    expect(listOrders.mock.calls.filter(([, day]) => day && day !== '2026-10-05')).toEqual([])
+    // Gårdagen läses för tavlan (efter midnatt), inte för de sent betalda.
+    expect(listOrders.mock.calls.filter(([, day]) => day && day !== '2026-10-05' && day !== '2026-10-11')).toEqual([])
   })
 
   it('says so and reads the list again when more has come back meanwhile', async () => {

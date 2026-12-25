@@ -935,11 +935,13 @@ describe('ReservationModal extend', () => {
 
   it('never starts on a shorter end for a booking past midnight', async () => {
     const user = userEvent.setup()
+    updateReservation.mockResolvedValue(ruled({ startTime: '23:00', endTime: '01:00' }))
     render(<ReservationModal today={TODAY} reservation={ruled({ startTime: '23:00', endTime: '00:30' })} isOwner onChanged={() => {}} onClose={() => {}} />)
     await user.click(screen.getByRole('button', { name: 'Förläng' }))
-    expect(screen.getByLabelText('Ny sluttid')).toHaveValue(String(24 * 60 + 30))
+    // The rule's 30 minutes more, as for any other booking.
+    expect(screen.getByLabelText('Ny sluttid')).toHaveValue(String(25 * 60))
     await user.click(screen.getByRole('button', { name: 'Förläng' }))
-    expect(updateReservation).not.toHaveBeenCalled()
+    expect(updateReservation).toHaveBeenCalledWith('loc-1', 'r1', { endTime: '01:00' }, expect.anything())
   })
 
   it('extends to midnight and past it', async () => {

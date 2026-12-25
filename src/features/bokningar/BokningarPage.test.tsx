@@ -578,8 +578,10 @@ describe('just after midnight', () => {
 
     await userEvent.click(within(row).getByRole('button', { name: 'Anlänt: Sena 23:00' }))
     await waitFor(() => expect(changeStatus).toHaveBeenCalledWith('loc-1', 'late', 'arrived'))
-    await waitFor(() => expect(screen.getByText('Sena').closest('tr')).toHaveTextContent('Anlänt'))
-    expect(screen.getByText('Sena').closest('tr')).toHaveTextContent('igår')
+    // The strip under the row names the guest too.
+    const now = () => screen.getByText('Sena', { selector: '.cell-strong' }).closest('tr')
+    await waitFor(() => expect(now()).toHaveTextContent('Anlänt'))
+    expect(now()).toHaveTextContent('igår')
   })
 
   it('another day asks for that day only', async () => {

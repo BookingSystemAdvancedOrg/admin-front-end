@@ -52,6 +52,8 @@ export const REFUND_ERRORS: Record<string, string> = {
   changed_retry: 'Någon betalade nyss tillbaka en del. Kolla beloppet innan du försöker igen.',
   refund_failed: 'Stripe sa nej, så inget har betalats tillbaka. Kolla att det finns pengar i Stripe och försök igen.',
   payment_provider_rejected: 'Stripe sa nej, så inget har betalats tillbaka. Kolla att det finns pengar i Stripe och försök igen.',
+  gift_card_unavailable:
+    'Presentkortets del kom inte fram. Det är inte ert fel. Kolla vad som är kvar och försök igen.',
   payment_unavailable:
     'Stripe svarar inte just nu. Det är inte ert fel. Vänta två minuter: syns ingen återbetalning här då, försök igen.',
 }
@@ -68,6 +70,7 @@ export function RefundDialog({
   manual = false,
   canNotify = true,
   note,
+  summaryFor,
   onRefund,
   onDone,
   onClose,
@@ -81,6 +84,8 @@ export function RefundDialog({
   canNotify?: boolean
   /** En rad till, t.ex. att presentkortets del bara kommer tillbaka vid avbrott. */
   note?: ReactNode
+  /** Vart beloppet går, när det kan gå till mer än gästens kort. */
+  summaryFor?: (ore: number) => string
   onRefund: (input: RefundInput) => Promise<unknown>
   onDone: () => void
   onClose: () => void
@@ -171,7 +176,7 @@ export function RefundDialog({
   const summary = shown
     ? manual
       ? `${shown} betalas tillbaka för hand till gästen.`
-      : `${shown} tillbaka till gästens kort.`
+      : summaryFor?.(amount!) ?? `${shown} tillbaka till gästens kort.`
     : null
 
   return (

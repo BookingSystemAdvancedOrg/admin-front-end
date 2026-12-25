@@ -8,6 +8,7 @@ import type { TodoItem } from './overview'
 const ICONS: Record<TodoItem['id'], IconName> = {
   prints: 'printer',
   payments: 'card',
+  late: 'receipt',
   catering: 'tray',
   unconfirmed: 'calendar',
   callbacks: 'phone',

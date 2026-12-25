@@ -26,7 +26,7 @@ import type { SetupStep } from './overview'
 import { getSetup, skipSetupStep } from './setupApi'
 import type { SetupChecklist } from './setupApi'
 import { booqyFaultText, errorText } from '../../shared/errors'
-import { kronor, listOrders } from '../bestallningar/ordersApi'
+import { kronor, listLate, listOrders } from '../bestallningar/ordersApi'
 import { feedCatering, feedOrders } from '../../shared/orderAlert/store'
 import type { Order } from '../bestallningar/ordersApi'
 import { listRequests } from '../catering/cateringApi'
@@ -65,6 +65,8 @@ import { PeakMoment, PeakSuccess } from '../../shared/motion/PeakSuccess'
 
 /** Kom igång-steg som handlar om pengar, avtal eller personalens konton: inte för Booqy-support. */
 const SUPPORT_HIDDEN_STEPS: string[] = ['stripe', 'dpa', 'staff']
+
+const LATE_EVERY_MS = 10 * 60_000
 
 interface OverviewData {
   /** Platsen datan gäller - en annan plats betyder att ny data hämtas. */
@@ -183,6 +185,25 @@ export default function OversiktPage() {
   const { labelsFor } = useBookingLabels(sample ? null : locationId, data.today ?? [])
   const phoneOn = hasFeature(tenant, 'phoneAgent') && canOpen(tenant, 'telefon')
   const callbacks = useWaitingCallbacks(locationId, phoneOn && !sample)
+
+  // Betalda för sent: sällan, så de hämtas för sig och bara då och då.
+  const [late, setLate] = useState<{ key: string; count: number } | null>(null)
+  const watchLate = hasOrdering && !support && !sample
+  useEffect(() => {
+    if (!locationId || !watchLate) return
+    let cancelled = false
+    const load = () =>
+      void listLate(locationId)
+        .then((list) => !cancelled && setLate({ key: locationId, count: list?.length ?? 0 }))
+        .catch(() => undefined) // det senast kända står kvar
+    load()
+    const id = window.setInterval(load, LATE_EVERY_MS)
+    return () => {
+      cancelled = true
+      window.clearInterval(id)
+    }
+  }, [locationId, watchLate])
+  const lateCount = watchLate && late?.key === locationId ? late.count : 0
 
   const fetchOverview = useCallback((locationId: string): Promise<OverviewData> => {
     // När hämtningen startade: ett svar som är äldre än ett larm tar inte bort dess rad.
@@ -395,7 +416,7 @@ export default function OversiktPage() {
   // Dagen hittills mot samma veckodag förra veckan fram till samma klockslag.
   const revenueBefore = sample ? SAMPLE_REVENUE_LAST_WEEK : revenueUntil(data.ordersLastWeek, clockIn(timezone), timezone)
   const inProgress = activeOrders(data.orders)
-  const todo = todoQueue(data.today, data.catering, sample ? null : data.print, callbacks)
+  const todo = todoQueue(data.today, data.catering, sample ? null : data.print, callbacks, lateCount)
 
   const stats: {
     label: string

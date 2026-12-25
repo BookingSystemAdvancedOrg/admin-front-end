@@ -27,18 +27,26 @@ export function CallbackList({ locationId, title, compact = false, onCount }: Co
   const [error, setError] = useState<string | null>(null)
   const [closing, setClosing] = useState<string[]>([])
   // Det som väntar på att stängas. Skilt från listan, så att en levande hämtning inte rör det.
-  const pending = useRef(new Map<string, { cb: Callback; timer: number }>())
+  const pending = useRef(new Map<string, { cb: Callback; timer: number; sent?: boolean }>())
+  // Raden vars knapp ska få fokus igen efter "Ångra".
+  const [undone, setUndone] = useState<string | null>(null)
+
+  const [sending, setSending] = useState<string[]>([])
+  const sync = useCallback(() => {
+    setClosing([...pending.current.keys()])
+    setSending([...pending.current].filter(([, p]) => p.sent).map(([id]) => id))
+  }, [])
 
   const show = useCallback((list: Callback[]) => {
     for (const [id, p] of pending.current) {
       const fresh = list.find((c) => c.callbackId === id)
       if (fresh) p.cb = fresh
-      else { window.clearTimeout(p.timer); pending.current.delete(id) }
+      else if (!p.sent) { window.clearTimeout(p.timer); pending.current.delete(id) }
     }
-    setClosing([...pending.current.keys()])
+    sync()
     setItems([...list].sort((a, b) => a.createdAt.localeCompare(b.createdAt)))
     setError(null)
-  }, [])
+  }, [sync])
 
   const load = useCallback(async () => {
     try {
@@ -57,19 +65,21 @@ export function CallbackList({ locationId, title, compact = false, onCount }: Co
 
   const commit = useCallback(async (id: string) => {
     const p = pending.current.get(id)
-    if (!p) return
+    if (!p || p.sent) return
     window.clearTimeout(p.timer)
-    pending.current.delete(id)
+    // Skickad: raden står kvar som "Klar", utan "Ångra", tills servern svarat.
+    p.sent = true
+    sync()
     try {
       await closeCallback(locationId, p.cb)
       setItems((list) => list?.filter((c) => c.callbackId !== id) ?? null)
-      setClosing([...pending.current.keys()])
     } catch (err) {
       toast(errorText(err, 'Återuppringningen markerades inte som klar.', ERRORS), { tone: 'danger' })
-      setClosing([...pending.current.keys()])
     }
+    pending.current.delete(id)
+    sync()
     await load()
-  }, [locationId, load])
+  }, [locationId, load, sync])
 
   // Lämnar man sidan inom ångertiden stängs den direkt, annars går "Klar" förlorad.
   useEffect(() => {
@@ -84,13 +94,14 @@ export function CallbackList({ locationId, title, compact = false, onCount }: Co
 
   function done(cb: Callback) {
     pending.current.set(cb.callbackId, { cb, timer: window.setTimeout(() => void commit(cb.callbackId), UNDO_MS) })
-    setClosing([...pending.current.keys()])
+    sync()
   }
 
   function undo(id: string) {
     window.clearTimeout(pending.current.get(id)?.timer)
     pending.current.delete(id)
-    setClosing([...pending.current.keys()])
+    sync()
+    setUndone(id)
   }
 
   if (compact && !error && (!items || items.length === 0)) return null
@@ -116,7 +127,10 @@ export function CallbackList({ locationId, title, compact = false, onCount }: Co
               </div>
               {closing.includes(cb.callbackId) ? (
                 <p className="telefon-callbacks__done" role="status">
-                  Klar · <button type="button" className="telefon-link" onClick={() => undo(cb.callbackId)}>Ångra</button>
+                  {sending.includes(cb.callbackId) ? 'Klar' : (
+                    // Fokus följer med från "Klar", annars tappar tangentbordet sin plats.
+                    <>Klar · <button type="button" className="telefon-link" autoFocus onClick={() => undo(cb.callbackId)}>Ångra</button></>
+                  )}
                 </p>
               ) : (
                 <div className="telefon-callbacks__actions">
@@ -126,7 +140,7 @@ export function CallbackList({ locationId, title, compact = false, onCount }: Co
                       <Icon name="phone" size={18} /> Ring upp
                     </LinkButton>
                   ) : null}
-                  <Button variant="secondary" onClick={() => done(cb)}>Klar</Button>
+                  <Button variant="secondary" autoFocus={undone === cb.callbackId} onClick={() => done(cb)}>Klar</Button>
                 </div>
               )}
             </li>

@@ -1801,11 +1801,20 @@
   }
 }
 
-/* Över 1100 px men utan plats bredvid kontrollerna: flikarna på raden under. */
-@media (min-width: 1101px) and (max-width: 1599px) {
+/* Över 1100 px: flikarna på raden under kontrollerna, så de aldrig möts hur
+   många eller långa våningsnamnen än är. En enda rad (verktygen börjar direkt
+   under): ryms de inte rullar den i sidled. */
+@media (min-width: 1101px) {
   .editor-row .floor-tabs {
     top: 68px;
     max-width: calc(100% - 376px);
+    flex-wrap: nowrap;
+    overflow-x: auto;
+  }
+
+  .editor-row .floor-tabs button {
+    flex: none;
+    white-space: nowrap;
   }
 }
 

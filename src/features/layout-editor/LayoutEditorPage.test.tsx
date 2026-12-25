@@ -466,6 +466,17 @@ describe('LayoutEditorPage, vyn och våningen', () => {
     expect(screen.getAllByRole('button', { name: /^Fyrkant/ })[0]).toBeDisabled()
   })
 
+  it('keeps a floor\'s own name when another floor is removed', async () => {
+    server.push(element({ elementId: 'floor-2', type: 'floor', name: 'Uteservering', level: 1 }))
+    open()
+    await waitFor(() => expect(button('Publicera layout')).toBeEnabled())
+    fireEvent.click(button('Mer för Våning 1'))
+    fireEvent.click(button('Ta bort Våning 1'))
+    fireEvent.click(await screen.findByRole('button', { name: 'Ta bort' }))
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Våning 1' })).not.toBeInTheDocument())
+    expect(screen.getByRole('button', { name: 'Uteservering' })).toHaveClass('active')
+  })
+
   it('removes a floor from the menu only after asking with the number of tables', async () => {
     server.push(element({ elementId: 'floor-2', type: 'floor', name: 'Våning 2', level: 1 }))
     open()

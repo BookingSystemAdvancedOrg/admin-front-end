@@ -162,7 +162,8 @@ export const listCallbacks = (locationId: string, status: 'open' | 'closed' | 'a
   : mock.callbacks())
 export const closeCallback = (locationId: string, cb: Callback, note?: string) => (!isApiConfigured()
   ? mock.closeCallback(cb) : apiFetch<Callback>(`${loc(locationId)}/callbacks/${encodeURIComponent(cb.callbackId)}/close`, {
-    method: 'POST', body: JSON.stringify({ version: cb.version, ...(note ? { note } : {}) }),
+    // keepalive: "Klar" skickas även när sidan stängs inom ångertiden.
+    method: 'POST', keepalive: true, body: JSON.stringify({ version: cb.version, ...(note ? { note } : {}) }),
   }))
 
 export function newId(): string {

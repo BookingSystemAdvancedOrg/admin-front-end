@@ -299,6 +299,16 @@
     text-align: left;
   }
 }
+/* 320 px: inte ens vid sidan om namnet ryms texten, den går på raden under. */
+@container (max-width: 279px) {
+  .telefon-checklist__row.is-waiting {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .telefon-checklist__row.is-waiting .telefon-checklist__value {
+    grid-column: 2;
+    text-align: left;
+  }
+}
 .telefon-big {
   min-height: 52px;
   font-size: var(--bq-text-lg);
@@ -775,7 +785,7 @@
 }
 /* Utfallet: brickan och tillägget ("Erbjöd annan tid") hålls ihop var för sig. */
 .telefon-calls__outcome > * {
-  margin-right: 8px;
+  margin-right: var(--bq-space-2);
 }
 .telefon-calls__outcome .cell-muted {
   display: inline-block;
@@ -861,6 +871,10 @@
     order: 3;
     color: var(--bq-muted);
     font-size: var(--bq-text-sm);
+  }
+  /* Utan nummer: inget ensamt streck mellan tiden och längden. */
+  .telefon-calls__from.is-unknown {
+    display: none !important;
   }
   .telefon-calls__from::before,
   .telefon-calls__len::before {

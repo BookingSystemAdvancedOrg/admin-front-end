@@ -1542,7 +1542,7 @@ function LayoutEditor() {
     const scene = sceneRef.current
     if (!scene) return { x: bounds.x + bounds.w / 2, y: bounds.y + bounds.h / 2 }
     const rect = scene.getBoundingClientRect()
-    const p = unproject(rect.left + rect.width / 2, rect.top + rect.height / 2)
+    const p = unproject(rect.left + (rect.width + inset) / 2, rect.top + rect.height / 2)
     return { x: snap(p.x), y: snap(p.y) }
   }
 
@@ -1555,12 +1555,14 @@ function LayoutEditor() {
     const scene = sceneRef.current
     if (!scene) return { minX: bounds.x, minY: bounds.y, maxX: bounds.x + bounds.w, maxY: bounds.y + bounds.h }
     const r = scene.getBoundingClientRect()
-    const ix = r.width * 0.12
+    // Verktygen kan sväva över ritytans vänstra del: dit läggs inga bord.
+    const left = r.left + inset
+    const ix = (r.width - inset) * 0.12
     const iy = r.height * 0.12
     const corners = [
-      unproject(r.left + ix, r.top + iy),
+      unproject(left + ix, r.top + iy),
       unproject(r.right - ix, r.top + iy),
-      unproject(r.left + ix, r.bottom - iy),
+      unproject(left + ix, r.bottom - iy),
       unproject(r.right - ix, r.bottom - iy),
     ]
     return {
@@ -1632,10 +1634,14 @@ function LayoutEditor() {
       danger: true,
     })
     if (!ok) return
-    const rest = floors.filter((f) => f.id !== floor.id)
-    setFloors(rest.map((f, i) => ({ ...f, name: `Våning ${i + 1}` })))
+    // Utkastet kan ha hämtats på nytt medan frågan stod öppen: räkna på det senaste.
+    const rest = floorsRef.current.filter((f) => f.id !== floor.id)
+    if (rest.length === 0 || rest.length === floorsRef.current.length) return
+    // Bara de numrerade namnen numreras om: "Uteservering" heter kvar så.
+    setFloors(rest.map((f, i) => (/^Våning \d+$/.test(f.name) ? { ...f, name: `Våning ${i + 1}` } : f)))
     setCurrentFloorId(rest[0].id)
     setSelection(null)
+    fitTo(rest[0])
     markDirty()
   }
 

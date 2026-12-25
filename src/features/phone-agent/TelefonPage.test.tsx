@@ -238,6 +238,31 @@ describe('Bokningar slots', () => {
     vi.useRealTimers()
   })
 
+  it('keeps focus on the row, and offers no Ångra once the close is on its way', async () => {
+    const cb: api.Callback = { callbackId: 'cb1', callId: 'c1', name: 'Anna', phone: '+46701112233', topic: 'Allergier',
+      preferredTime: null, status: 'open', createdAt: '2026-11-05T18:00:00Z', closedAt: null, note: '', version: 1 }
+    vi.mocked(api.listCallbacks).mockResolvedValue([cb])
+    let answer = (_: api.Callback) => {}
+    vi.mocked(api.closeCallback).mockClear().mockReturnValue(new Promise((resolve) => { answer = resolve }))
+    panel()
+    const klar = await screen.findByRole('button', { name: 'Klar' })
+    vi.useFakeTimers()
+    fireEvent.click(klar)
+    expect(screen.getByRole('button', { name: 'Ångra' })).toHaveFocus()
+    fireEvent.click(screen.getByRole('button', { name: 'Ångra' }))
+    expect(screen.getByRole('button', { name: 'Klar' })).toHaveFocus()
+    fireEvent.click(screen.getByRole('button', { name: 'Klar' }))
+    await act(() => vi.advanceTimersByTimeAsync(UNDO_MS))
+    // Anropet är ute: ingen "Ångra" som inte går att hålla, och ingen ny "Klar".
+    expect(screen.queryByRole('button', { name: 'Ångra' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Klar' })).not.toBeInTheDocument()
+    vi.mocked(api.listCallbacks).mockResolvedValue([])
+    await act(async () => { answer({ ...cb, status: 'closed' }) })
+    expect(screen.queryByText('Anna')).not.toBeInTheDocument()
+    expect(api.closeCallback).toHaveBeenCalledTimes(1)
+    vi.useRealTimers()
+  })
+
   it('closes at once when the page is left inside the undo time', async () => {
     const cb: api.Callback = { callbackId: 'cb1', callId: 'c1', name: 'Anna', phone: '+46701112233', topic: 'Allergier',
       preferredTime: null, status: 'open', createdAt: '2026-11-05T18:00:00Z', closedAt: null, note: '', version: 1 }

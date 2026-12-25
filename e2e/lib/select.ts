@@ -1,4 +1,4 @@
-import { expect, type Locator } from '@playwright/test'
+import { expect, test, type Locator } from '@playwright/test'
 
 /**
  * The admin dropdown (src/shared/Select) is a button with role="combobox"
@@ -20,10 +20,13 @@ async function openList(combobox: Locator): Promise<Locator> {
 
 /**
  * Choose an option by value, by { label } or by { index } (0-based, as selectOption).
- * The list closes by itself when the dialog behind it is still gliding, so it is opened again then.
+ * The list can close by itself when the dialog behind it is still gliding. It is opened again then,
+ * and the test report says so (annotation "dropdown reopened"), so that app fault is not hidden.
  */
 export async function pick(combobox: Locator, want: Want): Promise<void> {
+  let tries = 0
   await expect(async () => {
+    if (++tries > 1) test.info().annotations.push({ type: 'dropdown reopened', description: `try ${tries}: ${JSON.stringify(want)}` })
     const opts = (await openList(combobox)).getByRole('option')
     const option =
       typeof want === 'string'

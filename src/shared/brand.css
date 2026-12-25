@@ -1410,7 +1410,7 @@ html.is-saving .btn:disabled {
 .backdrop-swatch--brand,
 .backdrop-swatch--brand[aria-pressed='true'] {
   background: linear-gradient(135deg, #fbf8f2, #ece4d8);
-  box-shadow: inset -3px -4px 7px -3px rgb(59 36 24 / 0.3), 0 2px 6px -1px rgb(59 36 24 / 0.32);
+  box-shadow: inset -3px -4px 8px -2px rgb(59 36 24 / 0.34), inset 0 0 3px 0 rgb(59 36 24 / 0.24);
 }
 :root[data-theme='dark'] .backdrop-swatch--brand {
   background: linear-gradient(135deg, #241a14, #16100c);

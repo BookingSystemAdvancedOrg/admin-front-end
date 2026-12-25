@@ -1868,3 +1868,61 @@
     flex-basis: 160px;
   }
 }
+
+/* Smalare dator (1280): sök och hjälp som ikoner, som på surfplattan, och
+   adressen på en rad. Då ryms rubriken, verktygen och knapparna bredvid
+   varandra. Namnen finns kvar för skärmläsare och som tips. */
+@media (min-width: 1101px) and (max-width: 1439px) {
+  .admin-topbar:has(.layout-actions) {
+    flex-wrap: nowrap;
+  }
+
+  .admin-topbar:has(.layout-actions) .admin-topbar-side,
+  .layout-actions {
+    flex-wrap: nowrap;
+  }
+
+  .admin-topbar:has(.layout-actions) .admin-topbar-side {
+    flex: none;
+  }
+
+  .admin-topbar:has(.layout-actions) .admin-topbar-titles {
+    flex: 1 1 0;
+  }
+
+  .admin-topbar:has(.layout-actions) .admin-topbar-titles p {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .layout-actions > * {
+    flex: none;
+    white-space: nowrap;
+  }
+
+  .admin-topbar:has(.layout-actions) .palette-trigger {
+    justify-content: center;
+    width: 40px;
+    height: 40px;
+    padding: 0;
+  }
+
+  .admin-topbar:has(.layout-actions) .topbar-help {
+    padding: 0 var(--space-2);
+  }
+
+  .admin-topbar:has(.layout-actions) .palette-trigger-kbd {
+    display: none;
+  }
+
+  .admin-topbar:has(.layout-actions) :is(.palette-trigger-text, .topbar-tool-text) {
+    position: absolute;
+    width: 1px;
+    min-width: 0;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}

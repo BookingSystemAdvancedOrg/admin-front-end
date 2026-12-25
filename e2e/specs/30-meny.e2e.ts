@@ -126,6 +126,7 @@ test.describe('Admin: Meny', () => {
       await expect(dlg).toBeVisible()
       const frame = dlg.locator('.dish-focus-frame')
       await expect(frame.locator('img')).toHaveJSProperty('complete', true)
+      await frame.hover() // the dialog glides up: hover waits until it stands still, inside the window
       const box = await frame.boundingBox()
       expect(box, 'focus frame is on screen').toBeTruthy()
       if (box) {
@@ -210,6 +211,14 @@ test.describe('Admin: Meny', () => {
     await expect(dlg).toBeHidden({ timeout: 20000 })
     await page.reload()
     await ready(page, 'Meny')
-    await expect(page.getByRole('row', { name: new RegExp(`E2E Dubbelklick ${RUN}`) })).toHaveCount(1)
+    try {
+      await expect(page.getByRole('row', { name: new RegExp(`E2E Dubbelklick ${RUN}`) })).toHaveCount(1)
+    } finally {
+      const { api, items } = await menuItems(page)
+      for (const d of items.filter((i) => i.name === `E2E Dubbelklick ${RUN}`)) {
+        const res = await api.del(`/menu/items/${encodeURIComponent(d.menuItemId)}`)
+        expect.soft(res.ok(), `delete ${d.name}: ${res.status()}`).toBe(true)
+      }
+    }
   })
 })

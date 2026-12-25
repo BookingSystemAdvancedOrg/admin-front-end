@@ -3,10 +3,17 @@ import { watch } from '../lib/watch'
 import { ready } from '../lib/ui'
 
 test.describe('Admin: first login and onboarding', () => {
-  test('Kom igång checklist is shown to a new restaurant', async ({ page }) => {
-    await page.goto('/')
+  test('Kom igång checklist is shown until every step is done or skipped', async ({ page }) => {
+    const [res] = await Promise.all([
+      page.waitForResponse((r) => new URL(r.url()).pathname.endsWith('/tenant/setup') && r.ok(), { timeout: 30000 }),
+      page.goto('/'),
+    ])
+    const { complete } = (await res.json()) as { complete: boolean }
     await ready(page, 'Översikt')
-    await expect(page.getByRole('region', { name: 'Kom igång' })).toBeVisible()
+    const checklist = page.getByRole('region', { name: 'Kom igång' })
+    const done = page.getByText('Kom igång: allt är klart')
+    await expect(complete ? done : checklist).toBeVisible()
+    await expect(complete ? checklist : done).toHaveCount(0)
   })
 
   test('deep link to a page works on a fresh load (not bounced to Översikt)', async ({ page }) => {

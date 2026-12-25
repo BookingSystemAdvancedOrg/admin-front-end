@@ -987,6 +987,28 @@
   display: none;
 }
 
+/* Surfplattan på höjden: sidomenyn tar plats, "Avbokade" ska rymmas i sin lapp. */
+@media (min-width: 601px) and (max-width: 899px) {
+  .stats-row.bookings-stats {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .bookings-stats .stat-tile {
+    padding: 16px 8px;
+    text-align: center;
+  }
+
+  .bookings-stats .stat-tile-label,
+  .stats-row.bookings-stats .stat-tile-value {
+    grid-column: 1 / -1;
+  }
+
+  .bookings-stats .stat-tile-label {
+    letter-spacing: 0.02em;
+  }
+}
+
 /* --- Telefonen ------------------------------------------------------------- */
 @media (max-width: 600px) {
   /* Fyra lappar i en remsa. */

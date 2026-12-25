@@ -27,6 +27,23 @@ async function open(page: Page, path: string, size: (typeof SIZES)[number]) {
   return errors
 }
 
+for (const width of [700, 744, 768, 820, 834]) {
+  test(`bookings: every tile label fits inside its tile at ${width} px`, async ({ page }) => {
+    await open(page, '/bokningar', { name: String(width), width, height: 1024 })
+    const tiles = page.locator('.bookings-stats .stat-tile')
+    await expect(tiles).toHaveCount(4)
+    const tooWide = await tiles.evaluateAll((els) => els.map((tile) => {
+      const label = tile.querySelector('.stat-tile-label')!
+      const text = document.createRange()
+      text.selectNodeContents(label)
+      const t = text.getBoundingClientRect()
+      const box = tile.getBoundingClientRect()
+      return { label: label.textContent, left: Math.round(t.left - box.left), right: Math.round(box.right - t.right) }
+    }).filter((r) => r.left < 5 || r.right < 5))
+    expect(tooWide, 'the label keeps at least 5 px to both edges').toEqual([])
+  })
+}
+
 for (const size of SIZES) {
   test.describe(`flows ${size.name}`, () => {
     test(`bookings: change the party size and the booking stays in the list ${size.name}`, async ({ page }) => {

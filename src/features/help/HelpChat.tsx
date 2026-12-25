@@ -82,8 +82,9 @@ export function HelpChat() {
 
   const show = useCallback((e?: Event) => {
     if (!helpChatEnabled()) return
-    const next = e instanceof CustomEvent ? (e.detail as HelpContext | undefined) : undefined
-    if (next) {
+    const next = e instanceof CustomEvent ? (e.detail as HelpContext | string | undefined) : undefined
+    if (typeof next === 'string') setDraft(next)
+    else if (next) {
       setContext(next)
       setContextAsked(false)
     }

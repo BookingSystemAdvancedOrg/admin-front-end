@@ -13,8 +13,9 @@ const listeners = new Set<() => void>()
  */
 export type HelpContext = { key: string; label: string; questions: string[] }
 
-export function openHelpChat(context?: HelpContext) {
-  window.dispatchEvent(new CustomEvent<HelpContext | undefined>(OPEN_EVENT, { detail: context }))
+/** En sträng i stället för sammanhang läggs som frågan i rutan, färdig att skicka. */
+export function openHelpChat(context?: HelpContext | string) {
+  window.dispatchEvent(new CustomEvent<HelpContext | string | undefined>(OPEN_EVENT, { detail: context }))
 }
 
 /** Är assistenten på för restaurangen just nu? (paletten visar då åtgärden) */

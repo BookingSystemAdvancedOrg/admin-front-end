@@ -107,30 +107,72 @@
   margin: 0;
   font-size: var(--bq-text-sm);
 }
-.evenemang-scan {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: end;
-  gap: var(--bq-space-3);
+.evenemang-scanbtn {
+  width: 100%;
   margin: var(--bq-space-3) 0;
 }
+/* Starkare än tapTargets.css (html .bq-btn: 44 px). */
+html .evenemang-scanbtn.bq-btn {
+  min-height: 56px;
+}
+@media (min-width: 1280px) {
+  .evenemang-scanbtn {
+    width: 16rem;
+  }
+  html .evenemang-scanbtn.bq-btn {
+    min-height: 44px;
+  }
+}
 .evenemang-code {
+  --evenemang-field-gap: 6px;
   display: flex;
   flex-wrap: wrap;
-  align-items: end;
+  align-items: start;
   gap: var(--bq-space-2);
 }
-/* Kortet har samma färg som fältet och kanterna är genomskinliga (edges.css):
-   en svag fyllnad visar var man skriver. */
-.bq-input.evenemang-door-input {
-  background: var(--field-bg);
+.evenemang-code .bq-field {
+  flex: 1 1 12rem;
+}
+.evenemang-code > .bq-btn {
+  /* Knappen står i linje med fältet bredvid: etikettens radhöjd plus
+     .bq-field-glappet (6px i @booqy/brand, ingen token finns). */
+  margin-top: calc(var(--bq-text-sm) * 1.3 + var(--evenemang-field-gap));
+}
+.evenemang-camera {
+  position: relative;
+  max-width: 28rem;
+  margin-bottom: var(--bq-space-3);
+}
+/* Svaret över bilden: helt fylld ruta med ikon och ord (aldrig bara färg), syns på armlängds avstånd. */
+.evenemang-result {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: var(--bq-space-2);
+  padding: var(--bq-space-3);
+  text-align: center;
+  font-size: var(--bq-text-2xl);
+  color: var(--bq-surface);
+  background: var(--bq-success);
+  border-radius: var(--bq-radius-inner);
+}
+.evenemang-result[data-tone='warning'] {
+  background: var(--bq-warning);
+}
+.evenemang-result[data-tone='danger'] {
+  background: var(--bq-danger);
 }
 .evenemang-door-notice:not(:empty) {
   margin-top: var(--bq-space-3);
 }
 .evenemang-video {
+  display: block;
   width: 100%;
-  max-width: 28rem;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  background: var(--bq-espresso);
   border-radius: var(--bq-radius-inner);
 }
 .evenemang-tiles {
@@ -264,24 +306,6 @@
   flex: 1 1 12rem;
   min-width: 0;
 }
-/* Biljettkod: knappen i höjd med fältet (inte med hjälptexten under). */
-.evenemang-code {
-  align-items: start;
-  flex: 1 1 20rem;
-}
-.evenemang-code .bq-field {
-  flex: 1 1 12rem;
-}
-.evenemang-code > .bq-btn,
-.evenemang-scan > .bq-btn {
-  /* Knappen står i linje med fältet bredvid: etikettens radhöjd plus
-     .bq-field-glappet (6px i @booqy/brand, ingen token finns). */
-  --evenemang-field-gap: 6px;
-  margin-top: calc(var(--bq-text-sm) * 1.3 + var(--evenemang-field-gap));
-}
-.evenemang-scan {
-  align-items: start;
-}
 /* Telefon: en tom åtgärdscell (biljetten redan insläppt) visar ingen rubrik,
    och värdena i en rad står på samma höjd. */
 @media (max-width: 600px) {
@@ -299,7 +323,7 @@
 /* iPad (pek): varje knapp och länk på evenemang och vid insläppet går att
    träffa med fingret, minst 44 px hög. */
 @media (pointer: coarse) {
-  :is(.evenemang-actions, .evenemang-list, .evenemang-table, .evenemang-scan, .evenemang-code, .evenemang-image) :is(.bq-btn, .card-link, .link-action) {
+  :is(.evenemang-actions, .evenemang-list, .evenemang-table, .evenemang-code, .evenemang-image) :is(.bq-btn, .card-link, .link-action) {
     min-height: 44px;
   }
   :is(.evenemang-actions, .evenemang-list, .evenemang-table) .card-link {
@@ -440,4 +464,76 @@
 .evenemang-table td.evenemang-row-actions {
   text-align: right;
   white-space: nowrap;
+}
+/* Insläpp på datumraden: minst 44 px, också med mus. */
+.evenemang-admit {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  min-width: 7rem;
+  text-decoration: none;
+}
+.evenemang-table .evenemang-past th {
+  padding-top: var(--bq-space-5);
+  text-align: left;
+  font-size: var(--bq-text-sm);
+  color: var(--bq-muted);
+}
+/* Nytt evenemang: två fält i bredd redan på telefonen. */
+.evenemang-row.evenemang-when {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
+}
+.evenemang-new-type {
+  display: grid;
+  gap: var(--bq-space-2);
+}
+.evenemang-new-type > .bq-btn {
+  justify-self: start;
+}
+.evenemang-more > .ds-acc-head {
+  padding-inline: 0;
+}
+.evenemang-date {
+  grid-column: 1 / -1;
+}
+/* Smalt kort: namnet, sedan "I dag 18:00 · 12 av 40 sålda · Publicerat"; knappen till höger. */
+@container (max-width: 560px) {
+  .evenemang-table.evenemang-events tr {
+    position: relative;
+    align-items: baseline;
+    gap: calc(var(--bq-space-1) / 2) var(--bq-space-1);
+    min-height: 44px;
+  }
+  .evenemang-table.evenemang-events tr:has(> .evenemang-row-actions) {
+    padding-right: calc(var(--bq-space-5) * 3);
+  }
+  .evenemang-table.evenemang-events td[data-label]::before {
+    content: none;
+  }
+  .evenemang-table.evenemang-events td[data-label] {
+    white-space: nowrap;
+  }
+  /* Punkten står efter värdet, så en ny rad aldrig börjar med den. */
+  .evenemang-table.evenemang-events td:nth-child(2)::after {
+    content: ' ·';
+  }
+  .evenemang-table.evenemang-events td:nth-child(3)::after {
+    content: ' sålda ·';
+  }
+  .evenemang-table.evenemang-events td[data-none] {
+    display: none;
+  }
+  .evenemang-table.evenemang-events td.evenemang-row-actions {
+    position: absolute;
+    right: 0;
+    top: 50%;
+    translate: 0 -50%;
+  }
+}
+/* Riktigt smal telefon (320): sidhuvudets knapp får plats bredvid rubriken. */
+@media (max-width: 374px) {
+  .evenemang-new-word {
+    display: none;
+  }
 }

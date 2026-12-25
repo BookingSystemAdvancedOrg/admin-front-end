@@ -584,16 +584,18 @@ export function byCourse(entries: TicketEntry[]): { course: string | null; entri
   return keys.map((k) => ({ course: k ? COURSE_TEXT[k] : 'Övrigt', entries: entries.filter((e) => (e.course ?? null) === k) }))
 }
 
-/** "Skrivaren svarar inte" / "N outskrivna" ovanför kolumnerna. */
-export function printBannerText(status: PrintStatus | null): string | null {
+/**
+ * Larmet om köksskrivaren: en inställd skrivare som inte svarar, eller en bong
+ * som inte gick att skriva ut. Bongar i kö räknas bara när den inte svarar.
+ */
+export function printFault(status: PrintStatus | null): { title: string; text: string; offline: string[] } | null {
   if (!status?.printerConfigured) return null
-  const parts: string[] = []
   const offline = status.offline ?? []
-  if (offline.length) parts.push(`Svarar inte: ${offline.join(', ')}`)
-  else if (!status.online) parts.push('Skrivaren svarar inte')
-  if (status.unprinted) parts.push(`${status.unprinted} outskrivna`)
-  if (status.failed) parts.push(`${status.failed} kunde inte skrivas ut`)
-  return parts.length ? parts.join(' · ') : null
+  const down = !status.online || offline.length > 0
+  if (!down && !status.failed) return null
+  const waiting = status.failed + (down ? status.unprinted : 0)
+  const title = waiting ? 'Köket skriver inte ut' : 'Skrivaren svarar inte'
+  return { title, text: waiting ? `${title} · ${waiting} ${waiting === 1 ? 'bong' : 'bongar'} väntar` : title, offline }
 }
 
 const PRINT_ERRORS: Record<string, string> = {

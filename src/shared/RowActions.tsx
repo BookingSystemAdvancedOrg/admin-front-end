@@ -1,4 +1,4 @@
-import { Icon } from './Icon'
+import { Icon, type IconName } from './Icon'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { placeMenu } from './infoPlace'
@@ -22,11 +22,14 @@ export function RowActions({
   children,
   tour,
   menu = 'phone',
+  icon = 'more',
 }: {
   label: string
   children: ReactNode
   tour?: string
   menu?: 'phone' | 'always'
+  /** Menyknappens ikon. */
+  icon?: IconName
 }) {
   const [host, setHost] = useState<Element | null>(null)
   const open = host !== null
@@ -112,7 +115,7 @@ export function RowActions({
           aria-expanded={open}
           onClick={() => (open ? close() : setHost(toggle.current?.closest('dialog[open]') ?? document.body))}
         >
-          <Icon name="more" size={18} />
+          <Icon name={icon} size={18} />
         </button>
         {host &&
           createPortal(

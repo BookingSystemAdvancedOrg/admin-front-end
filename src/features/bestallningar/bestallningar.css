@@ -890,6 +890,10 @@
   white-space: nowrap;
 }
 
+.admin-right:has(.orders-kok) > .admin-topbar .orders-new-table {
+  margin-left: auto;
+}
+
 .admin-main.orders-main {
   gap: 14px;
 }
@@ -914,6 +918,13 @@
 
 .kds-screen .kds {
   gap: 8px;
+}
+
+/* Klockan och stäng ligger kvar till höger när raden rullas på en telefon. */
+.kds-screen .kds-tools {
+  position: sticky;
+  right: 0;
+  background: var(--bq-surface);
 }
 
 .kds-screen .kds-grid {

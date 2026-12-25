@@ -241,6 +241,7 @@ export function SpecialDaysCard({
         setSaved(latest)
         setDays(merged.days)
         setClashed(latest)
+        live.forget()
         setError(`${dayLabel(merged.clash)} har ändrats på en annan plats. Spara igen för att behålla ditt, eller välj Använd.`)
         setFailed(true)
         return
@@ -268,8 +269,9 @@ export function SpecialDaysCard({
       {(clashed !== null || (dirty && live.there !== null)) && (
         <ChangedNote
           onUse={() => {
-            if (clashed) adopt(clashed)
-            else live.takeThere()
+            // Något ännu nyare kan ha kommit efter den stoppade sparningen.
+            if (live.there !== null) live.takeThere()
+            else if (clashed) adopt(clashed)
             setError(null)
             setFailed(false)
           }}

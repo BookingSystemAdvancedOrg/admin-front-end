@@ -303,8 +303,11 @@ export function useLiveForm<S, F>(opts: {
     now.current = opts
   })
   useLiveRefresh(async () => {
+    const before = now.current.saved
     const next = await now.current.fetch()
-    const { saved, form, toForm, adopt } = now.current
+    const { enabled, saved, form, toForm, adopt } = now.current
+    // Sparat under tiden: svaret kan vara äldre än sparningen. Nästa hämtning visar det rätta.
+    if (!enabled || !sameData(saved, before)) return
     if (sameData(next, saved)) {
       setThere(null)
       return

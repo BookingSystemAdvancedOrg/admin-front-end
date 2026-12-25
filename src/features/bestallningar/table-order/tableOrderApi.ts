@@ -1,4 +1,4 @@
-import { ApiError, apiFetch, DATA_CHANGED_EVENT, isApiConfigured } from '../../../shared/api'
+import { ApiError, apiFetch, DATA_CHANGED_EVENT, isApiConfigured, POLL_TIMEOUT_MS } from '../../../shared/api'
 import { describeError, rememberError } from '../../../shared/errors'
 import { withBusy } from '../../../shared/motion/busy'
 import { tablesFromLayout, tableTitle } from '../../../shared/tables'
@@ -106,7 +106,7 @@ export function listTabs(
   if (!isApiConfigured()) return mockList(sinceVersion)
   const q = sinceVersion !== undefined ? `?version=${sinceVersion}` : ''
   const sentAt = Date.now()
-  return apiFetch<TabsResponse | { unchanged: true; version: number }>(`${base(locationId)}${q}`).then((res) => {
+  return apiFetch<TabsResponse | { unchanged: true; version: number }>(`${base(locationId)}${q}`, { timeoutMs: POLL_TIMEOUT_MS }).then((res) => {
     if (!('unchanged' in res)) noteServerTime(res.serverTime, sentAt)
     return res
   })

@@ -435,3 +435,33 @@ describe('Betalda för sent', () => {
     expect(screen.queryByText('#31')).toBeNull()
   })
 })
+
+describe('a voided gift card part', () => {
+  it('a cancelled order says what to pay back', async () => {
+    listOrders.mockResolvedValue(list([order({
+      status: 'cancelled', paymentStatus: 'refunded', giftCard: { debitedOre: 20000, refundedOre: 0, unreturnedOre: 20000 },
+    })]))
+    render(<BestallningarPage />)
+    expect(await screen.findByText('Betala tillbaka 200 kr')).toBeVisible()
+    expect(screen.getByText(/Avbruten/).textContent).not.toContain('återbetald')
+  })
+
+  it('a normal cancel says nothing about paying back', async () => {
+    listOrders.mockResolvedValue(list([order({
+      status: 'cancelled', paymentStatus: 'refunded', giftCard: { debitedOre: 20000, refundedOre: 20000 },
+    })]))
+    render(<BestallningarPage />)
+    expect(await screen.findByText(/Avbruten, återbetald/)).toBeInTheDocument()
+    expect(screen.queryByText(/Betala tillbaka/)).toBeNull()
+  })
+
+  it('stays among the late ones, so it is not lost with an earlier day', async () => {
+    listOrders.mockResolvedValue(list([order({
+      status: 'cancelled', paidLate: true, date: '2026-10-11', cancelledAt: '2026-10-12T10:00:00Z',
+      giftCard: { debitedOre: 20000, refundedOre: 0, unreturnedOre: 20000 },
+    })]))
+    render(<BestallningarPage />)
+    const late = await screen.findByRole('region', { name: 'Betalda för sent' })
+    expect(within(late).getByText('Betala tillbaka 200 kr')).toBeInTheDocument()
+  })
+})

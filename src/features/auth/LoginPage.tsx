@@ -7,6 +7,7 @@ import { isMockAuthEnabled, MOCK_EMAIL, MOCK_PASSWORD, MOCK_SUPPORT_EMAIL } from
 import { useAuth } from './useAuth'
 import { AuthLayout } from './AuthLayout'
 import { ErrorNote } from '../../shared/ErrorNote'
+import { accountDisabled } from './cognito'
 
 /** Figma: personal-inloggning-page (41:2). */
 export default function LoginPage() {
@@ -23,6 +24,8 @@ export default function LoginPage() {
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const passwordRef = useRef<HTMLInputElement>(null)
+
+  const notice = accountDisabled() ? 'Ditt konto är avstängt. Ägaren till restaurangen kan öppna det igen.' : null
 
   // Sidan användaren försökte nå innan RequireAuth skickade hit dem.
   const from = state?.from?.pathname ? state.from.pathname + (state.from.search ?? '') : '/'
@@ -93,8 +96,8 @@ export default function LoginPage() {
           </div>
         </div>
 
-        {error && (
-          <ErrorNote className="auth-error" text={error} />
+        {(error ?? notice) && (
+          <ErrorNote className="auth-error" text={error ?? notice} />
         )}
 
         <button className="auth-submit" type="submit" disabled={busy}>

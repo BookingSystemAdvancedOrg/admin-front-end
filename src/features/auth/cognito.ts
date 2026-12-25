@@ -232,6 +232,7 @@ function toSignInResult(response: AuthResponse, fallbackUsername: string): SignI
     // En ny inloggning ersätter cookien: en utloggning som inte nådde
     // servern ska inte längre göras klart (den skulle logga ut den nya).
     signInGeneration += 1
+    disabled = false
     setLogoutPending(false)
     current = session
     setUnreachable(false)
@@ -645,6 +646,21 @@ export async function getIdToken(): Promise<string | null> {
 export async function getAccessToken(): Promise<string | null> {
   const session = await getCurrentSession()
   return session?.accessToken || null
+}
+
+let disabled = false
+
+/** true efter att servern sagt att kontot är avstängt, tills någon loggar in igen. */
+export function accountDisabled(): boolean {
+  return disabled
+}
+
+/** Ett avstängt konto: logga ut här och i andra flikar, utan att försöka förnya. */
+export function signOutDisabled(): void {
+  if (disabled) return
+  disabled = true
+  void signOut()
+  signedOutListeners.forEach((listener) => listener())
 }
 
 export function clearSession(): void {

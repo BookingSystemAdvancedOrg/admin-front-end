@@ -50,6 +50,8 @@ interface Track<T> {
    * igen här). Utan den larmar varje flik för sig.
    */
   claim?: (locationId: string, ids: readonly string[]) => Set<string>
+  /** Glömda id:n (ObserveOptions.complete): de får larma igen. */
+  release?: (locationId: string, ids: readonly string[]) => void
   /** När varje rad i rutan kom in (Date.now): en lista som hämtades före det tar inte bort raden. */
   addedAt: Map<string, number>
 }
@@ -93,11 +95,21 @@ function claimAcrossTabs(locationId: string, ids: readonly string[]): Set<string
   return taken
 }
 
+function releaseAcrossTabs(locationId: string, ids: readonly string[]): void {
+  const key = `${CATERING_PINGED_KEY_PREFIX}${locationId}`
+  try {
+    const list = JSON.parse(localStorage.getItem(key) ?? '[]') as { id: string }[]
+    localStorage.setItem(key, JSON.stringify(list.filter((e) => !ids.includes(e.id))))
+  } catch {
+    /* ingen eller trasig lagring: inget att släppa */
+  }
+}
+
 const orders: Track<Order> = {
   name: 'orders', kind: ORDER_KIND, storageKey: ORDER_ALERT_KEY, state: null, savedAt: 0, scope: undefined, addedAt: new Map(),
 }
 const catering: Track<RequestSummary> = {
-  name: 'catering', kind: CATERING_KIND, storageKey: CATERING_ALERT_KEY, state: null, savedAt: 0, scope: undefined, claim: claimAcrossTabs, addedAt: new Map(),
+  name: 'catering', kind: CATERING_KIND, storageKey: CATERING_ALERT_KEY, state: null, savedAt: 0, scope: undefined, claim: claimAcrossTabs, release: releaseAcrossTabs, addedAt: new Map(),
 }
 
 let snapshot: AlertSnapshot = EMPTY_SNAPSHOT
@@ -244,6 +256,7 @@ function feed<T>(t: Track<T>, locationId: string, items: readonly T[], from: Fee
     complete: options.complete,
     keep: keepSince(t as Track<unknown>, options.startedAt),
   })
+  if (observed.forgot) t.release?.(locationId, observed.forgot)
   let next = observed.state
   let added = observed.added
   const taken = t.claim && added.length ? t.claim(locationId, added.map(t.kind.id)) : null

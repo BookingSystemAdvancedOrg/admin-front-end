@@ -285,8 +285,9 @@ function LayoutEditor() {
   // klickades och motsvarande punkt på golvet.
   const [menu, setMenu] = useState<{ x: number; y: number; target: SelItem | null; at: { x: number; y: number } } | null>(null)
   const [tool, setTool] = useState<Tool>('select')
-  // Under 1500 px ryms inte alla knapparna bredvid rubriken på en rad.
-  const narrow = useMedia('(max-width: 1499px)')
+  // Under 1728 px ryms inte alla knapparna (också Ångra ändringar) bredvid
+  // rubriken på en rad.
+  const narrow = useMedia('(max-width: 1727px)')
   const [confirmEl, ask] = useConfirm()
   // 3D först; valet 2D/3D minns den här datorn eller plattan.
   const [is3d, setIs3d] = useState(() => readLayoutView() !== '2d')

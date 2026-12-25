@@ -176,6 +176,8 @@ function GiftCards({ owner }: { owner: boolean }) {
   )
 }
 
+const REFUND_FAILED = 'Pengarna betalades inte tillbaka.'
+
 function CardModal({ cardId, owner, onClose, onChanged }: { cardId: string; owner: boolean; onClose: () => void; onChanged: () => void }) {
   const [card, setCard] = useState<CardDetail | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
@@ -206,7 +208,7 @@ function CardModal({ cardId, owner, onClose, onChanged }: { cardId: string; owne
    * Svaret står kvar i dialogen. `again` = får försöka igen, prövat mot kortet
    * som det ser ut efter felet. Samma txId vid varje försök, så inget sker två gånger.
    */
-  async function run(name: string, fn: () => Promise<unknown>, ok: string, again: (fresh: CardDetail) => boolean = () => true) {
+  async function run(name: string, fn: () => Promise<unknown>, ok: string, failed: string, again: (fresh: CardDetail) => boolean = () => true) {
     if (sending.current) return
     sending.current = true
     setBusy(name)
@@ -217,16 +219,20 @@ function CardModal({ cardId, owner, onClose, onChanged }: { cardId: string; owne
       setAction(null)
       setReason('')
     } catch (err) {
-      error = errorText(err, 'Ändringen av presentkortet gick inte.', ERRORS)
+      error = errorText(err, failed, ERRORS)
     }
     // Även efter ett fel: kortet kan redan vara makulerat fast pengarna inte gick iväg.
-    const fresh = await load()
+    const settle = async () => {
+      const fresh = await load()
+      if (!error) setResult({ ok })
+      // Kortet gick inte att läsa om: nästa tryck läser det igen, det skickar ingenting.
+      else if (!fresh) setResult({ error, retry: () => { void settle() } })
+      else setResult({ error, retry: again(fresh) ? () => { void run(name, fn, ok, failed, again) } : undefined })
+    }
+    await settle()
     onChanged()
     sending.current = false
     setBusy(null)
-    setResult(error
-      ? { error, retry: fresh && again(fresh) ? () => { void run(name, fn, ok, again) } : undefined }
-      : { ok })
   }
 
   const refundable = (c: CardDetail) => c.status === 'active' || Boolean(c.refundPending)
@@ -234,7 +240,7 @@ function CardModal({ cardId, owner, onClose, onChanged }: { cardId: string; owne
 
   function retryRefund(cardId: string) {
     const txId = newTxId()
-    void run('retry', () => refundCard(cardId, 'Nytt försök att återbetala', txId), 'Återbetalningen är skickad till köparen.', refundable)
+    void run('retry', () => refundCard(cardId, 'Nytt försök att återbetala', txId), 'Återbetalningen är skickad till köparen.', REFUND_FAILED, refundable)
   }
 
   async function refund(c: CardDetail) {
@@ -254,18 +260,18 @@ function CardModal({ cardId, owner, onClose, onChanged }: { cardId: string; owne
     const txId = newTxId()
     const why = reason.trim()
     await run('refund', () => refundCard(c.cardId, why, txId),
-      amount > 0 ? 'Pengarna är återbetalda till köparen.' : 'Kortet är makulerat.', refundable)
+      amount > 0 ? 'Pengarna är återbetalda till köparen.' : 'Kortet är makulerat.', REFUND_FAILED, refundable)
   }
 
   function extend(c: CardDetail) {
     const txId = newTxId()
     const until = endOfStockholmDay(extendTo)
     const why = reason.trim()
-    void run('extend', () => extendCard(c.cardId, until, why, txId), 'Giltigheten är förlängd.')
+    void run('extend', () => extendCard(c.cardId, until, why, txId), 'Giltigheten är förlängd.', 'Giltigheten förlängdes inte.')
   }
 
   function resend(c: CardDetail) {
-    void run('resend', () => resendCode(c.cardId, c.recipientEmail ? 'recipient' : 'buyer'), 'En ny kod är skickad. Den gamla koden fungerar inte längre.')
+    void run('resend', () => resendCode(c.cardId, c.recipientEmail ? 'recipient' : 'buyer'), 'En ny kod är skickad. Den gamla koden fungerar inte längre.', 'Den nya koden skickades inte.')
   }
 
   return (
@@ -311,12 +317,13 @@ function CardModal({ cardId, owner, onClose, onChanged }: { cardId: string; owne
               {action === 'extend' ? (
                 <Field label="Förläng till" required><DateInput inputClassName="bq-input" value={extendTo} onChange={(e) => setExtendTo(e.target.value)} /></Field>
               ) : null}
-              <Field label="Anledning" hint="Sparas i historiken." required><Input value={reason} maxLength={200} onChange={(e) => setReason(e.target.value)} /></Field>
+              <Field label="Anledning" hint="Sparas i historiken." required><Input value={reason} maxLength={200} disabled={action === 'refund' && Boolean(result?.error)} onChange={(e) => setReason(e.target.value)} /></Field>
               <Bar variant="action" label={action === 'extend' ? 'Förläng' : 'Återbetalningen'} className="presentkort-actions">
                 <Button variant="ghost" onClick={() => open(null)}>Avbryt</Button>
                 {action === 'extend' ? (
                   <Button variant="primary" disabled={!extendTo || !reason.trim()} busy={busy === 'extend'} onClick={() => extend(card)}>Förläng</Button>
-                ) : (
+                ) : result?.error ? null : (
+                  // Efter ett fel ligger nästa försök i felrutan: aldrig två knappar som skickar pengar.
                   <Button variant="danger" disabled={!reason.trim()} busy={busy === 'refund'} onClick={() => { void refund(card) }}>Återbetala</Button>
                 )}
               </Bar>
@@ -356,12 +363,12 @@ function SettingsCard({ onSelling }: { onSelling: (on: boolean) => void }) {
 
   const load = useCallback(() => {
     setLoadError(null)
-    getSettings().then((s) => { setDraft(s); setSaved(s); setAmounts(s.amountsSek.join(', ')) })
+    // Platsen på sidan bestäms när den öppnas: kortet flyttar sig inte när man sparar.
+    getSettings().then((s) => { setDraft(s); setSaved(s); setAmounts(s.amountsSek.join(', ')); onSelling(s.enabled) })
       .catch((err) => setLoadError(errorText(err, 'Inställningarna för presentkort kunde inte visas.', ERRORS)))
-  }, [])
+  }, [onSelling])
 
   useEffect(() => { load() }, [load])
-  useEffect(() => { if (saved) onSelling(saved.enabled) }, [saved, onSelling])
   // Spara följer ändringarna (beloppen jämförs som tal: "250,500" = "250, 500").
   const dirty = useDirtyForm(
     draft && { ...draft, amountsSek: amounts.split(/[,\s]+/).filter(Boolean).map(Number) },

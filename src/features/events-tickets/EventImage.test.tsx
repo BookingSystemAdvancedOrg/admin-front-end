@@ -116,7 +116,9 @@ describe('EventEditor image', () => {
     // Bara blanksteg räknas inte som en bildtext.
     fireEvent.change(alt, { target: { value: '   ' } })
     fireEvent.click(screen.getByRole('button', { name: SAVE }))
-    expect(await screen.findAllByText('Beskriv bilden för den som inte ser den.')).toHaveLength(2)
+    // Felet står under fältet, som får fokus: ingen andra ruta med samma text.
+    expect(await screen.findAllByText('Beskriv bilden för den som inte ser den.')).toHaveLength(1)
+    await waitFor(() => expect(alt).toHaveFocus())
     expect(alt).toHaveAttribute('aria-invalid', 'true')
     expect(menuApi.uploadMenuImage).not.toHaveBeenCalled()
     fireEvent.change(screen.getByLabelText(/Bildtext för skärmläsare/), { target: { value: 'Ostbricka med druvor' } })

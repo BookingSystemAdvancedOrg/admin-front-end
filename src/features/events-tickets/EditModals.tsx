@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Bar, Button, Field, Input, Modal, toast } from '@booqy/brand'
 import { BrandSelect as Select } from '../../shared/Select'
-import { errorCode, errorText } from '../../shared/errors'
+import { errorCode, errorInfo, errorText } from '../../shared/errors'
 import { ChangedNote } from '../../shared/ChangedNote'
 import { isConflict, mergeEdits } from '../../shared/merge'
 import {
@@ -19,6 +19,10 @@ const TYPE_FIELDS: (keyof TypeForm)[] = ['name', 'includes', 'priceKr', 'vatRate
 const SERVER_FIELD: Record<string, keyof TypeForm> = {
   name: 'name', priceOre: 'priceKr', vatRate: 'vatRate', perOrderMax: 'perOrderMax', capacity: 'capacity', tier: 'until',
 }
+
+/** Försök igen skickar formuläret. En krock som användaren ska välja i har ingen knapp. */
+const resend = (error: string, formId: string) =>
+  errorInfo(error) ? () => (document.getElementById(formId) as HTMLFormElement | null)?.requestSubmit() : undefined
 
 /**
  * Ändra en biljettyp efter att den skapats (ägaren). Sålda och reserverade
@@ -202,7 +206,7 @@ export function TypeEditModal({ locationId, eventId, type: opened, latest = null
             <DateTimeInput inputClassName="bq-input" id={id('until')} timeLabel="Säljs till, tid" value={form.until} onChange={(e) => set({ until: e.target.value })} />
           </Field>
         </div>
-        <DialogResult result={error ? { error } : null} />
+        <DialogResult result={error ? { error, retry: resend(error, formId) } : null} />
       </form>
     </Modal>
   )
@@ -299,7 +303,7 @@ export function CapacityModal({ locationId, eventId, occurrence: opened, latest 
           <Input id={inputId} type="number" inputMode="numeric" min={min} max={MAX_PLACES} value={capacity}
             onChange={(e) => { setCapacity(e.target.value); setFieldError(null) }} required />
         </Field>
-        <DialogResult result={error ? { error } : null} />
+        <DialogResult result={error ? { error, retry: resend(error, `${inputId}-form`) } : null} />
       </form>
     </Modal>
   )

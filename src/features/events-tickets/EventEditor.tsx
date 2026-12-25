@@ -145,6 +145,9 @@ export default function EventEditor({ locationId, existing, copy, fetchLatest, o
     title: { name: 'namnet', value: title },
     perOrderMax: { name: 'max biljetter per köp', value: perOrderMax, kind: 'number', min: 1, max: 20 },
   }
+  // Bilden visar felet själv (showErrors); här för att det ska räknas och få fokus som de andra.
+  const altProblem = imageAltError(image)
+  if (altProblem) rules.imageAlt = { name: 'bildtexten', value: 'bild', fault: altProblem }
   if (repeat) rules.until = { name: 'slutdatumet', value: until, kind: 'date' }
   if (!existing) {
     rules.date = { name: 'datumet', value: date, kind: 'date' }
@@ -183,12 +186,6 @@ export default function EventEditor({ locationId, existing, copy, fetchLatest, o
     const settings = {
       perOrderMax: Number(perOrderMax), transferAllowed, resaleAllowed, ...(support ? {} : { refundPolicy: refundPolicy.trim() || undefined }),
       ...(copy?.settings.tablePick ? { tablePick: true } : {}),
-    }
-    const altProblem = imageAltError(image)
-    if (altProblem) {
-      setShowErrors(true)
-      setError(altProblem)
-      return
     }
     setBusy(true)
     try {
@@ -306,7 +303,7 @@ export default function EventEditor({ locationId, existing, copy, fetchLatest, o
                   <Disclosure title="Fler val" meta={typeChanges(t)} className="ds-acc--line evenemang-more"
                     defaultOpen={opens(t.typeId, `${t.typeId}.max`, `${t.typeId}.cap`)}>
                     <div className="evenemang-row evenemang-when">
-                      <Field label="Max per köp" error={check.errors[`${t.typeId}.max`]}><Input type="number" min={1} max={20} value={t.perOrderMax} onChange={(e) => setType(i, { perOrderMax: e.target.value })} /></Field>
+                      <Field label="Max per köp" required error={check.errors[`${t.typeId}.max`]}><Input type="number" min={1} max={20} value={t.perOrderMax} onChange={(e) => setType(i, { perOrderMax: e.target.value })} /></Field>
                       <Field label="Antal av typen" error={check.errors[`${t.typeId}.cap`]} hint="Tomt = så många som platserna räcker till.">
                         <Input type="number" min={1} value={t.capacity} onChange={(e) => setType(i, { capacity: e.target.value })} />
                       </Field>
@@ -340,7 +337,7 @@ export default function EventEditor({ locationId, existing, copy, fetchLatest, o
             </div>
           ) : null}
           <div className="evenemang-row">
-            <Field label="Max biljetter per köp" error={check.errors.perOrderMax}><Input type="number" min={1} max={20} value={perOrderMax} onChange={(e) => setPerOrderMax(e.target.value)} /></Field>
+            <Field label="Max biljetter per köp" required error={check.errors.perOrderMax}><Input type="number" min={1} max={20} value={perOrderMax} onChange={(e) => setPerOrderMax(e.target.value)} /></Field>
             <label className="evenemang-check">
               <input type="checkbox" checked={transferAllowed} onChange={(e) => setTransferAllowed(e.target.checked)} />
               Gästen får ge bort sin biljett (stänger 2 timmar före start)
@@ -361,7 +358,7 @@ export default function EventEditor({ locationId, existing, copy, fetchLatest, o
             <textarea className="evenemang-text" value={refundPolicy} maxLength={1000} rows={2} onChange={(e) => setRefundPolicy(e.target.value)} />
           </Field>}
         </Disclosure>
-        {error ? <Bar variant="banner" tone="danger" action={<ErrorActions text={error} />}>{error}</Bar> : null}
+        {error ? <Bar variant="banner" tone="danger" action={<ErrorActions text={error} onRetry={() => { void save() }} />}>{error}</Bar> : null}
         <Bar variant="action" label="Spara evenemanget" sticky={dirty} status={dirty && !busy ? 'Osparade ändringar' : undefined}>
           <Button type="button" variant="secondary" onClick={onCancel}>Avbryt</Button>
           {/* Nytt: alltid tryckbar (felen visas i fälten). Ändring: först när något skiljer sig. */}

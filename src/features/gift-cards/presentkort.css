@@ -109,7 +109,7 @@
     display: grid;
     grid-template-columns: auto auto minmax(0, 1fr) auto;
     align-items: baseline;
-    column-gap: 6px;
+    column-gap: var(--bq-space-1);
     min-height: 44px;
     padding: var(--bq-space-3) 0;
   }
@@ -144,6 +144,7 @@
   }
   .presentkort-table td.presentkort-date {
     grid-area: 2 / 3;
+    white-space: normal;
   }
   .presentkort-table td.presentkort-state::before {
     content: '· ';
@@ -151,8 +152,15 @@
   .presentkort-table td.presentkort-date::before {
     content: '· till ';
   }
-  .presentkort-open {
+  /* Hela raden är tryckytan: länken gör den inte högre (starkare än regeln för pek nedan). */
+  .presentkort-table td .presentkort-open {
     min-height: 0;
+  }
+}
+/* Riktigt smal telefon (320): en ruta i bredd, annars kapas "Presentkortsskuld". */
+@media (max-width: 374px) {
+  .presentkort-tiles {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 /* Nyckeltalen: ett sjusiffrigt belopp med "kr" ryms i rutan på iPad mini. */
@@ -207,11 +215,13 @@
 }
 .presentkort-settings > .ds-acc-head {
   flex-wrap: wrap;
+  /* i linje med korten ovanför */
+  padding-inline: var(--bq-space-5);
 }
 .presentkort-change {
   text-decoration: underline;
   color: var(--bq-ink);
 }
 .presentkort-settings .ds-acc-body {
-  padding: var(--bq-space-3) var(--bq-space-4) var(--bq-space-4);
+  padding: var(--bq-space-3) var(--bq-space-5) var(--bq-space-5);
 }

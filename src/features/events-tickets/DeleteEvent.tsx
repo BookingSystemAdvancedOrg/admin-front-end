@@ -5,6 +5,7 @@ import { useConfirm } from '../../shared/ConfirmDialog'
 import { errorCode, errorText } from '../../shared/errors'
 import { ERRORS, deleteEvent } from './api'
 import { DialogResult } from '../../shared/DialogResult'
+import { Loading } from '../../shared/Loading'
 
 /** Antalet sålda biljetter ur 409 has_active_tickets (activeTickets), annars det vi redan vet. */
 function activeCount(err: unknown, fallback: number): number {
@@ -44,14 +45,17 @@ export function useDeleteEvent(
   }
 
   async function remove(eventId: string, title: string, sold: number) {
-    setFailed(null)
     setBusy(true)
     try {
       await deleteEvent(locationId, eventId)
+      setFailed(null)
       toast('Evenemanget är raderat.', { tone: 'success' })
       onDeleted()
     } catch (err) {
-      if (errorCode(err) === 'has_active_tickets') setBlocked({ eventId, count: activeCount(err, sold) })
+      if (errorCode(err) === 'has_active_tickets') {
+        setFailed(null)
+        setBlocked({ eventId, count: activeCount(err, sold) })
+      }
       else setFailed({ eventId, title, sold, error: errorText(err, 'Evenemanget raderades inte.', ERRORS) })
     } finally {
       setBusy(false)
@@ -79,7 +83,7 @@ export function useDeleteEvent(
   const failedEl = failed ? (
     <Modal open title={`${failed.title} raderades inte`} closeLabel="Stäng" onClose={() => setFailed(null)}
       footer={<Button variant="ghost" onClick={() => setFailed(null)}>Stäng</Button>}>
-      <DialogResult result={{ error: failed.error, retry: () => { void remove(failed.eventId, failed.title, failed.sold) } }} />
+      {busy ? <Loading variant="inline" label="Raderar evenemanget" /> : <DialogResult result={{ error: failed.error, retry: () => { void remove(failed.eventId, failed.title, failed.sold) } }} />}
     </Modal>
   ) : null
 

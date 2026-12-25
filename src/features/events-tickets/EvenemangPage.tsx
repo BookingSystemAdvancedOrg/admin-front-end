@@ -49,7 +49,9 @@ export default function EvenemangPage() {
   return (
     <>
       <AdminTopbar title="Evenemang" actions={inList && isOwner && !creating ? (
-        <Button variant="primary" onClick={() => setCreating(true)}><Icon name="plus" size={16} /> Nytt evenemang</Button>
+        <Button variant="primary" aria-label="Nytt evenemang" onClick={() => setCreating(true)}>
+          <Icon name="plus" size={16} /> <span>Nytt<span className="evenemang-new-word"> evenemang</span></span>
+        </Button>
       ) : undefined} />
       <main className="admin-main">
         {!enabled ? (
@@ -84,7 +86,8 @@ const startOfToday = () => new Date(new Date().setHours(0, 0, 0, 0)).getTime()
 function grouped(events: EventSummary[]) {
   const next = (e: EventSummary) => (e.nextOccurrence ? Date.parse(e.nextOccurrence) : 0)
   const byNext = (a: EventSummary, b: EventSummary) => (next(a) || Infinity) - (next(b) || Infinity)
-  const past = (e: EventSummary) => e.status === 'cancelled' || (e.status === 'published' && next(e) < startOfToday())
+  // Servern räknar ett tillfälle som nästa tills det har slutat, så en kväll som går över midnatt står kvar överst.
+  const past = (e: EventSummary) => e.status === 'cancelled' || (e.status === 'published' && !e.nextOccurrence)
   return {
     current: [
       ...events.filter((e) => e.status === 'published' && !past(e)).sort(byNext),
@@ -136,7 +139,7 @@ function EventList({ locationId, isOwner, support, creating, setCreating }: {
       onKeyDown={(ev) => { if (isRowOpenKey(ev)) { ev.preventDefault(); navigate(`/evenemang/${encodeURIComponent(e.eventId)}`) } }}
     >
       <td className="cell-strong">{e.title}</td>
-      <td data-label="Nästa tillfälle">{e.nextOccurrence ? shortWhen(e.nextOccurrence) : '-'}</td>
+      <td data-label="Nästa tillfälle" data-none={e.nextOccurrence ? undefined : ''}>{e.nextOccurrence ? shortWhen(e.nextOccurrence) : '-'}</td>
       <td data-label="Sålda">{e.sold} av {e.capacity}</td>
       <td data-label="Status"><span className="status-badge">{STATUS_LABEL[e.status]}</span></td>
       {isOwner ? (
@@ -281,8 +284,9 @@ function EventView({ locationId, eventId, isOwner, support, primaryDomain }: { l
   const occurrences = [...event.occurrences].sort((a, b) =>
     Number(ended(a)) - Number(ended(b)) || (ended(a) ? -1 : 1) * (Date.parse(a.startAt) - Date.parse(b.startAt)))
   const admits = (o: Occurrence) => o.status === 'scheduled' && event.status === 'published'
-  // En fylld knapp per vy: dagens första insläpp.
-  const tonight = occurrences.find((o) => admits(o) && isToday(o.startAt))?.occurrenceId
+  // En fylld knapp per vy: det som pågår (även över midnatt) eller börjar härnäst i dag.
+  const tonight = occurrences.find((o) => admits(o) && Date.parse(o.endAt) > Date.now()
+    && (isToday(o.startAt) || Date.parse(o.startAt) <= Date.now()))?.occurrenceId
 
   /** Fokus tillbaka till "…" på raden när dialogen stängs. */
   const openOccurrence = (id: string) => { opener.current = document.getElementById(`occ-${id}`)?.querySelector<HTMLElement>('.row-menu-toggle') ?? null }
@@ -537,6 +541,14 @@ function Orders({ locationId, eventId, onChanged }: { locationId: string; eventI
     sending.current = true
     setBusy(true)
     setResult(null)
+    // Läs om först: försök igen erbjuds bara om biljetten fortfarande går att återbetala.
+    const settle = async (error: string) => {
+      const fresh = (await load())?.flatMap((o) => o.tickets).find((t) => t.ticketId === ticket.ticketId)
+      if (!fresh) setResult({ error, retry: () => { void settle(error) } })
+      else if (canRefund(fresh)) setResult({ error, retry: () => { void refund(ticket) } })
+      // Biljetten är redan makulerad: servern skickar pengarna igen tills Stripe har tagit emot dem.
+      else setResult({ ok: 'Biljetten gäller inte längre. Booqy fortsätter skicka pengarna tills de har kommit fram.' })
+    }
     try {
       await refundTicket(locationId, ticket.ticketId, reason.trim())
       toast('Biljetten är återbetald.', { tone: 'success' })
@@ -545,10 +557,8 @@ function Orders({ locationId, eventId, onChanged }: { locationId: string; eventI
       await load()
       onChanged()
     } catch (err) {
-      const error = errorText(err, 'Pengarna betalades inte tillbaka.', ERRORS)
-      // Läs om först: försök igen erbjuds bara om biljetten fortfarande går att återbetala.
-      const fresh = (await load())?.flatMap((o) => o.tickets).find((t) => t.ticketId === ticket.ticketId)
-      setResult({ error, retry: fresh && canRefund(fresh) ? () => { void refund(ticket) } : undefined })
+      await settle(errorText(err, 'Pengarna betalades inte tillbaka.', ERRORS))
+      onChanged()
     } finally {
       sending.current = false
       setBusy(false)
@@ -613,13 +623,14 @@ function Orders({ locationId, eventId, onChanged }: { locationId: string; eventI
         <Modal open title="Återbetala biljetten" onClose={() => open(null)} closeLabel="Stäng"
           footer={<>
             <Button variant="ghost" onClick={() => open(null)}>{result ? 'Stäng' : 'Avbryt'}</Button>
-            {current && canRefund(current)
+            {/* Efter ett fel ligger nästa försök i felrutan: aldrig två knappar som skickar pengar. */}
+            {current && canRefund(current) && !result
               ? <Button variant="danger" busy={busy} disabled={!reason.trim()} onClick={() => { void refund(current) }}>Återbetala</Button>
               : null}
           </>}>
           <p>{refunding.typeName} till {refunding.holderName || 'gästen'}. Pengarna går tillbaka till kortet och biljetten slutar gälla.</p>
           <Field label="Anledning" required>
-            <Input value={reason} maxLength={200} onChange={(e) => setReason(e.target.value)} />
+            <Input value={reason} maxLength={200} disabled={Boolean(result) || busy} onChange={(e) => setReason(e.target.value)} />
           </Field>
           <DialogResult result={result} />
         </Modal>

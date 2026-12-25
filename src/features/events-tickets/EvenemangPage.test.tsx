@@ -632,3 +632,21 @@ describe('totals over every page', () => {
     expect(await screen.findByText('Quizkväll')).toBeInTheDocument()
   })
 })
+
+describe('a ticket refund that failed', () => {
+  const bought = (extra: Partial<api.Order>): api.Order => ({
+    orderId: 'O1', occurrenceId: OCC, qty: 1, amountOre: 89500, refundedOre: 89500, status: 'refunded', buyerName: 'Kim',
+    createdAt: '2026-11-06T12:00:00Z', tickets: [], ...extra,
+  })
+
+  it.each([
+    [{ refundFailed: { refundId: 're_1', amountOre: 89500, at: '2026-11-07T12:00:00Z' } }, 1],
+    [{}, 0],
+  ])('labels the purchase only when the field is there', async (extra, count) => {
+    tenant = OWNER
+    vi.mocked(api.listOrders).mockResolvedValue({ cursor: null, orders: [bought(extra)] })
+    at('/evenemang/EVENT1AAAAAAAA')
+    await screen.findByText('Kim')
+    expect(screen.queryAllByText('Återbetalning misslyckades')).toHaveLength(count)
+  })
+})

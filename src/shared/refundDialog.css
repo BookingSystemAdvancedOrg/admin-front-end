@@ -67,3 +67,11 @@
     width: 100%;
   }
 }
+
+.refund-failed {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--danger-ink);
+  font-weight: 600;
+}

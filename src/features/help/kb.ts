@@ -139,6 +139,7 @@ export const ROUTE_PATTERNS = [
   '/installningar',
   '/hjalp',
   '/avtal',
+  '/konto',
   '/settings/payments',
 ] as const
 

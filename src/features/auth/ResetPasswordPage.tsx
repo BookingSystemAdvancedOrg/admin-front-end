@@ -73,7 +73,8 @@ export default function ResetPasswordPage() {
     // Lösenordet är bytt - logga in direkt med det.
     try {
       const result = await login(address, password)
-      navigate(result === 'new-password' ? '/nytt-losenord' : '/', { replace: true })
+      // Koden ur autentiseringsappen skrivs på inloggningssidan.
+      navigate({ ok: '/', 'new-password': '/nytt-losenord', code: '/logga-in' }[result], { replace: true })
     } catch {
       setChanged(true)
       setBusy(false)

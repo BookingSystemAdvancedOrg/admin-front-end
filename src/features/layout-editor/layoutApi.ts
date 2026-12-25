@@ -30,7 +30,7 @@ type DoorKind = Exclude<OpeningKind, 'window'>
  *
  * Vad som fortfarande INTE går att spara (API:ts datamodell saknar
  * fälten, och alla scheman är `additionalProperties: false`):
- *   - bordens etiketter (T1, T2 …) - återskapas vid inläsning
+ *   - bordens etiketter (1, 2 …) - återskapas vid inläsning
  * Markytor (`floorArea`) och skillnaden entré/kökets ingång (`kind` på en
  * `door`) fick stöd i API:t 2026-09-29 och sparas som riktiga element.
  *
@@ -313,7 +313,7 @@ function tableFromApi(el: LayoutElement, index: number): TableElement {
   return {
     id: el.elementId,
     // Numreras om över alla våningar i toFloors (numberTables).
-    label: `T${index + 1}`,
+    label: String(index + 1),
     shape: el.shape === 'round' ? 'round' : 'square',
     seats: el.seats ?? 2,
     zone: el.zone ?? '',
@@ -418,7 +418,7 @@ function numberTables(floors: Floor[], elements: LayoutElement[]): Floor[] {
     ...f,
     tables: f.tables.map((t) => {
       n += 1
-      return { ...t, label: own.get(t.id) ?? `T${n}` }
+      return { ...t, label: own.get(t.id) ?? String(n) }
     }),
   }))
 }

@@ -23,21 +23,24 @@
   --lg-base: rgb(255 255 255 / 0.02);
   --lg-flat: rgb(253 250 246 / 0.9);   /* no lens: over content in WebKit, before JS */
   --lg-solid: #fbf8f3;                 /* reduced transparency */
+  /* Lit from the upper left: a bright lip, a glow inside the rim and a soft
+     shade where the glass turns away. Light, never a drawn line. */
   --lg-rim:
-    inset 0 0 0 1px rgb(255 255 255 / 0.5),
-    inset 0 1.5px 0 0 rgb(255 255 255 / 0.95),
-    inset 0 -1px 0 0 rgb(255 255 255 / 0.3);
+    inset 0 1.5px 0 0 rgb(255 255 255 / 1),
+    inset 1.5px 1.5px 10px 0 rgb(255 255 255 / 0.75),
+    inset -10px -12px 22px -16px rgb(59 36 24 / 0.16);
   /* The lit top edge (was a red and blue fringe on the sides). */
   --lg-chroma-rim: inset 0 1px 0 0 rgb(255 255 255 / 0.55);
-  --lg-shadow: 0 18px 40px -18px rgb(26 18 14 / 0.45), 0 3px 10px -4px rgb(26 18 14 / 0.22);
+  --lg-shadow: 0 22px 44px -22px rgb(59 36 24 / 0.34), 0 4px 14px -6px rgb(59 36 24 / 0.16);
   --lg-ink: var(--ink, #3b2418);
   /* Same tint as the app's scrims (.modal-overlay, .tab-detail-scrim). */
   --lg-scrim: var(--scrim, rgb(59 36 24 / 0.42));
 
   /* The app wallpaper: one source for body::before and the mirror lens.
-     Sharp ribbons in Booqy browns and wine red, so the lens has something
-     to bend (the old photo was blurred and read as frost). */
-  --wallpaper: url('../../assets/backdrop-light.svg') center / cover no-repeat, #efe4d4;
+     Plain off-white with a faint diagonal from one shade to another (owner
+     2026-12-25, was sharp ribbons). There is nothing for the lens to bend at
+     rest, so the glass shows itself by light: see --lg-rim and --lg-shadow. */
+  --wallpaper: linear-gradient(135deg, #fbf8f2, #ece4d8) #f4eee5;
 }
 
 :root[data-theme='dark'] {
@@ -53,27 +56,23 @@
     inset 0 -1px 0 0 rgb(255 240 225 / 0.1);
   --lg-chroma-rim: inset 0 1px 0 0 rgb(255 255 255 / 0.14);
   --lg-shadow: 0 18px 44px -16px rgb(0 0 0 / 0.7), 0 3px 10px -4px rgb(0 0 0 / 0.45);
-  --wallpaper: url('../../assets/backdrop-dark.svg') center / cover no-repeat, #1d1410;
+  --wallpaper: linear-gradient(135deg, #241a14, #16100c) #1d1410;
 }
 
 /* Bakgrund: Färg (glassBackdrop.ts). A field in the chosen colour, mixed
-   with the theme so text on the glass keeps AA, with sharp ribbons in the
-   colour so the lens bends something. */
+   with the theme so text on the glass keeps AA: the same faint diagonal as
+   Booqy's own background, in the colour. */
 html[data-glass-backdrop='colour'] {
   --uc-base: color-mix(in srgb, var(--user-colour) 55%, #f2e8da);
   --uc-hi: color-mix(in srgb, var(--uc-base) 62%, #fbfaf6);
-  --uc-lo: color-mix(in srgb, var(--uc-base) 76%, #1a120e);
-  --wallpaper:
-    repeating-linear-gradient(-58deg, transparent 0 84px, rgb(255 255 255 / 0.7) 84px 86px, var(--uc-hi) 86px 150px, var(--uc-lo) 150px 172px, transparent 172px 240px),
-    linear-gradient(155deg, var(--uc-hi), var(--uc-base) 50%, var(--uc-lo));
+  --uc-lo: color-mix(in srgb, var(--uc-base) 90%, #1a120e);
+  --wallpaper: linear-gradient(135deg, var(--uc-hi), var(--uc-base) 55%, var(--uc-lo));
 }
 html[data-glass-backdrop='colour'][data-theme='dark'] {
   --uc-base: color-mix(in srgb, var(--user-colour) 50%, #1a120e);
   --uc-hi: color-mix(in srgb, var(--uc-base) 80%, #6b4a2e);
   --uc-lo: color-mix(in srgb, var(--uc-base) 70%, #0f0a08);
-  --wallpaper:
-    repeating-linear-gradient(-58deg, transparent 0 84px, rgb(255 240 225 / 0.22) 84px 86px, var(--uc-hi) 86px 150px, var(--uc-lo) 150px 172px, transparent 172px 240px),
-    linear-gradient(155deg, var(--uc-hi), var(--uc-base) 50%, var(--uc-lo));
+  --wallpaper: linear-gradient(135deg, var(--uc-hi), var(--uc-base) 55%, var(--uc-lo));
 }
 /* Bakgrund: Egen bild. Until the image is decoded Booqy's wallpaper shows
    (image-loading keeps the default). Then the photo with a light veil in the
@@ -108,12 +107,11 @@ body::before {
 /* Variants: how much the glass bends and how much tint sits behind text. */
 [data-glass='panel'] { --lg-bezel: 46px; --lg-refract: 19px; --lg-veil-center: 0.6; --lg-veil-rim: 0.28; }
 [data-glass='bar'] { --lg-bezel: 30px; --lg-refract: 12px; --lg-veil-center: 0.8; --lg-veil-rim: 0.42; }
-[data-glass='pop'] { --lg-bezel: 22px; --lg-refract: 9px; --lg-veil-center: 0.9; --lg-veil-rim: 0.4; --lg-chroma: 0.02; }
+[data-glass='pop'] { --lg-bezel: 22px; --lg-refract: 9px; --lg-chroma: 0.02; }
 /* control carries labels: centre veil .58 keeps 4.5:1 over busy stripes. */
 [data-glass='control'] { --lg-bezel: 14px; --lg-refract: 5.8px; --lg-veil-center: 0.72; --lg-veil-rim: 0.3; }
 /* clear: decorative surfaces only, never text or numbers. */
 [data-glass='clear'] { --lg-bezel: 48px; --lg-refract: 20px; --lg-veil-center: 0.06; --lg-veil-rim: 0; }
-:root[data-theme='dark'] [data-glass='pop'] { --lg-veil-center: 0.9; --lg-veil-rim: 0.44; }
 :root[data-theme='dark'] [data-glass='panel'] { --lg-veil-center: 0.66; }
 :root[data-theme='dark'] [data-glass='bar'] { --lg-veil-center: 0.76; }
 :root[data-theme='dark'] [data-glass='control'] { --lg-veil-center: 0.74; }
@@ -251,12 +249,12 @@ html[data-lg='off'] [data-glass][data-glass] { background: var(--lg-solid); }
   outline-offset: 2px;
 }
 
-/* Pops float over text, and without blur 10 % of a dark line behind still
-   reads as a ghost: dialogs and sheets on a scrim get a near solid centre,
-   menus and tooltips a dense one. The rim still bends what is behind. The
-   palette sits on its own dim. */
-[data-glass='pop'][data-glass-on='scrim'] { --lg-veil-center: 0.96; --lg-veil-rim: 0.42; }
-:root[data-theme='dark'] [data-glass='pop'][data-glass-on='scrim'] { --lg-veil-center: 0.96; --lg-veil-rim: 0.46; }
+/* Pops float over text, and without blur even a few percent of a dark line
+   behind reads as a ghost on the off-white: a solid centre and a dense rim,
+   for menus, lists, the calendar, tooltips, the palette and sheets. The lit
+   edge and the shadow say glass. The palette sits on its own dim. */
+:root [data-glass='pop'],
+:root[data-theme='dark'] [data-glass='pop'] { --lg-veil-center: 1; --lg-veil-rim: 0.92; }
 .palette[data-glass-on='scrim'] { --lg-wall-tint: var(--dim); }
 
 /* Glass over scrolling content (filters, editor toolbar, notices):
@@ -268,8 +266,6 @@ html[data-lg='off'] [data-glass][data-glass] { background: var(--lg-solid); }
 :root[data-theme='dark'] [data-glass='bar'][data-glass-over='content'] { --lg-veil-center: 0.95; --lg-veil-rim: 0.9; --lg-flat: rgb(26 18 14 / 0.95); }
 [data-glass='control'][data-glass-over='content'] { --lg-veil-center: 0.86; --lg-veil-rim: 0.8; }
 :root[data-theme='dark'] [data-glass='control'][data-glass-over='content'] { --lg-veil-center: 0.86; --lg-veil-rim: 0.8; }
-[data-glass='pop'][data-glass-over='content'] { --lg-veil-rim: 0.8; }
-:root[data-theme='dark'] [data-glass='pop'][data-glass-over='content'] { --lg-veil-rim: 0.8; }
 
 /* Notices keep their warm status tone in the glass; their text sits close
    to the rim, so the rim carries more tint. */

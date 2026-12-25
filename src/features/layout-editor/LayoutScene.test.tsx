@@ -6,7 +6,7 @@ import type { TableView } from './FloorTabs'
 import type { Floor, TableElement } from './data'
 
 const table = (id: string, x: number, seats: number, shape: 'square' | 'round' = 'square'): TableElement => ({
-  id, label: `T${id}`, shape, seats, zone: 'Mitten', x, y: 0, rotation: 0, w: 70, h: 50,
+  id, label: id, shape, seats, zone: 'Mitten', x, y: 0, rotation: 0, w: 70, h: 50,
 })
 
 const FLOOR: Floor = {
@@ -53,8 +53,8 @@ describe('LayoutScene', () => {
     expect(container.querySelectorAll('.table-el')).toHaveLength(3)
     // one chair per seat, number and seats on the top
     expect(container.querySelectorAll('.table-el')[0].querySelectorAll('.table-seat')).toHaveLength(4)
-    expect(container.querySelector('.table-el .table-label')?.textContent).toBe('T1')
-    expect(container.querySelector('.table-el .table-seats')?.textContent).toBe('P4')
+    expect(container.querySelector('.table-el .table-label')?.textContent).toBe('1')
+    expect(container.querySelector('.table-el .table-seats')?.textContent).toBe('4 pl')
     expect(container.querySelector('.table-el.round')).not.toBeNull()
   })
 

@@ -42,7 +42,11 @@ describe('look with real data', () => {
   it('shrinks the table sign with the tilt in the booking map, never below its readable size', () => {
     const css = read('features/layout-editor/layout-scene.css')
     expect(css).toMatch(/--label-fit: min\(1, max\(cos\(var\(--tilt, 0deg\)\), calc\(1 \/ var\(--zoom, 1\)\)\)\)/)
-    expect(css).toMatch(/scale\(var\(--label-fit\)\)/)
+    // The sign itself is shared with the editor: drawn at --px and scaled back, times the fit.
+    expect(css).not.toMatch(/\.table-labels \{[^}]*transform:/)
+    const sign = read('features/layout-editor/layout-editor.css').match(/\n\.table-labels \{[^}]*\}/)![0]
+    expect(sign).toMatch(/--sign: calc\(var\(--label-fit, 1\) \/ var\(--px\)\);/)
+    expect(sign).toMatch(/transform:[^;]*scale\(var\(--sign\)\);/)
   })
 
   it('paints the state of a table on a solid top, so the body never shines through', () => {

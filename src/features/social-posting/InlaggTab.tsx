@@ -103,8 +103,8 @@ export default function InlaggTab() {
     }
   }
 
-  const newPost = (filled: boolean) => (
-    <Button size="sm" variant={filled ? 'primary' : 'secondary'} onClick={() => setPicking(true)}>Nytt inlägg</Button>
+  const newPost = (
+    <Button size="sm" variant={open ? 'secondary' : 'primary'} onClick={() => setPicking(true)}>Nytt inlägg</Button>
   )
 
   return (
@@ -122,11 +122,11 @@ export default function InlaggTab() {
             onDeleted={() => { setOpenId(null); void load() }} />
         </div>
       ) : null}
-      <Card title="Inlägg" actions={newPost(!open && listing.posts.length > 0)}>
+      <Card title="Inlägg" actions={listing.posts.length > 0 ? newPost : null}>
         {listing.posts.length === 0 ? (
           <div className="inlagg-empty">
             <p className="admin-empty">Inga inlägg än.</p>
-            {newPost(!open)}
+            {newPost}
           </div>
         ) : (
           <ul className="inlagg-list">

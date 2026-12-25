@@ -65,6 +65,16 @@ describe('PersonalPage', () => {
     expect(screen.getByText('Anna Servis')).toBeInTheDocument()
   })
 
+  it('counts everyone in the list, the owner too', async () => {
+    renderPage()
+    await screen.findByText('Olle Ägare')
+    const tile = (label: string) =>
+      [...document.querySelectorAll('.stat-tile')].find((t) => t.querySelector('.stat-tile-label')?.textContent === label)
+    await waitFor(() => expect(tile('Medarbetare')).toHaveTextContent('3'))
+    await waitFor(() => expect(tile('Aktiva')).toHaveTextContent('2'))
+    await waitFor(() => expect(tile('Inaktiva')).toHaveTextContent('1'))
+  })
+
   it('never offers actions on the owner themself except editing the profile', async () => {
     renderPage()
     const row = (await screen.findByText('Olle Ägare')).closest('tr') as HTMLElement

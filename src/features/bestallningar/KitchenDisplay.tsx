@@ -228,7 +228,7 @@ export function KitchenDisplay({ locationId, station, onStation, labels = null, 
     // Byte av station eller källa spelar aldrig om inglidningen.
     return () => setArriving(new Set())
   }, [currentId, kind])
-  const promised = (t: StationTicket) => (!isTabTicket(t) && t.mode !== 'table' && t.orderId ? readyTimes?.get(t.orderId) : undefined)
+  const promised = (t: StationTicket) => (!isTabTicket(t) && t.mode !== 'table' && t.orderId ? readyTimes?.get(t.orderId) ?? t.pickupAt : undefined)
   const fromSource = (t: StationTicket) => !kind || (kind === 'bord') === isTabTicket(t)
   const ofStation = (tickets ?? []).filter((t) => t.stationId === current?.stationId && t.status !== 'cancelled' && fromSource(t))
   // Flyttlappar är bara information: små kort överst i tio minuter (eller tills OK).
@@ -409,6 +409,7 @@ export function KitchenDisplay({ locationId, station, onStation, labels = null, 
           {printing.kind === 'tab_void' && <p className="kds-paper-big">MAKULERAD</p>}
           {printing.fire && <p className="kds-paper-big">SKICKA NU: {tabCourseText(printing.fire).toUpperCase()}</p>}
           {printing.allergy && <p className="kds-paper-big">!! ALLERGI !!</p>}
+          {printing.pickupAt && <p className="kds-paper-big">HÄMTAS {clock(printing.pickupAt)}</p>}
           <p>
             {isTabTicket(printing)
               ? [`Runda ${printing.round ?? ''}`, printing.waiter, clock(printing.placedAt ?? printing.createdAt), printing.covers ? `${printing.covers} gäster` : null].filter(Boolean).join(' · ')

@@ -201,7 +201,7 @@ export type Clip =
   | { kind: 'table'; table: TableElement }
   | { kind: 'wall'; wall: WallSegment }
 
-/** Nästa lediga bordsnummer över ALLA våningar (T1, T2 ... -> 3). */
+/** Nästa lediga bordsnummer över ALLA våningar (1, 2 ... -> 3). */
 export function nextTableNumber(floors: Floor[]): number {
   let max = 0
   for (const f of floors) {

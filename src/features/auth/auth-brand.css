@@ -113,8 +113,13 @@
 .auth-screen {
   background: transparent;
 }
-.auth-card {
+/* Skuggan ligger på skenans låda: på lappen själv klipptes den bort av den
+   rivna kantens mask, och papperet flöt ihop med den benvita bakgrunden. */
+.auth-hang {
   filter: drop-shadow(0 14px 18px rgba(58, 36, 24, 0.22)) drop-shadow(0 2px 3px rgba(58, 36, 24, 0.16));
+}
+.auth-card {
+  filter: none;
 }
 .auth-card .btn {
   border-radius: var(--r-pill);
@@ -141,6 +146,10 @@
 }
 .auth-field input {
   border-radius: var(--r-md);
+}
+/* Ett fel fält på kvittot: papperets egen feltoning, också i mörkt läge. */
+html .auth-card .auth-field input[aria-invalid='true'] {
+  background-color: var(--auth-error-bg);
 }
 .auth-heading h1 {
   font-family: var(--display);

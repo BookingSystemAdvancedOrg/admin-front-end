@@ -881,6 +881,18 @@
   }
 }
 
+/* Smalt fönster bredvid sidomenyn: läget får en egen rad, annars klipps det. */
+@media (min-width: 601px) and (max-width: 680px) {
+  .data-table.bookings-table.has-actions tr.booking-row {
+    grid-template-columns: 62px auto minmax(0, 1fr);
+    grid-template-areas:
+      'time guest guest'
+      'time pers tables'
+      'time status status'
+      'time action action';
+  }
+}
+
 .btn.bk-dropin {
   display: inline-flex;
   align-items: center;
@@ -1228,6 +1240,30 @@
     min-height: 85dvh;
     align-content: start;
     justify-content: flex-start;
+  }
+}
+
+/* Små telefoner: Idag är lika stor som pilarna, så att datumet får sin rad. */
+@media (max-width: 360px) {
+  .bookings-head {
+    margin-inline: -6px;
+  }
+
+  .bookings-head .day-nav,
+  .bookings-head .day-tools {
+    gap: 2px;
+  }
+
+  .bookings-head .day-tools .btn.square {
+    width: 44px;
+    min-width: 44px;
+    padding-inline: 0;
+    font-size: 13px;
+  }
+
+  .bookings-head .day-nav-label .card-title {
+    font-size: 13px;
+    text-wrap: balance;
   }
 }
 

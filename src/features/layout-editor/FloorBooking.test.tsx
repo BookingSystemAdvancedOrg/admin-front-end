@@ -241,7 +241,7 @@ describe('FloorBooking', () => {
     const first = await screen.findByRole('button', { name: /Bord 1, 4 pl, 2 lediga tider/ })
     // The number and seats on the table top are decoration for sighted users: the button is named by its label.
     expect(first.querySelector('.table-labels')).toHaveAttribute('aria-hidden', 'true')
-    expect(first.textContent).toBe('T1P4')
+    expect(first.textContent).toBe('14 pl')
   })
 
   it('a phone booking that lost the race shows the server error and refetches the times', async () => {

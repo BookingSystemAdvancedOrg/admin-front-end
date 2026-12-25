@@ -1,3 +1,4 @@
+import { isLater } from '../../features/bestallningar/ordersApi'
 import type { Order } from '../../features/bestallningar/ordersApi'
 import type { RequestSummary } from '../../features/catering/cateringApi'
 
@@ -15,6 +16,8 @@ import type { RequestSummary } from '../../features/catering/cateringApi'
  * - En beställning som en kollega redan har påbörjat (eller avbrutit) när
  *   fliken ser den första gången larmar inte. Efter en stund utan nät larmar
  *   alltså bara de som fortfarande ligger under Nya.
+ * - En beställning till senare i dag larmar när köket ska börja (kitchenAt),
+ *   inte när den kommer in; har personalen redan påbörjat den larmar den inte.
  * - Samma regler för cateringförfrågningar (egen lista och egna sedda id:n per
  *   slag): ny = status requested utan reviewedAt, alltså en gästs förfrågan som
  *   ingen i personalen har rört. Redan granskade eller besvarade larmar inte.
@@ -83,8 +86,9 @@ export interface AlertKind<T> {
 }
 
 export const ORDER_KIND: AlertKind<Order> = {
-  id: (o) => o.orderId,
-  isNew: (o) => o.status === 'confirmed' && !o.paidLate,
+  // Beställd till senare i dag: eget id medan den väntar, så att den larmar när köket ska börja.
+  id: (o) => (isLater(o, Date.now()) ? `${o.orderId}#later` : o.orderId),
+  isNew: (o) => o.status === 'confirmed' && !o.paidLate && !isLater(o, Date.now()),
   order: newestFirst,
 }
 

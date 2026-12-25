@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { KitchenDisplay } from './KitchenDisplay'
 import { ApiError } from '../../shared/api'
+import { clock } from './ordersApi'
 import type { StationTicket } from './printApi'
 
 const playTicketStrike = vi.fn(() => Promise.resolve('played'))
@@ -155,6 +156,19 @@ describe('KitchenDisplay', () => {
     const paper = container.querySelector('.kds-paper')!
     expect(paper).toHaveTextContent('#12 Bord 5')
     expect(paper).not.toHaveTextContent('Bord 4')
+  })
+
+  it('shows and prints the pickup time of an order for later, also without the order list', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(window, 'print').mockImplementation(() => {})
+    const pickupAt = new Date(Date.now() + 20 * 60_000).toISOString()
+    listTickets.mockResolvedValue([{ ...KITCHEN, mode: 'pickup', tableLabel: undefined, pickupAt }])
+    const { container } = render(<KitchenDisplay locationId="loc-1" station="kok" onStation={() => {}} />)
+    const card = await screen.findByRole('article', { name: /^Bong #12/ })
+    expect(within(card).getByText(`Hämtas ${clock(pickupAt)}`)).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Skriv ut bongen' }))
+    await user.click(screen.getByRole('button', { name: 'Skriv ut här' }))
+    expect(container.querySelector('.kds-paper')).toHaveTextContent(`HÄMTAS ${clock(pickupAt)}`)
   })
 
   it('shows a FLYTTAD slip as a small note, not a ticket', async () => {

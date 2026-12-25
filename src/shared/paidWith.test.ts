@@ -40,6 +40,7 @@ describe('orderPaidParts', () => {
     expect(orderPaidParts({ giftCard: { last4: '1234', debitedOre: 10000 }, paidWith: { method: 'swish' } }))
       .toEqual(['Presentkort ****1234', 'Swish'])
     expect(orderPaidParts({ giftCard: { last4: '1234', debitedOre: 10000 } })).toEqual(['Presentkort ****1234'])
+    expect(orderPaidParts({ giftCard: { last4: 'VP3J', debitedOre: 10000 } })).toEqual(['Presentkort ****VP3J'])
     expect(orderPaidParts({ giftCard: { debitedOre: 10000 } })).toEqual(['Presentkort'])
     expect(orderPaidParts({ giftCard: { last4: '1234', debitedOre: 0 }, paidWith: { method: 'card' } })).toEqual(['Kort'])
     expect(orderPaidParts({})).toEqual([])

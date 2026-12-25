@@ -950,6 +950,30 @@ html .bq-btn--secondary:not(:disabled) {
 
 /* --- Smala skärmar: menyn blir en glaslåda --------------------------------- */
 
+/* Smalt fönster bredvid sidomenyn (delad skärm): smalare meny och luft, så att
+   innehållet får plats. iPad mini (744 px) och uppåt är som förut. */
+@media (min-width: 601px) and (max-width: 743px) {
+  :root {
+    --nav-w: 200px;
+  }
+
+  .admin-main {
+    padding: var(--space-5);
+  }
+
+  .admin-right > .admin-topbar {
+    padding-inline: var(--space-5);
+  }
+
+  .stats-row {
+    gap: var(--space-3);
+  }
+
+  .admin-card.stat-tile {
+    padding: var(--space-4);
+  }
+}
+
 @media (max-width: 600px), (pointer: coarse) and (max-height: 500px) {
   .admin-shell {
     padding: var(--space-2);
@@ -1263,6 +1287,25 @@ html .bq-btn--secondary:not(:disabled) {
 
 .switch::after {
   box-shadow: none;
+}
+
+/* Avstängt i ljust läge: skenan var nästan kortets färg och den vita knoppen
+   syntes knappt. Nu minst 3:1 mot både kortet och knoppen, som i konsolen. */
+:root:not([data-theme='dark']) .switch:not([aria-checked='true']) {
+  background-color: color-mix(in srgb, var(--ink) 52%, var(--bq-snow));
+}
+
+/* Smal surfplatta (sidomenyn tar plats): flikraden fyller bredden som på
+   telefon, så att den sista fliken inte hamnar mot kanten. */
+@media (min-width: 601px) and (max-width: 700px) {
+  html .bq-bar--tab[data-bq-glide='track'] {
+    width: 100%;
+  }
+
+  html .bq-bar--tab[data-bq-glide='track'] .bq-bar__item {
+    flex: 1 0 auto;
+    padding-inline: var(--bq-space-3);
+  }
 }
 
 /* Minskad genomskinlighet: hela kort. */
@@ -1679,6 +1722,11 @@ html.drawer-lock body {
 .tenant-notice .card-title {
   overflow-wrap: anywhere;
   hyphens: auto;
+}
+/* en gatuadress delas mellan orden, aldrig "Götga-tan" */
+.admin-topbar-titles p {
+  overflow-wrap: break-word;
+  hyphens: manual;
 }
 
 /* Rollen (Ägare, Personal) står på egen rad under namnet, utan

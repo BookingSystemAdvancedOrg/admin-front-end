@@ -55,9 +55,6 @@
    men aldrig under sin läsbara storlek. I 2D är skalan 1. */
 .scene-ro .table-labels {
   --label-fit: min(1, max(cos(var(--tilt, 0deg)), calc(1 / var(--zoom, 1))));
-  transform: translateZ(1px) translateY(-50%) rotateZ(calc(-1 * var(--spin, 0deg)))
-    translateY(calc(50% * var(--label-fit) / cos(var(--tilt, 0deg)))) rotateX(calc(-1 * var(--tilt, 0deg)))
-    scale(var(--label-fit));
 }
 
 /* Ett litet extra område runt bordet att träffa med fingret. */
@@ -139,15 +136,16 @@
    i lägets färg (siffrorna under tonas ned). Den sitter i bordsnumrets skylt
    och vrids med den mot kameran. */
 .scene-stop {
+  /* Skyltens mått är dubbla skärmpixlar (--px, layout-editor.css). */
+  --stop: calc(var(--px) * min(clamp(20px, calc(28px / var(--zoom, 1)), 44px), calc(var(--tmin, 60px) - 4px)));
   position: absolute;
   left: 50%;
   top: 50%;
-  width: min(clamp(20px, calc(28px / var(--zoom, 1)), 44px), calc(var(--tmin, 60px) - 4px));
+  width: var(--stop);
   aspect-ratio: 1;
   box-sizing: border-box;
-  margin: calc(min(clamp(20px, calc(28px / var(--zoom, 1)), 44px), calc(var(--tmin, 60px) - 4px)) / -2) 0 0
-    calc(min(clamp(20px, calc(28px / var(--zoom, 1)), 44px), calc(var(--tmin, 60px) - 4px)) / -2);
-  border: 3px solid currentColor;
+  margin: calc(var(--stop) / -2) 0 0 calc(var(--stop) / -2);
+  border: calc(3px * var(--px)) solid currentColor;
   border-radius: 50%;
   background:
     linear-gradient(135deg, transparent 44%, currentColor 44% 56%, transparent 56%),

@@ -13,6 +13,7 @@ import { useLocationId } from '../../shared/location'
 import { useAuth } from '../auth/useAuth'
 import {
   clock,
+  isLater,
   kronor,
   listOrders,
   moveErrorText,
@@ -94,7 +95,8 @@ const STATE_TEXT: Partial<Record<Order['status'], string>> = { confirmed: 'Ny', 
  * "Påbörja" skickar gästens bekräftelse-sms (restaurangen har börjat, klar
  * ca HH:MM räknat från klicket) och "Klar" på en avhämtning skickar sms:et
  * att den kan hämtas. "Avbryt" återbetalar via Stripe (bekräftas i två
- * steg). Listan hämtas om var tionde sekund; nya beställningar markeras.
+ * steg). En beställning till senare i dag väntar under Senare och flyttar
+ * till Nya när köket ska börja (kitchenAt). Listan hämtas om var tionde sekund; nya beställningar markeras.
  */
 export default function BestallningarPage() {
   // Booqy-support: inga belopp, ingen avbokning eller återbetalning.
@@ -293,7 +295,7 @@ export default function BestallningarPage() {
     setLate((prev) => prev && { ...prev, orders: swap(prev.orders) })
   }
 
-  const newCount = (orders ?? []).filter((o) => o.status === 'confirmed' && !o.paidLate).length
+  const newCount = (orders ?? []).filter((o) => o.status === 'confirmed' && !o.paidLate && !isLater(o, now)).length
   useEffect(() => {
     const before = document.title
     document.title = newCount ? `(${newCount}) Beställningar` : 'Beställningar'
@@ -363,7 +365,8 @@ export default function BestallningarPage() {
   )
   const placeValue = places.has(place) ? place : ALL
   const shown = (orders ?? []).filter((o) => placeValue === ALL || placeKey(o) === placeValue)
-  const active = shown.filter((o) => ['confirmed', 'preparing', 'ready'].includes(o.status) && !o.paidLate)
+  const active = shown.filter((o) => ['confirmed', 'preparing', 'ready'].includes(o.status) && !o.paidLate && !isLater(o, now))
+  const laterOrders = shown.filter((o) => isLater(o, now)).sort((a, b) => byDue(a.pickupAt, b.pickupAt))
   const done = shown.filter((o) => o.status === 'completed' || o.status === 'cancelled')
   const revenue = support ? null : revenueToday(orders)
   const lastWeekOrders = lastWeek?.key === `${locationId}|${listDate}` ? lastWeek.orders : null
@@ -393,7 +396,8 @@ export default function BestallningarPage() {
     const isBusy = busy === order.orderId
     const confirming = confirmCancel === order.orderId
     const stations = print?.tickets?.[order.orderId] ?? []
-    const state = order.paidLate ? null : COLUMNS.find((c) => c.status === order.status)
+    const later = isLater(order, now)
+    const state = order.paidLate || later ? null : COLUMNS.find((c) => c.status === order.status)
     const allergies = [...new Set(order.lines.flatMap((l) => (l.allergy ? [l.allergy] : [])))].join(', ')
     const waiting = !order.paidLate && (order.status === 'confirmed' || order.status === 'preparing')
     return (
@@ -421,6 +425,7 @@ export default function BestallningarPage() {
             <strong>Betald för sent.</strong> Tillagas inte. Betala tillbaka till gästen.
           </p>
         )}
+        {later && <p className="cell-muted order-kitchen-at">Till köket {clock(order.kitchenAt)}</p>}
         {allergies && <p className="kds-allergy">Allergi: {allergies}, kontrollera innan maten går ut</p>}
         {order.mode === 'table' && order.status === 'ready' && (
           <p className="order-serve-to">Bär till {tableChip(order, 'order-serve-chip')}</p>
@@ -462,9 +467,9 @@ export default function BestallningarPage() {
         {!support && <RefundFailedNote order={order} />}
         <div className="order-actions">
           {order.status === 'confirmed' && !order.paidLate && (
-            <button type="button" className="btn primary square" disabled={isBusy}
+            <button type="button" className={`btn square ${later ? 'outline order-start' : 'primary'}`} disabled={isBusy}
               onClick={() => void move(order, 'preparing')}>
-              Påbörja - skicka sms
+              {later ? 'Påbörja nu - skicka sms' : 'Påbörja - skicka sms'}
             </button>
           )}
           {order.status === 'preparing' && !order.paidLate && (
@@ -633,6 +638,14 @@ export default function BestallningarPage() {
                     </section>
                   )
                 })}
+                {laterOrders.length > 0 && (
+                  <section className="orders-later" aria-label="Senare">
+                    <h2 className="orders-column-title">
+                      Senare <span className="cell-muted"><Num pace="service">{laterOrders.length}</Num></span>
+                    </h2>
+                    <div className="orders-late-list">{laterOrders.map(card)}</div>
+                  </section>
+                )}
               </div>
             )}
             {done.length > 0 && (

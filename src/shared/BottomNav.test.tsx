@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AdminLayout } from './AdminLayout'
@@ -6,6 +6,11 @@ import { PHONE_NAV_QUERY } from './dock'
 import { roleAllows } from './nav'
 import type { Tenant } from './tenant'
 import { chooseOption } from '../test/select'
+
+// Every test draws the whole shell and searches it by role. On a loaded machine
+// that takes longer than the default limits (1 s per wait, 5 s per test).
+configure({ asyncUtilTimeout: 5000 })
+vi.setConfig({ testTimeout: 30_000 })
 
 let tenant: Record<string, unknown>
 const selectLocation = vi.fn()
@@ -226,11 +231,11 @@ describe('BottomNav on phones', () => {
     await waitFor(() => expect(sheet()).toBeNull())
   })
 
-  it('closes on a route change (a row in the sheet)', () => {
+  it('closes on a route change (a row in the sheet)', async () => {
     renderAt()
     fireEvent.click(within(openSheet()).getByRole('link', { name: 'Layout' }))
-    expect(screen.getByTestId('where')).toHaveTextContent('/layout')
-    expect(sheet()).toBeNull()
+    await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent('/layout'))
+    await waitFor(() => expect(sheet()).toBeNull())
   })
 
   it('switches location from the sheet and closes it', async () => {
@@ -255,6 +260,7 @@ describe('BottomNav on phones', () => {
     expect(within(s).getByRole('button', { name: 'Klickljud' })).toBeInTheDocument()
     expect(within(s).getByRole('link', { name: 'Inställningar' })).toBeInTheDocument()
     expect(within(s).getByRole('link', { name: 'Hjälp' })).toBeInTheDocument()
+    expect(within(s).getByRole('link', { name: 'Mitt konto' })).toHaveAttribute('href', '/konto')
     expect(within(s).getByRole('button', { name: 'Sök' })).toBeInTheDocument()
     expect(within(s).getByRole('button', { name: 'Starta guiden' })).toBeInTheDocument()
     expect(within(s).getByRole('button', { name: 'Profilbild' })).toBeInTheDocument()
@@ -267,10 +273,10 @@ describe('BottomNav on phones', () => {
     expect(await screen.findByText(/Vill du logga ut/)).toBeInTheDocument()
   })
 
-  it('opens Bokningar with the new-booking form from the centre button', () => {
+  it('opens Bokningar with the new-booking form from the centre button', async () => {
     renderAt()
     fireEvent.click(within(dock()).getByRole('button', { name: 'Ny bokning' }))
-    expect(screen.getByTestId('where')).toHaveTextContent('/bokningar')
+    await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent('/bokningar'))
   })
 
   it('has no Bokningar and no Ny bokning button without reservations in the plan', () => {
@@ -295,27 +301,31 @@ describe('BottomNav on phones', () => {
   })
 
   it('opens the sheet for a guide step that points into it', async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true })
+    // jsdom has no layout. Without a box the guide thinks the target is missing
+    // and moves on after 300 ms, so the sheet would only flash by.
+    const rects = vi
+      .spyOn(Element.prototype, 'getClientRects')
+      .mockReturnValue([{}] as unknown as DOMRectList)
+    const scrollIntoView = Element.prototype.scrollIntoView
+    Element.prototype.scrollIntoView = vi.fn()
     try {
       // Personalens korta guide slutar vid Hjälp, som ligger i arket.
       setTenant({}, { role: 'staff_user' })
       renderAt()
       fireEvent.click(within(openSheet()).getByRole('button', { name: 'Starta guiden' }))
-      // Stega tills guiden kommer till det som ligger i arket.
-      for (let i = 0; i < 6; i++) {
-        await act(async () => {
-          await vi.advanceTimersByTimeAsync(700)
-        })
-        if (sheet()) break
-        const next = screen.queryByRole('button', { name: /^(Visa mig|Nästa)$/ })
-        if (next) fireEvent.click(next)
+      fireEvent.click(await screen.findByRole('button', { name: 'Visa mig' }))
+      for (const title of ['Översikt', 'Bokningar']) {
+        const step = await screen.findByRole('dialog', { name: title })
+        await waitFor(() => expect(sheet()).toBeNull())
+        fireEvent.click(within(step).getByRole('button', { name: 'Nästa' }))
       }
-      await waitFor(() => expect(sheet()).not.toBeNull())
+      expect(await screen.findByRole('dialog', { name: 'Hjälp' })).toBeInTheDocument()
       expect(sheet()!.querySelector('[data-tour="nav-hjalp"]')).not.toBeNull()
       // arket öppnat av guiden fångar inte fokus
       expect(sheet()).not.toHaveAttribute('aria-modal')
     } finally {
-      vi.useRealTimers()
+      rects.mockRestore()
+      Element.prototype.scrollIntoView = scrollIntoView
     }
   })
 })

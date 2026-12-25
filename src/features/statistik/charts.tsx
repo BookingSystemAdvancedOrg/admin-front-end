@@ -149,6 +149,8 @@ export function ColumnChart({
   const labelW = Math.max(...points.map((p) => p.label.length)) * 6.4 + 10
   const labelEvery = Math.ceil(points.length / Math.max(3, Math.floor(innerW / labelW)))
   const peak = points.reduce((best, p, i) => (p.value > points[best].value ? i : best), 0)
+  // over its bar, and inside the chart: half the text's own width (bold mono, about 6,6 px per character)
+  const peakHalf = (format(points[peak].value).length * 6.6) / 2 + 2
   const line = hasPrev
     ? points
         .map((p, i) => `${i === 0 ? 'M' : 'L'}${x(i).toFixed(1)},${y(p.previous ?? 0).toFixed(1)}`)
@@ -208,7 +210,7 @@ export function ColumnChart({
         {hasPrev && <path d={line} className="sk-line sk-line--draw" />}
         {points[peak].value > 0 && (
           <text
-            x={Math.min(Math.max(x(peak), left + 40), W - PAD.right - 40)}
+            x={Math.min(Math.max(x(peak), left + peakHalf), W - PAD.right - peakHalf)}
             y={Math.max(12, y(points[peak].value) - 6)}
             textAnchor="middle"
             className="sk-value sk-value--halo"

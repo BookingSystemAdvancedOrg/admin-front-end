@@ -681,3 +681,8 @@ html[data-vt='theme']::view-transition-group(*) {
     transition: opacity 150ms linear;
   }
 }
+
+/* Ta bort när det vendorade @booqy/brand är ombyggt: 0.1.0 animerar den dolda strimmans våg hela tiden. */
+.bq-bar--busy.bq-bar--is-idle .bq-bar__wave {
+  animation: none;
+}

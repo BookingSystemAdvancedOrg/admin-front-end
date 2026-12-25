@@ -4,6 +4,7 @@ import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { AdminLayout } from './shared/AdminLayout'
 import { pages } from './pages'
 import { RoleGate } from './shared/RoleGate'
+import { PageBoundary } from './shared/PageBoundary'
 import { DownloadRedirect } from './features/installningar/DownloadRedirect'
 
 const OversiktPage = lazy(pages.oversikt)
@@ -27,8 +28,7 @@ const GasterPage = lazy(pages.gaster)
 const PresentkortPage = lazy(pages.presentkort)
 const TelefonPage = lazy(pages.telefon)
 const EvenemangPage = lazy(pages.evenemang)
-/** Personalen tar beställningen vid bordet (admin-flow). */
-const TakeOrderPage = lazy(() => import('./features/bestallningar/table-order/TakeOrderPage'))
+const TakeOrderPage = lazy(pages.bordsbestallning)
 
 
 /**
@@ -54,9 +54,11 @@ function App() {
         path="personalliggare/kiosk"
         element={(
           <RoleGate>
-            <Suspense fallback={<Loading variant="screen" label="Hämtar" />}>
-              <PersonalliggareKioskPage />
-            </Suspense>
+            <PageBoundary resetKey="kiosk">
+              <Suspense fallback={<Loading variant="screen" label="Hämtar" />}>
+                <PersonalliggareKioskPage />
+              </Suspense>
+            </PageBoundary>
           </RoleGate>
         )}
       />

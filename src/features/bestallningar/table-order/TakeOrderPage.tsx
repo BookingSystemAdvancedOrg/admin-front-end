@@ -11,7 +11,7 @@ import { usePhoneNav } from '../../../shared/dock'
 import { ErrorNote } from '../../../shared/ErrorNote'
 import { booqyFaultText, errorText } from '../../../shared/errors'
 import { Icon } from '../../../shared/Icon'
-import { useLiveRefresh } from '../../../shared/live'
+import { SERVICE_MAX_BACKOFF_MS, useLiveRefresh } from '../../../shared/live'
 import { Loading } from '../../../shared/Loading'
 import { useLocationId } from '../../../shared/location'
 import { NoLocation } from '../../../shared/NoLocation'
@@ -268,7 +268,7 @@ export default function TakeOrderPage() {
   }, [locationId, refresh, draftAt])
 
   // The table picker and the open order follow other waiters live (5 s, visible tab only).
-  useLiveRefresh(refresh, { enabled: Boolean(locationId), everyMs: TAB_POLL_MS })
+  useLiveRefresh(refresh, { enabled: Boolean(locationId), everyMs: TAB_POLL_MS, maxBackoffMs: SERVICE_MAX_BACKOFF_MS })
   // The menu follows Meny (a dish sold out) on the normal pulse.
   useLiveRefresh(
     () => locationId && getTabMenu(locationId).then((m) => setMenu(m)),

@@ -6,6 +6,8 @@ export const YIELD_CLASS = 'help-launcher--yield'
 /** How far apart the spots are that the button tries when a control is under it, and how high it may go. */
 const STEP = 8
 const MIN_TOP = 72
+/** The hit tests are costly: none while the page scrolls, one round once it has been still this long. */
+const SCROLL_IDLE_MS = 150
 
 /**
  * The floating help button never covers anything that stays put on the screen
@@ -112,20 +114,30 @@ export function useDodge(ref: RefObject<HTMLElement | null>, active: boolean): v
       // With keyboard focus it stays, so focus is never on something unseen.
       el.classList.toggle(YIELD_CLASS, onControl && document.activeElement !== el)
     }
-    const schedule = () => { if (!raf) raf = requestAnimationFrame(run) }
-    schedule()
-    window.addEventListener('scroll', schedule, { capture: true, passive: true })
-    window.addEventListener('resize', schedule)
+    const now = () => { if (!raf) raf = requestAnimationFrame(run) }
+    let scrolling = 0
+    const schedule = () => { if (!scrolling) now() }
+    const onScroll = () => {
+      window.clearTimeout(scrolling)
+      scrolling = window.setTimeout(() => {
+        scrolling = 0
+        now()
+      }, SCROLL_IDLE_MS)
+    }
+    now()
+    window.addEventListener('scroll', onScroll, { capture: true, passive: true })
+    window.addEventListener('resize', now)
     const mo = new MutationObserver(schedule)
     mo.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'style', 'hidden'] })
     const tick = window.setInterval(schedule, 1000)
-    el.addEventListener('focus', schedule)
+    el.addEventListener('focus', now)
     return () => {
-      el.removeEventListener('focus', schedule)
+      window.clearTimeout(scrolling)
+      el.removeEventListener('focus', now)
       el.classList.remove(YIELD_CLASS)
       if (raf) cancelAnimationFrame(raf)
-      window.removeEventListener('scroll', schedule, { capture: true })
-      window.removeEventListener('resize', schedule)
+      window.removeEventListener('scroll', onScroll, { capture: true })
+      window.removeEventListener('resize', now)
       mo.disconnect()
       window.clearInterval(tick)
     }

@@ -1855,6 +1855,14 @@ html .help-chip:hover {
 
 /* Minsta telefonen: hela knappnamnet före plustecknet ("Ny bokning", inte "Ny b..."). */
 @media (max-width: 360px) {
+  /* Knapparna får en egen rad när de inte ryms bredvid rubriken, i stället för avklippt text. */
+  .admin-right > .admin-topbar:has(.btn.primary.cta) {
+    flex-wrap: wrap;
+    row-gap: var(--space-2);
+  }
+  .admin-right > .admin-topbar:has(.btn.primary.cta) .admin-topbar-side {
+    max-width: 100%;
+  }
   .admin-right > .admin-topbar .admin-topbar-actions > .btn.primary.cta {
     padding-inline: 8px;
     font-size: 14px;

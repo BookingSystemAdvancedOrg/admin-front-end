@@ -27,7 +27,7 @@ describe('Näst på tur', () => {
     expect(rows.map((r) => r.querySelector('.next-name')!.textContent)).toEqual(['Sen', 'Snart'])
     expect(rows[0]).toHaveTextContent('Sen 12 min')
     expect(rows[0]).toHaveTextContent('6 pers')
-    expect(screen.getByText('Här nu 12')).toBeInTheDocument()
+    expect(screen.getByText('Här nu', { exact: false })).toHaveTextContent('Här nu 12')
   })
 
   it('shows six and says how many more; the row opens, Anlänt only on booked', () => {

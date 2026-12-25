@@ -254,7 +254,8 @@ export default function OversiktPage() {
   const edits = useRef(0)
   const [arriving, setArriving] = useState<string | null>(null)
   const [justArrived, setJustArrived] = useState(false)
-  const [arriveError, setArriveError] = useState<string | null>(null)
+  // Felet hör till en viss gäst: det visas bara medan hen fortfarande står som bokad i listan.
+  const [arriveError, setArriveError] = useState<{ id: string; text: string } | null>(null)
   useEffect(() => {
     if (!justArrived) return
     const id = window.setTimeout(() => setJustArrived(false), 700)
@@ -270,7 +271,7 @@ export default function OversiktPage() {
       setJustArrived(true)
       setFetched((prev) => prev.today && { ...prev, today: prev.today.map((x) => (x.reservationId === updated.reservationId ? updated : x)) } || prev)
     } catch (err) {
-      setArriveError(`${r.customerName || 'Gäst'}: ${errorMessage(err, 'Anlänt sparades inte.')}`)
+      setArriveError({ id: r.reservationId, text: `${r.customerName || 'Gäst'}: ${errorMessage(err, 'Anlänt sparades inte.')}` })
     } finally {
       setArriving(null)
     }
@@ -489,7 +490,7 @@ export default function OversiktPage() {
             onOpen={(r) => navigate('/bokningar', { state: { open: r.reservationId } })}
             onArrive={(r) => void arrive(r)}
           >
-            {arriveError && <ErrorNote text={arriveError} />}
+            {arriveError && data.today?.some((r) => r.reservationId === arriveError.id && r.status === 'reserved') && <ErrorNote text={arriveError.text} />}
             {todayActive && todayActive.length > 0 ? null : loading || retrying ? (
               <SkelRows n={3} cols={3} />
             ) : todayActive === null ? (

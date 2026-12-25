@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom'
 import type { ReactNode } from 'react'
 import { Icon } from '../../shared/Icon'
+import { Num } from '../../shared/motion/Num'
 import { TableLinks } from '../../shared/TableLinks'
 import { tableNames } from '../../shared/tables'
 import { lateMinutes, statusClass, statusLabel } from '../bokningar/bookingsApi'
@@ -46,7 +47,7 @@ export function NextGuests({
     <section className="admin-card bookings-card next-card" aria-label="Näst på tur">
       <div className="card-head">
         <h2 className="card-title">Näst på tur</h2>
-        {next && next.here > 0 && <span className="next-here">Här nu {next.here}</span>}
+        {next && next.here > 0 && <span className="next-here">Här nu <Num>{next.here}</Num></span>}
         <Link className="card-link" to="/bokningar">
           Visa alla
           <Icon name="arrow-right" size={16} />
@@ -72,7 +73,7 @@ export function NextGuests({
                       </button>
                     )}
                     <span className="next-meta">
-                      <span className="keep-line">{r.partySize} pers</span>
+                      <span className="keep-line"><Num>{r.partySize}</Num> pers</span>
                       {sample ? <span>{tableNames(r.tableIds, SAMPLE_TABLE_LABELS)}</span> : <TableLinks ids={r.tableIds} labels={labelsFor(r)} date={r.date} />}
                       {late >= 5 && <span className={`status-badge ${late >= 15 ? 'noshow' : 'waiting'}`}>Sen {late} min</span>}
                       {r.status === 'pending' && <span className={`status-badge ${statusClass(r)}`}>{statusLabel(r)}</span>}
@@ -97,7 +98,7 @@ export function NextGuests({
       ) : null}
       {next && next.rows.length > SHOWN && (
         <Link className="card-link" to="/bokningar">
-          + {next.rows.length - SHOWN} till
+          + <Num>{next.rows.length - SHOWN}</Num> till
         </Link>
       )}
       {children}

@@ -2,6 +2,7 @@ import { Link } from 'react-router-dom'
 import { Icon } from '../../shared/Icon'
 import type { IconName } from '../../shared/Icon'
 import { TornSlot } from '../../shared/TornSlot'
+import { Num } from '../../shared/motion/Num'
 import type { TodoItem } from './overview'
 
 const ICONS: Record<TodoItem['id'], IconName> = {
@@ -31,7 +32,7 @@ export function TodoTicket({ items, sample }: { items: TodoItem[]; sample: boole
                   <Icon name={ICONS[item.id]} size={20} />
                   <span className="todo-text">
                     {item.lead ? `${item.lead} ` : ''}
-                    <strong>{item.count}</strong> {item.label}
+                    <strong><Num>{item.count}</Num></strong> {item.label}
                   </span>
                   <span className="todo-action">
                     {item.action}

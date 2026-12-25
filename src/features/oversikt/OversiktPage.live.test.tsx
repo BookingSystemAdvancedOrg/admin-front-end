@@ -1,4 +1,4 @@
-import { act, render, screen } from '@testing-library/react'
+import { act, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import OversiktPage from './OversiktPage'
@@ -26,9 +26,11 @@ vi.mock('../installningar/locationApi', () => ({ getLocation: vi.fn(async () => 
 const getSetup = vi.fn()
 vi.mock('./setupApi', () => ({ getSetup: () => getSetup(), skipSetupStep: vi.fn() }))
 const listReservations = vi.fn()
+const changeStatus = vi.fn()
 vi.mock('../bokningar/bookingsApi', async (orig) => ({
   ...(await orig<typeof import('../bokningar/bookingsApi')>()),
   listReservations: (...a: unknown[]) => listReservations(...a),
+  changeStatus: (...a: unknown[]) => changeStatus(...a),
 }))
 const listOrders = vi.fn()
 vi.mock('../bestallningar/ordersApi', async (orig) => ({
@@ -95,6 +97,22 @@ describe('Översikt live refresh', () => {
     expect(await screen.findAllByText('Lägg in menyn')).not.toHaveLength(0)
     expect(screen.getByText(/Åsa Öberg/)).toBeInTheDocument()
     expect(screen.queryByText(/kunde inte visas/)).toBeNull()
+  })
+
+  it('drops the Anlänt error once the guest is no longer waiting', async () => {
+    features = { reservations: true }
+    const guest = { reservationId: 'r1', customerName: 'Åsa Öberg', partySize: 2, startTime: '18:00', status: 'reserved', tableIds: [], date: '2026-12-23' }
+    listReservations.mockResolvedValue([guest])
+    changeStatus.mockRejectedValue(new ApiError(503, 'x', { code: 'service_unavailable' }))
+    renderPage()
+    const arrive = await screen.findByRole('button', { name: 'Anlänt: Åsa Öberg 18:00' })
+    await act(async () => {})
+    await act(async () => { arrive.click() })
+    expect(await screen.findByText(/^Åsa Öberg:/)).toBeInTheDocument()
+    // En kollega har redan markerat gästen: nästa hämtning tar bort felet.
+    listReservations.mockResolvedValue([{ ...guest, status: 'arrived' }])
+    await act(async () => { refreshNow() })
+    await waitFor(() => expect(screen.queryByText(/^Åsa Öberg:/)).toBeNull())
   })
 
   it("never shows yesterday's bookings and orders as today's when the call fails after midnight", async () => {

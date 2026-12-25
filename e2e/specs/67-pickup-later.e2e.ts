@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test'
+import { test, expect, type Locator, type Page } from '@playwright/test'
 import { existsSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs'
 import { Api, stockholmDate } from '../lib/api'
 import { RUN, fictionPhone, mail } from '../lib/data'
@@ -85,6 +85,15 @@ async function openCart(guest: Page) {
   await guest.goto(`${GUEST}/bestall?restaurang=${SLUG}`)
   await guest.getByRole('button', { name: `Lägg till ${DISH}` }).click({ timeout: 30000 })
   return guest.getByRole('combobox', { name: 'Hämtas' })
+}
+/** What the guest's list says. It closes when the page is still scrolling to it: opened again then. */
+async function shownTimes(box: Locator): Promise<string[]> {
+  let shown: string[] = []
+  await expect(async () => {
+    shown = await options(box)
+    expect(shown[0]).toMatch(/^Så snart som möjligt/)
+  }).toPass({ timeout: 20000 })
+  return shown
 }
 const pickupTimes = async (guest: Page) =>
   (await (await guest.request.get(api.loc('/ordering'))).json()).pickupTimes as string[]
@@ -186,11 +195,7 @@ test('only times the kitchen can keep, inside the opening hours, and the server 
   const times = await pickupTimes(guest)
   test.skip(times.length < 3, 'too late in the day to order for later')
   for (const at of times) expect(Date.parse(at), `${clock(at)} can be cooked in time`).toBeGreaterThanOrEqual(Date.now() + (PREP - 1) * MIN)
-  let shown: string[] = []
-  await expect(async () => {
-    shown = await options(box) // the list closes when the page is still scrolling to it: opened again then
-    expect(shown[0]).toMatch(/^Så snart som möjligt/)
-  }).toPass({ timeout: 20000 })
+  const shown = await shownTimes(box)
   expect(shown.slice(1), 'the list is the server\'s times').toEqual(times.map(clock))
   await guest.screenshot({ path: info.outputPath('cart.png') })
 
@@ -239,10 +244,10 @@ test('the owner\'s preparation time in Inställningar moves the times the guest 
   test.skip((await pickupTimes(guest)).length < 8, 'too late in the day to order for later')
   try {
     await setPrep(60)
-    await openCart(guest)
+    const box = await openCart(guest)
     const first = (await pickupTimes(guest))[0]
     expect(Date.parse(first), 'nothing sooner than the kitchen needs').toBeGreaterThanOrEqual(Date.now() + 59 * MIN)
-    expect((await options(guest.getByRole('combobox', { name: 'Hämtas' })))[1]).toBe(clock(first))
+    expect((await shownTimes(box))[1]).toBe(clock(first))
   } finally {
     await setPrep(PREP)
   }

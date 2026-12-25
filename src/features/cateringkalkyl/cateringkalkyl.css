@@ -387,10 +387,6 @@
    Bild, namn med beskrivning, pris, Aktiv och Redigera/Radera. Listan rullar
    aldrig i sidled: smalare kort viker Redigera/Radera in i "…"-menyn, och
    smalare än 560 px blir varje rätt ett kort. */
-.cm-stats {
-  margin-top: 16px;
-}
-
 .cm-dish-scroll.table-scroll {
   container: cm-dishes / inline-size;
   overflow: visible;
@@ -561,4 +557,22 @@
 /* Popupen: samma bredd som menyns rättpopup. */
 .cm-dish-modal {
   width: 560px;
+}
+
+/* Ordet bredvid brytaren säger läget. */
+.switch-word {
+  min-width: 52px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.tier-table .tier-switch > .switch-word {
+  display: inline-block;
+  margin-left: 10px;
+  vertical-align: middle;
+}
+
+/* Popupens formulär bär samma luft som popupen själv. */
+.cm-dish-modal > form {
+  display: contents;
 }

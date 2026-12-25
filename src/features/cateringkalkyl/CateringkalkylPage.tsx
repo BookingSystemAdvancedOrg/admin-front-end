@@ -9,7 +9,7 @@ import { AdminTopbar } from '../../shared/AdminTopbar'
 import { useLocationId } from '../../shared/location'
 import { DiscountTierModal } from './DiscountTierModal'
 import type { DiscountTierFormValues } from './DiscountTierModal'
-import { DISCOUNT_SCOPE_LABEL, settingsProblem } from './data'
+import { settingsProblem } from './data'
 import type { DiscountTier, OrderRules } from './data'
 import { CateringMenuCard } from './CateringMenuCard'
 import { ApiError, isApiConfigured } from '../../shared/api'
@@ -31,7 +31,7 @@ import type { CateringSettings, DeliveryBand, LeadTimeRule, Tier } from '../cate
 import './cateringkalkyl.css'
 import { ErrorNote } from '../../shared/ErrorNote'
 import { TitleInfo } from '../../shared/TitleInfo'
-import { Select } from '../../shared/Select'
+import { BackButton } from '../../shared/BackButton'
 import { useConfirm } from '../../shared/ConfirmDialog'
 import { NoLocation } from '../../shared/NoLocation'
 import { SkelCard, SkelPage } from '../../shared/Skeleton'
@@ -315,7 +315,7 @@ export default function CateringkalkylPage() {
   return (
     <>
       <AdminTopbar
-        title="Cateringkalkyl"
+        title="Cateringinställningar"
         actions={isOwner ? undefined : <span className="cell-muted">Bara ägaren kan ändra</span>}
       />
 
@@ -341,32 +341,100 @@ export default function CateringkalkylPage() {
         </main>
       ) : (
       <main className="admin-main cat-kalkyl">
+        <div className="back-row"><BackButton to="/catering">Tillbaka till Catering</BackButton></div>
         <ErrorNote text={saveError} />
         {changedThere && <ChangedNote onUse={takeTheirs} />}
-        {/* Huvudreglaget först: syns catering på webbplatsen eller inte. */}
-        <section className="admin-card table-card catering-visibility">
-          <div className="toggle-row">
+        <CateringMenuCard locationId={locationId} isOwner={isOwner} />
+        <section className="admin-card table-card cat-tiers">
+          <div className="card-head">
             <div>
-              <h2 className="card-title">Catering på webbplatsen</h2>
+              <TitleInfo title="Rabatter" info="Räknas på antal gäster. När nivån nås rabatteras alla rätter." />
             </div>
             <button
               type="button"
-              role="switch"
-              aria-checked={orderRules.visibleToCustomers}
-              aria-label="Visa kalkylen för kunder på webbplatsen"
-              className="switch"
-              onClick={() =>
-                updateOrderRules({ visibleToCustomers: !orderRules.visibleToCustomers })
-              }
-            />
+              className="btn outline"
+              onClick={() => setTierModal({ mode: 'add' })}
+            >
+              + Ny rabattnivå
+            </button>
+          </div>
+          <ErrorNote text={tierError} />
+          <div className="table-scroll" tabIndex={0}>
+            <table className="data-table tier-table">
+              <thead>
+                <tr>
+                  <th>Nivå</th>
+                  <th>Från antal gäster</th>
+                  <th>Till antal gäster</th>
+                  <th>Rabatt</th>
+                  <th>Aktiv</th>
+                  <th className="right">Åtgärder</th>
+                </tr>
+              </thead>
+              <tbody>
+                {tiers.map((t) => (
+                  <tr key={t.id}>
+                    <td className="cell-strong">{t.name}</td>
+                    <td data-label="Från">{t.fromPortions} gäster</td>
+                    <td data-label={t.toPortions != null ? "Till" : undefined}>{t.toPortions != null ? `${t.toPortions} gäster` : 'och uppåt'}</td>
+                    <td data-label="Rabatt">
+                      {t.discountPercent > 0 ? (
+                        <span className="cell-price">-{t.discountPercent} %</span>
+                      ) : (
+                        <span className="cell-muted">Ingen rabatt</span>
+                      )}
+                    </td>
+                    <td className="tier-switch">
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={t.active}
+                        aria-label={`${t.name} aktiv`}
+                        className="switch"
+                        onClick={() => toggleTierActive(t.id)}
+                      />
+                      <span className="switch-word">{t.active ? 'Aktiv' : 'Inaktiv'}</span>
+                    </td>
+                    <td className="right tier-actions">
+                      <RowActions label="Åtgärder">
+                        <button
+                          type="button"
+                          className="link-action"
+                          onClick={() => setTierModal({ mode: 'edit', id: t.id })}
+                        >
+                          Redigera
+                        </button>
+                        <button
+                          type="button"
+                          className="link-action danger"
+                          onClick={() => void removeTier(t)}
+                        >
+                          Radera
+                        </button>
+                      </RowActions>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
         </section>
-        <CateringMenuCard locationId={locationId} isOwner={isOwner} />
-        <div className="settings-row">
-          <section className="admin-card table-card">
-            <TitleInfo title="Beställningsregler" info="Förfrågningar med färre gäster än minsta antal går inte att skicka. Rabatt och förberedelsetid räknas på antal gäster." />
-            <div style={{ height: 16 }} />
-            <div className="form-grid">
+        <section className="admin-card table-card">
+          <TitleInfo title="Beställning" info="Förfrågningar med färre gäster än minsta antal går inte att skicka. Rabatt och förberedelsetid räknas på antal gäster." />
+          <div style={{ height: 16 }} />
+          <div className="toggle-row">
+            <span className="toggle-row-label" id="cat-visible-label">Catering på webbplatsen</span>
+            <button type="button" role="switch" aria-checked={orderRules.visibleToCustomers}
+              aria-label="Visa kalkylen för kunder på webbplatsen" className="switch"
+              onClick={() => updateOrderRules({ visibleToCustomers: !orderRules.visibleToCustomers })} />
+          </div>
+          <div className="form-grid">
+              <div className="form-field">
+                <label htmlFor="min-guests">Minsta antal gäster</label>
+                <input id="min-guests" inputMode="numeric" value={settings.minGuests}
+                  onChange={(e) => updateSettings({ minGuests: whole('minGuests', e.target.value, settings.minGuests) })} />
+                {wholeHint('minGuests')}
+              </div>
               <div className="form-field">
                 <label htmlFor="max-portions">Högsta antal portioner (totalt)</label>
                 <input
@@ -379,12 +447,12 @@ export default function CateringkalkylPage() {
                 />
                 {wholeHint('maxPortions')}
               </div>
-              <div className="form-field">
-                <label htmlFor="min-guests">Minsta antal gäster</label>
-                <input id="min-guests" inputMode="numeric" value={settings.minGuests}
-                  onChange={(e) => updateSettings({ minGuests: whole('minGuests', e.target.value, settings.minGuests) })} />
-                {wholeHint('minGuests')}
-              </div>
+            <div className="form-field">
+              <label htmlFor="cat-capacity">Max portioner per dag (tomt = ingen gräns)</label>
+              <input id="cat-capacity" inputMode="numeric" value={settings.maxPortionsPerDay ?? ''}
+                onChange={(e) => updateSettings({ maxPortionsPerDay: wholeOrNull('maxPortionsPerDay', e.target.value, settings.maxPortionsPerDay ?? 0) })} />
+              {wholeHint('maxPortionsPerDay')}
+            </div>
               <div className="form-field">
                 <label htmlFor="advance-days">Framförhållning (dagar)</label>
                 <input
@@ -397,92 +465,12 @@ export default function CateringkalkylPage() {
                 />
                 {wholeHint('advanceDays')}
               </div>
-              <div className="form-field">
-                <label htmlFor="discount-scope">Rabatten gäller</label>
-                <Select
-                  id="discount-scope"
-                  value={orderRules.discountScope}
-                  onChange={(e) =>
-                    updateOrderRules({
-                      discountScope: e.target.value as OrderRules['discountScope'],
-                    })
-                  }
-                >
-                  {Object.entries(DISCOUNT_SCOPE_LABEL).map(([value, label]) => (
-                    <option key={value} value={value}>
-                      {label}
-                    </option>
-                  ))}
-                </Select>
-              </div>
-            </div>
-          </section>
-
-          <section className="admin-card table-card">
-            <TitleInfo title="Leveranspris per avstånd" info="Avstånd från restaurangen till leveransadressen, längs vägen. Längre bort än sista intervallet går det inte att beställa leverans." />
-            <div style={{ height: 16 }} />
-            <div className="form-field">
-              <label htmlFor="delivery-origin">Leveranser utgår från</label>
-              <input id="delivery-origin" value={settings.originAddress} autoComplete="street-address"
-                placeholder="Restaurangens adress" aria-describedby="delivery-origin-hint"
-                onChange={(e) => updateSettings({ originAddress: e.target.value })} />
-              <p className="field-hint" id="delivery-origin-hint">Tomt = restaurangens adress</p>
-            </div>
-            <div style={{ height: 12 }} />
-            <div className="form-field">
-              <label htmlFor="delivery-area">Leveransområde (visas för gästen)</label>
-              <input id="delivery-area" value={settings.deliveryArea}
-                onChange={(e) => updateSettings({ deliveryArea: e.target.value })} />
-            </div>
-            <div style={{ height: 12 }} />
-            <ul className="band-list" aria-label="Leveransintervall">
-              {bands.map((b, i) => (
-                <li key={i} className="band-row">
-                  <span className="band-from">{i === 0 ? '0' : bands[i - 1].upToKm} till</span>
-                  <label className="band-field">
-                    <span className="sr-only">Intervall {i + 1}, upp till km</span>
-                    <input inputMode="numeric" value={b.upToKm}
-                      onChange={(e) => setBand(i, { upToKm: whole(`band-km-${i}`, e.target.value, b.upToKm) })} />
-                    <span className="band-unit" aria-hidden="true">km</span>
-                  </label>
-                  {!support && <label className="band-field">
-                    <span className="sr-only">Intervall {i + 1}, pris</span>
-                    <input inputMode="numeric" value={b.price}
-                      onChange={(e) => setBand(i, { price: whole(`band-kr-${i}`, e.target.value, b.price) })} />
-                    <span className="band-unit" aria-hidden="true">kr</span>
-                  </label>}
-                  {!support && <button type="button" className="link-action danger" disabled={bands.length === 1}
-                    aria-label={`Ta bort intervall ${i + 1}`}
-                    onClick={() => updateSettings({ deliveryBands: bands.filter((_, j) => j !== i) })}>
-                    Ta bort
-                  </button>}
-                  {(wholeOnly === `band-km-${i}` || wholeOnly === `band-kr-${i}`) && (
-                    <p className="field-hint error band-hint" role="alert">
-                      {wholeOnly === `band-kr-${i}` ? 'Skriv hela kronor, till exempel 250.' : 'Skriv hela km, till exempel 15.'}
-                    </p>
-                  )}
-                </li>
-              ))}
-            </ul>
-            {!support && <button type="button" className="btn outline band-add" disabled={bands.length >= 10}
-              onClick={() => {
-                const last = bands[bands.length - 1]
-                updateSettings({ deliveryBands: [...bands, { upToKm: (last?.upToKm ?? 0) + 10, price: last?.price ?? 0 }] })
-              }}>
-              + Lägg till intervall
-            </button>}
-            <div style={{ height: 16 }} />
-            <p className="calc-hint">
-              Max {bands[bands.length - 1]?.upToKm ?? 0} km
-            </p>
-          </section>
-        </div>
-
-        <section className="admin-card table-card">
+          </div>
+          <div style={{ height: 16 }} />
           <div className="card-head">
             <div>
               <TitleInfo
-                title="Förberedelsetid per antal gäster"
+                level={3} className="cm-subtitle" title="Förberedelsetid per antal gäster"
                 info={`Hur många dagar i förväg en beställning måste komma in, beroende på storleken. Intervallen ska följa direkt på varandra utan luckor. Lämna "Till" tomt på sista raden för "och uppåt". Beställningar utanför intervallen får ${orderRules.advanceDays} dagars framförhållning.`}
               />
             </div>
@@ -538,59 +526,84 @@ export default function CateringkalkylPage() {
             </div>
           )}
         </section>
-
-        <div className="settings-row">
-          {!support && (
-          <section className="admin-card table-card">
-            <TitleInfo
-              title="Moms och servering"
-              info={`Vad en ny offert utgår från. Du kan ändra det per offert. ${settings.defaultServiceIncluded
-                ? 'Med servering räknas catering som restaurangtjänst (12 % moms).'
-                : 'Bara mat räknas som livsmedel (6 % moms 1 april 2026 till 31 december 2027, annars 12 %).'} Stäm av med er redovisningskonsult.`}
-            />
+        <section className="admin-card table-card">
+          <h2 className="card-title">Avhämtning och leverans</h2>
+          <div style={{ height: 16 }} />
+          <div className="toggle-stack">
+          <div className="toggle-row">
+            <span className="toggle-row-label" id="cat-pickup-label">Avhämtning</span>
+            <button type="button" role="switch" aria-checked={settings.pickup} aria-labelledby="cat-pickup-label"
+              className="switch" onClick={() => updateSettings({ pickup: !settings.pickup })} />
+          </div>
+          <div className="toggle-row">
+            <span className="toggle-row-label" id="cat-delivery-label">Leverans</span>
+            <button type="button" role="switch" aria-checked={settings.delivery} aria-labelledby="cat-delivery-label"
+              className="switch" onClick={() => updateSettings({ delivery: !settings.delivery })} />
+          </div>
+          </div>
+          <div style={{ height: 16 }} />
+            <TitleInfo level={3} className="cm-subtitle" title="Leveranspris per avstånd" info="Avstånd från restaurangen till leveransadressen, längs vägen. Längre bort än sista intervallet går det inte att beställa leverans." />
             <div style={{ height: 16 }} />
-            <div className="toggle-row">
-              <span className="toggle-row-label" id="cat-service-label">Servering ingår som standard</span>
-              <button type="button" role="switch" aria-checked={settings.defaultServiceIncluded}
-                aria-labelledby="cat-service-label" className="switch"
-                onClick={() => updateSettings({ defaultServiceIncluded: !settings.defaultServiceIncluded })} />
+            <div className="form-field">
+              <label htmlFor="delivery-origin">Leveranser utgår från</label>
+              <input id="delivery-origin" value={settings.originAddress} autoComplete="street-address"
+                placeholder="Restaurangens adress" aria-describedby="delivery-origin-hint"
+                onChange={(e) => updateSettings({ originAddress: e.target.value })} />
+              <p className="field-hint" id="delivery-origin-hint">Tomt = restaurangens adress</p>
             </div>
-          </section>
-          )}
-
-          <section className="admin-card table-card">
-            <TitleInfo title="Påminnelser" info="Automatiska påminnelser per e-post. 0 = ingen påminnelse." />
+            <div style={{ height: 12 }} />
+            <div className="form-field">
+              <label htmlFor="delivery-area">Leveransområde (visas för gästen)</label>
+              <input id="delivery-area" value={settings.deliveryArea}
+                onChange={(e) => updateSettings({ deliveryArea: e.target.value })} />
+            </div>
+            <div style={{ height: 12 }} />
+            <ul className="band-list" aria-label="Leveransintervall">
+              {bands.map((b, i) => (
+                <li key={i} className="band-row">
+                  <span className="band-from">{i === 0 ? '0' : bands[i - 1].upToKm} till</span>
+                  <label className="band-field">
+                    <span className="sr-only">Intervall {i + 1}, upp till km</span>
+                    <input inputMode="numeric" value={b.upToKm}
+                      onChange={(e) => setBand(i, { upToKm: whole(`band-km-${i}`, e.target.value, b.upToKm) })} />
+                    <span className="band-unit" aria-hidden="true">km</span>
+                  </label>
+                  {!support && <label className="band-field">
+                    <span className="sr-only">Intervall {i + 1}, pris</span>
+                    <input inputMode="numeric" value={b.price}
+                      onChange={(e) => setBand(i, { price: whole(`band-kr-${i}`, e.target.value, b.price) })} />
+                    <span className="band-unit" aria-hidden="true">kr</span>
+                  </label>}
+                  {!support && <button type="button" className="link-action danger" disabled={bands.length === 1}
+                    aria-label={`Ta bort intervall ${i + 1}`}
+                    onClick={() => updateSettings({ deliveryBands: bands.filter((_, j) => j !== i) })}>
+                    Ta bort
+                  </button>}
+                  {(wholeOnly === `band-km-${i}` || wholeOnly === `band-kr-${i}`) && (
+                    <p className="field-hint error band-hint" role="alert">
+                      {wholeOnly === `band-kr-${i}` ? 'Skriv hela kronor, till exempel 250.' : 'Skriv hela km, till exempel 15.'}
+                    </p>
+                  )}
+                </li>
+              ))}
+            </ul>
+            {!support && <button type="button" className="btn outline band-add" disabled={bands.length >= 10}
+              onClick={() => {
+                const last = bands[bands.length - 1]
+                updateSettings({ deliveryBands: [...bands, { upToKm: (last?.upToKm ?? 0) + 10, price: last?.price ?? 0 }] })
+              }}>
+              + Lägg till intervall
+            </button>}
             <div style={{ height: 16 }} />
-            <div className="form-grid">
-              <div className="form-field">
-                <label htmlFor="cat-owner-reminder">Obesvarad förfrågan, påminn mig efter (timmar)</label>
-                <input id="cat-owner-reminder" inputMode="numeric" value={settings.ownerReminderHours}
-                  onChange={(e) => updateSettings({ ownerReminderHours: whole('ownerReminderHours', e.target.value, settings.ownerReminderHours) })} />
-                {wholeHint('ownerReminderHours')}
-              </div>
-              {!support && (
-              <div className="form-field">
-                <label htmlFor="cat-sign-reminder">Osignerad offert, påminn kunden (dagar innan den går ut)</label>
-                <input id="cat-sign-reminder" inputMode="numeric" value={settings.signReminderDaysBefore}
-                  onChange={(e) => updateSettings({ signReminderDaysBefore: whole('signReminderDaysBefore', e.target.value, settings.signReminderDaysBefore) })} />
-                {wholeHint('signReminderDaysBefore')}
-              </div>
-              )}
-            </div>
-            <div style={{ height: 8 }} />
-            <div className="toggle-row">
-              <span className="toggle-row-label" id="cat-day-before-label">Påminn kunden dagen före leverans</span>
-              <button type="button" role="switch" aria-checked={settings.dayBeforeReminder}
-                aria-labelledby="cat-day-before-label" className="switch"
-                onClick={() => updateSettings({ dayBeforeReminder: !settings.dayBeforeReminder })} />
-            </div>
-          </section>
-        </div>
+            <p className="calc-hint">
+              Max {bands[bands.length - 1]?.upToKm ?? 0} km
+            </p>
 
         {!support && (
-        <section className="admin-card table-card">
+          <>
+          <div style={{ height: 16 }} />
           <TitleInfo
-            title="Retur av utrustning"
+            level={3} className="cm-subtitle" title="Retur av utrustning"
             info="Gästen väljer om bleck och utrustning lämnas tillbaka rengjorda (ingen extra kostnad) eller ej rengjorda. Då blir avgiften antal bleck gånger priset per bleck, som en egen rad i offerten. Ändrar du priset gäller det nya förfrågningar och nya offertversioner; redan skickade och signerade offerter behåller sitt pris."
           />
           <div style={{ height: 16 }} />
@@ -607,19 +620,30 @@ export default function CateringkalkylPage() {
               {wholeHint('cleaningFeePerTray', 'Skriv hela kronor, till exempel 99.')}
             </div>
           </div>
-        </section>
+          </>
         )}
-
+        </section>
         <section className="admin-card table-card">
-          <h2 className="card-title">Offert, betalning och notiser</h2>
+          <h2 className="card-title">Offert och betalning</h2>
           <div style={{ height: 16 }} />
-          <div className="form-grid">
-            <div className="form-field">
-              <label htmlFor="cat-capacity">Max portioner per dag (tomt = ingen gräns)</label>
-              <input id="cat-capacity" inputMode="numeric" value={settings.maxPortionsPerDay ?? ''}
-                onChange={(e) => updateSettings({ maxPortionsPerDay: wholeOrNull('maxPortionsPerDay', e.target.value, settings.maxPortionsPerDay ?? 0) })} />
-              {wholeHint('maxPortionsPerDay')}
+          {!support && (
+          <>
+            <TitleInfo
+              level={3} className="cm-subtitle" title="Moms och servering"
+              info={`Vad en ny offert utgår från. Du kan ändra det per offert. ${settings.defaultServiceIncluded
+                ? 'Med servering räknas catering som restaurangtjänst (12 % moms).'
+                : 'Bara mat räknas som livsmedel (6 % moms 1 april 2026 till 31 december 2027, annars 12 %).'} Stäm av med er redovisningskonsult.`}
+            />
+            <div className="toggle-row">
+              <span className="toggle-row-label" id="cat-service-label">Servering ingår som standard</span>
+              <button type="button" role="switch" aria-checked={settings.defaultServiceIncluded}
+                aria-labelledby="cat-service-label" className="switch"
+                onClick={() => updateSettings({ defaultServiceIncluded: !settings.defaultServiceIncluded })} />
             </div>
+          <div style={{ height: 16 }} />
+          </>
+          )}
+          <div className="form-grid">
             {!support && (
             <div className="form-field">
               <span className="form-field-label-row">
@@ -652,6 +676,33 @@ export default function CateringkalkylPage() {
                 onChange={(e) => updateSettings({ requestExpiryHours: whole('requestExpiryHours', e.target.value, settings.requestExpiryHours) })} />
               {wholeHint('requestExpiryHours')}
             </div>
+          </div>
+          {!support && (
+          <div className="form-field">
+            <label htmlFor="cat-terms">Villkor (visas i offerten och signeras av kunden)</label>
+            <textarea id="cat-terms" rows={4} maxLength={4000} value={settings.terms}
+              onChange={(e) => updateSettings({ terms: e.target.value })} />
+          </div>
+          )}
+        </section>
+        <section className="admin-card table-card">
+          <TitleInfo title="Påminnelser och notiser" info="Automatiska påminnelser per e-post. 0 = ingen påminnelse." />
+          <div style={{ height: 16 }} />
+          <div className="form-grid">
+              <div className="form-field">
+                <label htmlFor="cat-owner-reminder">Obesvarad förfrågan, påminn mig efter (timmar)</label>
+                <input id="cat-owner-reminder" inputMode="numeric" value={settings.ownerReminderHours}
+                  onChange={(e) => updateSettings({ ownerReminderHours: whole('ownerReminderHours', e.target.value, settings.ownerReminderHours) })} />
+                {wholeHint('ownerReminderHours')}
+              </div>
+            {!support && (
+              <div className="form-field">
+                <label htmlFor="cat-sign-reminder">Osignerad offert, påminn kunden (dagar innan den går ut)</label>
+                <input id="cat-sign-reminder" inputMode="numeric" value={settings.signReminderDaysBefore}
+                  onChange={(e) => updateSettings({ signReminderDaysBefore: whole('signReminderDaysBefore', e.target.value, settings.signReminderDaysBefore) })} />
+                {wholeHint('signReminderDaysBefore')}
+              </div>
+            )}
             {!support && (
             <div className="form-field">
               <label htmlFor="cat-notify-email">Nya förfrågningar till e-post</label>
@@ -667,110 +718,18 @@ export default function CateringkalkylPage() {
             </div>
             )}
           </div>
-          <div className="toggle-stack">
-          <div className="toggle-row">
-            <span className="toggle-row-label" id="cat-pickup-label">Avhämtning</span>
-            <button type="button" role="switch" aria-checked={settings.pickup} aria-labelledby="cat-pickup-label"
-              className="switch" onClick={() => updateSettings({ pickup: !settings.pickup })} />
-          </div>
-          <div className="toggle-row">
-            <span className="toggle-row-label" id="cat-delivery-label">Leverans</span>
-            <button type="button" role="switch" aria-checked={settings.delivery} aria-labelledby="cat-delivery-label"
-              className="switch" onClick={() => updateSettings({ delivery: !settings.delivery })} />
-          </div>
-          </div>
-          {!support && (
-          <div className="form-field">
-            <label htmlFor="cat-terms">Villkor (visas i offerten och signeras av kunden)</label>
-            <textarea id="cat-terms" rows={4} maxLength={4000} value={settings.terms}
-              onChange={(e) => updateSettings({ terms: e.target.value })} />
-          </div>
-          )}
+          <div style={{ height: 8 }} />
+            <div className="toggle-row">
+              <span className="toggle-row-label" id="cat-day-before-label">Påminn kunden dagen före leverans</span>
+              <button type="button" role="switch" aria-checked={settings.dayBeforeReminder}
+                aria-labelledby="cat-day-before-label" className="switch"
+                onClick={() => updateSettings({ dayBeforeReminder: !settings.dayBeforeReminder })} />
+            </div>
         </section>
         {isOwner && (
           <SaveBar dirty={dirty} busy={saving} label="Spara inställningar" onSave={() => void save()} onDiscard={discard}
             notice={saveNotice} failed={failed} disabled={!loaded} />
         )}
-
-        <section className="admin-card table-card cat-tiers">
-          <div className="card-head">
-            <div>
-              <TitleInfo title="Rabattnivåer" info="Räknas på antal gäster. När nivån nås rabatteras alla rätter." />
-            </div>
-            <button
-              type="button"
-              className="btn outline"
-              onClick={() => setTierModal({ mode: 'add' })}
-            >
-              + Ny rabattnivå
-            </button>
-          </div>
-          <ErrorNote text={tierError} />
-          <div className="table-scroll" tabIndex={0}>
-            <table className="data-table tier-table">
-              <thead>
-                <tr>
-                  <th>Nivå</th>
-                  <th>Från antal gäster</th>
-                  <th>Till antal gäster</th>
-                  <th>Rabatt</th>
-                  <th>Status</th>
-                  <th>Aktiv</th>
-                  <th className="right">Åtgärder</th>
-                </tr>
-              </thead>
-              <tbody>
-                {tiers.map((t) => (
-                  <tr key={t.id}>
-                    <td className="cell-strong">{t.name}</td>
-                    <td data-label="Från">{t.fromPortions} gäster</td>
-                    <td data-label={t.toPortions != null ? "Till" : undefined}>{t.toPortions != null ? `${t.toPortions} gäster` : 'och uppåt'}</td>
-                    <td data-label="Rabatt">
-                      {t.discountPercent > 0 ? (
-                        <span className="cell-price">-{t.discountPercent} %</span>
-                      ) : (
-                        <span className="cell-muted">Ingen rabatt</span>
-                      )}
-                    </td>
-                    <td className="tier-status">
-                      <span className={`status-badge ${t.active ? 'reserved' : 'cancelled-free'}`}>
-                        {t.active ? 'Aktiv' : 'Inaktiv'}
-                      </span>
-                    </td>
-                    <td className="tier-switch">
-                      <button
-                        type="button"
-                        role="switch"
-                        aria-checked={t.active}
-                        aria-label={`${t.name} aktiv`}
-                        className="switch"
-                        onClick={() => toggleTierActive(t.id)}
-                      />
-                    </td>
-                    <td className="right tier-actions">
-                      <RowActions label="Åtgärder">
-                        <button
-                          type="button"
-                          className="link-action"
-                          onClick={() => setTierModal({ mode: 'edit', id: t.id })}
-                        >
-                          Redigera
-                        </button>
-                        <button
-                          type="button"
-                          className="link-action danger"
-                          onClick={() => void removeTier(t)}
-                        >
-                          Radera
-                        </button>
-                      </RowActions>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </section>
 
       </main>
       )}

@@ -58,7 +58,8 @@ describe('CateringMenuCard', () => {
   it('shows the menu numbers, the description and the photo', async () => {
     await setup()
     expect(screen.getByText('Ugnsbakad lax')).toBeInTheDocument()
-    expect(screen.getByText('Med bild').closest('.stat-tile')).toHaveTextContent('1')
+    expect(screen.getByRole('heading', { name: 'Rätter · 2' })).toBeInTheDocument()
+    expect(document.querySelector('.stat-tile')).toBeNull()
     const thumb = screen.getByRole('button', { name: 'Visa bilden på Laxtallrik' })
     expect(within(thumb).getByRole('img')).toHaveAttribute('src', `https://cdn.example/${LAX.imageKey}`)
   })

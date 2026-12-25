@@ -1,4 +1,5 @@
 import { render, screen } from '@testing-library/react'
+import { MemoryRouter } from 'react-router-dom'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { moneyKeysIn, PRICE_WORDS } from '../../shared/support'
@@ -44,7 +45,7 @@ beforeEach(() => { api.bodies = [] })
 
 describe('Cateringkalkyl for Booqy-support', () => {
   it('hides prices, notification recipients, terms and signing settings', async () => {
-    render(<CateringkalkylPage />)
+    render(<CateringkalkylPage />, { wrapper: MemoryRouter })
     await screen.findByLabelText('Minsta antal gäster')
     for (const label of [/Nya förfrågningar till e-post/, /Nya förfrågningar till mobil/, /Villkor/, /Fakturan ska vara betald/,
       /Pris per bleck/, /Intervall 1, pris/, /Sista dag att signera/, /Osignerad offert/]) {
@@ -61,7 +62,7 @@ describe('Cateringkalkyl for Booqy-support', () => {
 
   it('saves a body without money, recipients, terms or delivery bands', async () => {
     const user = userEvent.setup()
-    render(<CateringkalkylPage />)
+    render(<CateringkalkylPage />, { wrapper: MemoryRouter })
     await user.type(await screen.findByLabelText('Leveranser utgår från'), 'Storgatan 1')
     await user.click(screen.getByRole('button', { name: 'Spara inställningar' }))
     const put = api.bodies.find((b) => b.url.endsWith('/catering/settings'))!

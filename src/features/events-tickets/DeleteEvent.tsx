@@ -4,6 +4,7 @@ import { ApiError } from '../../shared/api'
 import { useConfirm } from '../../shared/ConfirmDialog'
 import { errorCode, errorText } from '../../shared/errors'
 import { ERRORS, deleteEvent } from './api'
+import { DialogResult } from '../../shared/DialogResult'
 
 /** Antalet sålda biljetter ur 409 has_active_tickets (activeTickets), annars det vi redan vet. */
 function activeCount(err: unknown, fallback: number): number {
@@ -30,6 +31,7 @@ export function useDeleteEvent(
   const [confirmEl, confirm] = useConfirm()
   const [busy, setBusy] = useState(false)
   const [blocked, setBlocked] = useState<{ eventId: string; count: number } | null>(null)
+  const [failed, setFailed] = useState<{ eventId: string; title: string; sold: number; error: string } | null>(null)
 
   async function ask(eventId: string, title: string, sold: number) {
     const ok = await confirm({
@@ -38,7 +40,11 @@ export function useDeleteEvent(
       confirmLabel: 'Ja, radera evenemanget',
       danger: true,
     })
-    if (!ok) return
+    if (ok) await remove(eventId, title, sold)
+  }
+
+  async function remove(eventId: string, title: string, sold: number) {
+    setFailed(null)
     setBusy(true)
     try {
       await deleteEvent(locationId, eventId)
@@ -46,7 +52,7 @@ export function useDeleteEvent(
       onDeleted()
     } catch (err) {
       if (errorCode(err) === 'has_active_tickets') setBlocked({ eventId, count: activeCount(err, sold) })
-      else toast(errorText(err, 'Evenemanget raderades inte.', ERRORS), { tone: 'danger' })
+      else setFailed({ eventId, title, sold, error: errorText(err, 'Evenemanget raderades inte.', ERRORS) })
     } finally {
       setBusy(false)
     }
@@ -70,5 +76,12 @@ export function useDeleteEvent(
     </Modal>
   ) : null
 
-  return [<>{confirmEl}{blockedEl}</>, ask, busy]
+  const failedEl = failed ? (
+    <Modal open title={`${failed.title} raderades inte`} closeLabel="Stäng" onClose={() => setFailed(null)}
+      footer={<Button variant="ghost" onClick={() => setFailed(null)}>Stäng</Button>}>
+      <DialogResult result={{ error: failed.error, retry: () => { void remove(failed.eventId, failed.title, failed.sold) } }} />
+    </Modal>
+  ) : null
+
+  return [<>{confirmEl}{blockedEl}{failedEl}</>, ask, busy]
 }

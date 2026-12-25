@@ -11,7 +11,7 @@ import {
 import {
   MAX_PLACES, priceOre, takenOf, takenText, toUtc, typeForm, validateCapacity, validateType, type TypeForm,
 } from './edit'
-import { ErrorActions } from '../../shared/ErrorNote'
+import { DialogResult } from '../../shared/DialogResult'
 import { DateTimeInput } from '../../shared/DateInput'
 import { useDirtyForm } from '../../shared/dirtyForm'
 
@@ -202,7 +202,7 @@ export function TypeEditModal({ locationId, eventId, type: opened, latest = null
             <DateTimeInput inputClassName="bq-input" id={id('until')} timeLabel="Säljs till, tid" value={form.until} onChange={(e) => set({ until: e.target.value })} />
           </Field>
         </div>
-        {error ? <Bar variant="banner" tone="danger" action={<ErrorActions text={error} />}>{error}</Bar> : null}
+        <DialogResult result={error ? { error } : null} />
       </form>
     </Modal>
   )
@@ -299,7 +299,7 @@ export function CapacityModal({ locationId, eventId, occurrence: opened, latest 
           <Input id={inputId} type="number" inputMode="numeric" min={min} max={MAX_PLACES} value={capacity}
             onChange={(e) => { setCapacity(e.target.value); setFieldError(null) }} required />
         </Field>
-        {error ? <Bar variant="banner" tone="danger" action={<ErrorActions text={error} />}>{error}</Bar> : null}
+        <DialogResult result={error ? { error } : null} />
       </form>
     </Modal>
   )

@@ -116,7 +116,7 @@ export default function MarknadsforingPage() {
           {tab === 'erbjudande' && !support && <OfferTab />}
           {/* Överst i Mottagare; ligger här eftersom SubscribersTab inte läser restaurangen själv. */}
           {tab === 'mottagare' && <Slot id="marketing.mottagare.segments" props={{}} />}
-          {tab === 'mottagare' && <SubscribersTab support={support} />}
+          {tab === 'mottagare' && <SubscribersTab support={support} staff={tenant?.role !== 'owner_user'} />}
           {tab === 'lankar' && <LinksTab primaryDomain={tenant?.primaryDomain ?? null} />}
           {SLOT_TABS.map((t) => tab === t.id && <Slot key={t.id} id={t.slot} props={{}} />)}
         </div>

@@ -255,7 +255,8 @@
 :root[data-theme='dark'] .to-map,
 :root[data-theme='dark'] .to-legend,
 :root[data-theme='dark'] .to-table-list {
-  --st-ready: color-mix(in srgb, var(--cta) 72%, var(--surface));
+  /* Dark enough for the light table number, name and chip (72 % gave 2.6:1). */
+  --st-ready: color-mix(in srgb, var(--cta) 42%, var(--surface));
   --st-ready-line: var(--cta);
   --st-open: color-mix(in srgb, var(--accent-ink) 26%, var(--surface));
   --st-late: #b3262e;

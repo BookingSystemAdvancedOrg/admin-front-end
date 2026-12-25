@@ -1,11 +1,12 @@
-import { test, expect, type Page, type Browser, type Locator } from '@playwright/test'
+import { test, expect, type Page, type Locator } from '@playwright/test'
 import { readFileSync, writeFileSync, existsSync, unlinkSync } from 'node:fs'
 import { watch } from '../lib/watch'
 import { ready, rowAction } from '../lib/ui'
 import { pick } from '../lib/select'
 import { optEnv } from '../lib/env'
 import { Api } from '../lib/api'
-import { mail, RUN } from '../lib/data'
+import { RUN } from '../lib/data'
+import { GUEST, SLUG, checkout, guestPage } from '../lib/guestOrder'
 
 /**
  * Online pickup order, paid with Stripe's published test
@@ -20,8 +21,6 @@ import { mail, RUN } from '../lib/data'
  * failed step the rest is skipped. A new worker would first run the restore
  * below, and the later steps would fail on printers it had just removed.
  */
-const SLUG = optEnv('E2E_ORDER_SLUG') ?? 'test-pizza'
-const GUEST = optEnv('E2E_GUEST_LOCAL_URL') ?? 'http://localhost:7181'
 const RESTORE = '.auth/order-restore.json'
 const DAYS = ['Söndag', 'Måndag', 'Tisdag', 'Onsdag', 'Torsdag', 'Fredag', 'Lördag']
 const today = DAYS[new Date(new Date().toLocaleString('en-US', { timeZone: 'Europe/Stockholm' })).getDay()]
@@ -29,38 +28,6 @@ const today = DAYS[new Date(new Date().toLocaleString('en-US', { timeZone: 'Euro
 test.use({ storageState: '.auth/pizza.json' })
 test.describe.configure({ mode: 'serial' })
 test.skip(!optEnv('E2E_PIZZA_OWNER_EMAIL'), 'no Stripe-ready order-test restaurant configured')
-
-async function guestPage(browser: Browser) {
-  const ctx = await browser.newContext({ locale: 'sv-SE', timezoneId: 'Europe/Stockholm', viewport: { width: 1280, height: 900 } })
-  return ctx.newPage()
-}
-
-async function payWithTestCard(page: Page) {
-  const frame = page.frameLocator('iframe[title*="Secure payment"], iframe[name^="__privateStripeFrame"]').first()
-  await expect(frame.locator('input[name=number]')).toBeVisible({ timeout: 30000 })
-  await frame.locator('input[name=number]').fill('4242424242424242')
-  await frame.locator('input[name=expiry]').fill('12 / 34')
-  await frame.locator('input[name=cvc]').fill('123')
-  const zip = frame.locator('input[name=postalCode]')
-  if (await zip.isVisible().catch(() => false)) await zip.fill('11122')
-}
-
-async function checkout(page: Page, name: string) {
-  const cta = page.locator('.checkout-cta button, button.checkout-next').first()
-  await cta.click() // cart -> who
-  await page.getByLabel('Namn').fill(name)
-  await page.locator('.booking-field', { hasText: 'Mobilnummer' }).locator('input').last().fill('070-174 06 05')
-  await cta.click() // -> receipt
-  await page.getByLabel('E-post').fill(mail('order'))
-  await page.getByLabel('Allergier eller önskemål').fill('E2E: jordnötsallergi, inga nötter')
-  await cta.click() // -> confirm
-  await page.getByRole('checkbox', { name: /Jag förstår att beställningen/ }).check()
-  await page.waitForTimeout(2500) // turnstile (Cloudflare's always-pass dev key)
-  await cta.click() // -> payment
-  await payWithTestCard(page)
-  await cta.click() // pay
-  await expect(page).toHaveURL(/\/bestallning\//, { timeout: 60000 })
-}
 
 /** The printer a category is sent to (Inställningar, Kvittoskrivare, Vad skickas vart?): one tap saves. */
 async function send(page: Page, category: string, to: string) {

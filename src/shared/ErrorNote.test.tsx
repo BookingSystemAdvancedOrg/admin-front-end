@@ -105,6 +105,15 @@ describe('ErrorNote', () => {
     expect(screen.queryByRole('button', { name: /Rapportera/ })).toBeNull()
   })
 
+  it('alwaysRetry finns kvar bredvid Kontakta Booqy', () => {
+    const retry = vi.fn()
+    const text = errorText(new ApiError(403, 'tenant_inactive', { fromServer: true }))
+    render(<ErrorNote text={text} onRetry={retry} alwaysRetry />)
+    expect(screen.getByRole('link', { name: 'Kontakta Booqy' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /Försök igen/ }))
+    expect(retry).toHaveBeenCalledTimes(1)
+  })
+
   it('ingenting utan text', () => {
     const { container } = render(<ErrorNote text={null} />)
     expect(container).toBeEmptyDOMElement()

@@ -84,7 +84,7 @@ export function ErrorNote({
   return (
     <div id={id} className={`${className} error-note`} role="alert">
       <p className="error-note-text">{text}</p>
-      <ErrorActions text={text} info={info} onRetry={onRetry} />
+      <ErrorActions text={text} info={info} onRetry={onRetry} alwaysRetry={alwaysRetry} />
     </div>
   )
 }
@@ -117,10 +117,13 @@ export function ErrorActions({
   text,
   info: given,
   onRetry,
+  alwaysRetry = false,
 }: {
   text: string | null | undefined
   info?: ErrorInfo
   onRetry?: () => void
+  /** Som i ErrorNote: Försök igen bredvid Kontakta Booqy när inget annat hämtar om. */
+  alwaysRetry?: boolean
 }) {
   const [report, setReport] = useState<ReportState | null>(null)
   const info = given ?? errorInfo(text)
@@ -143,6 +146,12 @@ export function ErrorActions({
     <div className="error-note-body">
       <div className="error-note-actions">
         {info?.actor === 'user' && info.link && <GoTo link={info.link} />}
+        {contact && !hasActions(info) && alwaysRetry && onRetry && (
+          <button type="button" className="btn outline square" onClick={() => onRetry()}>
+            <Icon name="rotate" size={16} />
+            Försök igen
+          </button>
+        )}
         {contact && <ContactBooqy />}
         {info?.actor === 'booqy' && (
           <>

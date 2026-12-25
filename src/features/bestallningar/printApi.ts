@@ -1,5 +1,5 @@
 import { errorText as commonError } from '../../shared/errors'
-import { ApiError, apiFetch, isApiConfigured } from '../../shared/api'
+import { ApiError, apiFetch, isApiConfigured, POLL_TIMEOUT_MS } from '../../shared/api'
 import type { Course as TabCourse } from './table-order/types'
 import { mockSentRounds } from './table-order/tableOrderApi'
 
@@ -534,7 +534,7 @@ function mockTabTickets(): StationTicket[] {
 
 export async function listTickets(locationId: string): Promise<StationTicket[]> {
   if (!isApiConfigured()) return [...mockTickets, ...mockTabTickets()]
-  return (await apiFetch<{ tickets: StationTicket[] }>(`${base(locationId)}/tickets`)).tickets
+  return (await apiFetch<{ tickets: StationTicket[] }>(`${base(locationId)}/tickets`, { timeoutMs: POLL_TIMEOUT_MS })).tickets
 }
 
 function ticketPath(locationId: string, t: { sourceId: string; stationId: string }): string {

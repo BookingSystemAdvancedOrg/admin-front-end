@@ -255,6 +255,7 @@ describe('BottomNav on phones', () => {
     expect(within(s).getByRole('button', { name: 'Klickljud' })).toBeInTheDocument()
     expect(within(s).getByRole('link', { name: 'Inställningar' })).toBeInTheDocument()
     expect(within(s).getByRole('link', { name: 'Hjälp' })).toBeInTheDocument()
+    expect(within(s).getByRole('link', { name: 'Mitt konto' })).toHaveAttribute('href', '/konto')
     expect(within(s).getByRole('button', { name: 'Sök' })).toBeInTheDocument()
     expect(within(s).getByRole('button', { name: 'Starta guiden' })).toBeInTheDocument()
     expect(within(s).getByRole('button', { name: 'Profilbild' })).toBeInTheDocument()

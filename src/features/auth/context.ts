@@ -12,10 +12,16 @@ export interface AuthContextValue {
   groups: string[]
   /** True när inloggningen väntar på att ett nytt lösenord ska väljas. */
   hasPendingNewPassword: boolean
-  /** Returnerar 'ok' vid inloggning, 'new-password' när nytt lösenord krävs. */
-  login: (email: string, password: string) => Promise<'ok' | 'new-password'>
+  /** True när inloggningen väntar på koden ur autentiseringsappen (tvåstegsinloggning). */
+  hasPendingCode: boolean
+  /** Returnerar 'ok' vid inloggning, 'new-password' när nytt lösenord krävs, 'code' när koden ur appen krävs. */
+  login: (email: string, password: string) => Promise<'ok' | 'new-password' | 'code'>
   /** Slutför "nytt lösenord"-steget för konton med tillfälligt lösenord. */
   finishNewPassword: (newPassword: string) => Promise<void>
+  /** Slutför inloggningen med den sexsiffriga koden; en fel kod går att skriva om. */
+  finishCode: (code: string) => Promise<void>
+  /** Tillbaka till lösenordet. */
+  cancelCode: () => void
   logout: () => void
   /** Färsk access-token (JWT) för Authorization-headern - den API:ts authorizer validerar. */
   getToken: () => Promise<string | null>

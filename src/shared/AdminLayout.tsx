@@ -23,7 +23,7 @@ import { usePageCommit, usePageTransition } from './motion/viewTransition'
 import { reducedMotion } from './motion/countUp'
 import { DpaBanner } from '../features/dpa/DpaBanner'
 import { SupportBar } from '../features/support/SupportBar'
-import { useSupport } from './support'
+import { supportOf, useSupport } from './support'
 import { SkelCard, SkelPage, SkelTiles } from './Skeleton'
 import { NAV_CLOSED_KEY } from './storageRegistry'
 import { preloadPages } from '../pages'
@@ -496,11 +496,17 @@ export function AdminLayout() {
         <div className="admin-user">
           <div className="admin-user-row" title={email ?? undefined}>
             <MyAvatarButton name={displayName} email={email} />
-            <span className="admin-user-name">
-              {/* Rollen enligt servern när restaurangen är laddad. */}
-              {displayName}{' '}
-              <span className="admin-user-role">{support ? 'Booqy-support' : primaryGroupLabel(tenant ? [tenant.role] : groups)}</span>
-            </span>
+            {/* Rollen enligt servern när restaurangen är laddad. Booqy-support har inget eget konto att ställa in. */}
+            {support ? (
+              <span className="admin-user-name">
+                {displayName} <span className="admin-user-role">Booqy-support</span>
+              </span>
+            ) : (
+              <NavLink to="/konto" className="admin-user-name" title="Mitt konto">
+                {displayName}{' '}
+                <span className="admin-user-role">{primaryGroupLabel(tenant ? [tenant.role] : groups)}</span>
+              </NavLink>
+            )}
           </div>
           <button
             type="button"
@@ -586,6 +592,9 @@ function ShellPalette({ onLogout }: { onLogout: () => void }) {
       ...(nav.some((n) => n.to === '/meny')
         ? [{ id: 'a-dish', group: 'Åtgärder' as const, label: 'Lägg till rätt', icon: 'dish' as const, keywords: 'meny mat', run: () => { requestPageAction('new-dish'); navigate('/meny') } }]
         : []),
+      ...(supportOf(tenant)
+        ? []
+        : [{ id: 'a-account', group: 'Åtgärder' as const, label: 'Mitt konto', icon: 'lock' as const, keywords: 'tvåstegsinloggning tvåfaktor 2fa kod autentiseringsapp lösenord', run: () => navigate('/konto') }]),
       { id: 'a-look', group: 'Åtgärder', label: 'Utseende och ljud', hint: 'Inställningar', icon: 'gear', keywords: 'mörkt ljust tema klickljud', run: () => navigate('/installningar#utseende') },
       { id: 'a-guide', group: 'Åtgärder', label: 'Starta guiden', icon: 'book', keywords: 'hjälp introduktion', run: start },
       ...(helpChatEnabled()

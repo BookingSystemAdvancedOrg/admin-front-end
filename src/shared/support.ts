@@ -38,7 +38,7 @@ export function isSupportNow(): boolean {
 }
 
 /** Sidor som supportanvändaren inte har: adressen leder till startsidan. */
-const HIDDEN_PAGES = ['/presentkort', '/personalliggare', '/avtal', '/personal', '/settings/payments']
+const HIDDEN_PAGES = ['/presentkort', '/personalliggare', '/avtal', '/personal', '/settings/payments', '/konto']
 
 /** Grenar i Inställningar som handlar om pengar, konton eller juridik. */
 export const SUPPORT_HIDDEN_BRANCHES = [

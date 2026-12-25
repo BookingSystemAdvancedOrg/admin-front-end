@@ -191,7 +191,7 @@ export default function ForwardingStep({ loc, sub, codeIndex, operator, error, t
     return (
       <div className="telefon-step-body">
         <p className="telefon-line">Skaffa ert Booqy-nummer först.</p>
-        <Button type="button" variant="secondary" onClick={onGetNumber}>Till steg 3</Button>
+        <Button type="button" variant="primary" onClick={onGetNumber}>Skaffa Booqy-nummer</Button>
       </div>
     )
   }

@@ -122,6 +122,18 @@
   gap: 14px;
 }
 
+/* Beställda till senare i dag: under tavlan tills köket ska börja. */
+.orders-later {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.order-kitchen-at {
+  margin: 0;
+}
+
 .orders-late-list {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));

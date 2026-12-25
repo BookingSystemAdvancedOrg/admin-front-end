@@ -53,6 +53,12 @@ describe('Översiktens nyckeltal', () => {
     expect(activeOrders(orders)).toEqual({ count: 4, fresh: 2, preparing: 1, ready: 1 })
   })
 
+  it('counts an order for later today only when the kitchen should start', () => {
+    const at = (min: number) => new Date(Date.now() + min * 60_000).toISOString()
+    expect(activeOrders([order({ kitchenAt: at(60) }), order({ kitchenAt: at(-1) })]))
+      .toEqual({ count: 1, fresh: 1, preparing: 0, ready: 0 })
+  })
+
   it('Att hantera: misslyckade betalningar först, sedan catering och obekräftade bokningar', () => {
     const today = [
       res({ status: 'pending' }),

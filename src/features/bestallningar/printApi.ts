@@ -97,6 +97,8 @@ export interface StationTicket {
   tableId?: string
   tableLabel?: string
   placedAt?: string
+  /** Gästens valda hämtningstid (beställd till senare samma dag). */
+  pickupAt?: string
   createdAt?: string
   updatedAt?: string
   /** Bordsbeställning (personalen tog den vid bordet): bong, makulering eller flytt. */

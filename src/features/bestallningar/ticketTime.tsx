@@ -11,6 +11,12 @@ export function useNow(): number {
   return now
 }
 
+/** "9 min", "2 h 30 min". */
+function duration(min: number): string {
+  if (min < 60) return `${min} min`
+  return `${Math.floor(min / 60)} h${min % 60 ? ` ${min % 60} min` : ''}`
+}
+
 /** "Hämtas 10:17" med "om 9 min" under: gul vid 5 min eller mindre, röd efter utsatt tid. */
 export function PromisedTime({ at, now }: { at: string; now: number }) {
   const left = Date.parse(at) - now
@@ -18,7 +24,7 @@ export function PromisedTime({ at, now }: { at: string; now: number }) {
   return (
     <span className={`ticket-time${tone}`}>
       <span className="ticket-time-main">Hämtas {clock(at)}</span>
-      <span className="ticket-time-sub">{left < 0 ? `Sen ${Math.ceil(-left / 60_000)} min` : `om ${Math.ceil(left / 60_000)} min`}</span>
+      <span className="ticket-time-sub">{left < 0 ? `Sen ${Math.ceil(-left / 60_000)} min` : `om ${duration(Math.ceil(left / 60_000))}`}</span>
     </span>
   )
 }

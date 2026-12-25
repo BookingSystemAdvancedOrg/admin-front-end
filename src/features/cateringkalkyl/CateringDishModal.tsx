@@ -63,7 +63,7 @@ export function CateringDishModal({
   // Ny rätt: knappen går alltid att trycka på, felen visas då under fälten.
   const check = useFormCheck({
     name: { name: '', value: name, required: false, fault: !name.trim() && 'Skriv ett namn' },
-    price: { name: '', value: price, required: false, fault: !price.trim() && 'Skriv ett pris' },
+    price: { name: '', value: price, required: false, fault: !price.trim() ? 'Skriv ett pris' : priceError && 'Ange 0-10 000 kr, högst två decimaler.' },
   })
 
   // Ändrat något? Då frågar Escape eller ett klick utanför först.
@@ -158,7 +158,7 @@ export function CateringDishModal({
             {priceError && (
               <p id="cm-dish-price-error" className="form-error">Ange 0-10 000 kr, högst två decimaler.</p>
             )}
-            {check.errors.price && <p {...check.message('price')}>{check.errors.price}</p>}
+            {check.errors.price && !priceError && <p {...check.message('price')}>{check.errors.price}</p>}
           </div>
 
           <fieldset className="cm-fieldset">

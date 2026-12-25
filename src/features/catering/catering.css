@@ -722,16 +722,17 @@
 /* Nästa: signera: the page jumps to the steps card and it glows once (a
    wash, no ring: the app has no edges), so the eye lands on Signera med BankID. */
 .offer-steps-card:focus { outline: none; }
-.offer-steps-card.is-landed { background-color: var(--wash-strong); }
+.offer-steps-card.is-landed { background-color: color-mix(in srgb, var(--accent) 12%, var(--bq-surface)); }
+.offer-editor:focus { outline: none; }
 @media (prefers-reduced-motion: no-preference) {
   .offer-steps-card.is-landed {
-    background-color: transparent;
+    background-color: var(--bq-surface);
     animation: offer-steps-landed 2400ms var(--e-out, ease-out) 1;
   }
 }
 @keyframes offer-steps-landed {
-  0%, 35% { background-color: var(--wash-strong); }
-  100% { background-color: transparent; }
+  0%, 35% { background-color: color-mix(in srgb, var(--accent) 12%, var(--bq-surface)); }
+  100% { background-color: var(--bq-surface); }
 }
 
 /* Fyra steg (kunden signerar först): på en bred skärm fyra i rad. */
@@ -932,8 +933,34 @@
   margin-top: 8px;
 }
 
-.catering-original > summary {
+.catering-original.ds-acc--line > .ds-acc-head {
   min-height: 44px;
+  padding-inline: 0;
+}
+
+/* Ett fel under ett fält flyttar inte fälten bredvid. */
+.offer-table tbody td {
+  vertical-align: top;
+}
+
+.offer-table tbody td.offer-sum {
+  padding-top: 22px;
+}
+
+.offer-table tbody td.offer-remove {
+  padding-top: 17px;
+}
+
+/* En lång knapptext bryts i stället för att sticka ut ur kortet (320 px). */
+.offer-add-row .link-action {
+  white-space: normal;
+  text-align: left;
+}
+
+@container (max-width: 899px) {
+  .data-table.offer-table tbody tr {
+    align-items: flex-start;
+  }
 }
 
 .offer-closed {
@@ -1062,12 +1089,35 @@
   white-space: nowrap;
 }
 
-.offer-steps-sign {
+.offer-steps-actions.offer-steps-sign {
+  flex-direction: column;
+  flex-wrap: nowrap;
   margin-top: 16px;
+}
+
+.offer-steps-sign > * {
+  flex: none;
+}
+
+@container (max-width: 560px) {
+  .offer-steps-actions.offer-steps-sign {
+    align-items: stretch;
+  }
+
+  .offer-steps-actions.offer-steps-sign > * {
+    flex: none;
+  }
 }
 
 .offer-steps-compact {
   display: none;
+}
+
+/* 320 px: Spara utkast och den fyllda knappen under varandra, lika breda. */
+@media (max-width: 359px) {
+  .offer-bar.save-bar .offer-bar-draft {
+    flex-basis: 100%;
+  }
 }
 
 @media (max-width: 600px) {
@@ -1089,7 +1139,7 @@
     width: 8px;
     height: 8px;
     border-radius: 50%;
-    border: 1.5px solid var(--accent);
+    box-shadow: inset 0 0 0 1.5px var(--accent);
   }
 
   .offer-steps-dots i.is-on {

@@ -241,8 +241,10 @@ export function CustomerSigner({ request }: { request: CateringRequest }) {
  * (QR-kod, eller appen på samma enhet) eller på signeringstjänstens egen
  * sida, beroende på vad servern svarar.
  */
-export function RestaurantSigning({ request, onSigned, returned, onReturnChecked, autoStart = false, onAutoStarted }: {
+export function RestaurantSigning({ request, onSigned, returned, onReturnChecked, quiet = false, autoStart = false, onAutoStarted }: {
   request: CateringRequest
+  /** Knappen som kontur: en ny offertversion är på gång. */
+  quiet?: boolean
   onSigned: (r?: CateringRequest) => void
   /** Tillbaka från signeringstjänstens sida eller BankID-appen (?signering=klar). */
   returned: boolean
@@ -594,7 +596,7 @@ export function RestaurantSigning({ request, onSigned, returned, onReturnChecked
           )}
         </div>
       ) : (
-        <button type="button" ref={btnRef} className="btn primary square" disabled={busy} onClick={() => void start()}>
+        <button type="button" ref={btnRef} className={`btn ${quiet ? 'outline' : 'primary'} square`} disabled={busy} onClick={() => void start()}>
           {busy ? 'Startar…' : 'Signera med BankID'}
         </button>
       )}

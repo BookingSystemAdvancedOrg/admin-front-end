@@ -593,3 +593,12 @@
 .form-field:has(> #cat-terms) {
   margin-top: 14px;
 }
+
+/* Underrubrik med (i): luften ligger på raden, så (i) står mitt för texten. */
+.title-info:has(> .cm-subtitle) {
+  margin: 20px 0 4px;
+}
+
+.title-info > .cm-subtitle {
+  margin: 0;
+}

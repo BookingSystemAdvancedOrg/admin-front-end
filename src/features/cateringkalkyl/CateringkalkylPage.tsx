@@ -325,6 +325,7 @@ export default function CateringkalkylPage() {
         </main>
       ) : loadError ? (
         <main className="admin-main">
+          <div className="back-row"><BackButton to="/catering">Tillbaka till Catering</BackButton></div>
           <ErrorNote text={loadError} onRetry={() => { setLoadError(null); setLoadTry((n) => n + 1) }} />
         </main>
       ) : !loaded ? (

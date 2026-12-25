@@ -1145,6 +1145,48 @@ describe('A sent offer and the agreed order', () => {
     await waitFor(() => expect(createOfferVersion).toHaveBeenCalledTimes(1))
   })
 
+  it('after the customer asked for changes: the sent offer shows, and it cannot be resent unchanged', async () => {
+    const user = userEvent.setup()
+    // Servern tar bort sentToCustomerAt när kunden ber om ändringar.
+    getRequest.mockResolvedValue(out({ status: 'change_requested', sentToCustomerAt: undefined, changeMessage: 'Fler gäster' }))
+    renderAt()
+    const card = (await screen.findByRole('heading', { name: 'Offert v1' })).closest('section') as HTMLElement
+    expect(within(card).getByText('35 × Lasagne')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Skicka v2' })).toBeDisabled()
+    await user.type(screen.getByLabelText(/Meddelande/), 'Nu för fler')
+    expect(screen.getByRole('button', { name: 'Skicka v2' })).toBeEnabled()
+  })
+
+  it('Ändra offerten moves focus to the editor, and only one button is filled', async () => {
+    const user = userEvent.setup()
+    getRequest.mockResolvedValue(out({ status: 'customer_signed', countersignBy: '2027-02-19', signing: { offerVersion: 1 } }))
+    Element.prototype.scrollIntoView = vi.fn()
+    renderAt()
+    const sign = await screen.findByRole('button', { name: 'Signera med BankID' })
+    expect(sign).toHaveClass('primary')
+    await user.click(screen.getByRole('button', { name: 'Ändra offerten' }))
+    expect(screen.getByRole('region', { name: 'Offert v2' })).toHaveFocus()
+    await user.type(screen.getByLabelText('Rad 1 antal'), '0')
+    expect(screen.getByRole('button', { name: 'Skicka v2' })).toHaveClass('primary')
+    expect(sign).toHaveClass('outline')
+    expect(sign).not.toHaveClass('primary')
+  })
+
+  it('a cleared delivery date is an error, and Ångra brings the date back', async () => {
+    const user = userEvent.setup()
+    getRequest.mockResolvedValue(request())
+    renderAt()
+    const date = await screen.findByLabelText('Leverans')
+    const before = (date as HTMLInputElement).value
+    await user.clear(date)
+    await user.type(screen.getByLabelText(/Meddelande/), 'Hej')
+    await user.click(screen.getByRole('button', { name: 'Nästa: signera' }))
+    expect(screen.getByText('Välj ett datum')).toBeInTheDocument()
+    expect(createOfferVersion).not.toHaveBeenCalled()
+    await user.click(screen.getByRole('button', { name: 'Ångra ändringar' }))
+    expect(screen.getByLabelText('Leverans')).toHaveValue(before)
+  })
+
   it('shows the amount above the signing button, with the PDF', async () => {
     getRequest.mockResolvedValue(out({ status: 'customer_signed', countersignBy: '2027-02-19', signing: { offerVersion: 1 } }))
     Element.prototype.scrollIntoView = vi.fn()
@@ -1187,6 +1229,26 @@ describe('A missing price never goes out as free', () => {
     expect(screen.getByText('Gratis')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Nästa: signera' }))
     expect(screen.getByText('Totalsumman är 0 kr. Skriv ett pris över 0 kr.')).toBeInTheDocument()
+    expect(createOfferVersion).not.toHaveBeenCalled()
+  })
+
+  it('too many portions and too large a total are stopped before the server', async () => {
+    const user = userEvent.setup()
+    getRequest.mockResolvedValue(request())
+    renderAt()
+    const qty = await screen.findByLabelText('Rad 1 antal')
+    await user.clear(qty)
+    await user.type(qty, '50000')
+    await user.click(screen.getByRole('button', { name: 'Nästa: signera' }))
+    expect(screen.getByText(/^Skriv högst 5\s000$/)).toBeInTheDocument()
+    await user.clear(qty)
+    await user.type(qty, '5000')
+    const price = screen.getByLabelText('Rad 1 pris')
+    await user.clear(price)
+    await user.type(price, '9000')
+    await user.click(screen.getByRole('button', { name: 'Nästa: signera' }))
+    expect(screen.getByText(/^Totalsumman får vara högst 500\s000 kr\.$/)).toBeInTheDocument()
+    expect(price).toHaveAccessibleDescription(/Totalsumman/)
     expect(createOfferVersion).not.toHaveBeenCalled()
   })
 

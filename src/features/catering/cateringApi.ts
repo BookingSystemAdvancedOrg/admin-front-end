@@ -613,7 +613,7 @@ function mockRequests(): RequestSummary[] {
   const old = mockBase('mock-req-1', {
     status: 'offer_sent', customerType: 'company', customerName: 'Erik Berg', companyName: 'Berg & Co', guests: 25,
     deliveryDate: '2026-12-05', createdAt: new Date(mockFirstListAt - 86_400_000).toISOString(), reviewedAt: new Date(mockFirstListAt - 80_000_000).toISOString(),
-    currentOfferVersion: 1, total: 437500, validUntil: '2026-12-03', sentToCustomerAt: new Date(mockFirstListAt - 80_000_000).toISOString(),
+    currentOfferVersion: 1, total: 437500, validUntil: '2026-12-03', restaurantSignedAt: new Date(mockFirstListAt - 80_000_000).toISOString(), sentToCustomerAt: new Date(mockFirstListAt - 80_000_000).toISOString(),
     ...(now - mockFirstListAt >= MOCK_CHANGE_ARRIVES_MS
       ? { status: 'change_requested' as const, updatedAt: new Date(mockFirstListAt + MOCK_CHANGE_ARRIVES_MS).toISOString() }
       : {}),
@@ -1105,10 +1105,7 @@ const CATERING_FIELDS: Record<string, string> = {
 }
 
 export function formatDate(day: string): string {
-  const d = new Date(`${day}T12:00:00`)
-  return Number.isNaN(d.getTime())
-    ? day
-    : new Intl.DateTimeFormat('sv-SE', { weekday: 'short', day: 'numeric', month: 'short' }).format(d)
+  return formatWeekday(day) || day
 }
 
 export function statusClass(status: CateringStatus): string {

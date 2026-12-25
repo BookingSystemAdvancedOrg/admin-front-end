@@ -70,7 +70,7 @@ export const OFFER_STEPS_ID = 'offertens-steg'
  * BankID, 3 skicka till kunden. Skicka är låst tills ni har signerat
  * (409 restaurant_signature_required). Varje ny version börjar om.
  */
-export function OfferSteps({ request, canAct, returned, onReturnChecked, onSigned, onSend, sending, sendError, landed = false, signNow = false, onSignStarted, onOpenPdf }: {
+export function OfferSteps({ request, canAct, returned, onReturnChecked, onSigned, onSend, sending, sendError, landed = false, quiet = false, signNow = false, onSignStarted, onOpenPdf }: {
   request: CateringRequest
   /** Ägaren: signerar och skickar. Personal ser bara stegen. */
   canAct: boolean
@@ -85,6 +85,8 @@ export function OfferSteps({ request, canAct, returned, onReturnChecked, onSigne
   sendError?: string | null
   /** Just after Nästa: signera: the card is scrolled to and glows once. */
   landed?: boolean
+  /** En ny version är på gång i redigeraren: knappen här är en kontur. */
+  quiet?: boolean
   /** Just after Nästa: signera: start the BankID signing without a second press. */
   signNow?: boolean
   onSignStarted?: () => void
@@ -127,7 +129,7 @@ export function OfferSteps({ request, canAct, returned, onReturnChecked, onSigne
               <>
                 {request.offer && <SignReceipt request={request} />}
                 <div className="offer-steps-actions offer-steps-sign">
-                  <RestaurantSigning request={request} onSigned={onSigned} returned={returned} onReturnChecked={onReturnChecked} />
+                  <RestaurantSigning request={request} quiet={quiet} onSigned={onSigned} returned={returned} onReturnChecked={onReturnChecked} />
                   {request.signing?.offerVersion === request.currentOfferVersion && onOpenPdf && (
                     <button type="button" className="btn outline square" onClick={onOpenPdf}>Visa offerten (PDF)</button>
                   )}
@@ -151,9 +153,9 @@ export function OfferSteps({ request, canAct, returned, onReturnChecked, onSigne
       <OfferStepList step={step} />
       {canAct && step < 4 && (
         <div className="offer-steps-actions">
-          {step === 2 && <RestaurantSigning request={request} onSigned={onSigned} returned={returned} onReturnChecked={onReturnChecked} autoStart={signNow} onAutoStarted={onSignStarted} />}
+          {step === 2 && <RestaurantSigning request={request} quiet={quiet} onSigned={onSigned} returned={returned} onReturnChecked={onReturnChecked} autoStart={signNow} onAutoStarted={onSignStarted} />}
           {step === 3 ? (
-            <button type="button" className="btn primary square" disabled={sending} onClick={onSend}>
+            <button type="button" className={`btn ${quiet ? 'outline' : 'primary'} square`} disabled={sending} onClick={onSend}>
               <Icon name="send" size={16} />
               {sending ? 'Skickar…' : 'Skicka till kunden'}
             </button>

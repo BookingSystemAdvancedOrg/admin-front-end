@@ -194,7 +194,7 @@ export default function CateringPage() {
                             {!support && (r.refundedAmount ?? 0) > 0 && (
                               <span className="cell-muted"> · återbetalt <Num>{kronor(r.refundedAmount)}</Num></span>
                             )}
-                            {phone && flag && <span className="catering-mark"> · {flag}</span>}
+                            {phone && flag && <span className="catering-mark">{flag}</span>}
                             {next && (
                               <span className={`catering-deadline${next.soon ? ' catering-deadline--soon' : ''}`}>
                                 {next.soon && <Icon name="calendar" size={14} />}

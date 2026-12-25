@@ -173,34 +173,42 @@ function versionState(r: CateringRequest, version: number): string {
   return r.sentToCustomerAt ? 'skickad till kunden' : 'signerad av er, ej skickad'
 }
 
-/** Offerten har gått till kunden (utkastet räknas aldrig). */
+/** Offerten har gått till kunden (utkastet räknas aldrig). Servern tar bort sentToCustomerAt när kunden ber om ändringar. */
 function offerIsOut(r: CateringRequest): boolean {
-  return Boolean(r.offer) && (Boolean(r.sentToCustomerAt || r.signature)
-    || ['customer_signed', 'signed', 'confirmed', 'delivered', 'closed'].includes(r.status))
+  return Boolean(r.offer) && (Boolean(r.sentToCustomerAt || r.signature) || (r.status === 'offer_sent' && customerFirst(r))
+    || ['change_requested', 'rejected', 'customer_signed', 'signed', 'confirmed', 'delivered', 'closed'].includes(r.status))
 }
 
 /** Offertens fel, alla på en gång när man trycker (useFormCheck). */
-function offerRules(offer: OfferInput, { total, blankDelivery, signByMax, invoiceDueMin, company }:
-  { total: number; blankDelivery: boolean; signByMax: string; invoiceDueMin: string; company: boolean }): Record<string, FieldRule> {
+function offerRules(offer: OfferInput, { total, blankDelivery, today, signByMax, invoiceDueMin, company }:
+  { total: number; blankDelivery: boolean; today: string; signByMax: string; invoiceDueMin: string; company: boolean }): Record<string, FieldRule> {
   const rules: Record<string, FieldRule> = {}
   const rule = (key: string, fault: string | false) => { rules[key] = { name: '', value: '', required: false, fault } }
   offer.lines.forEach((l, i) => {
     rule(`name${i}`, !l.name.trim() && 'Skriv ett namn')
     rule(`price${i}`, Number.isNaN(l.unitPrice) ? 'Skriv ett pris' : l.unitPrice > MAX_ITEM_PRICE_KR && TOO_HIGH)
-    rule(`qty${i}`, !(Number.isInteger(l.quantity) && l.quantity >= 1) && 'Skriv ett antal')
+    rule(`qty${i}`, !(Number.isInteger(l.quantity) && l.quantity >= 1) ? 'Skriv ett antal'
+      : l.quantity > MAX_LINE_QTY && `Skriv högst ${MAX_LINE_QTY.toLocaleString('sv-SE')}`)
   })
-  rule('lines', offer.lines.length === 0 && 'Lägg till en rad')
-  rule('total', offer.lines.length > 0 && total <= 0 && !offer.lines.some((l) => Number.isNaN(l.unitPrice))
-    && 'Totalsumman är 0 kr. Skriv ett pris över 0 kr.')
+  rule('lines', offer.lines.length === 0 ? 'Lägg till en rad'
+    : offer.lines.length > MAX_LINES && `Högst ${MAX_LINES} rader i en offert`)
+  const pricesOk = offer.lines.length > 0 && offer.lines.every((l) => l.unitPrice <= MAX_ITEM_PRICE_KR && l.quantity <= MAX_LINE_QTY)
+  rule('total', pricesOk && (total <= 0 ? 'Totalsumman är 0 kr. Skriv ett pris över 0 kr.'
+    : total > MAX_TOTAL_ORE && `Totalsumman får vara högst ${kronor(MAX_TOTAL_ORE)}.`))
   rule('date', (blankDelivery || !offer.deliveryDate) && 'Välj ett datum')
   rule('time', !offer.deliveryTime && 'Välj en tid')
   rule('signBy', !offer.validUntil ? 'Välj ett datum'
-    : offer.validUntil > signByMax && `Välj ${formatDay(signByMax)} eller tidigare`)
+    : offer.validUntil > signByMax ? `Välj ${formatDay(signByMax)} eller tidigare`
+      : offer.validUntil < today && `Välj ${formatDay(today)} eller senare`)
   rule('due', company && (!offer.invoiceDueDate ? 'Välj ett datum'
     : offer.invoiceDueDate < invoiceDueMin && `Välj ${formatDay(invoiceDueMin)} eller senare`))
   return rules
 }
 
+/** Serverns gränser (shared/catering.py). */
+const MAX_LINES = 40
+const MAX_LINE_QTY = 5000
+const MAX_TOTAL_ORE = 50_000_000
 const TOO_HIGH = `Priset är för högt. Skriv högst ${MAX_ITEM_PRICE_KR.toLocaleString('sv-SE')} kr`
 
 /** Sista dagen i signeringen och första fakturadagen, utifrån offerten i formuläret. */
@@ -264,6 +272,11 @@ function OwnerCateringRequestPage() {
 
   // Skickad offert: redigeraren är stängd tills man trycker Ändra offerten.
   const [openedFor, setOpenedFor] = useState<string | null>(null)
+  const editorRef = useRef<HTMLElement>(null)
+  // Knappen försvinner när redigeraren öppnas: fokus följer med dit.
+  useEffect(() => {
+    if (openedFor) editorRef.current?.focus({ preventScroll: true })
+  }, [openedFor])
   /** Leveransdatumet är suddat i fältet (offerten håller kvar det förra). */
   const [blankDelivery, setBlankDelivery] = useState(false)
   const [confirmEl, ask] = useConfirm()
@@ -513,23 +526,32 @@ function OwnerCateringRequestPage() {
   const body = offerBody(offer, request)
   // The owner has to sign now: the steps come first on every screen size.
   const stepsOnTop = request.status === 'customer_signed' && isOwner
-  const stepsBlock = step > 1 && EDITABLE.includes(request.status) && (
-    <OfferSteps request={request} canAct={isOwner} returned={returnedFromSigning} onReturnChecked={returnChecked} onSigned={signed}
-      sending={busy} sendError={sendError} landed={landSigning}
-      signNow={signNow} onSignStarted={() => setSignNow(false)}
-      onSend={() => void sendToCustomer(request.currentOfferVersion ?? 0)}
-      onOpenPdf={() => void openDocument('offer')} />
+  const splitChip = (request.split || request.request.split) && (
+    <span className="title-info">
+      <span className="catering-split-chip">Fördelning från kunden</span>
+      <InfoTooltip label="Fördelning från kunden">
+        Kunden valde hur stor del av maten varje rätt ska vara. Portionerna är räknade på antalet gäster.
+      </InfoTooltip>
+    </span>
   )
-  const splitLines = request.split || request.request.split
   const due = deadline(request)
   const reply = due?.label === 'Svara senast' ? due : null
   const sentOffer = offerIsOut(request) ? request.offer! : null
   const agreed = ['signed', 'confirmed', 'delivered', 'closed'].includes(request.status)
     || (request.status === 'cancelled' && Boolean(request.signature))
-  // En skickad, oändrad offert kan aldrig skickas en gång till.
-  const unchanged = Boolean(sentOffer) && sameData(offer, offerFromRequest({ ...request, draft: undefined }))
+  // En oändrad offert kan aldrig bli en ny version, inte heller när kunden har bett om ändringar.
+  const unchanged = Boolean(request.offer) && sameData(offer, offerFromRequest({ ...request, draft: undefined }))
   const waitingForCustomer = request.status === 'offer_sent' || request.status === 'customer_signed'
   const editorOpen = editable && (!waitingForCustomer || Boolean(request.draft) || offerDirty || openedFor === request.requestId)
+  // En fylld knapp i taget: med en ny version på gång är den gamla versionens knapp en kontur.
+  const replacing = editorOpen && !unchanged
+  const stepsBlock = step > 1 && EDITABLE.includes(request.status) && (
+    <OfferSteps request={request} canAct={isOwner} returned={returnedFromSigning} onReturnChecked={returnChecked} onSigned={signed}
+      sending={busy} sendError={sendError} landed={landSigning} quiet={replacing}
+      signNow={signNow} onSignStarted={() => setSignNow(false)}
+      onSend={() => void sendToCustomer(request.currentOfferVersion ?? 0)}
+      onOpenPdf={() => void openDocument('offer')} />
+  )
   const sendLabel = nextCustomerFirst
     ? nextVersion > 1 ? `Skicka v${nextVersion}` : 'Skicka offerten'
     : 'Nästa: signera'
@@ -664,15 +686,8 @@ function OwnerCateringRequestPage() {
               </div>
               <OrderLines lines={sentOffer.lines} totals={sentOffer.totals} trays={sentOffer.cleaningTrays}
                 perTray={sentOffer.cleaningFeePerTray} />
-              <Disclosure title="Kundens förfrågan" className="catering-original">
-                {splitLines && (
-                <span className="title-info">
-                  <span className="catering-split-chip">Fördelning från kunden</span>
-                  <InfoTooltip label="Fördelning från kunden">
-                    Kunden valde hur stor del av maten varje rätt ska vara. Portionerna är räknade på antalet gäster.
-                  </InfoTooltip>
-                </span>
-              )}
+              <Disclosure title="Kundens förfrågan" className="ds-acc--line catering-original">
+                {splitChip}
                 <OrderLines lines={request.request.lines} totals={request.request} trays={request.request.cleaningTrays}
                   perTray={request.request.cleaningFeePerTray} manualDelivery={request.request.deliveryFeeManual}
                   tier={request.request.tierName} />
@@ -682,14 +697,7 @@ function OwnerCateringRequestPage() {
           <section className="admin-card table-card">
             <div className="card-head">
               <h2 className="card-title">Kundens kalkyl</h2>
-              {splitLines && (
-                <span className="title-info">
-                  <span className="catering-split-chip">Fördelning från kunden</span>
-                  <InfoTooltip label="Fördelning från kunden">
-                    Kunden valde hur stor del av maten varje rätt ska vara. Portionerna är räknade på antalet gäster.
-                  </InfoTooltip>
-                </span>
-              )}
+              {splitChip}
             </div>
             <OrderLines lines={request.request.lines} totals={request.request} trays={request.request.cleaningTrays}
               perTray={request.request.cleaningFeePerTray} manualDelivery={request.request.deliveryFeeManual}
@@ -731,7 +739,7 @@ function OwnerCateringRequestPage() {
         )}
 
         {editorOpen && (
-          <section className="admin-card table-card">
+          <section ref={editorRef} tabIndex={-1} className="admin-card table-card offer-editor" aria-label={`Offert v${nextVersion}`}>
             <form {...check.form(submit)} onKeyDown={(e) => {
               // Retur i ett fält skickar aldrig offerten.
               if (e.key === 'Enter' && e.target instanceof HTMLInputElement) e.preventDefault()
@@ -774,6 +782,7 @@ function OwnerCateringRequestPage() {
                     onUse={() => {
                       setOffer(offerFromRequest(request))
                       setOfferBase(request)
+                      setBlankDelivery(false)
                     }}
                   />
                 )}
@@ -788,12 +797,12 @@ function OwnerCateringRequestPage() {
                 <tbody>
                   {offer.lines.map((l, i) => (
                     <tr key={i}>
-                      <td className="offer-name"><textarea {...check.field(`name${i}`)} aria-label={`Rad ${i + 1} namn`} rows={1} title={l.name} value={l.name} ref={fitHeight} onInput={(e) => fitHeight(e.currentTarget)}
+                      <td className="offer-name"><textarea {...check.field(`name${i}`)} aria-label={`Rad ${i + 1} namn`} rows={1} maxLength={120} title={l.name} value={l.name} ref={fitHeight} onInput={(e) => fitHeight(e.currentTarget)}
                         onKeyDown={(e) => { if (e.key === 'Enter') e.preventDefault() }}
                         onChange={(e) => setLine(i, { name: e.target.value.replace(/\s*\n\s*/g, ' ') })} />{fieldError(`name${i}`)}</td>
                       <td className="offer-price" data-label="À-pris (kr)"><KronorInput allowEmpty {...check.field(`price${i}`)}
                         {...(priceFault(i) ? { 'aria-invalid': true, 'aria-describedby': `offer-price-high-${i}` } : {})}
-                        {...(i === 0 && check.errors.total ? { 'aria-invalid': true } : {})}
+                        {...(i === 0 && check.errors.total ? check.field('total') : {})}
                         aria-label={`Rad ${i + 1} pris`} value={l.unitPrice} onValue={(unitPrice) => setLine(i, { unitPrice })} />
                         {priceFault(i)
                           ? <p id={`offer-price-high-${i}`} className="field-error" role="alert">{TOO_HIGH}</p>
@@ -834,7 +843,7 @@ function OwnerCateringRequestPage() {
                 </Select>
               )}
               <button type="button" className="link-action"
-                aria-invalid={check.errors.lines ? true : undefined}
+                {...check.field('lines')}
                 onClick={() => setOffer({ ...offer, lines: [...offer.lines, { name: '', unitPrice: NaN, quantity: 0 }] })}>
                 + Lägg till egen rad (t.ex. personal, dukning)
               </button>
@@ -896,7 +905,7 @@ function OwnerCateringRequestPage() {
                   <InfoTooltip label="Leverans">{DATE_INFO.leverans}</InfoTooltip>
                 </span>
                 <span className="catering-date-pair">
-                  <DateInput {...check.field('date')} id="offer-delivery-date" value={offer.deliveryDate} min={today} max={addDaysIso(today, 365)}
+                  <DateInput {...check.field('date')} id="offer-delivery-date" value={blankDelivery ? '' : offer.deliveryDate} min={today} max={addDaysIso(today, 365)}
                     onChange={(e) => {
                       setBlankDelivery(!e.target.value)
                       if (e.target.value) moveDelivery(e.target.value)

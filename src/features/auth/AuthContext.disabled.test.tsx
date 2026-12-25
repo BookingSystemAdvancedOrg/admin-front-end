@@ -16,7 +16,7 @@ describe('ett avstängt konto', () => {
       </AuthProvider>,
     )
     await act(async () => signOutDisabled())
-    expect(screen.getByRole('alert')).toHaveTextContent('Ditt konto är avstängt. Ägaren till restaurangen kan öppna det igen.')
+    expect(screen.getByRole('alert')).toHaveTextContent('Ditt konto har ändrats eller stängts av. Logga in igen. Går det inte kan ägaren öppna kontot.')
     vi.unstubAllGlobals()
   })
 })

@@ -23,6 +23,8 @@ import type { Floor } from '../../layout-editor/data'
 import { getReservation } from '../../bokningar/bookingsApi'
 import type { Reservation } from '../../bokningar/bookingsApi'
 import { flyToPrinter } from '../../printers/fly'
+import { PrinterFault } from '../PrinterFault'
+import '../bestallningar.css'
 import {
   addLine,
   cartCount,
@@ -1102,6 +1104,7 @@ export default function TakeOrderPage() {
     <>
       <AdminTopbar title={title} actions={<BackButton to={boardPath(null)}>Bord</BackButton>} />
       <div className={`admin-main to-root to-root--${layout}`} ref={rootRef} style={frameStyle} data-dock-hide={layout === 'phone' ? '' : undefined}>
+        <PrinterFault locationId={locationId} />
         {body}
         {sheetMode && step === 'menu' && !sheetOpen && ((done && lines.length === 0) || error || notice) && createPortal(
           <div className={`to-float${layout === 'phone' ? ' to-float--phone' : ''}`} style={frameStyle}>

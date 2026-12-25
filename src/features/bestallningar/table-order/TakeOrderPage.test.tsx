@@ -22,6 +22,12 @@ vi.mock('../../bokningar/bookingsApi', async (orig) => {
   return { ...mod, getReservation: (...a: Parameters<typeof mod.getReservation>) => getReservation(...a) }
 })
 
+const printStatus = vi.hoisted(() => vi.fn())
+vi.mock('../printApi', async (orig) => ({
+  ...(await orig<typeof import('../printApi')>()),
+  getPrintStatus: (locationId: string) => printStatus(locationId),
+}))
+
 vi.mock('./tableOrderApi', async (orig) => {
   const mod = await orig<typeof Api>()
   h.real = mod
@@ -85,12 +91,20 @@ beforeEach(() => {
   openTab.mockReset()
   addItems.mockReset()
   listTabsSpy.mockReset()
+  printStatus.mockReset()
+  printStatus.mockResolvedValue({ printerConfigured: false })
   listTabsSpy.mockImplementation((...a: Parameters<typeof h.real.listTabs>) => h.real.listTabs(...a))
   openTab.mockImplementation((...a: Parameters<typeof h.real.openTab>) => h.real.openTab(...a))
   addItems.mockImplementation((...a: Parameters<typeof h.real.addItems>) => h.real.addItems(...a))
 })
 
 describe('TakeOrderPage', () => {
+  it('says at the top when the kitchen is not printing', async () => {
+    printStatus.mockResolvedValue({ printerConfigured: true, online: false, failed: 0, unprinted: 2 })
+    renderAt('/bestallningar/bord/ny')
+    expect(await screen.findByRole('group', { name: 'Skrivarfel' })).toHaveTextContent('2 bongar väntar')
+  })
+
   it('picks a table, adds dishes, holds mains behind the starters and sends', async () => {
     const user = userEvent.setup()
     renderAt('/bestallningar/bord/ny')

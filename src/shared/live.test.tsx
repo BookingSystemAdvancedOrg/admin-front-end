@@ -313,3 +313,28 @@ describe('dedupe', () => {
     expect(fetch).toHaveBeenCalledTimes(2)
   })
 })
+
+describe('useLiveRefresh på de skärmar som används under service', () => {
+  beforeEach(() => {
+    vi.useFakeTimers()
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'visible' })
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('tar igen sig inom 20 s efter två minuters fel', async () => {
+    expect(backoffMs(10, 15_000)).toBe(15_000)
+    let up = false
+    let ok = 0
+    const refetch = vi.fn(async () => {
+      if (!up) return false
+      ok += 1
+    })
+    renderHook(() => useLiveRefresh(refetch, { everyMs: 5_000, maxBackoffMs: 15_000 }))
+    await tick(120_000)
+    up = true
+    await tick(20_000)
+    expect(ok).toBeGreaterThan(0)
+  })
+})

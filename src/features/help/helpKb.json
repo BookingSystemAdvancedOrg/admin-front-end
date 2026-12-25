@@ -3100,6 +3100,41 @@
       ]
     },
     {
+      "id": "app-pa-telefonen",
+      "route": "/installningar",
+      "title": "Booqy på telefonens hemskärm",
+      "audience": "all",
+      "keywords": [
+        "hemskärm",
+        "hemskärmen",
+        "startskärm",
+        "startskärmen",
+        "telefon app",
+        "app på telefonen",
+        "app i mobilen",
+        "mobilapp",
+        "iphone",
+        "ipad",
+        "android",
+        "samsung",
+        "lägg till på hemskärmen"
+      ],
+      "answer": "Lägg Booqy på telefonens hemskärm så öppnas det som en egen app. Guiden visar ett steg i taget för just din telefon och webbläsare.",
+      "steps": [
+        "Öppna Booqy Admin i webbläsaren på telefonen.",
+        "Tryck på Visa hur på Översikt, eller på Installera appen i menyn.",
+        "Följ stegen, öppna Booqy från hemskärmen och logga in en gång."
+      ],
+      "actions": [
+        {
+          "id": "app-pa-telefonen-open",
+          "label": "Visa hur",
+          "to": "/installningar",
+          "hash": "skrivbordsappen"
+        }
+      ]
+    },
+    {
       "id": "ladda-ner-appen",
       "route": "/installningar",
       "title": "Skrivbordsappen",
@@ -3115,7 +3150,7 @@
         "windows",
         "linux"
       ],
-      "answer": "Booqy Admin finns som app för Mac, Windows och Linux, med samma inloggning som här. Ladda ner appen längst ned i vänstermenyn öppnar Inställningar, Den här enheten, Appen. Där markeras filen för din dator när den går att avgöra säkert.",
+      "answer": "Booqy Admin finns som app för telefonen, Mac, Windows och Linux, med samma inloggning som här. På telefonen trycker du på Installera appen i menyn. På datorn: Ladda ner appen längst ned i vänstermenyn öppnar Inställningar, Den här enheten, Appen. Där markeras filen för din dator när den går att avgöra säkert.",
       "steps": [
         "Öppna Ladda ner appen längst ned i vänstermenyn.",
         "Ladda ner filen som rekommenderas för din dator, eller välj i listan.",

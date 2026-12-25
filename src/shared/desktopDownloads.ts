@@ -56,6 +56,8 @@ export type Recommendation = { os: DesktopOs; windows?: 10 | 11 }
 /** Telefon eller surfplatta (iPadOS säger "Macintosh" men har pekskärm). */
 export function isPhoneOrTablet(s: Pick<Signals, 'ua' | 'platform' | 'maxTouchPoints'>): boolean {
   if (/iPhone|iPad|iPod|Android|Mobile/i.test(s.ua)) return true
+  // Stora Android-plattor ber om datorversionen och säger då "X11; Linux", men på en armv-krets med pekskärm.
+  if (/^Linux armv/i.test(s.platform) && !/CrOS/.test(s.ua) && s.maxTouchPoints > 1) return true
   return /Mac/i.test(s.platform) && s.maxTouchPoints > 1
 }
 

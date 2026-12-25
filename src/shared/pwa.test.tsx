@@ -1,4 +1,5 @@
 import { render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { DesktopAppCard } from '../features/installningar/DesktopAppCard'
@@ -25,6 +26,8 @@ describe('app on the phone (PWA)', () => {
   afterEach(() => {
     vi.restoreAllMocks()
     vi.unstubAllGlobals()
+    localStorage.clear()
+    sessionStorage.clear()
     Reflect.deleteProperty(navigator, 'maxTouchPoints')
   })
 
@@ -50,24 +53,27 @@ describe('app on the phone (PWA)', () => {
     expect(showPhoneInstallNav()).toBe(false)
   })
 
-  it('iPhone: home screen steps instead of the desktop file list', () => {
+  it('iPhone: the home screen guide instead of the desktop file list', async () => {
     as(IPHONE, 'iPhone', 5)
     render(<MemoryRouter><DesktopAppCard /></MemoryRouter>)
     expect(screen.getByRole('heading', { name: 'Appen på telefonen' })).toBeInTheDocument()
-    expect(screen.getByText('Lägg till på hemskärmen')).toBeInTheDocument()
     expect(screen.queryByText('Mac med Apple-chip')).toBeNull()
+    await userEvent.click(screen.getByRole('button', { name: 'Visa hur' }))
+    expect(screen.getByRole('dialog', { name: 'Lägg Booqy på hemskärmen' })).toHaveTextContent('Sedan: Lägg till på hemskärmen och Lägg till.')
   })
 
-  it('Android without Chrome prompt: menu steps, no file list', () => {
+  it('Android without Chrome prompt: menu steps, no file list', async () => {
     as(ANDROID, 'Linux armv8l', 5)
     render(<MemoryRouter><DesktopAppCard /></MemoryRouter>)
-    expect(screen.getByText('Installera app')).toBeInTheDocument()
     expect(screen.queryByText('Windows 10 och 11')).toBeNull()
+    await userEvent.click(screen.getByRole('button', { name: 'Visa hur' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Nästa' }))
+    expect(screen.getByRole('dialog')).toHaveTextContent('Installera appen')
   })
 
-  it('already installed: says so', () => {
+  it('inside the installed app: no card at all', () => {
     as(IPHONE, 'iPhone', 5, true)
-    render(<MemoryRouter><DesktopAppCard /></MemoryRouter>)
-    expect(screen.getByText(/Appen är installerad/)).toBeInTheDocument()
+    const { container } = render(<MemoryRouter><DesktopAppCard /></MemoryRouter>)
+    expect(container).toBeEmptyDOMElement()
   })
 })

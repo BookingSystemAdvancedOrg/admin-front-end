@@ -1,6 +1,10 @@
 import { useLiveRefresh } from '../../shared/live'
 import { useCallback, useEffect, useState } from 'react'
-import { Bar, Button, Card, toast } from '@booqy/brand'
+import { Link } from 'react-router-dom'
+import { Bar, Button, Card, LinkButton, toast } from '@booqy/brand'
+import { Icon } from '../../shared/Icon'
+import { getReservation } from '../bokningar/bookingsApi'
+import { callTime } from './callTime'
 import { errorText } from '../../shared/errors'
 import { COUNTER_LABEL, ERRORS, OUTCOME_LABEL, deleteRecording, getCall, when, type CallDetail as Detail } from './api'
 import { ErrorActions } from '../../shared/ErrorNote'
@@ -37,6 +41,18 @@ export default function CallDetail({ locationId, callId, owner }: { locationId: 
     setError(null)
   }, { everyMs: translating ? 5_000 : undefined })
 
+  // Bokningar öppnar bokningen på rätt dag. Går datumet inte att hämta räcker numret.
+  const reservationId = call?.reservationId
+  const [booked, setBooked] = useState<{ id: string; date: string } | null>(null)
+  useEffect(() => {
+    if (!reservationId) return
+    getReservation(locationId, reservationId).then((r) => setBooked({ id: reservationId, date: r.date }), () => {})
+  }, [locationId, reservationId])
+  const bookingQuery = new URLSearchParams({
+    ...(booked && booked.id === reservationId ? { datum: booked.date } : {}),
+    bokning: reservationId ?? '',
+  })
+
   async function removeRecording() {
     setBusy(true)
     try {
@@ -53,21 +69,24 @@ export default function CallDetail({ locationId, callId, owner }: { locationId: 
   return (
     <>
     <div className="back-row"><BackButton to="/telefon">Tillbaka till samtalen</BackButton></div>
-    <Card title="Samtal">
+    <Card title={call?.summary || 'Samtal'}>
       {error ? <Bar variant="banner" tone="danger" action={<ErrorActions text={error} onRetry={() => { setError(null); void load() }} />}>{error}</Bar> : !call ? (
         <div role="status" aria-label="Hämtar samtalet"><SkelLines n={5} /></div>
       ) : (
         <>
+          {call.reservationId || (owner && call.from) ? (
+            <div className="telefon-actions">
+              {call.reservationId ? <Link className="btn primary" to={`/bokningar?${bookingQuery}`}>Visa bokningen</Link> : null}
+              {owner && call.from ? (
+                <LinkButton variant="secondary" className="telefon-call" href={`tel:${call.from}`}><Icon name="phone" size={18} /> Ring upp</LinkButton>
+              ) : null}
+            </div>
+          ) : null}
           <dl className="telefon-facts">
-            <dt>När</dt><dd className="telefon-nowrap">{when(call.startedAt)}</dd>
+            <dt>När</dt><dd className="telefon-nowrap">{callTime(call.startedAt)}</dd>
             {owner && call.from ? <><dt>Från</dt><dd className="telefon-mono">{call.from}</dd></> : null}
             <dt>Utfall</dt><dd>{call.outcome ? OUTCOME_LABEL[call.outcome] : 'Pågår'}{call.counterOffer !== 'none' ? `, ${COUNTER_LABEL[call.counterOffer].toLowerCase()}` : ''}</dd>
             <dt>Minuter</dt><dd>{call.billedMinutes}</dd>
-            <dt>AI-upplysning</dt>
-            <dd>
-              {call.disclosure.playedAt ? <>Spelades upp <span className="telefon-nowrap">{when(call.disclosure.playedAt)}</span></> : 'Sades i hälsningen'}
-              {call.disclosure.repeats ? <>, <span className="telefon-nowrap">upprepad {call.disclosure.repeats} gång{call.disclosure.repeats > 1 ? 'er' : ''}</span></> : null}
-            </dd>
           </dl>
           {owner && !support && call.recordingUrl ? (
             <div className="telefon-recording">
@@ -80,6 +99,13 @@ export default function CallDetail({ locationId, callId, owner }: { locationId: 
           ) : (
             <Transcript turns={call.turns ?? []} call={call} userKey={sub ?? 'du'} />
           )}
+          <dl className="telefon-facts telefon-facts--last">
+            <dt>AI-upplysning</dt>
+            <dd>
+              {call.disclosure.playedAt ? <>Spelades upp <span className="telefon-nowrap">{when(call.disclosure.playedAt)}</span></> : 'Sades i hälsningen'}
+              {call.disclosure.repeats ? <>, <span className="telefon-nowrap">upprepad {call.disclosure.repeats} gång{call.disclosure.repeats > 1 ? 'er' : ''}</span></> : null}
+            </dd>
+          </dl>
         </>
       )}
     </Card>

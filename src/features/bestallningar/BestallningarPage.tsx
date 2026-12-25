@@ -506,6 +506,8 @@ export default function BestallningarPage() {
           {!support && order.discount ? ` (rabatt ${order.discount.percent} %, kod ${order.discount.code})` : ''}
         </p>
         {!support && <RefundFailedNote order={order} />}
+        {/* Under raden den gäller; på en pågående beställning får den inte se ut som "Klar - skicka sms". */}
+        {!onlyRepayLeft(order) && repaidButton(order, 'outline order-repaid')}
         <div className="order-actions">
           {order.status === 'confirmed' && !order.paidLate && (
             <button type="button" className={`btn square ${later ? 'outline order-start' : 'primary'}`} disabled={isBusy}
@@ -525,7 +527,7 @@ export default function BestallningarPage() {
               {order.mode === 'pickup' ? 'Hämtad' : `Serverad vid ${where(order, labels)}`}
             </button>
           )}
-          {repaidButton(order, 'primary order-repaid')}
+          {onlyRepayLeft(order) && repaidButton(order, 'primary')}
           {support || order.status === 'cancelled' || onlyRepayLeft(order) ? null : confirming ? (
             <>
               <button type="button" className="btn danger-outline square order-cancel-confirm" disabled={isBusy}
@@ -713,8 +715,8 @@ export default function BestallningarPage() {
                           Återbetala
                         </button>
                       )}
-                      {repaidButton(o, 'outline orders-done-refund')}
                       {!support && <RefundFailedNote order={o} className="orders-done-warning" />}
+                      {repaidButton(o, 'outline orders-done-repaid')}
                     </li>
                   ))}
                 </ul>

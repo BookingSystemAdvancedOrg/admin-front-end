@@ -72,7 +72,10 @@ test('two-step login: on, wrong, right and used code, off (staff, real Cognito)'
   // Another browser: the password alone is not enough, a code works once.
   const context = await browser.newContext({ baseURL, locale: 'sv-SE' })
   const other = await context.newPage()
+  const asked = other.waitForResponse(/\/auth\/login$/)
   await signIn(other)
+  // The code step refuses an email as username: Cognito must name the user by id.
+  expect((await (await asked).json()).challengeUsername).toMatch(/^[0-9a-f-]{36}$/)
   await answer(other, wrongTotp(secret))
   await expect(other.getByText('Koden stämmer inte. Skriv den som syns i appen nu.')).toBeVisible()
   const code = await nextTotp(secret)

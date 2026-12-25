@@ -955,8 +955,11 @@ function EditForm({
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  // Onlinebokningar måste ha e-post och telefon (gästen fick länken dit).
-  const contactRequired = r.source === 'online'
+  // Onlinebokningar måste ha e-post och telefon (gästen fick länken dit). Som servern: bara när
+  // uppgifterna ändras, så att en bokning utan e-post ändå kan byta bord.
+  const contactRequired =
+    r.source === 'online' &&
+    (name !== (r.customerName ?? '') || phone !== (r.customerPhone ?? '') || email !== (r.customerEmail ?? '') || notes !== (r.notes ?? ''))
   const size = Number(partySize)
   const sizeOk = partySizeOk(partySize)
   const normalizedPhone = phone.trim() ? normalizePhone(phone) : null

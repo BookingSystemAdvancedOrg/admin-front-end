@@ -1335,7 +1335,7 @@
         "annat bord",
         "flytta beställning"
       ],
-      "answer": "Byter gästerna bord flyttar du beställningen. Köket och baren får det nya bordet på sina bongar.",
+      "answer": "Byter gästerna bord flyttar du beställningen. Köket och baren får det nya bordet på sina bongar. Du kan också ändra bordet på bokningen i Bokningar, då följer beställningen med.",
       "steps": [
         "Öppna Beställningar och fliken Bord.",
         "Tryck på bordets kort, sedan Mer och Flytta.",

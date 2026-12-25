@@ -790,6 +790,23 @@ describe('time rules in the forms', () => {
     })
   })
 
+  it('a booking without e-mail changes table; its details still need one', async () => {
+    const user = userEvent.setup()
+    getAvailability.mockResolvedValue(avail([{ startTime: '19:00', endTime: '21:00', layoutVersion: 1, tables: [{ tableId: '4', seats: 4 }] }]))
+    updateReservation.mockResolvedValue(booking({ status: 'arrived', tableIds: ['3', '4'] }))
+    render(<ReservationModal today={TODAY} reservation={booking({ status: 'arrived', seats: 4, customerEmail: undefined })} isOwner={false} onChanged={() => {}} onClose={() => {}} />)
+    await user.click(screen.getByRole('button', { name: 'Ändra' }))
+    const missing = /^En onlinebokning behöver en e-postadress/
+    expect(screen.queryByText(missing)).toBeNull()
+    await user.type(screen.getByLabelText('Namn'), 'a')
+    expect(screen.getByText(missing)).toBeInTheDocument()
+    await user.type(screen.getByLabelText('Namn'), '{Backspace}')
+    await user.click(await screen.findByRole('button', { name: /^Bord 4, 4 pl, ledigt/ }))
+    await user.click(screen.getByRole('button', { name: 'Spara' }))
+    await waitFor(() => expect(updateReservation).toHaveBeenCalled())
+    expect(updateReservation.mock.calls[0][2]).toEqual({ tableIds: ['3', '4'] })
+  })
+
   it('a seated guest can also take a table that is free only from now', async () => {
     const user = userEvent.setup()
     getAvailability.mockImplementation((_l: string, _d: string, o: { walkIn: unknown }) => Promise.resolve(avail([o.walkIn === true

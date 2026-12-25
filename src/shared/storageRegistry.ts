@@ -57,6 +57,7 @@ export const LEGACY_SAMPLE_DATA_KEY = 'booqy-sample-data'
 /** 2D eller 3D på bordskartan i Bokningar, per enhet. */
 export const FLOOR_VIEW_KEY = 'booqy-floor-view'
 export const STATISTIK_OPEN_KEY_PREFIX = 'booqy-statistik-open:'
+export const LAYOUT_VIEW_KEY = 'booqy-layout-view'
 export const UPDATED_FLAG_KEY = 'booqy-updated'
 /** Bygget som redan har laddats om en gång för att en sida inte gick att hämta (shared/PageBoundary). */
 export const PAGE_RELOAD_KEY = 'booqy-sida-omladdad'
@@ -206,6 +207,14 @@ export const STORAGE_REGISTRY: readonly StorageEntry[] = [
     kind: 'localStorage',
     setBy: 'Booqy',
     purpose: 'Om bordskartan i Bokningar visas i 2D eller 3D på den här enheten. Sparas bara när du byter. Inga personuppgifter.',
+    lifetime: 'Tills du rensar webbläsaren',
+    category: 'nödvändig',
+  },
+  {
+    name: LAYOUT_VIEW_KEY,
+    kind: 'localStorage',
+    setBy: 'Booqy',
+    purpose: 'Om layouteditorn visas i 2D eller 3D på den här enheten. Inga personuppgifter.',
     lifetime: 'Tills du rensar webbläsaren',
     category: 'nödvändig',
   },

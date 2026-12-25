@@ -1095,27 +1095,6 @@
   color: var(--muted);
 }
 
-.floor-list {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.floor-pill {
-  padding: 8px 14px;
-  border: 1px solid var(--border);
-  border-radius: var(--r-md);
-  background: var(--glass-surface);
-  font: 600 13px/1.2 var(--sans);
-  color: var(--muted);
-}
-
-.floor-pill.active {
-  background: var(--green);
-  border-color: var(--green);
-  color: var(--on-accent);
-}
-
 /* --- Statusrad ---------------------------------------------------------- */
 
 /* Två delar som bryts på var sin rad när ett långt våningsnamn inte ryms
@@ -1429,11 +1408,6 @@
     flex-shrink: 0;
   }
 
-  .floor-tabs {
-    left: 12px;
-    max-width: calc(100% - 24px);
-  }
-
   .editor-statusbar {
     flex-wrap: wrap;
     gap: 8px 16px;
@@ -1642,19 +1616,12 @@
   container-type: inline-size;
 }
 
-@container (max-width: 860px) {
-  .floor-tabs {
-    top: 72px;
-    max-width: calc(100% - 32px);
-  }
-}
-
 /* Surfplatta på höjden (ritytan runt 470 px): kontrollerna är bredare än
    ytan och sköts annars ut över vänsterkanten (ångra syntes inte). De bryts
    på två rader inom ytan, och våningsflikarna lägger sig under båda. */
 /* Våningsflikarna göms medan listan är öppen, i alla bredder: ett långt
    våningsnamn sköts annars in under listan och klipptes. */
-.floor-scene:has(.shortcut-sheet) .floor-tabs {
+.editor-row:has(.shortcut-sheet) .floor-tabs {
   visibility: hidden;
 }
 
@@ -1670,10 +1637,6 @@
     right: 12px;
     flex-wrap: wrap;
     justify-content: flex-end;
-  }
-
-  .floor-tabs {
-    top: 104px;
   }
 }
 
@@ -1700,7 +1663,6 @@
 
   .shape-toggle button,
   .zone-chip,
-  .floor-pill,
   .props-panel .btn,
   .vt-actions .link-action,
   .versions-modal .modal-actions .btn {
@@ -1722,20 +1684,8 @@
   }
 }
 
-@container (max-width: 860px) {
-  @media (pointer: coarse) {
-    .floor-tabs {
-      top: 76px;
-    }
-  }
-}
-
 @container (max-width: 600px) {
   @media (pointer: coarse) {
-    .floor-tabs {
-      top: 128px;
-    }
-
     .shortcut-sheet {
       top: 122px;
       max-height: min(calc(100% - 134px), calc(100dvh - 120px));
@@ -1840,4 +1790,30 @@
   color: var(--ink);
   font-size: 14px;
   line-height: 1.4;
+}
+
+/* 1100 px och smalare: våningsflikarna på en egen rad ovanför ritytan. */
+@media (max-width: 1100px) {
+  .editor-row .floor-tabs {
+    position: static;
+    width: 100%;
+    max-width: none;
+  }
+}
+
+/* Gick planen inte att hämta: felet och "Försök igen" över en tom, låst rityta. */
+.layout-load-failed {
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  display: grid;
+  place-content: center;
+  padding: 16px;
+}
+
+.props-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
 }

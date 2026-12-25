@@ -41,6 +41,11 @@ import {
   normalizePhone,
   getReservation,
   listReservations,
+  addDays,
+  endMinuteOf,
+  minuteOfDay,
+  storedEnd,
+  timeSpan,
   ACTIVE_STATUSES,
   paymentAction,
   resendGuaranteeLink,
@@ -363,7 +368,7 @@ export function ReservationModal({
         <div className="booking-when">
           <p className="cell-muted">{dayLabel(r.date)}</p>
           <p className="booking-summary">
-            {r.startTime}-{r.endTime} · {r.partySize} pers · <TableLinks ids={r.tableIds} labels={labelsFor(r)} date={r.date} />
+            {timeSpan(r)} · {r.partySize} pers · <TableLinks ids={r.tableIds} labels={labelsFor(r)} date={r.date} />
           </p>
         </div>
 
@@ -735,20 +740,13 @@ export function ReservationModal({
 /** Bord går att ändra tills gästen har gått; dag och tid bara före ankomst (och tiden för en drop-in). */
 const canMoveTables = (r: Reservation) => r.status !== 'arrived' || !r.leftAt
 
-const toMinute = (clock: string) => Number(clock.slice(0, 2)) * 60 + Number(clock.slice(3, 5))
 const toClock = (m: number) => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`
-/** The booking's end in minutes from its start day's midnight: an end at or before the start is after midnight. */
-const endMinute = (startTime: string, endTime: string) => {
-  const start = toMinute(startTime)
-  const end = toMinute(endTime)
-  return end <= start ? end + 24 * 60 : end
-}
 
 /** "1 tim 30 min (Lunchbuffé) · kan förlängas 30 min" */
 function ruleText(r: Reservation): string {
   const rule = r.bookingRule
   if (!rule) return ''
-  const own = endMinute(r.startTime, r.endTime) - toMinute(r.startTime)
+  const own = endMinuteOf(r) - minuteOfDay(r.startTime)
   const name = rule.name ? ` (${rule.name})` : ''
   const ext = rule.extensionAllowed ? `kan förlängas ${minutesLabel(rule.maxExtensionMinutes)}` : 'kan inte förlängas'
   const changed = own !== rule.durationMinutes ? ` · nu ${minutesLabel(own)}` : ''
@@ -769,17 +767,18 @@ function ExtendPanel({
   onSaved: (r: Reservation) => void
   onCancel: () => void
 }) {
-  const start = toMinute(r.startTime)
+  const start = minuteOfDay(r.startTime)
   // Past midnight counts on: 23:00-00:30 ends at 24:30, never before its start.
-  const current = endMinute(r.startTime, r.endTime)
+  const current = endMinuteOf(r)
   const rule = r.bookingRule ?? { durationMinutes: current - start, extensionAllowed: false, maxExtensionMinutes: 0 }
   const allowedEnd = start + rule.durationMinutes + (rule.extensionAllowed ? rule.maxExtensionMinutes : 0)
-  const last = Math.min(23 * 60 + 45, Math.max(current, allowedEnd) + 120)
+  // Över midnatt till 06:00 (och aldrig ett helt dygn): stängningstiden prövar servern.
+  const last = Math.min(30 * 60, start + 23 * 60 + 45, Math.max(current, allowedEnd) + 120)
   const options: number[] = []
   for (let m = start + 15; m <= last; m += 15) options.push(m)
   if (!options.includes(current)) options.push(current)
   options.sort((a, b) => a - b)
-  // Never starts on a shorter end than booked (a booking ending after 23:45 has nothing later to offer).
+  // Never starts on a shorter end than booked (also one ending past the last choice).
   const [end, setEnd] = useState(() => Math.max(current, Math.min(Math.max(current, allowedEnd), last)))
   const [override, setOverride] = useState(false)
   const [serverSaysOverride, setServerSaysOverride] = useState(false)
@@ -800,7 +799,7 @@ function ExtendPanel({
     try {
       onSaved(
         await updateReservation(r.locationId, r.reservationId, {
-          endTime: toClock(end),
+          endTime: storedEnd(toClock(end)),
           ...(needsOverride ? { overrideRule: true } : {}),
         }, r),
       )
@@ -815,7 +814,7 @@ function ExtendPanel({
     <form className="booking-panel" onSubmit={submit}>
       <p className="form-section-label">Ändra sluttid</p>
       <p className="cell-muted">
-        Nu {r.startTime}-{r.endTime}. {rule.extensionAllowed
+        Nu {timeSpan(r)}. {rule.extensionAllowed
           ? `Max ${toClock(allowedEnd)}.`
           : 'Ingen förlängning enligt regeln.'}
       </p>
@@ -905,15 +904,19 @@ function PanelButtons({
 
 /** 409 för en sittande gäst: säg från när det valda bordet är bokat. */
 async function takenText(r: Reservation, tableIds: string[]): Promise<string> {
-  const day = await listReservations(r.locationId, r.date).catch(() => [])
+  // Grannkvällen också, när besöket går över midnatt eller börjar strax efter den.
+  const start = minuteOfDay(r.startTime)
+  const end = endMinuteOf(r)
+  const days = [0, ...(end > 24 * 60 ? [1] : []), ...(start < 6 * 60 ? [-1] : [])]
+  const lists = await Promise.all(days.map((n) => listReservations(r.locationId, addDays(r.date, n)).catch(() => [])))
   // Bara det som krockar med besöket: en senare bokning, eller någon som redan satt där, är inte svaret.
-  const first = day
-    .filter((b) => b.reservationId !== r.reservationId && ACTIVE_STATUSES.includes(b.status) && !b.leftAt
-      && b.startTime < r.endTime && b.endTime > r.startTime && b.tableIds.some((id) => tableIds.includes(id)))
-    .map((b) => b.startTime)
-    .sort()[0]
-  return first && first > r.startTime
-    ? `Bordet är upptaget från ${first}. Välj ett annat bord.`
+  const first = lists
+    .flatMap((list, i) => list.map((b) => ({ b, from: minuteOfDay(b.startTime) + days[i]! * 24 * 60, to: endMinuteOf(b) + days[i]! * 24 * 60 })))
+    .filter(({ b, from, to }) => b.reservationId !== r.reservationId && ACTIVE_STATUSES.includes(b.status) && !b.leftAt
+      && from < end && to > start && b.tableIds.some((id) => tableIds.includes(id)))
+    .sort((a, b) => a.from - b.from)[0]
+  return first && first.from > start
+    ? `Bordet är upptaget från ${first.b.startTime}. Välj ett annat bord.`
     : 'Någon hann boka bordet. Välj ett annat bord.'
 }
 

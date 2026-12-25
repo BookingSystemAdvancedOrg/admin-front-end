@@ -61,10 +61,21 @@ describe('extendOptions', () => {
 
   it('never into the past or past midnight', () => {
     expect(extendOptions(guest(), w, w.end + 20 * min).map((o) => o.ok)).toEqual([false, true, true])
-    expect(extendOptions(guest({ endTime: '23:30' }), w, START).map((o) => o.ok)).toEqual([true, false, false])
+    expect(extendOptions(guest({ endTime: '23:30' }), w, START).map((o) => [o.endTime, o.ok]))
+      .toEqual([['23:45', true], ['00:00', true], ['00:30', false]])
   })
 
-  it('a booking that already ends after midnight gets no later end', () => {
+  it('passes midnight until closing time on an evening open past it', () => {
+    const late = { start: START, end: Date.parse('2026-12-12T22:59:00Z') } // 21:00-23:59
+    const closes = '2026-12-12T23:30:00Z' // 00:30
+    expect(extendOptions(guest({ startTime: '21:00', endTime: '23:59' }), late, START, null, closes)
+      .map((o) => [o.endTime, o.ok])).toEqual([['00:15', true], ['00:30', true], ['01:00', false]])
+    const past = { start: START, end: Date.parse('2026-12-12T23:15:00Z') } // 22:15-00:15
+    expect(extendOptions(guest({ startTime: '22:15', endTime: '00:15' }), past, START, null, closes)
+      .map((o) => [o.endTime, o.ok])).toEqual([['00:30', true], ['00:45', false], ['01:15', false]])
+  })
+
+  it('a booking that already ends after midnight gets no later end when the server names no closing time', () => {
     const late = guest({ startTime: '23:00', endTime: '00:30' })
     expect(extendOptions(late, w, START).map((o) => o.ok)).toEqual([false, false, false])
     expect(extendOptions(guest({ startTime: '22:00', endTime: '24:00' }), w, START).every((o) => !o.ok)).toBe(true)

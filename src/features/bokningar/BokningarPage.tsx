@@ -38,6 +38,7 @@ import {
   lateMinutes,
   listReservations,
   MOCK_LOCATION_ID,
+  stillTonight,
   todayIn,
 } from './bookingsApi'
 import type { Reservation } from './bookingsApi'
@@ -75,6 +76,9 @@ function stageOf(r: Reservation): Stage {
   return 'done'
 }
 
+/** Dag, sedan tid: gårdagens sena bokningar står före dagens. */
+const byStart = (a: Reservation, b: Reservation) => a.date.localeCompare(b.date) || a.startTime.localeCompare(b.startTime)
+
 /** "Ring Sara Ek": öppnar inte bokningen. */
 function CallGuest({ name, phone }: { name: string; phone: string }) {
   return (
@@ -94,6 +98,8 @@ function CallGuest({ name, phone }: { name: string; phone: string }) {
  * ändra ordningen.
  * Klick på en rad öppnar bokningen: anlänt/ångra, ändra/flytta, uteblev
  * (med eller utan no-show-avgift), avboka, debitera igen och återbetala.
+ * Strax efter midnatt visar Idag också gårdagens bokningar som fortfarande
+ * pågår ("igår"): de hör till dagen de började.
  * Listan är levande (shared/live.ts): nya onlinebokningar och ändringar från
  * kollegor eller andra platser dyker upp av sig själva.
  */
@@ -211,6 +217,8 @@ export default function BokningarPage() {
     if (takePageAction('new-booking')) go()
     return onPageAction('new-booking', go)
   }, [navigate])
+  // Strax efter midnatt: kvällens sena bokningar hör till gårdagen men sitter kvar.
+  const night = date === today && hour < 6
   // Räknas upp vid varje ändring härifrån: ett svar som hämtades före
   // ändringen skriver inte över den.
   const edits = useRef(0)
@@ -311,7 +319,9 @@ export default function BokningarPage() {
     const id = ++seq.current
     try {
       // En levande omhämtning får 10 s: nästa puls försöker ändå igen.
-      const list = await (quiet ? listReservations(locationId, date, 10_000) : listReservations(locationId, date))
+      const get = (day: string) => (quiet ? listReservations(locationId, day, 10_000) : listReservations(locationId, day))
+      const [day, before] = await Promise.all([get(date), night ? get(addDays(date, -1)) : []])
+      const list = [...before.filter((r) => stillTonight(r, new Date(), location?.timezone || undefined)), ...day]
       if (current.current !== key || edits.current !== at || id !== seq.current) return true
       void lookUp(list)
       setLoaded((prev) => (prev?.key === key && !prev.error && sameData(prev.items, list) ? prev : { key, items: list, error: null }))
@@ -328,7 +338,7 @@ export default function BokningarPage() {
       })
       return false
     }
-  }, [key, locationId, date, lookUp])
+  }, [key, locationId, date, lookUp, night, location?.timezone])
 
   useEffect(() => {
     void fetchList(false)
@@ -387,8 +397,13 @@ export default function BokningarPage() {
     }
   }
 
+  /** Kvällens sena bokning i dagens lista: den står kvar där när den ändras. */
+  function fromLastNight(r: Reservation) {
+    return date === today && r.date === addDays(today, -1) && items.some((x) => x.reservationId === r.reservationId && x.date === r.date)
+  }
+
   function replace(updated: Reservation) {
-    const moved = updated.date !== date || updated.locationId !== locationId
+    const moved = (updated.date !== date && !fromLastNight(updated)) || updated.locationId !== locationId
     // Flyttad härifrån: rutan stängs. Var den redan borta ur listan står den kvar med svaret (t.ex. varför länken inte gick).
     if (moved && found) setOpenId(null)
     else if (moved) setKept(updated)
@@ -403,7 +418,7 @@ export default function BokningarPage() {
       const rest = prev.items.filter((r) => r.reservationId !== updated.reservationId)
       // Flyttad till en annan dag: försvinner härifrån.
       if (moved) return { ...prev, items: rest }
-      return { ...prev, items: [...rest, updated].sort((a, b) => a.startTime.localeCompare(b.startTime)) }
+      return { ...prev, items: [...rest, updated].sort(byStart) }
     })
   }
 
@@ -411,10 +426,11 @@ export default function BokningarPage() {
   const visible = items
     .filter((r) => showCancelled || !isCancelled(r.status))
     .filter((r) => matchesBooking(r, query, r.tableIds.map((id) => labelsFor(r)?.get(id) ?? id)))
-    .sort((a, b) => a.startTime.localeCompare(b.startTime))
+    .sort(byStart)
   const rowButtons = date === today || visible.some((r) => orderFor(r))
   const active = items.filter((r) => ACTIVE_STATUSES.includes(r.status))
-  const guests = active.reduce((sum, r) => sum + r.partySize, 0)
+  // Gårdagens sena gäster räknas på sin egen dag.
+  const guests = active.filter((r) => r.date === date).reduce((sum, r) => sum + r.partySize, 0)
   const cancelledCount = items.length - items.filter((r) => !isCancelled(r.status)).length
   const arrived = items.filter((r) => r.status === 'arrived').length
   const openOrder = open ? orderFor(open) : null
@@ -460,7 +476,7 @@ export default function BokningarPage() {
 
   function rowButton(r: Reservation) {
     const name = r.customerName || 'Gäst'
-    if (r.status === 'reserved' && r.date === today) {
+    if (r.status === 'reserved' && (r.date === today || fromLastNight(r))) {
       return (
         <button type="button" className="btn outline square bk-row-btn" disabled={arriving !== null || justArrived !== null}
           aria-label={`Anlänt: ${name} ${r.startTime}`}
@@ -671,6 +687,7 @@ export default function BokningarPage() {
                       >
                         <td className="cell-strong bk-time">
                           {r.startTime}
+                          {r.date < date && <span className="cell-muted bk-day"> igår</span>}
                           {lateBy >= 5 && r.customerPhone && <CallGuest name={r.customerName || 'Gäst'} phone={r.customerPhone} />}
                         </td>
                         <td className="bk-guest">

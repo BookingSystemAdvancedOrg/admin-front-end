@@ -40,6 +40,8 @@ import {
   loadGuaranteePolicy,
   normalizePhone,
   getReservation,
+  listReservations,
+  ACTIVE_STATUSES,
   paymentAction,
   resendGuaranteeLink,
   sendCardLink,
@@ -148,6 +150,7 @@ export function ReservationModal({
   today,
   order,
   leaveVia = 'bookings',
+  gone = false,
   onChanged,
   onClose,
 }: {
@@ -159,6 +162,8 @@ export function ReservationModal({
   order?: { label: string; go: () => void }
   /** Vägen för Har gått: via bordsbeställningen, via bokningen, eller ingen (saknar Beställningar). */
   leaveVia?: 'orders' | 'bookings' | null
+  /** Bokningen finns inte längre på servern: rutan står kvar så att inget skrivet försvinner. */
+  gone?: boolean
   onChanged: (r: Reservation) => void
   onClose: () => void
 }) {
@@ -343,10 +348,17 @@ export function ReservationModal({
           <span className={`status-badge ${statusClass(r)}`}>{statusLabel(r)}</span>
         </div>
 
+        {gone && (
+          <p className="form-error" role="alert">
+            Bokningen finns inte längre.
+          </p>
+        )}
+
         {panel === 'edit' ? (
           <EditForm
             reservation={r}
             today={today}
+            gone={gone}
             onSaved={(u) => {
               onChanged(u)
               if (u.partyChange) {
@@ -478,7 +490,7 @@ export function ReservationModal({
               </p>
             )}
 
-            {panel === null && (
+            {panel === null && !gone && (
               <div className="booking-actions">
                 {/* Besökets nästa steg först (en färgad knapp), sedan det vanliga, resten under Fler val. */}
                 {order && r.status === 'arrived' && (
@@ -690,8 +702,8 @@ export function ReservationModal({
   )
 }
 
-/** Före ankomst går bord och tid att ändra; en drop-in är anländ från start och går alltid att flytta. */
-const canMoveTables = (r: Reservation) => r.status !== 'arrived' || r.source === 'walk_in'
+/** Bord går att ändra tills gästen har gått; dag och tid bara före ankomst (och tiden för en drop-in). */
+const canMoveTables = (r: Reservation) => r.status !== 'arrived' || !r.leftAt
 
 const toMinute = (clock: string) => Number(clock.slice(0, 2)) * 60 + Number(clock.slice(3, 5))
 const toClock = (m: number) => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`
@@ -853,14 +865,29 @@ function PanelButtons({
   )
 }
 
+/** 409 för en sittande gäst: säg från när det valda bordet är bokat. */
+async function takenText(r: Reservation, tableIds: string[]): Promise<string> {
+  const day = await listReservations(r.locationId, r.date).catch(() => [])
+  const next = day
+    .filter((b) => b.reservationId !== r.reservationId && ACTIVE_STATUSES.includes(b.status) && !b.leftAt
+      && b.startTime > r.startTime && b.tableIds.some((id) => tableIds.includes(id)))
+    .map((b) => b.startTime)
+    .sort()[0]
+  return next
+    ? `Bordet är upptaget från ${next}. Välj ett annat bord.`
+    : 'Någon hann boka bordet. Välj ett annat bord.'
+}
+
 function EditForm({
   reservation: latest,
   today,
+  gone,
   onSaved,
   onCancel,
 }: {
   reservation: Reservation
   today: string
+  gone: boolean
   onSaved: (r: Reservation) => void
   onCancel: () => void
 }) {
@@ -893,9 +920,10 @@ function EditForm({
   const arrived = r.status === 'arrived'
   // Bord och tid går att ändra: före ankomst, och för en sittande drop-in.
   const movable = canMoveTables(r)
-  const seatedDropIn = arrived && movable
-  // En anländ gäst sitter redan: fler gäster än borden rymmer kräver bordsbyte.
-  const overSeats = !movable && typeof r.seats === 'number' && size > r.seats
+  const seated = arrived && movable
+  const timeLocked = seated && r.source !== 'walk_in'
+  // Flyttad av någon annan medan formuläret var öppet.
+  const rebooked = latest.date !== r.date || latest.startTime !== r.startTime
   const partyChanged = sizeOk && size !== r.partySize
   const hasCard = Boolean(r.cardOnFile)
   // Servern ber bara om kort för en reserverad bokning som inte är en walk-in.
@@ -948,7 +976,7 @@ function EditForm({
       if (slot.date !== r.date) edit.date = slot.date
       if (slot.startTime !== r.startTime) edit.startTime = slot.startTime
       if (moved || tablesChanged) edit.tableIds = slot.tableIds
-      if (moved && !seatedDropIn) edit.notifyGuest = notify
+      if (moved && !seated) edit.notifyGuest = notify
     }
     if (partyChanged) {
       if (partyNotifies && !moved) edit.notifyGuest = notify
@@ -962,8 +990,8 @@ function EditForm({
   const dirty = Object.keys(edit).some((k) => k !== 'notifyGuest')
   useUnsavedGuard(dirty)
   const valid =
+    !gone &&
     sizeOk &&
-    !overSeats &&
     !seatsShort &&
     name.trim() &&
     phoneOk &&
@@ -978,7 +1006,8 @@ function EditForm({
     try {
       onSaved(await updateReservation(r.locationId, r.reservationId, edit, r))
     } catch (err) {
-      setError(errorMessage(err))
+      const taken = seated && err instanceof ApiError && err.message === 'table_taken'
+      setError(taken ? await takenText(r, slot.tableIds) : errorMessage(err))
       if (isStaleSlotError(err)) {
         // Den nya tiden/bordet gick inte längre: tillbaka till bokningens egen
         // tid och hämta om listan.
@@ -1046,17 +1075,12 @@ function EditForm({
           inputMode="numeric"
           value={partySize}
           onChange={(e) => setPartySize(e.target.value)}
-          aria-invalid={overSeats || !sizeOk || undefined}
-          aria-describedby={overSeats || !sizeOk ? 'ed-size-error' : undefined}
+          aria-invalid={!sizeOk || undefined}
+          aria-describedby={sizeOk ? undefined : 'ed-size-error'}
         />
         {!sizeOk && (
           <p id="ed-size-error" className="field-hint error">
             {PARTY_INVALID}
-          </p>
-        )}
-        {sizeOk && overSeats && (
-          <p id="ed-size-error" className="field-hint error">
-            Borden har bara {r.seats} platser. Ångra Anlänt först, sedan kan du byta till större bord.
           </p>
         )}
         {feeNote && (
@@ -1086,6 +1110,7 @@ function EditForm({
         )}
       </div>
       )}
+      {rebooked && <ChangedNote value={`${dayLabel(latest.date)} ${latest.startTime}`} />}
       {movable && (
         <SlotTablePicker
           locationId={r.locationId}
@@ -1095,7 +1120,8 @@ function EditForm({
           partySize={sizeOk ? size : 0}
           today={today}
           walkIn={r.source === 'walk_in' ? 'running' : false}
-          seated={seatedDropIn}
+          seated={seated}
+          locked={timeLocked}
           refreshKey={refreshKey}
           keep={{ date: r.date, startTime: r.startTime, tableIds: r.tableIds, seats: r.seats }}
           onChange={(next) => {
@@ -1117,7 +1143,7 @@ function EditForm({
           {willSendLink ? 'Ny tid: gästen får en ny kortlänk i sms om det går.' : 'Ny tid: kortlänken stängs, ingen ny skickas.'}
         </p>
       )}
-      {((moved && !seatedDropIn) || partyNotifies) && canContact && (
+      {((moved && !seated) || partyNotifies) && canContact && (
         <label className="check-row">
           <input type="checkbox" checked={notify} onChange={(e) => setNotify(e.target.checked)} />
           {moved ? 'Meddela gästen om den nya tiden' : 'Meddela gästen om ändringen'}

@@ -1,4 +1,5 @@
 import { BOOQY_FAULT, errorText as commonError } from '../../shared/errors'
+import { shrink } from '../../shared/shrinkImage'
 import { apiFetch, ApiError } from '../../shared/api'
 import { withBusy } from '../../shared/motion/busy'
 import { ALLERGENS } from './data'
@@ -441,6 +442,33 @@ export function createMenuImageUploadUrl(
   )
 }
 
+/** Menybilder behöver inte vara större än så här. */
+const PHOTO_MAX_SIDE = 1600
+const PHOTO_KEEP_BYTES = 400 * 1024
+
+/**
+ * Fotot förminskat och rättvänt före uppladdningen: WebP, eller JPEG på vitt
+ * där webbläsaren inte kan skriva WebP (Safari). Originalet går upp när det
+ * redan är litet, när resultatet blir större eller bilden inte går att läsa.
+ */
+async function menuPhoto(file: File): Promise<Blob> {
+  try {
+    const bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' })
+    try {
+      if (Math.max(bitmap.width, bitmap.height) <= PHOTO_MAX_SIDE && file.size <= PHOTO_KEEP_BYTES) return file
+      let { blob } = await shrink(bitmap, { maxSide: PHOTO_MAX_SIDE, type: 'image/webp', quality: 0.82 })
+      if (blob.type !== 'image/webp') {
+        ({ blob } = await shrink(bitmap, { maxSide: PHOTO_MAX_SIDE, type: 'image/jpeg', quality: 0.85, background: '#fff' }))
+      }
+      return blob.size < file.size ? blob : file
+    } finally {
+      bitmap.close?.()
+    }
+  } catch {
+    return file
+  }
+}
+
 /**
  * Laddar upp en bildfil: hämtar en femminuters presigned S3-URL och PUT:ar
  * filen dit med exakt den Content-Type servern kräver. Returnerar imageKey
@@ -451,15 +479,15 @@ export async function uploadMenuImage(
   locationId: string,
   file: File,
 ): Promise<string> {
-  const contentType = file.type as MenuImageContentType
   const problem = menuImageFileError(file)
   if (problem) throw new Error(problem)
-  const grant = await createMenuImageUploadUrl(locationId, contentType, file.size)
+  const photo = await menuPhoto(file)
+  const grant = await createMenuImageUploadUrl(locationId, photo.type as MenuImageContentType, photo.size)
   // Själva uppladdningen går till S3, inte via apiFetch: visa den som pågående själv.
   await withBusy(async () => {
     const res = await fetch(grant.uploadUrl, {
       method: 'PUT',
-      body: file,
+      body: photo,
       headers: { 'Content-Type': grant.requiredHeaders['Content-Type'] },
     })
     if (!res.ok) {

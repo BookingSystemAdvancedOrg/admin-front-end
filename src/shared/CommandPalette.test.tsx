@@ -41,10 +41,31 @@ describe('CommandPalette', () => {
     fireEvent.change(input, { target: { value: '' } })
     fireEvent.keyDown(input, { key: 'ArrowDown' })
     fireEvent.keyDown(input, { key: 'ArrowDown' })
-    expect(screen.getAllByRole('option')[2]).toHaveAttribute('aria-selected', 'true')
+    // Tomt fält: Senaste, Åtgärder, Gå till.
+    expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['Meny', 'Ny bokning', 'Översikt', 'Statistik'])
+    fireEvent.keyDown(input, { key: 'ArrowDown' })
+    expect(screen.getAllByRole('option')[3]).toHaveAttribute('aria-selected', 'true')
     fireEvent.keyDown(input, { key: 'Enter' })
     expect(go).toHaveBeenCalledWith('/statistik')
     expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('finds a booking from two characters, shows loading and errors, and offers the guest register last', async () => {
+    const open = vi.fn()
+    const search = vi.fn()
+    const load = vi.fn<() => Promise<PaletteItem[]>>()
+    load.mockRejectedValueOnce(new Error('offline')).mockResolvedValue([
+      { id: 'b1', group: 'Bokningar idag', label: 'Margareta Lindqvist', hint: '18:30 · 4 pers · Bord 7', icon: 'calendar', match: (q) => 'margareta'.startsWith(q), run: open },
+    ])
+    render(<CommandPalette items={() => []} bookings={load} onGuestSearch={search} />)
+    fireEvent.keyDown(window, { key: 'k', ctrlKey: true })
+    const input = screen.getByRole('combobox', {})
+    fireEvent.change(input, { target: { value: 'marg' } })
+    fireEvent.click(await screen.findByRole('button', { name: 'Försök igen' }))
+    expect(await screen.findByRole('option', { name: /Margareta Lindqvist/ })).toHaveTextContent('18:30 · 4 pers · Bord 7')
+    expect(screen.getAllByRole('option').at(-1)).toHaveTextContent('Sök ”marg” bland kunder')
+    fireEvent.keyDown(input, { key: 'Enter' })
+    expect(open).toHaveBeenCalled()
   })
 
   it('closes on Esc', () => {

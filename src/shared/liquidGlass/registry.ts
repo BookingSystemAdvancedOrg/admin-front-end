@@ -21,7 +21,7 @@ const content = (selector: string) => ({ selector, over: 'content' as const })
 const scrim = (selector: string) => ({ selector, on: 'scrim' as const })
 
 export const ADMIN_GLASS: NonNullable<LiquidGlassOptions['registry']> = {
-  panel: ['.admin-main', '.layout-prep', '.bq-card--glass', '.bq-glass'],
+  panel: ['.admin-main', '.layout-prep'],
   bar: [
     '.admin-sidebar',
     '.admin-topbar',
@@ -51,7 +51,6 @@ export const ADMIN_GLASS: NonNullable<LiquidGlassOptions['registry']> = {
     content("[data-glide='track']"),
     content("[data-bq-glide='track']"),
     content('.compact-select'),
-    content('.sk-filters .sk-export.btn'),
     content('.lightbox-close'),
   ],
 }

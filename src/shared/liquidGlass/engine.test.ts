@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
@@ -189,6 +189,19 @@ describe('admin registry', () => {
     const read = (f: string) => readFileSync(join(__dirname, f), 'utf8')
     expect(read('../../features/bestallningar/tables-board/tablesBoard.css')).toMatch(/\.board-dialog-actions \{[^}]*background: var\(--glass-modal/)
     expect(read('../ds.css')).toMatch(/\.modal,[^{}]*\{[^}]*--glass-modal: var\(--bq-surface\)/)
+  })
+
+  it('only names classes the app still draws', () => {
+    const src = join(__dirname, '../..')
+    const code = (readdirSync(src, { recursive: true }) as string[])
+      .filter((f) => /\.tsx?$/.test(f) && !f.includes('node_modules') && !f.includes('.test.') && !f.endsWith('registry.ts'))
+      .map((f) => readFileSync(join(src, f), 'utf8'))
+      .join('\n')
+    const names = Object.values(ADMIN_GLASS)
+      .flat()
+      .flatMap((e) => [...(typeof e === 'string' ? e : e!.selector).matchAll(/\.([\w-]+)/g)].map((m) => m[1]))
+    expect(names.length).toBeGreaterThan(20)
+    expect(names.filter((n) => !new RegExp(`(?<![\\w-])${n}(?![\\w-])`).test(code))).toEqual([])
   })
 
   it('has no receipt or scrim in it (those are paper and plain tint)', () => {

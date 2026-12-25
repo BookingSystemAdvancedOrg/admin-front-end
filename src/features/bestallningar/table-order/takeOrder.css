@@ -2250,12 +2250,6 @@
   font: var(--fw-display) var(--fs-md) / 1.2 var(--display);
 }
 
-/* Fråga Booqy floats bottom right, where Skicka is: on this page help is the
-   Hjälp button in the top bar. */
-body:has(.to-root) .help-launcher {
-  display: none;
-}
-
 /* A seated table's time and Förläng (StayExtend): the countdown pill goes
    from the order blue to red as the stay runs out, then +15/+30/+60. */
 .stay-extend {

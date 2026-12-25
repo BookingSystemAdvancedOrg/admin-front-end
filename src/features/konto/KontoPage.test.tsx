@@ -128,4 +128,14 @@ describe('Mitt konto: tvåstegsinloggning', () => {
     await user.click(await screen.findByRole('button', { name: 'Försök igen' }))
     expect(await screen.findByLabelText('Kod från appen')).toBeInTheDocument()
   })
+
+  it('without a network the dialog offers a new try and a way out', async () => {
+    const user = userEvent.setup()
+    api.startTwoStep.mockRejectedValueOnce(new TypeError('Failed to fetch'))
+    show()
+    await user.click(await toggle())
+    expect(await screen.findByRole('button', { name: 'Försök igen' })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Avbryt' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  })
 })

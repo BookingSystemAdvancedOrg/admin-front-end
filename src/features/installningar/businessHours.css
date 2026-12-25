@@ -88,6 +88,13 @@
   }
 }
 
+/* Smalast (surfplatta med sidomeny): dagen får luft till knapparna. */
+@container (max-width: 270px) {
+  .settings-branch .hours-editor .hours-editor-actions {
+    gap: 0;
+  }
+}
+
 /* 320 px: dagen och knapparna på en rad, från-till på en rad. */
 @media (max-width: 359px) {
   .settings-branch .hours-editor {

@@ -55,6 +55,16 @@ export type StoredSession = {
 export type SignInResult =
   | { kind: 'success'; session: StoredSession }
   | { kind: 'new-password-required'; pending: PendingChallenge }
+  | { kind: 'code-required'; pending: PendingChallenge }
+
+const TOTP = 'SOFTWARE_TOKEN_MFA'
+
+/** Fel kring koden ur autentiseringsappen, lika vid inloggningen och i Mitt konto. */
+export const TWO_STEP_ERRORS = {
+  invalid_code: 'Koden stämmer inte. Skriv den som syns i appen nu.',
+  code_already_used: 'Koden är redan använd. Vänta på nästa kod i appen.',
+  too_many_attempts: 'Det blev för många försök. Vänta en kvart och försök igen.',
+}
 
 const SESSION_HEADERS = { 'Content-Type': 'application/json', 'X-Booqy-Session': 'cookie' }
 
@@ -154,7 +164,11 @@ export function isApiAuthConfigured(): boolean {
   return Boolean(API_BASE_URL)
 }
 
-async function authRequest(path: string, body: unknown): Promise<AuthResponse> {
+async function authRequest(
+  path: string,
+  body: unknown,
+  toError: (status: number, message: string) => Error = friendlyError,
+): Promise<AuthResponse> {
   if (!API_BASE_URL) {
     throw new Error(
       'VITE_API_BASE_URL är inte satt. Se docs/API-OCH-NYCKLAR.md.',
@@ -173,13 +187,12 @@ async function authRequest(path: string, body: unknown): Promise<AuthResponse> {
     throw new Error('Vi når inte inloggningen just nu. Kolla att wifi eller mobildata är på och försök igen.')
   }
   if (!res.ok) {
-    throw await toFriendlyError(res)
+    throw toError(res.status, await serverMessage(res))
   }
   return (await res.json()) as AuthResponse
 }
 
-/** Mappar API:ts { error: string } + statuskod till svenska meddelanden. */
-async function toFriendlyError(res: Response): Promise<Error> {
+async function serverMessage(res: Response): Promise<string> {
   let message = `HTTP ${res.status}`
   try {
     const body = (await res.json()) as { error?: string }
@@ -188,8 +201,12 @@ async function toFriendlyError(res: Response): Promise<Error> {
     // Inget JSON-svar att läsa ut.
   }
   console.error(`[Auth] ${res.status}: ${message}`)
+  return message
+}
 
-  switch (res.status) {
+/** Mappar API:ts { error: string } + statuskod till svenska meddelanden. */
+function friendlyError(status: number, message: string): Error {
+  switch (status) {
     case 401:
       return new Error('E-postadressen eller lösenordet stämmer inte. Skriv dem igen, eller tryck Glömt lösenordet?')
     case 403:
@@ -219,7 +236,7 @@ async function toFriendlyError(res: Response): Promise<Error> {
     default:
       // Serverns egen text (engelska, Cognito) visas aldrig.
       return new Error(
-        res.status >= 500
+        status >= 500
           ? 'Inloggningen svarar inte just nu. Felet ligger hos Booqy, inte hos dig. Försök igen om en liten stund.'
           : 'Inloggningen gick inte. Kolla e-post och lösenord och försök igen.',
       )
@@ -240,7 +257,7 @@ function toSignInResult(response: AuthResponse, fallbackUsername: string): SignI
     return { kind: 'success', session }
   }
   return {
-    kind: 'new-password-required',
+    kind: response.challengeName === TOTP ? 'code-required' : 'new-password-required',
     pending: {
       challengeName: response.challengeName,
       session: response.session ?? '',
@@ -268,9 +285,38 @@ export async function completeNewPassword(
     responses: { NEW_PASSWORD: newPassword },
   })
   const result = toSignInResult(response, pending.username)
-  if (result.kind === 'new-password-required') {
+  if (result.kind !== 'success') {
     throw new Error('Kontot kräver ett extra inloggningssteg som appen inte kan än. Kontakta Booqy.')
   }
+  return result.session
+}
+
+/** Inloggningen gäller några minuter; sedan börjar man om från lösenordet. */
+export class LoginExpiredError extends Error {
+  constructor() {
+    super('Inloggningen tog för lång tid. Logga in igen.')
+    this.name = 'LoginExpiredError'
+  }
+}
+
+function codeError(status: number, message: string): Error {
+  if (status === 401) return new LoginExpiredError()
+  if (status === 429) return new Error(TWO_STEP_ERRORS.too_many_attempts)
+  if (message === 'code already used') return new Error(TWO_STEP_ERRORS.code_already_used)
+  if (status === 400) return new Error(TWO_STEP_ERRORS.invalid_code)
+  return friendlyError(status, message)
+}
+
+/** Slutför SOFTWARE_TOKEN_MFA med koden ur autentiseringsappen. */
+export async function completeCode(pending: PendingChallenge, code: string): Promise<StoredSession> {
+  const response = await authRequest('/auth/challenge', {
+    challengeName: pending.challengeName,
+    session: pending.session,
+    username: pending.username,
+    responses: { SOFTWARE_TOKEN_MFA_CODE: code },
+  }, codeError)
+  const result = toSignInResult(response, pending.username)
+  if (result.kind !== 'success') throw new LoginExpiredError()
   return result.session
 }
 

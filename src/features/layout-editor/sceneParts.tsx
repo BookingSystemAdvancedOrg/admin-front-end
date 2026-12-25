@@ -1,4 +1,5 @@
 import type { HTMLAttributes, PointerEvent as ReactPointerEvent, ReactNode } from 'react'
+import { tableTitle } from '../../shared/tables'
 import { SEAT_D, SEAT_W, seatPositions, tableSize } from './data'
 import type { Opening, TableElement, WallSegment } from './data'
 import { HALF_H, HALF_W, OPENING_THICKNESS, TABLE_HEIGHT, WALL_HEIGHT, WALL_LOW, WALL_THICKNESS } from './sceneGeometry'
@@ -174,7 +175,8 @@ export function OpeningEl({
 type TableDomProps = HTMLAttributes<HTMLDivElement> & { [k: `data-${string}`]: string | undefined }
 
 /**
- * Ett bord med stolar, sarg och bordsskiva med nummer och platser (T3 / P4).
+ * Ett bord med stolar, sarg och bordsskiva med nummer och platser
+ * ("3" och "4 pl", samma ord som i knappens namn "Bord 3, 4 pl, ledigt").
  * `className` läggs efter de vanliga ("selected", "overlap", läget i
  * bordskartan), `domProps` hamnar på bordets ruta (markering, tryck, roll)
  * och `children` (t.ex. storlekshandtag) ligger sist i rutan. `badge` ritas
@@ -211,6 +213,7 @@ export function SceneTable({
         width: size.w,
         height: size.h,
         ['--th' as string]: `${TABLE_HEIGHT}px`,
+        ['--tw' as string]: `${size.w}px`,
         ['--tmin' as string]: `${Math.min(size.w, size.h)}px`,
       }}
     >
@@ -247,9 +250,8 @@ export function SceneTable({
         )}
         <div className="table-top">
           <span className="table-labels" aria-hidden={decorativeLabel || undefined}>
-            <span className="table-label" title={text}>{text}</span>
-            {/* Platsantalet i samma stil som bordsnumret: T3 / P4. */}
-            <span className="table-seats">P{t.seats}</span>
+            <span className="table-label" title={tableTitle(text)}>{text}</span>
+            <span className="table-seats">{t.seats} pl</span>
             {badge}
           </span>
         </div>

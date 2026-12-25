@@ -509,3 +509,48 @@ describe('a voided gift card part', () => {
     expect(within(late).getByText('Betala tillbaka 200 kr')).toBeInTheDocument()
   })
 })
+
+describe('BestallningarPage pickup later the same day', () => {
+  const SIX = '2026-10-12T16:00:00Z'
+  const KITCHEN = '2026-10-12T15:40:00Z'
+  const later = (extra: Partial<Order> = {}) =>
+    order({ confirmedAt: '2026-10-12T08:00:00Z', pickupAt: SIX, readyEstimate: SIX, kitchenAt: KITCHEN, ...extra })
+
+  it('waits under Senare and moves to Nya by itself when the kitchen should start', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true, now: new Date('2026-10-12T15:39:00Z') })
+    listOrders.mockResolvedValue(list([later(), order({ orderId: 'b'.repeat(32), number: 8 })]))
+    render(<BestallningarPage />)
+    const senare = await screen.findByRole('region', { name: 'Senare' })
+    expect(within(senare).getByText('Hämtas 18:00')).toBeInTheDocument()
+    expect(within(senare).getByText('Till köket 17:40')).toBeInTheDocument()
+    expect(within(senare).queryByText('Ny')).toBeNull()
+    expect(within(screen.getByRole('region', { name: 'Nya' })).queryByText('#7')).toBeNull()
+    expect(document.title).toBe('(1) Beställningar')
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(90_000)
+    })
+    expect(within(screen.getByRole('region', { name: 'Nya' })).getByText('#7')).toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'Senare' })).toBeNull()
+    expect(document.title).toBe('(2) Beställningar')
+  })
+
+  it('can be started before its time', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true, now: new Date('2026-10-12T12:00:00Z') })
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+    listOrders.mockResolvedValue(list([later()]))
+    moveOrder.mockResolvedValue(later({ status: 'preparing' }))
+    render(<BestallningarPage />)
+    const senare = await screen.findByRole('region', { name: 'Senare' })
+    expect(within(senare).getByText('om 4 h')).toBeInTheDocument()
+    await user.click(within(senare).getByRole('button', { name: 'Påbörja nu - skicka sms' }))
+    expect(moveOrder).toHaveBeenCalledWith('loc-1', expect.objectContaining({ status: 'confirmed' }), 'preparing')
+    expect(await within(screen.getByRole('region', { name: 'Tillagas' })).findByText('#7')).toBeInTheDocument()
+  })
+
+  it('shows no Senare group when every order is for now', async () => {
+    listOrders.mockResolvedValue(list([order()]))
+    render(<BestallningarPage />)
+    await screen.findByRole('region', { name: 'Nya' })
+    expect(screen.queryByRole('region', { name: 'Senare' })).toBeNull()
+  })
+})

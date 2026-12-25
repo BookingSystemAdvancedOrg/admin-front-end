@@ -5,10 +5,12 @@ import type { AuthStatus } from './context'
 import type { PendingChallenge } from './cognito'
 import {
   AuthUnavailableError,
+  completeCode,
   completeNewPassword,
   getAccessToken,
   getCurrentSession,
   isAuthUnreachable,
+  LoginExpiredError,
   onConnectionChange,
   onSessionRestored,
   onSignedOutElsewhere,
@@ -59,6 +61,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     getMockSessionEmail() ? mockGroups() : [],
   )
   const [hasPendingNewPassword, setHasPendingNewPassword] = useState(false)
+  const [hasPendingCode, setHasPendingCode] = useState(false)
   // Utmaningens session + username måste hållas i minnet mellan login-sidan
   // och nytt-lösenord-sidan tills /auth/challenge slutförs.
   const pendingChallenge = useRef<PendingChallenge | null>(null)
@@ -131,6 +134,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         return 'ok' as const
       }
       const result = await signIn(loginEmail, password)
+      if (result.kind === 'code-required') {
+        pendingChallenge.current = result.pending
+        setHasPendingCode(true)
+        return 'code' as const
+      }
       if (result.kind === 'new-password-required') {
         pendingChallenge.current = result.pending
         setEmail(loginEmail.trim())
@@ -164,6 +172,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setStatus('signed-in')
   }, [])
 
+  const cancelCode = useCallback(() => {
+    pendingChallenge.current = null
+    setHasPendingCode(false)
+  }, [])
+
+  const finishCode = useCallback(async (code: string) => {
+    const pending = pendingChallenge.current
+    if (!pending) throw new LoginExpiredError()
+    const session = await completeCode(pending, code)
+    resetMotion()
+    cancelCode()
+    applySession(session)
+  }, [applySession, cancelCode])
+
   const forgetUser = useCallback(() => {
     // Nästa inloggning (kanske en annan restaurang) börjar från noll.
     resetTenantStore()
@@ -172,13 +194,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // Exempeldata och sparad statistik hör till den som loggade ut.
     setSampleMode(false)
     clearInsightsCache()
-    pendingChallenge.current = null
+    cancelCode()
     setHasPendingNewPassword(false)
     setEmail(null)
     setSub(null)
     setGroups([])
     setStatus('signed-out')
-  }, [])
+  }, [cancelCode])
 
   const logout = useCallback(() => {
     clearMockSession()
@@ -205,8 +227,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         sub,
         groups,
         hasPendingNewPassword,
+        hasPendingCode,
         login,
         finishNewPassword,
+        finishCode,
+        cancelCode,
         logout,
         getToken,
         connectionLost,

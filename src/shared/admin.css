@@ -166,6 +166,22 @@
   overflow-wrap: anywhere;
 }
 
+/* Namnet leder till Mitt konto. */
+a.admin-user-name {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 0;
+  min-height: 44px;
+  text-decoration: none;
+}
+a.admin-user-name:hover,
+a.admin-user-name.active {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
 .admin-logout {
   align-self: flex-start;
   padding: 0;

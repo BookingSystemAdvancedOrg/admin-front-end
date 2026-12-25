@@ -66,7 +66,7 @@ const floor: Floor = {
   tables: [
     {
       id: 't1',
-      label: 'T1',
+      label: '1',
       shape: 'square',
       seats: 4,
       zone: 'Mitten',
@@ -204,7 +204,7 @@ describe('API -> editor mapping', () => {
       element({ elementId: 'a', type: 'table', shape: 'round', seats: 2, zone: 'Bar' }),
       element({ elementId: 'b', type: 'table', shape: 'rect', seats: 4, zone: 'Bar' }),
     ]).tables
-    expect(tables.map((t) => t.label)).toEqual(['T1', 'T2'])
+    expect(tables.map((t) => t.label)).toEqual(['1', '2'])
   })
 
   it('reads a door\'s entrance/kitchen kind straight from the API element', () => {
@@ -326,9 +326,9 @@ describe('floors: API -> editor', () => {
       element({ elementId: 't-g1', type: 'table', floorId: 'f-ground', seats: 2 }),
       element({ elementId: 't-g2', type: 'table', floorId: 'f-ground', seats: 4 }),
     ])
-    expect(floors[0].tables.map((t) => t.label)).toEqual(['T1', 'T2'])
+    expect(floors[0].tables.map((t) => t.label)).toEqual(['1', '2'])
     // Första bordet på våning 2 är bord 3, inte bord 1.
-    expect(floors[1].tables.map((t) => t.label)).toEqual(['T3'])
+    expect(floors[1].tables.map((t) => t.label)).toEqual(['3'])
   })
 
   it("keeps a table's own label and still counts it", () => {
@@ -337,7 +337,7 @@ describe('floors: API -> editor', () => {
       element({ elementId: 't-1', type: 'table', floorId: 'f-ground', seats: 2, label: ' Bar ' }),
       element({ elementId: 't-2', type: 'table', floorId: 'f-ground', seats: 2 }),
     ])
-    expect(floors[0].tables.map((t) => t.label)).toEqual(['Bar', 'T2'])
+    expect(floors[0].tables.map((t) => t.label)).toEqual(['Bar', '2'])
   })
 
   it('parks elements with no or an unknown floor on the first floor', () => {

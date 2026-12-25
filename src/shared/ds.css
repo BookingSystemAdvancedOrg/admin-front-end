@@ -950,6 +950,30 @@ html .bq-btn--secondary:not(:disabled) {
 
 /* --- Smala skärmar: menyn blir en glaslåda --------------------------------- */
 
+/* Smalt fönster bredvid sidomenyn (delad skärm): smalare meny och luft, så att
+   innehållet får plats. iPad mini (744 px) och uppåt är som förut. */
+@media (min-width: 601px) and (max-width: 743px) {
+  :root {
+    --nav-w: 200px;
+  }
+
+  .admin-main {
+    padding: var(--space-5);
+  }
+
+  .admin-right > .admin-topbar {
+    padding-inline: var(--space-5);
+  }
+
+  .stats-row {
+    gap: var(--space-3);
+  }
+
+  .admin-card.stat-tile {
+    padding: var(--space-4);
+  }
+}
+
 @media (max-width: 600px), (pointer: coarse) and (max-height: 500px) {
   .admin-shell {
     padding: var(--space-2);

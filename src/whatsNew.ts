@@ -239,6 +239,9 @@ export const WHATS_NEW: WhatsNewEntry[] = [
   { n: 233, text: 'Surfplattans sidhuvud' },
   { n: 234, text: 'Köksskärm utan bongar' },
   { n: 235, text: 'Bokningar siffror surfplatta' },
+  { n: 236, text: 'Hämta senare, Beställningar' },
+  { n: 237, text: 'Tvåstegsinloggning, Mitt konto' },
+  { n: 238, text: 'Tydligare bordskarta, Layout' },
 ]
 
 declare const __WHATS_NEW_N__: number | undefined

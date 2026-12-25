@@ -172,7 +172,7 @@ export function LayoutScene({
         style={{ height: boxH }}
       >
         <div
-          className={settled && !orbiting ? 'floor-world' : 'floor-world no-anim'}
+          className={['floor-world', is3d && 'is-3d', (!settled || orbiting) && 'no-anim'].filter(Boolean).join(' ')}
           style={{
             ['--tilt' as string]: is3d ? `${tilt}deg` : '0deg',
             ['--spin' as string]: is3d ? `${spin}deg` : '0deg',

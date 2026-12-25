@@ -259,6 +259,11 @@ html[data-lg='off'] [data-glass][data-glass] { background: var(--lg-solid); }
 :root[data-theme='dark'] [data-glass='pop'][data-glass-on='scrim'] { --lg-veil-center: 0.96; --lg-veil-rim: 0.46; }
 .palette[data-glass-on='scrim'] { --lg-wall-tint: var(--dim); }
 
+/* The phone's Mer sheet covers the whole page and its rows run out to the
+   rim: a solid centre and a dense rim, or the page's text shows through. */
+.bq-more[data-glass='pop'][data-glass-on='scrim'],
+:root[data-theme='dark'] .bq-more[data-glass='pop'][data-glass-on='scrim'] { --lg-veil-center: 1; --lg-veil-rim: 0.92; }
+
 /* Glass over scrolling content (filters, editor toolbar, notices):
    a dense centre so rows under never show through the text, and a dense rim
    too. A short bar is mostly rim,

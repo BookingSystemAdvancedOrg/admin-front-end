@@ -1,8 +1,14 @@
 /* Öppettiderna: dagen, tiderna och raden med Kopiera och Lägg till tid.
-   I telefonen dagen till vänster, knapparna till höger och tiderna under. */
+   I en smal spalt (telefon, surfplatta, liten laptop) dagen till vänster,
+   knapparna till höger och tiderna under. Spaltens egen bredd avgör: den är
+   smalare vid 1100 px (trädet bredvid) än vid 1024. */
+.settings-branch .hours-editor {
+  container-type: inline-size;
+}
+
 .settings-branch .hours-editor .hours-editor-row {
   display: grid;
-  grid-template-columns: 6.5em minmax(0, 1fr) auto;
+  grid-template-columns: 5.2em minmax(0, 1fr) auto;
   grid-template-areas:
     'day times actions'
     'copy copy copy';
@@ -17,6 +23,11 @@
 .hours-editor .hours-editor-intervals {
   grid-area: times;
   min-width: 0;
+}
+
+/* Öppnar och stänger på en rad även i laptopens smala spalt (1280 px). */
+.settings-branch .hours-editor-interval .time-input {
+  width: 5.2em;
 }
 
 .hours-editor-actions {
@@ -67,7 +78,7 @@
   min-width: 44px;
 }
 
-@media (max-width: 767px) {
+@container (max-width: 500px) {
   .settings-branch .hours-editor .hours-editor-row {
     grid-template-columns: minmax(0, 1fr) auto;
     grid-template-areas:

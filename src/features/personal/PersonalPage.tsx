@@ -143,13 +143,13 @@ export default function PersonalPage() {
 
   const caller = { sub, groups, personal: canUse }
   const shown = place ? staff.filter((s) => s.role !== 'staff' || s.locationId === place) : staff
-  const staffOnly = staff.filter((s) => s.role === 'staff')
-  const active = staffOnly.filter((s) => s.status === 'active').length
+  // Alla i listan räknas, också ägaren.
+  const active = staff.filter((s) => s.status === 'active').length
   const failed = Boolean(loadError)
   const tiles = [
-    { label: 'Medarbetare', value: String(staffOnly.length), failed },
+    { label: 'Medarbetare', value: String(staff.length), failed },
     { label: 'Aktiva', value: String(active), failed },
-    { label: 'Inaktiva', value: String(staffOnly.length - active), failed },
+    { label: 'Inaktiva', value: String(staff.length - active), failed },
     { label: 'Platser', value: String(locations.length) },
   ]
 

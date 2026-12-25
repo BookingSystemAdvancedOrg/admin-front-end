@@ -68,7 +68,7 @@ describe('Nytt inlägg', () => {
     vi.mocked(api.listPosts).mockResolvedValue({ ...connected, posts: [] })
     vi.mocked(api.draftsFromMenu).mockResolvedValue({ posts: [post] })
     render(<MemoryRouter><InlaggTab /></MemoryRouter>)
-    fireEvent.click((await screen.findAllByRole('button', { name: 'Nytt inlägg' }))[0])
+    fireEvent.click(await screen.findByRole('button', { name: 'Nytt inlägg' }))
     expect(await screen.findByRole('button', { name: /Rödvin.*Alkohol/ })).toBeDisabled()
     expect(screen.getByRole('button', { name: /Soppa.*Ingen bild/ })).toBeDisabled()
     fireEvent.change(screen.getByLabelText('Sök rätt'), { target: { value: 'pas' } })

@@ -877,25 +877,47 @@
   flex-direction: column;
   align-items: center;
   gap: 1px;
-  max-width: 100%;
+  /* Texten i planens mått (aldrig under 11 px på skärmen, högst 20 px i planen,
+     men numret och platserna ryms på bordet, --tmin = kortaste sidan), gånger
+     zoomen och dubbel upplösning. */
+  --px: calc(var(--zoom, 1) * 2);
+  --num: calc(var(--px) * min(clamp(12px, calc(11px / var(--zoom, 1)), 20px), max(10px, calc((var(--tmin, 60px) - 14px) / 2.3))));
+  --pl: calc(var(--px) * min(clamp(10.5px, calc(10px / var(--zoom, 1)), 18px), max(9px, calc((var(--tmin, 60px) - 14px) / 2.55))));
+  flex: none;
+  width: max-content;
+  max-width: calc(100% * var(--px));
   transform-origin: bottom center;
   /* Skylten står mitt på bordet i både 2D och 3D. Origo är underkanten,
      så vridningen mot vyn (rotateZ) görs kring skyltens mitt: flytta upp
      halva höjden, vrid, flytta tillbaka. Sedan flyttas foten mot kameran så
      att skyltens mitt, när den rest sig (rotateX), syns mitt på bordet:
-     halva höjden delat med cos(lutningen). */
+     halva höjden delat med cos(lutningen).
+     Webbläsaren ritar text i en 3D-scen i sin egen storlek och skalar bilden
+     efteråt, så text i planens mått blev suddig (också på retinaskärmar).
+     Därför sätts skylten i dubbla skärmpixlar (--px) och skalas ned.
+     --label-fit är skyltens egen skala (bordskartan sätter den). */
+  --sign: calc(var(--label-fit, 1) / var(--px));
   transform: translateZ(1px) translateY(-50%) rotateZ(calc(-1 * var(--spin, 0deg)))
-    translateY(calc(50% / cos(var(--tilt, 0deg)))) rotateX(calc(-1 * var(--tilt, 0deg)));
+    translateY(calc(50% * var(--sign) / cos(var(--tilt, 0deg)))) rotateX(calc(-1 * var(--tilt, 0deg)))
+    scale(var(--sign));
   transition: transform 400ms var(--e-out);
 }
 
-/* 3D i redigeraren: skivan syns ungefär hälften så hög, så numret och
-   platsbrickan står bredvid varandra (annars stack numret ut ovanför kanten,
-   mörkt på mörkt i mörkt läge). Ett långt namn bryts till två rader. */
+/* 3D: skivan syns ungefär hälften så hög, så numret och platsbrickan står
+   bredvid varandra (annars stack numret ut ovanför kanten, mörkt på mörkt i
+   mörkt läge). Texten är minst 10 px när raden ryms på bordets bredd (--tw).
+   Ett långt namn bryts till två rader. */
 .floor-world.is-3d .table-labels {
   flex-flow: row wrap;
   justify-content: center;
-  gap: 1px 4px;
+  gap: 1px 0.3em;
+  font-size: var(--num);
+  --num: min(
+    max(20px, calc(var(--px) * min(clamp(12px, calc(11px / var(--zoom, 1)), 20px), max(10px, calc((var(--tmin, 60px) - 14px) / 2.3))))),
+    calc((var(--tw, 60px) * var(--px) + 4px) / 3.9)
+  );
+  --pl: calc(var(--num) * 0.92);
+  max-width: calc(100% * var(--px) + 20px);
 }
 
 .table-el.round .table-top,
@@ -922,11 +944,7 @@
   -webkit-line-clamp: 2;
   overflow: hidden;
   max-width: 100%;
-  /* Skalas ritytan ned (passa in på surfplattan, 62-79 %) blev siffrorna
-     6-7 px. Texten växer i motsvarande grad så den aldrig blir mindre än
-     11 px på skärmen (högst 20 px i planens mått), men aldrig mer än att
-     numret och platsbrickan ryms på bordet (--tmin = bordets kortaste sida). */
-  font: 700 min(clamp(12px, calc(11px / var(--zoom, 1)), 20px), max(10px, calc((var(--tmin, 60px) - 14px) / 2.3)))/1.15 var(--sans);
+  font: 700 var(--num)/1.15 var(--sans);
   color: var(--bq-espresso);
   font-variant-numeric: tabular-nums;
   text-align: center;
@@ -937,12 +955,12 @@
 .table-seats {
   flex: none;
   white-space: nowrap;
-  font: 700 min(clamp(10.5px, calc(10px / var(--zoom, 1)), 18px), max(9px, calc((var(--tmin, 60px) - 14px) / 2.55)))/1.2 var(--sans);
+  font: 700 var(--pl)/1.2 var(--sans);
   font-variant-numeric: tabular-nums;
   color: var(--bq-snow);
   background: var(--bq-espresso);
-  border-radius: var(--r-md);
-  padding: 1px 6px;
+  border-radius: 1em;
+  padding: 0.1em 0.45em;
 }
 
 .table-el.selected .table-top {
@@ -1842,4 +1860,11 @@
   align-items: flex-start;
   justify-content: space-between;
   gap: 12px;
+}
+
+/* Dator: adressen under rubriken får brytas, så att huvudet blir en rad. */
+@media (min-width: 1101px) {
+  .admin-topbar:has(.layout-actions) .admin-topbar-titles {
+    flex-basis: 160px;
+  }
 }

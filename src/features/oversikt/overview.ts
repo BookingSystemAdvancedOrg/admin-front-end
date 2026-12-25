@@ -1,4 +1,5 @@
 import type { Reservation } from '../bokningar/bookingsApi'
+import { isLater } from '../bestallningar/ordersApi'
 import type { Order } from '../bestallningar/ordersApi'
 import type { RequestSummary } from '../catering/cateringApi'
 import type { PrintStatus } from '../bestallningar/printApi'
@@ -143,12 +144,12 @@ export function revenueUntil(orders: Order[] | null, nowClock: string, timezone:
 
 const IN_PROGRESS = new Set(['confirmed', 'preparing', 'ready'])
 
-/** Aktiva beställningar: betalda men inte klara/hämtade. */
+/** Aktiva beställningar: betalda men inte klara/hämtade. De till senare i dag räknas när köket ska börja. */
 export function activeOrders(
   orders: Order[] | null,
 ): { count: number; fresh: number; preparing: number; ready: number } | null {
   if (!orders) return null
-  const active = orders.filter((o) => IN_PROGRESS.has(o.status) && !o.paidLate)
+  const active = orders.filter((o) => IN_PROGRESS.has(o.status) && !o.paidLate && !isLater(o, Date.now()))
   return {
     count: active.length,
     fresh: active.filter((o) => o.status === 'confirmed').length,

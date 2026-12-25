@@ -2544,6 +2544,16 @@ body:has(.to-root) .help-launcher {
   bottom: calc(96px + env(safe-area-inset-bottom, 0px));
 }
 
+/* 320 px: the amount and the guest's name are read whole, not cut. */
+@media (max-width: 359px) {
+  .to-sendbar--phone .to-sendbar-count {
+    white-space: normal;
+  }
+  .to-banner.to-banner--phone .to-banner-who .to-banner-meta {
+    display: none;
+  }
+}
+
 /* One 48 px row, brown tint: blue stays for the next step. */
 .to-banner {
   background: color-mix(in srgb, var(--accent) 16%, var(--bq-surface));

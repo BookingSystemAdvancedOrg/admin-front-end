@@ -33,9 +33,11 @@ vi.mock('../bokningar/bookingsApi', async (orig) => ({
   changeStatus: (...a: unknown[]) => changeStatus(...a),
 }))
 const listOrders = vi.fn()
+const listLate = vi.fn()
 vi.mock('../bestallningar/ordersApi', async (orig) => ({
   ...(await orig<typeof import('../bestallningar/ordersApi')>()),
   listOrders: (...a: unknown[]) => listOrders(...a),
+  listLate: (...a: unknown[]) => listLate(...a),
 }))
 vi.mock('../bestallningar/printApi', () => ({ getPrintStatus: vi.fn(async () => null) }))
 const listRequests = vi.fn()
@@ -54,6 +56,7 @@ beforeEach(() => {
   localStorage.clear()
   listReservations.mockReset().mockResolvedValue([])
   listOrders.mockReset().mockResolvedValue({ orders: [] })
+  listLate.mockReset().mockResolvedValue([])
   listRequests.mockReset().mockResolvedValue([])
   getSetup.mockReset().mockResolvedValue({
     steps: [
@@ -67,6 +70,14 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers())
 
 describe('Översikt live refresh', () => {
+  it('lists orders that were paid too late as something to handle', async () => {
+    features = { ordering: true }
+    listLate.mockResolvedValue([{ orderId: 'o9' }])
+    renderPage()
+    const row = await screen.findByRole('link', { name: /1 beställning betald för sent/ })
+    expect(row).toHaveAttribute('href', '/bestallningar?vy=ordrar')
+  })
+
   it('keeps the loaded figures when one quiet call fails', async () => {
     features = { reservations: true, ordering: true, catering: true }
     renderPage()

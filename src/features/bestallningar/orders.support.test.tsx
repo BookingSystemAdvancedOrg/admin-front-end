@@ -28,6 +28,7 @@ vi.mock('../../shared/tables', async (orig) => ({
 vi.mock('./ordersApi', async (orig) => ({
   ...(await orig<typeof import('./ordersApi')>()),
   listOrders: (...a: unknown[]) => listOrders(...a),
+  listLate: async () => [],
 }))
 vi.mock('../../shared/AdminTopbar', () => ({ AdminTopbar: ({ title }: { title: string }) => <h1>{title}</h1> }))
 vi.mock('../auth/useAuth', () => ({ useAuth: () => ({ sub: 'support' }) }))

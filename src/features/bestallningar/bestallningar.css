@@ -310,7 +310,14 @@
   margin: 0;
 }
 
-.orders-done-warning {
+.order-repaid,
+.orders-done-repaid {
+  align-self: flex-start;
+  min-height: 44px;
+}
+
+.orders-done-warning,
+.orders-done-repaid {
   margin-top: 6px;
 }
 

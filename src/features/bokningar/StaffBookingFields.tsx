@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { InfoTooltip } from '../../shared/InfoTooltip'
 import { ErrorNote } from '../../shared/ErrorNote'
@@ -18,6 +18,7 @@ import {
   staffPhone,
   validEmail,
 } from './bookingsApi'
+import { ApiError } from '../../shared/api'
 import type { ManualReservationInput, Reservation } from './bookingsApi'
 import type { StaffChannel } from './ChannelPicker'
 
@@ -148,6 +149,8 @@ export function useStaffBookingForm(channel: StaffChannel, idPrefix: string) {
   const [notify, setNotify] = useState(channel === 'phone')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  // Samma bokning igen efter ett tappat svar bär samma requestId: servern bokar aldrig två gånger.
+  const attempt = useRef<{ body: string; id: string } | null>(null)
 
   const staff = staffPhone(channel, phone, phoneTouched)
   const emailOk = !email.trim() || validEmail(email)
@@ -178,6 +181,7 @@ export function useStaffBookingForm(channel: StaffChannel, idPrefix: string) {
     setLastWaive(false)
     setEmail('')
     setNotes('')
+    attempt.current = null
   }
 
   /**
@@ -194,7 +198,7 @@ export function useStaffBookingForm(channel: StaffChannel, idPrefix: string) {
     setPhoneError(null)
     setLastWaive(waive)
     try {
-      const created = await createManualReservation(opts.locationId, {
+      const input: ManualReservationInput = {
         ...slot,
         name: name.trim(),
         ...(staff.phone ? { phone: staff.phone } : {}),
@@ -203,9 +207,15 @@ export function useStaffBookingForm(channel: StaffChannel, idPrefix: string) {
         source: channel,
         notifyGuest: canNotify && notify,
         ...(channel === 'phone' ? { guarantee: waive ? ('waived' as const) : ('sms' as const) } : {}),
-      })
+      }
+      const body = JSON.stringify([opts.locationId, input])
+      if (attempt.current?.body !== body) attempt.current = { body, id: crypto.randomUUID().replace(/-/g, '') }
+      const created = await createManualReservation(opts.locationId, { ...input, requestId: attempt.current.id })
+      attempt.current = null
       opts.onCreated(created)
     } catch (err) {
+      // Ett klart nej: nästa försök är en ny begäran. Tappat svar eller 5xx behåller id:t.
+      if (err instanceof ApiError && err.status >= 400 && err.status < 500) attempt.current = null
       const atPhone = phoneFieldError(err)
       // Gick Boka utan kort inte står valet kvar (Försök igen bokar också utan kort).
       setNoCard(channel === 'phone' && (waive || noCardOffer(err)))

@@ -1,5 +1,8 @@
 import { useRef, useState } from 'react'
 import type { ReactNode } from 'react'
+import { Icon } from '../../shared/Icon'
+import { MAX_PARTY } from '../installningar/bookingRules'
+import type { useFormCheck } from '../../shared/useFormCheck'
 import { InfoTooltip } from '../../shared/InfoTooltip'
 import { ErrorNote } from '../../shared/ErrorNote'
 import {
@@ -96,7 +99,7 @@ export function NotifyGuestCheck({
   )
 }
 
-/** Antal personer (1 till MAX_PARTY). Fel värde markeras och förklaras vid fältet. */
+/** Antal personer (1 till MAX_PARTY) med minus och plus. Fel värde markeras och förklaras vid fältet. */
 export function PartySizeField({
   id,
   value,
@@ -107,17 +110,27 @@ export function PartySizeField({
   onChange: (value: string) => void
 }) {
   const ok = partySizeOk(value)
+  const n = Number(value) || 0
+  const step = (by: number) => onChange(String(Math.min(MAX_PARTY, Math.max(1, n + by))))
   return (
     <div className="form-field">
       <label htmlFor={id}>Antal personer</label>
-      <input
-        id={id}
-        inputMode="numeric"
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        aria-invalid={!ok || undefined}
-        aria-describedby={ok ? undefined : `${id}-error`}
-      />
+      <div className="party-stepper">
+        <button type="button" className="btn outline square" aria-label="En person färre" disabled={n <= 1} onClick={() => step(-1)}>
+          <Icon name="minus" size={20} />
+        </button>
+        <input
+          id={id}
+          inputMode="numeric"
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          aria-invalid={!ok || undefined}
+          aria-describedby={ok ? undefined : `${id}-error`}
+        />
+        <button type="button" className="btn outline square" aria-label="En person till" disabled={n >= MAX_PARTY} onClick={() => step(1)}>
+          <Icon name="plus" size={20} />
+        </button>
+      </div>
       {!ok && (
         <p id={`${id}-error`} className="field-hint error">
           {PARTY_INVALID}
@@ -135,8 +148,8 @@ type BookingSlot = Pick<ManualReservationInput, 'date' | 'startTime' | 'tableIds
  * fälten, valideringen och själva bokningen, så att de två skärmarna inte
  * glider isär. `idPrefix` ger fälten deras id (nb eller fb).
  */
-export function useStaffBookingForm(channel: StaffChannel, idPrefix: string) {
-  const [name, setName] = useState('')
+export function useStaffBookingForm(channel: StaffChannel, idPrefix: string, initialName = '') {
+  const [name, setName] = useState(initialName)
   const [phone, setPhone] = useState('')
   const [phoneTouched, setPhoneTouched] = useState(false)
   // Serverns svar om numret (visas vid fältet) och om Boka utan kort erbjuds.
@@ -243,21 +256,35 @@ export function useStaffBookingForm(channel: StaffChannel, idPrefix: string) {
 
 export type StaffBookingForm = ReturnType<typeof useStaffBookingForm>
 
-/** Namn, telefon, e-post, anteckning och bekräftelse. Felrutan och knapparna står i formuläret efter. */
-export function StaffGuestFields({ form }: { form: StaffBookingForm }) {
+type GuestCheck = Pick<ReturnType<typeof useFormCheck<'name' | 'phone'>>, 'errors' | 'field' | 'message'>
+
+/** Namnet en drop-in får tills personalen skriver gästens. */
+export const DROP_IN_NAME = 'Drop-in'
+
+/**
+ * Namn, telefon, e-post, anteckning och bekräftelse. Felrutan och knapparna står i formuläret efter.
+ * `check` = felen som visas när man trycker på knappen. Med `more` (drop-in) ligger allt utom namnet
+ * under Fler uppgifter.
+ */
+export function StaffGuestFields({
+  form,
+  check,
+  more,
+}: {
+  form: StaffBookingForm
+  check?: GuestCheck
+  more?: { open: boolean; onToggle: () => void }
+}) {
   const { channel, idPrefix } = form
-  return (
+  const nameError = check?.errors.name
+  const rest = (
     <>
-      <div className="form-field">
-        <label htmlFor={`${idPrefix}-name`}>Namn</label>
-        <input id={`${idPrefix}-name`} maxLength={NAME_MAX} value={form.name} onChange={(e) => form.setName(e.target.value)} autoComplete="off" />
-      </div>
       <div className="form-grid">
         <StaffPhoneField
           id={`${idPrefix}-phone`}
           label={channel === 'phone' ? <label htmlFor={`${idPrefix}-phone`}>Telefon</label> : <label htmlFor={`${idPrefix}-phone`}>Telefon (valfritt)</label>}
           value={form.phone}
-          error={form.phoneError ?? form.staff.error}
+          error={form.phoneError ?? check?.errors.phone ?? form.staff.error}
           onChange={form.editPhone}
           onBlur={() => form.setPhoneTouched(true)}
         />
@@ -284,6 +311,36 @@ export function StaffGuestFields({ form }: { form: StaffBookingForm }) {
         <textarea id={`${idPrefix}-notes`} rows={2} maxLength={NOTES_MAX} value={form.notes} onChange={(e) => form.setNotes(e.target.value)} />
       </div>
       {form.canNotify && <NotifyGuestCheck channel={channel} checked={form.notify} onChange={form.setNotify} />}
+    </>
+  )
+  return (
+    <>
+      <div className="form-field">
+        <label htmlFor={`${idPrefix}-name`}>Namn</label>
+        <input
+          id={`${idPrefix}-name`}
+          maxLength={NAME_MAX}
+          value={form.name}
+          onChange={(e) => form.setName(e.target.value)}
+          autoComplete="off"
+          // Det förifyllda Drop-in markeras, så att ett riktigt namn skrivs direkt över.
+          onFocus={(e) => e.target.value === DROP_IN_NAME && e.target.select()}
+          onMouseUp={(e) => e.currentTarget.value === DROP_IN_NAME && e.preventDefault()}
+          {...check?.field('name')}
+        />
+        {check && nameError && <p {...check.message('name')}>{nameError}</p>}
+      </div>
+      {!more ? (
+        rest
+      ) : (
+        <>
+          <button type="button" className="btn outline square more-btn" aria-expanded={more.open} onClick={more.onToggle}>
+            Fler uppgifter
+            <Icon name="chevron-down" size={18} />
+          </button>
+          {more.open && rest}
+        </>
+      )}
     </>
   )
 }

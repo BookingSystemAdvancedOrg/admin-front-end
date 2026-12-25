@@ -157,6 +157,16 @@ describe('vem gör något', () => {
     }
   })
 
+  it.each([
+    [500, 'internal_error', `Kunde inte spara. ${BOOQY_FAULT}`],
+    [403, 'access_denied', `Kunde inte spara. ${BOOQY_FAULT}`],
+    [403, 'AccessDenied', `Kunde inte spara. ${BOOQY_FAULT}`],
+    [403, 'AccessDeniedException', `Kunde inte spara. ${BOOQY_FAULT}`],
+    [503, 'service_unavailable', `Kunde inte spara. Booqy svarar inte just nu. ${BOOQY_FAULT}`],
+  ])('%i %s börjar med vad som inte gick', (status, code, text) => {
+    expect(who(server(status, 'x', { code })).text).toBe(text)
+  })
+
   it('okända koder räknas som Booqys fel', () => {
     for (const err of [server(400, 'x', { code: 'weird_new_thing' }), server(418, 'teapot'), new Error('x'), 'raw', { a: 1 }]) {
       const info = who(err)

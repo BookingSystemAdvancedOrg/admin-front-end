@@ -936,6 +936,10 @@ html .to-sendbar {
   --glass-surface: color-mix(in srgb, var(--ink) 8%, transparent);
   --glass-fill: color-mix(in srgb, var(--ink) 6%, transparent);
 }
+/* Märkespaketets lugna knapp har kortets egen färg: samma ton som .btn.outline. */
+html .bq-btn--secondary:not(:disabled) {
+  background: var(--glass-surface);
+}
 
 /* --- Smala skärmar: menyn blir en glaslåda --------------------------------- */
 
@@ -958,10 +962,6 @@ html .to-sendbar {
     border-radius: var(--radius-panel);
     box-shadow: var(--glass-edge), var(--elev-1);
   }
-/* Märkespaketets lugna knapp har kortets egen färg: samma ton som .btn.outline. */
-html .bq-btn--secondary:not(:disabled) {
-  background: var(--glass-surface);
-}
 
   .admin-mobilebar-brand {
     display: inline-flex;
@@ -1324,28 +1324,6 @@ html .bq-btn--secondary:not(:disabled) {
   opacity: 0.6;
 }
 
-/* Fältskal: pillret (ikon + fält, t.ex. sök) är själva fältet. Fältet inuti
-   får ingen egen fyllning, kant, skugga eller fokusring, så det syns aldrig
-   ett fält i fältet. Fokusringen hamnar på pillret (:focus-within). */
-.field-shell {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-height: 48px;
-  padding: 0 18px;
-  border: 1px solid var(--field-border);
-  border-radius: var(--r-pill);
-  background-color: var(--field-bg);
-  box-shadow: var(--field-inset);
-  color: var(--muted);
-  transition: border-color 160ms var(--ease), background-color 160ms var(--ease), box-shadow 160ms var(--ease);
-}
-.field-shell:hover {
-  border-color: var(--field-border-hover);
-}
-.field-shell:focus-within {
-  border-color: var(--ink);
-  background-color: var(--field-bg-focus);
 /* Märkespaketets fält har samma fyllning som adminens: utan kant och i
    dialogens egen färg syntes de inte. Gäller också rullistans knapp. */
 html :is(.bq-input, .bq-select, .evenemang-text),
@@ -1371,6 +1349,28 @@ html :is(input, textarea)[aria-invalid='true']:not([type='checkbox'], [type='rad
   background-color: color-mix(in srgb, var(--danger) 12%, var(--bq-surface));
 }
 
+/* Fältskal: pillret (ikon + fält, t.ex. sök) är själva fältet. Fältet inuti
+   får ingen egen fyllning, kant, skugga eller fokusring, så det syns aldrig
+   ett fält i fältet. Fokusringen hamnar på pillret (:focus-within). */
+.field-shell {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  padding: 0 18px;
+  border: 1px solid var(--field-border);
+  border-radius: var(--r-pill);
+  background-color: var(--field-bg);
+  box-shadow: var(--field-inset);
+  color: var(--muted);
+  transition: border-color 160ms var(--ease), background-color 160ms var(--ease), box-shadow 160ms var(--ease);
+}
+.field-shell:hover {
+  border-color: var(--field-border-hover);
+}
+.field-shell:focus-within {
+  border-color: var(--ink);
+  background-color: var(--field-bg-focus);
   box-shadow: var(--field-inset), 0 0 0 3px var(--field-ring);
 }
 .field-shell > svg {

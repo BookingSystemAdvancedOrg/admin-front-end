@@ -1407,7 +1407,7 @@ html.is-saving .btn:disabled {
   outline-offset: 2px;
 }
 .backdrop-swatch--brand {
-  background: radial-gradient(60% 60% at 25% 25%, #a88462, transparent 70%), radial-gradient(60% 60% at 80% 80%, #8ec5ff, transparent 70%), #f2e8da;
+  background: linear-gradient(135deg, #fbf8f2, #ece4d8);
 }
 .backdrop-swatch--custom {
   background: var(--glass-fill);

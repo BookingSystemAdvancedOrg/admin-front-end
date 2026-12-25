@@ -25,7 +25,7 @@ vi.mock('../../features/bestallningar/ordersApi', async (orig) => ({
 
 const { OrderAlert, OrderAlertDialog } = await import('./OrderAlert')
 const { ALERT_POLL_MS } = await import('./watch')
-const { feedOrders, resetOrderAlerts, takeOrderFocus } = await import('./store')
+const { acknowledgeOrders, feedCatering, feedOrders, getWaitingCounts, resetOrderAlerts, settleCatering, takeOrderFocus } = await import('./store')
 const { fromStored } = await import('./queue')
 
 function order(n: number, extra: Partial<Order> = {}): Order {
@@ -55,25 +55,61 @@ afterEach(() => {
   resetOrderAlerts()
 })
 
+describe('waiting counts', () => {
+  it('counts new orders and waiting catering on every feed, also after the box is closed', () => {
+    feedOrders('loc-1', [order(1), order(2, { paidLate: true }), order(3, { status: 'preparing' })])
+    feedCatering('loc-1', [{ requestId: 'r1', status: 'requested' }, { requestId: 'r2', status: 'change_requested' }, { requestId: 'r3', status: 'offered' }] as never)
+    expect(getWaitingCounts()).toEqual({ orders: 1, catering: 2 })
+    acknowledgeOrders()
+    expect(getWaitingCounts()).toEqual({ orders: 1, catering: 2 })
+    settleCatering('loc-1', [{ requestId: 'r1', status: 'offered' }] as never)
+    feedOrders('loc-1', [order(1, { status: 'preparing' })])
+    expect(getWaitingCounts()).toEqual({ orders: 0, catering: 1 })
+  })
+})
+
 describe('OrderAlertDialog', () => {
   const props = { muted: false, rev: 1, latest: [] as string[], onOk: vi.fn(), onOpen: vi.fn(), guardMs: 0 }
 
-  it('is an alert dialog with the order, focus on the blue OK button', () => {
+  it('is an alert dialog with the order, focus on Stäng', () => {
     render(<OrderAlertDialog {...props} orders={[order(1)]} />)
     const dialog = screen.getByRole('alertdialog', { name: 'Ny beställning' })
     expect(dialog).toHaveAttribute('aria-modal', 'true')
-    const ok = within(dialog).getByRole('button', { name: 'OK' })
+    const ok = within(dialog).getByRole('button', { name: 'Stäng' })
     expect(ok).toHaveFocus()
-    expect(ok).toHaveClass('btn', 'primary')
+    expect(ok).toHaveClass('btn', 'outline')
+    expect(within(dialog).getByRole('button', { name: 'Visa beställningen' })).toHaveClass('btn', 'primary')
     const slip = within(dialog).getByRole('button', { name: /Öppna #1, Gäst 1, \d\d:\d\d, 355 kr/ })
     expect(slip).toHaveTextContent('Burgarmeny, 2 × Toast Skagen')
     expect(within(dialog).queryByText('Tryck för att slå på ljudet')).toBeNull()
   })
 
+  it('one order opens in one press; several go to the list; a mixed list only has Stäng', () => {
+    const onOpen = vi.fn()
+    const onOpenAll = vi.fn()
+    const { rerender } = render(<OrderAlertDialog {...props} onOpen={onOpen} onOpenAll={onOpenAll} orders={[order(1)]} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Visa beställningen' }))
+    expect(onOpen).toHaveBeenCalledWith('order-1')
+    rerender(<OrderAlertDialog {...props} onOpen={onOpen} onOpenAll={onOpenAll} orders={[order(2), order(1)]} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Visa beställningarna' }))
+    expect(onOpenAll).toHaveBeenCalledTimes(1)
+    const request = { requestId: 'r1', status: 'requested', customerName: 'Kim', deliveryDate: '2026-12-12' } as never
+    rerender(<OrderAlertDialog {...props} orders={[order(1)]} requests={[request]} />)
+    expect(screen.queryByRole('button', { name: /^Visa/ })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Stäng' })).toBeInTheDocument()
+  })
+
+  it('ignores a mis-tap on the primary button too', () => {
+    const onOpen = vi.fn()
+    render(<OrderAlertDialog {...props} guardMs={600} onOpen={onOpen} orders={[order(1)]} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Visa beställningen' }))
+    expect(onOpen).not.toHaveBeenCalled()
+  })
+
   it('OK and Escape close it', () => {
     const onOk = vi.fn()
     const { unmount } = render(<OrderAlertDialog {...props} onOk={onOk} orders={[order(1)]} />)
-    fireEvent.click(screen.getByRole('button', { name: 'OK' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Stäng' }))
     expect(onOk).toHaveBeenCalledTimes(1)
     fireEvent.keyDown(window, { key: 'Escape' })
     expect(onOk).toHaveBeenCalledTimes(2)
@@ -83,7 +119,7 @@ describe('OrderAlertDialog', () => {
   it('ignores an OK that was already on its way when the box opened', () => {
     const onOk = vi.fn()
     render(<OrderAlertDialog {...props} guardMs={600} onOk={onOk} orders={[order(1)]} />)
-    fireEvent.click(screen.getByRole('button', { name: 'OK' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Stäng' }))
     fireEvent.keyDown(window, { key: 'Escape' })
     expect(onOk).not.toHaveBeenCalled()
   })
@@ -100,7 +136,7 @@ describe('OrderAlertDialog', () => {
     expect(within(dialog).getByText(/^Ny beställning #3, Gäst 3, \d\d:\d\d, 355 kr$/)).toBeInTheDocument()
     expect(within(slips[1]).getByText('Allergi')).toBeInTheDocument()
     // Fokus står kvar på OK när en ny rad kommer.
-    expect(within(dialog).getByRole('button', { name: 'OK' })).toHaveFocus()
+    expect(within(dialog).getByRole('button', { name: 'Stäng' })).toHaveFocus()
   })
 
   it('shows tap-for-sound while the browser blocks audio; the tap wakes the audio and focus stays on OK', () => {
@@ -111,7 +147,7 @@ describe('OrderAlertDialog', () => {
     expect(unlockOrderAudio).toHaveBeenCalledTimes(1)
     rerender(<OrderAlertDialog {...props} muted={false} orders={[order(1)]} />)
     expect(screen.queryByRole('button', { name: 'Tryck för att slå på ljudet' })).toBeNull()
-    expect(screen.getByRole('button', { name: 'OK' })).toHaveFocus()
+    expect(screen.getByRole('button', { name: 'Stäng' })).toHaveFocus()
   })
 
   it('also guards the rows against a tap that was on its way', () => {
@@ -130,7 +166,7 @@ describe('OrderAlertDialog', () => {
     screen.getByRole('button', { name: /^Öppna #2/ }).focus()
     // #2 besvarades på annat håll: #1 flyttar upp under ett tryck som var på väg.
     rerender(<OrderAlertDialog {...props} guardMs={600} onOpen={onOpen} orders={[order(1)]} />)
-    expect(screen.getByRole('button', { name: 'OK' })).toHaveFocus()
+    expect(screen.getByRole('button', { name: 'Stäng' })).toHaveFocus()
     fireEvent.click(screen.getByRole('button', { name: /^Öppna #1/ }), { detail: 1 })
     expect(onOpen).not.toHaveBeenCalled()
     now = 6000
@@ -154,7 +190,7 @@ describe('OrderAlertDialog', () => {
     field.focus()
     const { unmount } = render(<OrderAlertDialog {...props} orders={[order(1)]} />)
     expect(root.inert).toBe(true)
-    const ok = screen.getByRole('button', { name: 'OK' })
+    const ok = screen.getByRole('button', { name: 'Stäng' })
     expect(ok).toHaveFocus()
     // Något bakom försöker ta fokus: det går tillbaka till OK.
     other.focus()
@@ -192,7 +228,7 @@ describe('OrderAlertDialog', () => {
 
   it('keeps Tab inside the box', () => {
     render(<OrderAlertDialog {...props} orders={[order(1)]} />)
-    const ok = screen.getByRole('button', { name: 'OK' })
+    const ok = screen.getByRole('button', { name: 'Stäng' })
     fireEvent.keyDown(ok, { key: 'Tab' })
     expect(screen.getByRole('button', { name: /^Öppna #1/ })).toHaveFocus()
   })
@@ -240,7 +276,7 @@ describe('OrderAlert in the shell', () => {
     expect(screen.getAllByRole('alertdialog')).toHaveLength(1)
     expect(playOrderAlert).toHaveBeenCalledTimes(2)
 
-    fireEvent.click(screen.getByRole('button', { name: 'OK' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Stäng' }))
     expect(screen.queryByRole('alertdialog')).toBeNull()
 
     // Samma lista igen: inget nytt.

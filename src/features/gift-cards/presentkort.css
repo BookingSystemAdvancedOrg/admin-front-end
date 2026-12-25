@@ -1,7 +1,7 @@
 /* Presentkort i admin. Bara @booqy/brand-tokens. */
 .presentkort-tiles {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--bq-space-3);
   margin-bottom: var(--bq-space-4);
 }
@@ -77,6 +77,7 @@
 .presentkort-table th {
   white-space: normal;
 }
+.presentkort-buyer,
 .presentkort-who {
   overflow-wrap: anywhere;
   max-width: 28ch;
@@ -103,11 +104,13 @@
     overflow: hidden;
     clip-path: inset(50%);
   }
+  /* Telefon: namn och saldo, sedan "****7Q2M · Aktivt · till 1 nov 2027". */
   .presentkort-table tr {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: flex-end;
-    gap: var(--bq-space-2) var(--bq-space-4);
+    display: grid;
+    grid-template-columns: auto auto minmax(0, 1fr) auto;
+    align-items: baseline;
+    column-gap: var(--bq-space-1);
+    min-height: 44px;
     padding: var(--bq-space-3) 0;
   }
   .presentkort-table td {
@@ -115,20 +118,49 @@
     min-width: 0;
     padding: 0;
   }
-  .presentkort-table td:first-child {
-    flex: 1 1 100%;
-  }
   .presentkort-table td.presentkort-who {
-    flex: 1 1 100%;
+    grid-area: 1 / 1 / 2 / 4;
     max-width: none;
+    font-weight: 600;
   }
-  .presentkort-table td[data-label]::before {
-    content: attr(data-label);
-    display: block;
-    margin-bottom: var(--bq-space-1);
-    font-size: 12px;
-    font-weight: 500;
-    color: var(--muted);
+  .presentkort-table td.presentkort-balance-cell {
+    grid-area: 1 / 4;
+    font-weight: 600;
+    text-align: right;
+  }
+  .presentkort-table td[data-buyer]::after {
+    content: attr(data-buyer);
+  }
+  .presentkort-table td[data-buyer] .presentkort-nobody,
+  .presentkort-table td.presentkort-buyer,
+  .presentkort-initial {
+    display: none;
+  }
+  .presentkort-table td:first-child {
+    grid-area: 2 / 1;
+  }
+  .presentkort-table td.presentkort-state {
+    grid-area: 2 / 2;
+  }
+  .presentkort-table td.presentkort-date {
+    grid-area: 2 / 3;
+    white-space: normal;
+  }
+  .presentkort-table td.presentkort-state::before {
+    content: '· ';
+  }
+  .presentkort-table td.presentkort-date::before {
+    content: '· till ';
+  }
+  /* Hela raden är tryckytan: länken gör den inte högre (starkare än regeln för pek nedan). */
+  .presentkort-table td .presentkort-open {
+    min-height: 0;
+  }
+}
+/* Riktigt smal telefon (320): en ruta i bredd, annars kapas "Presentkortsskuld". */
+@media (max-width: 374px) {
+  .presentkort-tiles {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 /* Nyckeltalen: ett sjusiffrigt belopp med "kr" ryms i rutan på iPad mini. */
@@ -154,4 +186,42 @@
 .presentkort-table .status-badge[class] {
   display: inline;
   padding: 0;
+}
+/* Hela raden öppnar kortet. */
+.presentkort-row {
+  cursor: pointer;
+}
+.presentkort-balance {
+  margin: 0 0 var(--bq-space-3);
+  color: var(--bq-muted);
+}
+.presentkort-balance strong {
+  display: block;
+  font-size: var(--bq-text-3xl);
+  color: var(--bq-ink);
+}
+.presentkort-refund {
+  min-height: 44px;
+  padding: 0 var(--bq-space-3);
+  border: 0;
+  background: none;
+  font: 600 var(--bq-text-base) var(--bq-font-sans);
+  color: var(--danger-ink);
+  cursor: pointer;
+}
+.presentkort-settings {
+  margin-top: var(--bq-space-4);
+  margin-bottom: var(--bq-space-4);
+}
+.presentkort-settings > .ds-acc-head {
+  flex-wrap: wrap;
+  /* i linje med korten ovanför */
+  padding-inline: var(--bq-space-5);
+}
+.presentkort-change {
+  text-decoration: underline;
+  color: var(--bq-ink);
+}
+.presentkort-settings .ds-acc-body {
+  padding: var(--bq-space-3) var(--bq-space-5) var(--bq-space-5);
 }

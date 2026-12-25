@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -11,7 +12,7 @@ const SUPPORT = {
   entitlements: { maxLocations: null, features: { events: true } },
 }
 vi.mock('../../shared/tenant', () => ({ useTenant: () => ({ tenant: SUPPORT, locationId: 'loc-a-1' }) }))
-vi.mock('../../shared/AdminTopbar', () => ({ AdminTopbar: ({ title }: { title: string }) => <h1>{title}</h1> }))
+vi.mock('../../shared/AdminTopbar', () => ({ AdminTopbar: ({ title, actions }: { title: string; actions?: ReactNode }) => <><h1>{title}</h1>{actions}</> }))
 vi.mock('./api', async (orig) => ({
   ...(await orig<typeof import('./api')>()),
   listEvents: vi.fn(), getEvent: vi.fn(), updateEvent: vi.fn(), createEvent: vi.fn(), listOrders: vi.fn(),
@@ -67,7 +68,7 @@ describe('Evenemang for Booqy-support', () => {
     expect(screen.queryByLabelText(/Villkor för återbetalning/)).not.toBeInTheDocument()
     expect(screen.queryByLabelText(/sälja sin biljett vidare/)).not.toBeInTheDocument()
     fireEvent.change(screen.getByLabelText(/Namn/), { target: { value: 'Vinmiddag 2' } })
-    fireEvent.click(screen.getByRole('button', { name: /^Spara( igen)?$/ }))
+    fireEvent.click(screen.getByRole('button', { name: /^Spara( igen| utkast)?$/ }))
     await waitFor(() => expect(api.updateEvent).toHaveBeenCalled())
     const body = vi.mocked(api.updateEvent).mock.calls[0][2]
     expect(body.title).toBe('Vinmiddag 2')
@@ -84,7 +85,7 @@ describe('Evenemang for Booqy-support', () => {
     fireEvent.change(screen.getByLabelText(/Datum/), { target: { value: '2026-12-10' } })
     fireEvent.change(screen.getAllByLabelText(/Namn/)[1], { target: { value: 'Inträde' } })
     fireEvent.change(screen.getByLabelText(/Pris/), { target: { value: '149,50' } })
-    fireEvent.click(screen.getByRole('button', { name: /^Spara( igen)?$/ }))
+    fireEvent.click(screen.getByRole('button', { name: /^Spara( igen| utkast)?$/ }))
     await waitFor(() => expect(api.createEvent).toHaveBeenCalled())
     const body = vi.mocked(api.createEvent).mock.calls[0][1]
     expect(body.settings).not.toHaveProperty('refundPolicy')

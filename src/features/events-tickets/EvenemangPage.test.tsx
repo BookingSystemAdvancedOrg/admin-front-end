@@ -13,7 +13,7 @@ import { chooseOption, optionTexts } from '../../test/select'
 
 let tenant: Record<string, unknown>
 vi.mock('../../shared/tenant', () => ({ useTenant: () => ({ tenant, locationId: 'loc-a-1' }) }))
-vi.mock('../../shared/AdminTopbar', () => ({ AdminTopbar: ({ title }: { title: string }) => <h1>{title}</h1> }))
+vi.mock('../../shared/AdminTopbar', () => ({ AdminTopbar: ({ title, actions }: { title: string; actions?: ReactNode }) => <><h1>{title}</h1>{actions}</> }))
 vi.mock('./api', async (orig) => ({
   ...(await orig<typeof import('./api')>()),
   listEvents: vi.fn(), createEvent: vi.fn(), getEvent: vi.fn(), updateEvent: vi.fn(), publishEvent: vi.fn(),
@@ -53,7 +53,14 @@ beforeEach(() => {
   vi.mocked(api.listOrders).mockResolvedValue({ orders: [], cursor: null })
 })
 
-const SAVE = /^Spara( igen)?$/
+const SAVE = /^Spara( igen| utkast)?$/
+
+/** Radens "…" och sedan valet i menyn. */
+function choose(item: string, menu: RegExp | string = /^Åtgärder för /) {
+  fireEvent.click(screen.getByRole('button', { name: menu }))
+  fireEvent.click(screen.getByRole('button', { name: item }))
+}
+const toggle = () => screen.getByRole('button', { name: /^Åtgärder för / })
 
 describe('EvenemangPage', () => {
   it('says the feature is not in the plan while it is off', () => {
@@ -126,7 +133,7 @@ describe('EvenemangPage', () => {
     at('/evenemang/EVENT1AAAAAAAA')
     expect(await screen.findByRole('heading', { name: 'Vinmiddag' })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Insläpp' })).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Ställ in' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^Åtgärder för |Fler åtgärder/ })).not.toBeInTheDocument()
     expect(screen.queryByText(/Intäkt/)).not.toBeInTheDocument()
     expect(api.listOrders).not.toHaveBeenCalled()
   })
@@ -138,7 +145,7 @@ describe('EvenemangPage', () => {
       counts: { refunded: 12, failed: 0, notified: 5 } })
     at('/evenemang/EVENT1AAAAAAAA')
     expect(await screen.findByText(/Intäkt/)).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'Ställ in' }))
+    choose('Ställ in')
     fireEvent.click(screen.getByRole('button', { name: 'Ställ in och återbetala' }))
     expect(await screen.findByText(/Klart. Alla köpare/)).toBeInTheDocument()
     expect(vi.mocked(api.cancelOccurrence).mock.calls[0][2]).toBe(OCC)
@@ -151,7 +158,7 @@ describe('EvenemangPage', () => {
       counts: { refunded: 10, failed: 0, notified: 0 } })
     at('/evenemang/EVENT1AAAAAAAA', StrictMode)
     expect(await screen.findByText(/Intäkt/)).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'Ställ in' }))
+    choose('Ställ in')
     fireEvent.click(screen.getByRole('button', { name: 'Ställ in och återbetala' }))
     expect(await screen.findByText('10 av 12 återbetalda')).toBeInTheDocument()
   })
@@ -164,7 +171,7 @@ describe('EvenemangPage', () => {
       .mockResolvedValue({ ...running, done: true, counts: { refunded: 12, failed: 0, notified: 5 } })
     at('/evenemang/EVENT1AAAAAAAA')
     expect(await screen.findByText(/Intäkt/)).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'Ställ in' }))
+    choose('Ställ in')
     fireEvent.click(screen.getByRole('button', { name: 'Ställ in och återbetala' }))
     expect(await screen.findByText('10 av 12 återbetalda')).toBeInTheDocument()
     expect(screen.getByText(/2 återbetalningar väntar på Stripe/)).toBeInTheDocument()
@@ -180,7 +187,7 @@ describe('EvenemangPage', () => {
       .mockResolvedValue({ jobId: 'J1', kind: 'mass_refund', done: true, toRefund: 12, counts: { refunded: 12, failed: 0, notified: 5 } })
     at('/evenemang/EVENT1AAAAAAAA')
     expect(await screen.findByText(/Intäkt/)).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'Ställ in' }))
+    choose('Ställ in')
     fireEvent.click(screen.getByRole('button', { name: 'Ställ in och återbetala' }))
     expect(await screen.findByText(/Tillfället är inställt och återbetalningarna pågår/)).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Ställ in och återbetala' })).not.toBeInTheDocument()
@@ -194,7 +201,7 @@ describe('EvenemangPage', () => {
     vi.mocked(api.getJob).mockRejectedValue(new ApiError(404, 'not_found'))
     at('/evenemang/EVENT1AAAAAAAA')
     expect(await screen.findByText(/Intäkt/)).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'Ställ in' }))
+    choose('Ställ in')
     fireEvent.click(screen.getByRole('button', { name: 'Ställ in och återbetala' }))
     await waitFor(() => expect(api.getJob).toHaveBeenCalledTimes(1))
     expect(screen.getByRole('button', { name: 'Ställ in och återbetala' })).toBeInTheDocument()
@@ -429,7 +436,8 @@ describe('editing ticket types and occurrences after sales', () => {
     tenant = OWNER
     vi.mocked(api.updateOccurrence).mockRejectedValue(new ApiError(400, 'invalid_capacity', { code: 'invalid_capacity', field: 'capacity', fromServer: true }))
     at('/evenemang/EVENT1AAAAAAAA')
-    fireEvent.click(await screen.findByRole('button', { name: /^Ändra platser/ }))
+    await screen.findByRole('button', { name: /^Åtgärder för / })
+    choose('Ändra platser')
     fireEvent.change(screen.getByLabelText(/^Antal platser/), { target: { value: '5' } })
     fireEvent.click(screen.getByRole('button', { name: SAVE }))
     expect(await screen.findByText('Det finns redan 12 sålda, så antalet kan inte vara lägre än 12.')).toBeInTheDocument()
@@ -444,7 +452,8 @@ describe('editing ticket types and occurrences after sales', () => {
     tenant = OWNER
     vi.mocked(api.updateOccurrence).mockResolvedValue({ ...detail.occurrences[0], capacity: 60, left: 48, version: 2 })
     at('/evenemang/EVENT1AAAAAAAA')
-    fireEvent.click(await screen.findByRole('button', { name: /^Ändra platser/ }))
+    await screen.findByRole('button', { name: /^Åtgärder för / })
+    choose('Ändra platser')
     fireEvent.change(screen.getByLabelText(/^Antal platser/), { target: { value: '60' } })
     fireEvent.click(screen.getByRole('button', { name: SAVE }))
     expect(await screen.findByText('12 sålda av 60, 3 insläppta')).toBeInTheDocument()
@@ -455,14 +464,15 @@ describe('editing ticket types and occurrences after sales', () => {
     const { unmount } = at('/evenemang/EVENT1AAAAAAAA')
     expect(await screen.findByRole('heading', { name: 'Vinmiddag' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Ändra Middag' })).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: /^Ändra platser/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^Åtgärder för / })).not.toBeInTheDocument()
     unmount()
     tenant = OWNER
     vi.setSystemTime(new Date('2026-12-05T00:00:00Z'))
     at('/evenemang/EVENT1AAAAAAAA')
     expect(await screen.findByText(/Intäkt/)).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Ändra Middag' })).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: /^Ändra platser/ })).not.toBeInTheDocument()
+    fireEvent.click(toggle())
+    expect(screen.queryByRole('button', { name: 'Ändra platser' })).not.toBeInTheDocument()
   })
 
   it('returns focus to the opening button after Avbryt and after a successful Spara (both modals)', async () => {
@@ -485,18 +495,18 @@ describe('editing ticket types and occurrences after sales', () => {
     fireEvent.click(screen.getByRole('button', { name: SAVE }))
     await waitFor(() => expect(api.updateTicketType).toHaveBeenCalled())
     await waitFor(() => expect(screen.getByRole('button', { name: 'Ändra Middag' })).toHaveFocus())
-    fireEvent.click(screen.getByRole('button', { name: /^Ändra platser/ }))
+    choose('Ändra platser')
     screen.getByRole('button', { name: 'Avbryt' }).focus()  // focus inside the modal (jsdom has no showModal)
     expect(screen.getByRole('button', { name: 'Avbryt' })).toHaveFocus()
     fireEvent.click(screen.getByRole('button', { name: 'Avbryt' }))
-    await waitFor(() => expect(screen.getByRole('button', { name: /^Ändra platser/ })).toHaveFocus())
-    fireEvent.click(screen.getByRole('button', { name: /^Ändra platser/ }))
+    await waitFor(() => expect(toggle()).toHaveFocus())
+    choose('Ändra platser')
     fireEvent.change(screen.getByLabelText(/^Antal platser/), { target: { value: '50' } })
     screen.getByRole('button', { name: SAVE }).focus()  // focus inside the modal (jsdom has no showModal)
     expect(screen.getByRole('button', { name: SAVE })).toHaveFocus()
     fireEvent.click(screen.getByRole('button', { name: SAVE }))
     await waitFor(() => expect(api.updateOccurrence).toHaveBeenCalled())
-    await waitFor(() => expect(screen.getByRole('button', { name: /^Ändra platser/ })).toHaveFocus())
+    await waitFor(() => expect(toggle()).toHaveFocus())
   })
 
   it('shows a server invalid_capacity on tier (the untilSold cap) on the capacity field', async () => {
@@ -509,6 +519,154 @@ describe('editing ticket types and occurrences after sales', () => {
     expect(await screen.findByText(/Fler biljetter hann säljas medan du ändrade/)).toBeInTheDocument()
     expect(screen.getByLabelText(/^Antal av typen/)).toHaveAttribute('aria-invalid', 'true')
     expect(screen.getByLabelText('Säljs till')).not.toHaveAttribute('aria-invalid')
+  })
+
+  it('lists the next date first, then drafts, then Tidigare', async () => {
+    tenant = OWNER
+    const event = (eventId: string, title: string, status: api.EventStatus, nextOccurrence: string | null) =>
+      ({ eventId, title, status, nextOccurrence, sold: 0, capacity: 10 })
+    vi.mocked(api.listEvents).mockResolvedValue({ cursor: null, events: [
+      event('E1', 'Gammalt', 'published', null), event('E2', 'Utkastet', 'draft', null),
+      event('E3', 'Sent', 'published', '2036-12-10T18:00:00Z'), event('E4', 'Snart', 'published', '2036-12-04T18:00:00Z'),
+    ] })
+    at('/evenemang')
+    await screen.findByText('Snart')
+    const rows = screen.getAllByRole('row').slice(1).map((r) => r.querySelector('td, th')?.textContent)
+    expect(rows).toEqual(['Snart', 'Sent', 'Utkastet', 'Tidigare', 'Gammalt'])
+  })
+
+  it('fills only tonight\'s Insläpp and says "I dag"', async () => {
+    tenant = STAFF
+    vi.setSystemTime(new Date('2026-12-04T12:00:00Z'))
+    vi.mocked(api.getEvent).mockResolvedValue({ ...detail, occurrences: [detail.occurrences[0],
+      { ...detail.occurrences[0], occurrenceId: 'NEXT', startAt: '2026-12-11T18:00:00Z', endAt: '2026-12-11T22:00:00Z' }] })
+    at('/evenemang/EVENT1AAAAAAAA')
+    const [tonight, later] = await screen.findAllByRole('link', { name: 'Insläpp' })
+    expect(tonight).toHaveClass('bq-btn--primary')
+    expect(later).toHaveClass('bq-btn--secondary')
+    expect(screen.getByText(/^I dag \d\d:00$/)).toBeInTheDocument()
+  })
+
+  it('copies an event into a new draft without dates, sales or picture', async () => {
+    tenant = OWNER
+    vi.mocked(api.createEvent).mockResolvedValue({ ...detail, status: 'draft' })
+    at('/evenemang/EVENT1AAAAAAAA')
+    await screen.findByRole('heading', { name: 'Vinmiddag' })
+    choose('Kopiera', 'Fler åtgärder')
+    expect(screen.getByLabelText(/^Datum/)).toHaveFocus()
+    expect(screen.getByLabelText(/^Datum/)).toHaveValue('')
+    fireEvent.change(screen.getByLabelText(/^Datum/), { target: { value: '2036-12-10' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Spara utkast' }))
+    await waitFor(() => expect(api.createEvent).toHaveBeenCalled())
+    const body = vi.mocked(api.createEvent).mock.calls[0][1]
+    expect(body.title).toBe('Vinmiddag')
+    expect(body.eventId).not.toBe(detail.eventId)
+    expect(body.ticketTypes[0]).toMatchObject({ name: 'Middag', priceOre: 89500, perOrderMax: 4 })
+    expect(body.ticketTypes[0].typeId).not.toBe('T1AAAAAAAA')
+    expect(body.imageKey).toBeUndefined()
+    expect(body.settings.perOrderMax).toBe(6)
+  })
+
+  it('shows every fault at once and opens "Fler val" for one inside it', async () => {
+    tenant = OWNER
+    at('/evenemang')
+    fireEvent.click(await screen.findByRole('button', { name: 'Nytt evenemang' }))
+    expect(screen.getAllByLabelText(/^Namn/)[1]).toHaveValue('Biljett')
+    fireEvent.change(screen.getByLabelText(/^Max per köp/), { target: { value: '99' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Spara utkast' }))
+    for (const text of ['Fyll i namnet.', 'Välj datum.', 'Fyll i priset.', 'Skriv 1 till 20.']) {
+      expect(screen.getByText(text)).toBeInTheDocument()
+    }
+    expect(screen.getByLabelText(/^Max per köp/).closest('details')).toHaveAttribute('open')
+    expect(api.createEvent).not.toHaveBeenCalled()
+  })
+
+  it('keeps a failed ticket refund in the dialog and offers no retry once it is refunded', async () => {
+    tenant = OWNER
+    const order = (status: api.TicketStatus) => ({ cursor: null, orders: [{ orderId: 'O1', occurrenceId: OCC, qty: 1, amountOre: 89500,
+      refundedOre: 0, status: 'paid', buyerName: 'Sara', createdAt: '2026-11-05T12:00:00Z',
+      tickets: [{ ticketId: 'T1', typeId: 'T1AAAAAAAA', typeName: 'Middag', holderName: 'Sara', status }] }] })
+    vi.mocked(api.listOrders).mockResolvedValueOnce(order('valid')).mockResolvedValue(order('refunded'))
+    vi.mocked(api.refundTicket).mockRejectedValue(new ApiError(502, 'stripe_unavailable', { code: 'stripe_unavailable', fromServer: true }))
+    at('/evenemang/EVENT1AAAAAAAA')
+    fireEvent.click(await screen.findByRole('button', { name: 'Återbetala Middag, Sara' }))
+    fireEvent.change(screen.getByLabelText(/^Anledning/), { target: { value: 'Sjuk' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Återbetala' }))
+    // Biljetten är redan makulerad och servern skickar pengarna igen själv: inget att trycka på.
+    expect(await screen.findByText(/Biljetten gäller inte längre/)).toHaveAttribute('role', 'status')
+    expect(screen.queryByRole('button', { name: 'Försök igen' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Återbetala' })).not.toBeInTheDocument()
+    expect(api.refundTicket).toHaveBeenCalledTimes(1)
+  })
+
+  it('has one way to send a failed ticket refund again, and reads the purchases before offering it', async () => {
+    tenant = OWNER
+    const orders = { cursor: null, orders: [{ orderId: 'O1', occurrenceId: OCC, qty: 1, amountOre: 89500, refundedOre: 0, status: 'paid',
+      buyerName: 'Sara', createdAt: '2026-11-05T12:00:00Z',
+      tickets: [{ ticketId: 'T1', typeId: 'T1AAAAAAAA', typeName: 'Middag', holderName: 'Sara', status: 'valid' as const }] }] }
+    const down = new ApiError(502, 'stripe_unavailable', { code: 'stripe_unavailable', fromServer: true })
+    vi.mocked(api.listOrders).mockResolvedValueOnce(orders).mockRejectedValueOnce(down).mockResolvedValue(orders)
+    vi.mocked(api.refundTicket).mockRejectedValueOnce(down).mockResolvedValue(undefined as never)
+    at('/evenemang/EVENT1AAAAAAAA')
+    fireEvent.click(await screen.findByRole('button', { name: 'Återbetala Middag, Sara' }))
+    fireEvent.change(screen.getByLabelText(/^Anledning/), { target: { value: 'Sjuk' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Återbetala' }))
+    const again = await screen.findByRole('button', { name: 'Försök igen' })
+    expect(screen.queryByRole('button', { name: 'Återbetala' })).not.toBeInTheDocument()
+    // Köpen gick inte att läsa om: första trycket läser dem, skickar inga pengar.
+    fireEvent.click(again)
+    await waitFor(() => expect(api.listOrders).toHaveBeenCalledTimes(3))
+    expect(api.refundTicket).toHaveBeenCalledTimes(1)
+    await act(async () => {})
+    fireEvent.click(screen.getByRole('button', { name: 'Försök igen' }))
+    await waitFor(() => expect(api.refundTicket).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+  })
+
+  it('returns focus to the row menu when Ställ in is not carried out', async () => {
+    tenant = OWNER
+    at('/evenemang/EVENT1AAAAAAAA')
+    await screen.findByRole('heading', { name: 'Vinmiddag' })
+    choose('Ställ in')
+    fireEvent.click(await screen.findByRole('button', { name: 'Avbryt' }))
+    await waitFor(() => expect(toggle()).toHaveFocus())
+  })
+
+  it('keeps an event that runs past midnight on top, and its Insläpp filled', async () => {
+    tenant = STAFF
+    vi.setSystemTime(new Date('2026-12-05T00:30:00Z'))
+    vi.mocked(api.getEvent).mockResolvedValue({ ...detail, occurrences: [{ ...detail.occurrences[0], endAt: '2026-12-05T02:00:00Z' }] })
+    const { unmount } = at('/evenemang')
+    await screen.findByText('Vinmiddag')
+    expect(screen.queryByText('Tidigare')).not.toBeInTheDocument()
+    unmount()
+    at('/evenemang/EVENT1AAAAAAAA')
+    expect(await screen.findByRole('link', { name: 'Insläpp' })).toHaveClass('bq-btn--primary')
+  })
+
+  it('fills the evening Insläpp once the lunch is over', async () => {
+    tenant = STAFF
+    vi.setSystemTime(new Date('2026-12-04T16:00:00Z'))
+    vi.mocked(api.getEvent).mockResolvedValue({ ...detail, occurrences: [
+      { ...detail.occurrences[0], occurrenceId: 'LUNCH', startAt: '2026-12-04T11:00:00Z', endAt: '2026-12-04T13:00:00Z' }, detail.occurrences[0]] })
+    at('/evenemang/EVENT1AAAAAAAA')
+    const [lunch, evening] = await screen.findAllByRole('link', { name: 'Insläpp' })
+    expect(lunch).toHaveClass('bq-btn--secondary')
+    expect(evening).toHaveClass('bq-btn--primary')
+  })
+
+  it('saves the ticket type again from Försök igen in the dialog', async () => {
+    tenant = OWNER
+    vi.setSystemTime(new Date('2026-11-20T12:00:00Z'))
+    vi.mocked(api.updateTicketType).mockRejectedValueOnce(new ApiError(500, 'internal_error', { code: 'internal_error', fromServer: true }))
+      .mockResolvedValue({ ...detail.ticketTypes[0], name: 'Supé' })
+    at('/evenemang/EVENT1AAAAAAAA')
+    fireEvent.click(await screen.findByRole('button', { name: 'Ändra Middag' }))
+    fireEvent.change(screen.getByLabelText(/^Namn/), { target: { value: 'Supé' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Spara' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Försök igen' }))
+    await waitFor(() => expect(api.updateTicketType).toHaveBeenCalledTimes(2))
+    expect(await screen.findByText('Supé')).toBeInTheDocument()
   })
 
   it('validates in Swedish (pure helpers)', () => {

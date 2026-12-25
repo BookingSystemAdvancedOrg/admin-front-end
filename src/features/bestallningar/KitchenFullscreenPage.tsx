@@ -20,6 +20,7 @@ import { clock, listOrders } from './ordersApi'
 import type { Order } from './ordersApi'
 import { PrinterFault } from './PrinterFault'
 import { useNow } from './ticketTime'
+import { useCollected } from './useCollected'
 import './bestallningar.css'
 
 const ORDERS_EVERY_MS = 10_000
@@ -70,7 +71,7 @@ export default function KitchenFullscreenPage() {
     () => new Map(orders.filter((o) => o.readyEstimate).map((o) => [o.orderId, o.readyEstimate!])),
     [orders],
   )
-  const collected = useMemo(() => new Set(orders.filter((o) => o.status === 'completed').map((o) => o.orderId)), [orders])
+  const collected = useCollected(locationId, orders, date)
   const tools = (
     <div className="kds-tools">
       {refused && <span className="kds-sleep" role="status">Skärmen kan slockna</span>}

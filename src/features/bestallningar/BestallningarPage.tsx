@@ -33,6 +33,7 @@ import { ErrorNote } from '../../shared/ErrorNote'
 import { Select } from '../../shared/Select'
 import { CountPill } from '../../shared/CountPill'
 import { PrinterFault } from './PrinterFault'
+import { useCollected } from './useCollected'
 import { kdsSearch, kdsSource, kdsStation, saveKdsSource, saveKdsStation } from './kdsChoice'
 import { byDue, PromisedTime, useNow } from './ticketTime'
 import { OrderStatusLine, PauseSelect } from './OrderStatusLine'
@@ -378,7 +379,7 @@ export default function BestallningarPage() {
     () => new Map((orders ?? []).filter((o) => o.readyEstimate).map((o) => [o.orderId, o.readyEstimate!])),
     [orders],
   )
-  const collected = useMemo(() => new Set((orders ?? []).filter((o) => o.status === 'completed').map((o) => o.orderId)), [orders])
+  const collected = useCollected(locationId, orders, listDate, kds)
   /** Bordet som knapp till Layout (bordet markerat), avhämtning som text. */
   function tableChip(order: Order, className: string, iconSize?: number) {
     if (order.mode !== 'table') return <span className={className}>Avhämtning</span>

@@ -97,7 +97,8 @@ export function KitchenDisplay({ locationId, station, onStation, labels = null, 
 }) {
   const [stations, setStations] = useState<Station[] | null>(null)
   const [fetched, setTickets] = useState<StationTicket[] | null>(null)
-  const tickets = useMemo(() => fetched?.filter((t) => isTabTicket(t) || !t.orderId || !collected?.has(t.orderId)) ?? null, [fetched, collected])
+  // Bara bongar som väntar: en klar ligger kvar sin kvart under Klara, med Ångra klar och utskrift.
+  const tickets = useMemo(() => fetched?.filter((t) => t.status === 'ready' || isTabTicket(t) || !t.orderId || !collected?.has(t.orderId)) ?? null, [fetched, collected])
   const [loadError, setLoadError] = useState<string | null>(null)
   const [routingError, setRoutingError] = useState<string | null>(null)
   const [busy, setBusy] = useState<string | null>(null)

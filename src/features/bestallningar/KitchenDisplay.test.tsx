@@ -87,6 +87,13 @@ describe('KitchenDisplay', () => {
     expect(screen.getByRole('button', { name: /^Bar/ })).toHaveTextContent('0')
   })
 
+  it('keeps a finished ticket under Klara also when the guest has collected the order', async () => {
+    listTickets.mockResolvedValue([{ ...KITCHEN, status: 'ready', updatedAt: new Date().toISOString() }])
+    render(<KitchenDisplay locationId="loc-1" station="kok" onStation={() => {}} collected={new Set(['o1'])} />)
+    expect(await screen.findByRole('article', { name: /^Bong #12/ })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Ångra klar' })).toBeInTheDocument()
+  })
+
   it('switches station', async () => {
     const user = userEvent.setup()
     const onStation = vi.fn()

@@ -227,8 +227,9 @@ export function useStaffBookingForm(channel: StaffChannel, idPrefix: string, ini
       attempt.current = null
       opts.onCreated(created)
     } catch (err) {
-      // Ett klart nej: nästa försök är en ny begäran. Tappat svar eller 5xx behåller id:t.
-      if (err instanceof ApiError && err.status >= 400 && err.status < 500) attempt.current = null
+      // Ett klart nej: nästa försök är en ny begäran. Tappat svar eller 5xx behåller id:t,
+      // och likaså ett nej som inte handlar om bokningen (utloggad, för lång tid, för många anrop).
+      if (err instanceof ApiError && err.status >= 400 && err.status < 500 && ![401, 408, 429].includes(err.status)) attempt.current = null
       const atPhone = phoneFieldError(err)
       // Gick Boka utan kort inte står valet kvar (Försök igen bokar också utan kort).
       setNoCard(channel === 'phone' && (waive || noCardOffer(err)))

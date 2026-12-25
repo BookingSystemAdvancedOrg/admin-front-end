@@ -418,6 +418,22 @@ describe('BokningarPage, the open booking leaves the list', () => {
     expect(listReservations).toHaveBeenNthCalledWith(1, 'loc-1', todayIn('Europe/Stockholm'))
     expect(listReservations).toHaveBeenLastCalledWith('loc-1', todayIn('Europe/Stockholm'), 10_000)
   })
+
+  it('keeps the dialog of a booking that already moved away when something is done in it', async () => {
+    const user = userEvent.setup()
+    listReservations.mockResolvedValueOnce([booking()]).mockResolvedValue([])
+    getReservation.mockResolvedValue(booking({ date: tomorrow }))
+    changeStatus.mockResolvedValue(booking({ date: tomorrow, status: 'arrived' }))
+    render(<MemoryRouter><BokningarPage /></MemoryRouter>)
+    await user.click(await screen.findByText('Lamo'))
+    await refresh()
+    const dialog = screen.getByRole('dialog', { name: 'Bokning' })
+    await waitFor(() => expect(dialog).toHaveTextContent(dayLabel(tomorrow)))
+    await user.click(within(dialog).getByRole('button', { name: 'Anlänt' }))
+    await waitFor(() => expect(changeStatus).toHaveBeenCalled())
+    await waitFor(() => expect(dialog.querySelector('.status-badge')).toHaveTextContent('Anlänt'))
+    expect(dialog).toBeInTheDocument()
+  })
 })
 
 describe('BokningarPage, late guests and opening from elsewhere', () => {

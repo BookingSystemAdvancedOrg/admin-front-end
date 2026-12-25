@@ -65,9 +65,9 @@
 .desktop-app__cmd { margin: 8px 0 0; min-width: 0; }
 .desktop-app__cmd-row .btn { flex: none; }
 .desktop-app__cmd-label { display: block; font-size: 0.8125rem; color: var(--muted); margin-bottom: 4px; }
-.desktop-app__cmd-row { display: flex; gap: 8px; align-items: stretch; }
+.desktop-app__cmd-row { display: flex; gap: 8px; align-items: center; }
 .desktop-app__cmd-row code {
-  flex: 1 1 auto; min-width: 0; overflow-x: auto; white-space: nowrap; padding: 10px 12px; border-radius: 12px;
+  flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; white-space: normal; padding: 10px 12px; border-radius: 12px;
   font: 0.8125rem/1.5 var(--font-mono, ui-monospace, monospace); color: var(--ink);
   background: var(--glass-well, rgb(241 238 230 / 0.7)); border: 1px solid var(--glass-edge, var(--border));
   user-select: all;

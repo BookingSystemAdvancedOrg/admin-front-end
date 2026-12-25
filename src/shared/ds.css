@@ -1289,6 +1289,25 @@ html .bq-btn--secondary:not(:disabled) {
   box-shadow: none;
 }
 
+/* Avstängt i ljust läge: skenan var nästan kortets färg och den vita knoppen
+   syntes knappt. Nu minst 3:1 mot både kortet och knoppen, som i konsolen. */
+:root:not([data-theme='dark']) .switch:not([aria-checked='true']) {
+  background-color: color-mix(in srgb, var(--ink) 52%, var(--bq-snow));
+}
+
+/* Smal surfplatta (sidomenyn tar plats): flikraden fyller bredden som på
+   telefon, så att den sista fliken inte hamnar mot kanten. */
+@media (min-width: 601px) and (max-width: 700px) {
+  html .bq-bar--tab[data-bq-glide='track'] {
+    width: 100%;
+  }
+
+  html .bq-bar--tab[data-bq-glide='track'] .bq-bar__item {
+    flex: 1 0 auto;
+    padding-inline: var(--bq-space-3);
+  }
+}
+
 /* Minskad genomskinlighet: hela kort. */
 @media (prefers-reduced-transparency: reduce) {
   .admin-card,
@@ -1703,6 +1722,11 @@ html.drawer-lock body {
 .tenant-notice .card-title {
   overflow-wrap: anywhere;
   hyphens: auto;
+}
+/* en gatuadress delas mellan orden, aldrig "Götga-tan" */
+.admin-topbar-titles p {
+  overflow-wrap: break-word;
+  hyphens: manual;
 }
 
 /* Rollen (Ägare, Personal) står på egen rad under namnet, utan

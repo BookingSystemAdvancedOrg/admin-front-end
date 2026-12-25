@@ -1,6 +1,7 @@
 import { test, expect, type APIRequestContext, type Page } from '@playwright/test'
 import { mail } from '../lib/data'
 import { env, optEnv } from '../lib/env'
+import { fillPassword } from '../lib/login'
 import { nextTotp, wrongTotp } from '../lib/totp'
 
 // Passwords and codes are typed here: no trace or screenshot is kept.
@@ -14,7 +15,7 @@ let secret = ''
 async function signIn(page: Page) {
   await page.goto('/logga-in')
   await page.getByLabel('E-post').fill(email)
-  await page.getByLabel('Lösenord').fill(password())
+  await fillPassword(page.getByLabel('Lösenord'), password())
   await page.getByRole('button', { name: 'Logga in' }).click()
 }
 
@@ -64,7 +65,7 @@ test('two-step login: on, wrong, right and used code, off (staff, real Cognito)'
   const dialog = page.getByRole('dialog')
   const key = (await dialog.locator('.two-step-key code').innerText()).replace(/\s/g, '')
   await dialog.getByLabel('Kod från appen').fill(await nextTotp(key))
-  await dialog.getByLabel('Lösenord').fill(password())
+  await fillPassword(dialog.getByLabel('Lösenord'), password())
   secret = key
   await dialog.getByRole('button', { name: 'Slå på' }).click()
   await expect(onOff).toHaveAttribute('aria-checked', 'true')
@@ -94,7 +95,7 @@ test('two-step login: on, wrong, right and used code, off (staff, real Cognito)'
   await context.close()
 
   await onOff.click()
-  await dialog.getByLabel('Lösenord').fill(password())
+  await fillPassword(dialog.getByLabel('Lösenord'), password())
   await dialog.getByLabel('Kod från appen').fill(await nextTotp(secret))
   await dialog.getByRole('button', { name: 'Stäng av' }).click()
   await expect(onOff).toHaveAttribute('aria-checked', 'false')

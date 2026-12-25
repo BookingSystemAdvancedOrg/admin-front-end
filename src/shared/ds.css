@@ -936,6 +936,10 @@ html .to-sendbar {
     border-radius: var(--radius-panel);
     box-shadow: var(--glass-edge), var(--elev-1);
   }
+/* Märkespaketets lugna knapp har kortets egen färg: samma ton som .btn.outline. */
+html .bq-btn--secondary:not(:disabled) {
+  background: var(--glass-surface);
+}
 
   .admin-mobilebar-brand {
     display: inline-flex;
@@ -1320,6 +1324,31 @@ html .to-sendbar {
 .field-shell:focus-within {
   border-color: var(--ink);
   background-color: var(--field-bg-focus);
+/* Märkespaketets fält har samma fyllning som adminens: utan kant och i
+   dialogens egen färg syntes de inte. Gäller också rullistans knapp. */
+html :is(.bq-input, .bq-select, .evenemang-text),
+html .bq-field textarea {
+  min-height: 44px;
+  background-color: var(--field-bg);
+  box-shadow: var(--field-inset);
+}
+html :is(.bq-input, .bq-select, .evenemang-text):is(:focus-visible, [aria-expanded='true']),
+html .bq-field textarea:focus-visible {
+  outline: none;
+  background-color: var(--field-bg-focus);
+  box-shadow: var(--field-inset), 0 0 0 3px var(--field-ring);
+}
+html :is(.bq-input, .bq-select, .evenemang-text):disabled,
+html .bq-field textarea:disabled {
+  background-color: transparent;
+  box-shadow: none;
+}
+
+/* Fel i adminens egna fält: rött som märkespaketets (edges.css). */
+html :is(input, textarea)[aria-invalid='true']:not([type='checkbox'], [type='radio']) {
+  background-color: color-mix(in srgb, var(--danger) 12%, var(--bq-surface));
+}
+
   box-shadow: var(--field-inset), 0 0 0 3px var(--field-ring);
 }
 .field-shell > svg {

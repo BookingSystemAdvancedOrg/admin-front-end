@@ -142,6 +142,15 @@ describe('no edges', () => {
     expect(layer).toMatch(/\.admin-nav-chevron[^{]*\{[^}]*border-color:\s*currentColor\s*!important/)
   })
 
+  it('gives every brand field the same fill as the admin fields, also outside dialogs', () => {
+    const ds = read('shared/ds.css')
+    const rule = /html :is\(\.bq-input, \.bq-select, \.evenemang-text\),\s*html \.bq-field textarea \{([^}]*)\}/.exec(ds)?.[1] ?? ''
+    expect(rule).toMatch(/min-height: 44px/)
+    expect(rule).toMatch(/background-color: var\(--field-bg\)/)
+    expect(rule).toMatch(/box-shadow: var\(--field-inset\)/)
+    expect(read('shared/edges.css')).not.toMatch(/\.bq-modal/)
+  })
+
   it('gives the door fields a fill, since the card has the same colour', () => {
     expect(stripComments(read('features/events-tickets/evenemang.css')))
       .toMatch(/\.bq-input\.evenemang-door-input\s*\{[^}]*background:\s*var\(--field-bg\)/)

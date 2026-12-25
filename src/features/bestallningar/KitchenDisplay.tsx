@@ -123,7 +123,8 @@ export function KitchenDisplay({ locationId, station, onStation, labels = null, 
     if (!added.length) return
     setFresh((prev) => new Set([...prev, ...added.map(key)]))
     const { station: at, source: from } = view.current
-    const here = added.filter((t) => t.stationId === at && (!from || (from === 'bord') === isTabTicket(t)))
+    // Ingen station vald än (stationerna gick inte att hämta och skärmen var tom): allt hörs.
+    const here = added.filter((t) => (!at || t.stationId === at) && (!from || (from === 'bord') === isTabTicket(t)))
     setArriving(new Set(here.map(key)))
     // Onlinebeställningar har redan orderlarmet; bordens bongar, MAKULERAD och SKICKA NU får ett slag.
     if (here.some((t) => isTabTicket(t) || t.kind === 'tab_void' || t.fire)) {
@@ -254,7 +255,7 @@ export function KitchenDisplay({ locationId, station, onStation, labels = null, 
     const timed = t.status !== 'ready' && !voided
     return (
       <article key={key(t)}
-        className={`kds-ticket kds-ticket--${t.status}${t.allergy ? ' kds-ticket--allergy' : ''}${tab ? ' kds-ticket--tab' : ''}${voided ? ' kds-ticket--void' : ''}${arriving.has(key(t)) ? ' is-arriving' : ''}`}
+        className={`kds-ticket kds-ticket--${t.status}${t.allergy ? ' kds-ticket--allergy' : ''}${tab ? ' kds-ticket--tab' : ''}${voided ? ' kds-ticket--void' : ''}${isNew && arriving.has(key(t)) ? ' is-arriving' : ''}`}
         aria-label={`Bong ${ticketName(t, labels, tableId)}, ${voided ? 'makulerad' : TICKET_TEXT[t.status]}`}>
         <header className="kds-ticket-head">
           <span className={isNew ? 'ticket-state ticket-state--stamp' : 'ticket-state'}>{isNew ? 'NY' : STATE_TEXT[t.status]}</span>

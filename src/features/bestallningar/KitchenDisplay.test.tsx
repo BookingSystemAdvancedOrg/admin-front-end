@@ -247,4 +247,28 @@ describe('a new ticket', () => {
     expect(screen.getByText('NY')).toBeInTheDocument()
     expect(playTicketStrike).toHaveBeenCalledTimes(1)
   })
+
+  it('feeds in once: not again when it moves to Klara', async () => {
+    const user = userEvent.setup()
+    listTickets.mockResolvedValue([])
+    show()
+    await screen.findByText('Inga bongar just nu.')
+    listTickets.mockResolvedValue([tab('a')])
+    await poll()
+    expect(screen.getByRole('article').className).toContain('is-arriving')
+    await user.click(screen.getByRole('button', { name: 'Påbörja' }))
+    await user.click(await screen.findByRole('button', { name: 'Klar' }))
+    await screen.findByRole('button', { name: 'Ångra klar' })
+    expect(screen.getByRole('article').className).not.toContain('is-arriving')
+  })
+
+  it('is heard on an empty screen whose stations could not be fetched', async () => {
+    getRouting.mockRejectedValue(new ApiError(500, 'internal'))
+    listTickets.mockResolvedValue([])
+    show()
+    await screen.findByText('Inga bongar just nu.')
+    listTickets.mockResolvedValue([tab('a')])
+    await poll()
+    expect(playTicketStrike).toHaveBeenCalledTimes(1)
+  })
 })

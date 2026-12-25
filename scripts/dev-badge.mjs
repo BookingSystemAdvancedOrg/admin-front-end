@@ -6,7 +6,7 @@
 // positively dev gets badged copies under new file names (*.dev1.*, so no
 // cache holds an old plain one) and index.html points at them:
 //   pwa/icon-180.dev1.png ... maskable-512.dev1.png   the PWA icons
-//   app.dev1.webmanifest                              "... Dev" names
+//   app.dev2.webmanifest                              "... Dev" names
 //   favicon-dev.v1.svg, favicon-dev-dark.v1.svg       browser tab
 // The badge is drawn by desktop/dev-icon.cjs, the same code and look as the
 // desktop app's dev icon: the icon's own two colours swapped, top right.
@@ -20,6 +20,8 @@ import { createRequire } from 'node:module'
 const require = createRequire(import.meta.url)
 
 const DEV_TAG = 'dev1'
+/** Own number: bump it when public/app.v*.webmanifest changes. */
+const DEV_MANIFEST = 'app.dev2.webmanifest'
 const PNG_ICONS = ['icon-180', 'icon-192', 'icon-512', 'maskable-512']
 /** Badge size on a maskable icon, as if the tile were this part of the side (the full badge would be cropped away). */
 const MASKABLE_TILE = 0.6
@@ -93,7 +95,7 @@ export function faviconBadgeSvg(svg, letterColour, { BADGE, badgeShape }) {
 
 /**
  * Builds every dev file: { "pwa/icon-180.dev1.png": Buffer, ... }.
- * publicDir holds app.v1.webmanifest and pwa/, assetsDir favicon(-dark).svg,
+ * publicDir holds app.v2.webmanifest and pwa/, assetsDir favicon(-dark).svg,
  * devIconPath desktop/dev-icon.cjs.
  */
 export function buildDevFiles({ publicDir, assetsDir, devIconPath }) {
@@ -108,11 +110,15 @@ export function buildDevFiles({ publicDir, assetsDir, devIconPath }) {
     } else img = devIcon(base)
     files[`pwa/${name}.${DEV_TAG}.png`] = encodePng(img)
   }
-  const manifest = JSON.parse(fs.readFileSync(path.join(publicDir, 'app.v1.webmanifest'), 'utf8'))
+  const manifest = JSON.parse(fs.readFileSync(path.join(publicDir, 'app.v2.webmanifest'), 'utf8'))
   manifest.name = `${manifest.name} Dev`
   manifest.short_name = manifest.name
   manifest.icons = manifest.icons.map((i) => ({ ...i, src: i.src.replace(/\.v1\.png$/, `.${DEV_TAG}.png`) }))
-  files[`app.${DEV_TAG}.webmanifest`] = Buffer.from(JSON.stringify(manifest, null, 2) + '\n')
+  // The dev app looks for itself (getInstalledRelatedApps), also when installed from the older manifest.
+  if (manifest.related_applications) {
+    manifest.related_applications = [DEV_MANIFEST, 'app.dev1.webmanifest'].map((f) => ({ platform: 'webapp', url: `/${f}` }))
+  }
+  files[DEV_MANIFEST] = Buffer.from(JSON.stringify(manifest, null, 2) + '\n')
   const light = fs.readFileSync(path.join(assetsDir, 'favicon.svg'), 'utf8')
   const dark = fs.readFileSync(path.join(assetsDir, 'favicon-dark.svg'), 'utf8')
   const colourOf = (svg) => /(?:stroke|fill)="(#[0-9a-fA-F]{3,8})"/.exec(svg)[1]
@@ -124,12 +130,12 @@ export function buildDevFiles({ publicDir, assetsDir, devIconPath }) {
 /** index.html for a dev build: badged icons, dev manifest, "... Dev" home screen title. */
 export function devIndexHtml(html) {
   const out = html
-    .replace('href="/app.v1.webmanifest"', `href="/app.${DEV_TAG}.webmanifest"`)
+    .replace('href="/app.v2.webmanifest"', `href="/${DEV_MANIFEST}"`)
     .replace('href="/pwa/icon-180.v1.png"', `href="/pwa/icon-180.${DEV_TAG}.png"`)
     .replace(/(<meta name="apple-mobile-web-app-title" content=")([^"]*)(")/, '$1$2 Dev$3')
     .replace(/<link rel="icon"[^>]*media="\(prefers-color-scheme: light\)"[^>]*>/, `<link rel="icon" type="image/svg+xml" href="/${FAVICON_LIGHT}" media="(prefers-color-scheme: light)" />`)
     .replace(/<link rel="icon"[^>]*media="\(prefers-color-scheme: dark\)"[^>]*>/, `<link rel="icon" type="image/svg+xml" href="/${FAVICON_DARK}" media="(prefers-color-scheme: dark)" />`)
-  for (const want of [`/app.${DEV_TAG}.webmanifest`, `/pwa/icon-180.${DEV_TAG}.png`, `/${FAVICON_LIGHT}`, `/${FAVICON_DARK}`, ' Dev"']) {
+  for (const want of [`/${DEV_MANIFEST}`, `/pwa/icon-180.${DEV_TAG}.png`, `/${FAVICON_LIGHT}`, `/${FAVICON_DARK}`, ' Dev"']) {
     if (!out.includes(want)) throw new Error(`dev badge: index.html no longer has the icon link for ${want}`)
   }
   return out

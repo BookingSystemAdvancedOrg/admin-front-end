@@ -8,6 +8,8 @@ export const pages = {
   bokningar: () => import('./features/bokningar/BokningarPage'),
   nyBokning: () => import('./features/bokningar/NewBookingPage'),
   bestallningar: () => import('./features/bestallningar/BestallningarPage'),
+  /** Köksskärmen i helskärm (/bestallningar/kok). */
+  kokHelskarm: () => import('./features/bestallningar/KitchenFullscreenPage'),
   /** Personalen tar beställningen vid bordet (admin-flow). */
   bordsbestallning: () => import('./features/bestallningar/table-order/TakeOrderPage'),
   meny: () => import('./features/meny/MenyPage'),

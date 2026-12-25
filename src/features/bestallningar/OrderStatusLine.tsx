@@ -28,7 +28,7 @@ export function OrderStatusLine({ ordering, onPause }: { ordering: OrderingState
   if (ordering.open) {
     const till = ordering.lastOrderAt ?? ordering.closesAt
     return (
-      <div className="orders-status" data-tour="orders-pause">
+      <div className="orders-status" data-tour="orders-pause" data-help="bestallningar:pausa">
         <span className="orders-status-dot" aria-hidden="true" />
         <span className="orders-status-text" role="status">
           {['Öppet', ordering.prepMinutes ? `ca ${ordering.prepMinutes} min` : '', till ? `till ${till}` : '']
@@ -43,7 +43,7 @@ export function OrderStatusLine({ ordering, onPause }: { ordering: OrderingState
   if (ordering.reason === 'paused') {
     const until = clock(ordering.pausedUntil)
     return (
-      <div data-tour="orders-pause">
+      <div data-tour="orders-pause" data-help="bestallningar:pausa">
         <button type="button" className="orders-status orders-status--paused" onClick={() => onPause(0)}>
           <span className="orders-status-dot" aria-hidden="true" />
           <span className="orders-status-text">{until ? `Pausad till ${until}` : 'Pausad'}</span>
@@ -53,7 +53,7 @@ export function OrderStatusLine({ ordering, onPause }: { ordering: OrderingState
     )
   }
   return (
-    <p className="orders-banner" role="status" data-tour="orders-pause">
+    <p className="orders-banner" role="status" data-tour="orders-pause" data-help="bestallningar:pausa">
       {closedText(ordering)}
     </p>
   )

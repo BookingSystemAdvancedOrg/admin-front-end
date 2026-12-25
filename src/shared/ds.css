@@ -991,11 +991,6 @@ html .bq-btn--secondary:not(:disabled) {
     display: none;
   }
 
-  /* Fråga Booqy ligger under Mer; ingen flytande knapp över raden. */
-  .help-launcher {
-    display: none;
-  }
-
   .admin-topbar {
     padding: var(--space-4) var(--space-5);
   }
@@ -1574,14 +1569,6 @@ html.drawer-lock body {
   }
 }
 
-/* Fråga Booqy flyter längst ner till höger: arbetsytan slutar ovanför den, så
-   att knappen aldrig ligger över sidans sista rad (telefonen har den under Mer). */
-@media (min-width: 601px) and (min-height: 501px), (min-width: 601px) and (pointer: fine) {
-  .admin-shell:has(.help-launcher) .admin-right {
-    padding-bottom: 64px;
-  }
-}
-
 /* Långa namn och titlar (t.ex. "Personuppgiftsbiträdesavtalet"): radbryts med
    avstavning inom rutan i stället för att gå utanför den eller ge sidled. */
 .admin-topbar-titles {
@@ -1863,5 +1850,16 @@ html .help-chip:hover {
 @media (max-width: 600px) {
   :root .admin-topbar-titles h1 {
     font-size: 24px;
+  }
+}
+
+/* Minsta telefonen: hela knappnamnet före plustecknet ("Ny bokning", inte "Ny b..."). */
+@media (max-width: 360px) {
+  .admin-right > .admin-topbar .admin-topbar-actions > .btn.primary.cta {
+    padding-inline: 8px;
+    font-size: 14px;
+  }
+  .admin-right > .admin-topbar .admin-topbar-actions > .btn.primary.cta .cta-plane {
+    display: none;
   }
 }

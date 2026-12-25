@@ -7,6 +7,7 @@ import { slotVisible } from '../../shared/slots'
 import type { Tenant } from '../../shared/tenant'
 import { SUPPORT_HIDDEN_BRANCHES, supportAllowsPath, supportOf } from '../../shared/support'
 import { isDesktopShell } from '../../shared/desktopDownloads'
+import { inPhoneApp } from '../appinstall/install'
 
 /**
  * Inställningarna som ett fält med träd (ägarens bild): fältet är
@@ -126,7 +127,7 @@ export function branchVisible(branch: BranchId, tenant: Tenant | null | undefine
   if (OWNER_ONLY.includes(branch)) return tenant?.role === 'owner_user'
   if (!featuresHave(tenant?.entitlements.features, BRANCH_FEATURE[branch])) return false
   if (branch === 'google') return slotVisible(tenant, 'installningar.verksamhet.google')
-  if (branch === 'skrivbordsappen') return !isDesktopShell()
+  if (branch === 'skrivbordsappen') return !isDesktopShell() && !inPhoneApp()
   return true
 }
 

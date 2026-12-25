@@ -590,14 +590,14 @@ export function byCourse(entries: TicketEntry[]): { course: string | null; entri
  * Larmet om köksskrivaren: en inställd skrivare som inte svarar, eller en bong
  * som inte gick att skriva ut. Bongar i kö räknas bara när den inte svarar.
  */
-export function printFault(status: PrintStatus | null): { title: string; text: string; offline: string[] } | null {
+export function printFault(status: PrintStatus | null): { text: string; offline: string[] } | null {
   if (!status?.printerConfigured) return null
   const offline = status.offline ?? []
   const down = !status.online || offline.length > 0
   if (!down && !status.failed) return null
   const waiting = status.failed + (down ? status.unprinted : 0)
   const title = waiting ? 'Köket skriver inte ut' : 'Skrivaren svarar inte'
-  return { title, text: waiting ? `${title} · ${waiting} ${waiting === 1 ? 'bong' : 'bongar'} väntar` : title, offline }
+  return { text: waiting ? `${title} · ${waiting} ${waiting === 1 ? 'bong' : 'bongar'} väntar` : title, offline }
 }
 
 const PRINT_ERRORS: Record<string, string> = {

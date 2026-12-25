@@ -204,12 +204,12 @@ export default function LayoutEditorPage() {
     return (
       <>
         <AdminTopbar title="Layout" />
-        <div className="admin-main">
+        <main className="admin-main">
           <p className="layout-small-notice" role="note">
             <Icon name="tool-floor" size={20} />
             Redigera på en större skärm.
           </p>
-        </div>
+        </main>
       </>
     )
   }
@@ -2199,7 +2199,7 @@ function LayoutEditor() {
           </span>
         }
       />
-      <div className="admin-main">
+      <main className="admin-main">
         {!locationId && !resolvingLocation && (
           <p className="form-error" role="alert">
             Layouten kan inte sparas än, för restaurangen har ingen plats. Lägg till platsen under Inställningar först.
@@ -2864,7 +2864,7 @@ function LayoutEditor() {
             {editorName ? ` · Redigeras av ${editorName}` : ''}
           </span>
         </div>
-      </div>
+      </main>
 
       {menu && (
         <div

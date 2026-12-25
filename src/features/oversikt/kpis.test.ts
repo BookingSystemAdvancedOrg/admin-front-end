@@ -68,7 +68,8 @@ describe('Översiktens nyckeltal', () => {
     const q = todoQueue(today, [req('requested'), req('change_requested'), req('offer_sent'), req('signed')])!
     expect(q.total).toBe(4)
     expect(q.items.map((i) => [i.id, i.count])).toEqual([['payments', 1], ['catering', 2], ['unconfirmed', 1]])
-    expect(q.items[0].to).toBe('/bokningar')
+    expect(q.items[0]).toMatchObject({ to: '/bokningar', action: 'Öppna', open: 'r' })
+    expect(q.items[1]).toMatchObject({ to: '/catering', action: 'Svara' })
     expect(todoQueue([res({})], [])).toEqual({ total: 0, items: [] })
     expect(todoQueue(null, null)).toBeNull()
   })
@@ -77,9 +78,15 @@ describe('Översiktens nyckeltal', () => {
     const print = (online: boolean) => ({ autoPrint: true, printerConfigured: true, online, unprinted: 2, failed: 1, orders: {} })
     const q = todoQueue([res({ status: 'pending' })], [], print(true))!
     expect(q.items.map((i) => [i.id, i.count])).toEqual([['prints', 1], ['unconfirmed', 1]])
-    expect(q.items[0].to).toBe('/bestallningar?vy=ordrar')
+    expect(q.items[0].to).toBe('/bestallningar?vy=kok')
     expect(todoQueue([], [], print(false))!.items).toEqual([expect.objectContaining({ id: 'prints', count: 3, label: 'ej utskrivna notor' })])
     expect(todoQueue([], [], { ...print(false), printerConfigured: false })!.total).toBe(0)
+  })
+
+  it('Att hantera: gäster att ringa upp, även när inget annat finns', () => {
+    expect(todoQueue(null, null, null, 2)!.items).toEqual([
+      expect.objectContaining({ id: 'callbacks', count: 2, lead: 'Ring upp', label: 'gäster', to: '/telefon?flik=uppringningar' }),
+    ])
   })
 
   it('klockan räknas i restaurangens tidszon', () => {

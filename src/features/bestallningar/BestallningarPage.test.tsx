@@ -375,6 +375,12 @@ describe('promised times', () => {
     expect(sub.parentElement!.className).toBe(`ticket-time ${tone}`.trim())
   })
 
+  it('is ready at, not picked up at, for an order to a table', async () => {
+    listOrders.mockResolvedValue(list([order({ mode: 'table', tableId: 't-3', tableLabel: '3' })]))
+    render(<BestallningarPage />)
+    expect(await screen.findByText('Klar 18:20')).toBeInTheDocument()
+  })
+
   it('puts the order due first on top', async () => {
     listOrders.mockResolvedValue(list([
       order(), order({ orderId: 'b'.repeat(32), number: 8, readyEstimate: '2026-10-12T16:05:00Z' }),

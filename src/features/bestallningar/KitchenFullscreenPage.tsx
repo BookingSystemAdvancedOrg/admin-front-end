@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { canOpen } from '../../shared/access'
+import { isApiConfigured } from '../../shared/api'
 import { Icon } from '../../shared/Icon'
 import { SERVICE_MAX_BACKOFF_MS, useLiveRefresh } from '../../shared/live'
 import { useLocationId } from '../../shared/location'
@@ -13,7 +14,7 @@ import { hasFeature, useTenant } from '../../shared/tenant'
 import { useWakeLock } from '../../shared/useWakeLock'
 import { Loading } from '../../shared/Loading'
 import { useAuth } from '../auth/useAuth'
-import { kdsSource, kdsStation, saveKdsSource, saveKdsStation } from './kdsChoice'
+import { kdsSearch, kdsSource, kdsStation, saveKdsSource, saveKdsStation } from './kdsChoice'
 import { KitchenDisplay } from './KitchenDisplay'
 import { clock, listOrders } from './ordersApi'
 import type { Order } from './ordersApi'
@@ -22,7 +23,6 @@ import { useNow } from './ticketTime'
 import './bestallningar.css'
 
 const ORDERS_EVERY_MS = 10_000
-const BACK = '/bestallningar?vy=kok'
 
 /**
  * Köksskärmen i helskärm (/bestallningar/kok): stationsraden, klockan och
@@ -30,13 +30,16 @@ const BACK = '/bestallningar?vy=kok'
  */
 export default function KitchenFullscreenPage() {
   const { sub } = useAuth()
-  const { tenant } = useTenant()
+  const { tenant, status, refresh: refreshTenant } = useTenant()
   const { locationId, resolving } = useLocationId(sub)
   const { labels } = useTables(locationId)
+  const [params] = useSearchParams()
+  // Skalet är borta: en ändrad plan eller behörighet ska märkas även här (som i kiosken).
+  useLiveRefresh(() => refreshTenant(), { enabled: isApiConfigured() && status === 'ready' })
   const refused = useWakeLock()
   const now = useNow()
-  const [station, setStation] = useState(kdsStation)
-  const [source, setSource] = useState<string | null>(kdsSource)
+  const [station, setStation] = useState(() => params.get('station') ?? kdsStation())
+  const [source, setSource] = useState<string | null>(() => params.get('kalla') ?? kdsSource())
   const [orders, setOrders] = useState<Order[]>([])
   const [date, setDate] = useState<string>()
 
@@ -71,7 +74,7 @@ export default function KitchenFullscreenPage() {
     <div className="kds-tools">
       {refused && <span className="kds-sleep" role="status">Skärmen kan slockna</span>}
       <span className="kds-clock">{clock(new Date(now).toISOString())}</span>
-      <Link className="kds-close" to={BACK} aria-label="Stäng helskärm">
+      <Link className="kds-close" to={`/bestallningar${kdsSearch(station, source, { vy: 'kok' })}`} aria-label="Stäng helskärm">
         <Icon name="close" size={24} />
       </Link>
     </div>
@@ -81,9 +84,9 @@ export default function KitchenFullscreenPage() {
     <main className="kds-screen">
       <BusyBar />
       <h1 className="sr-only">Köksskärm</h1>
-      <PrinterFault locationId={locationId} />
+      <PrinterFault locationId={locationId} onShowTickets={null} />
       {locationId ? (
-        <KitchenDisplay locationId={locationId} station={station} source={source} labels={labels} tableIds={tableIds}
+        <KitchenDisplay key={locationId} locationId={locationId} station={station} source={source} labels={labels} tableIds={tableIds}
           date={date} readyTimes={readyTimes} tools={tools} muted={muted}
           onStation={(next) => { saveKdsStation(next); setStation(next) }}
           onSource={(next) => { saveKdsSource(next); setSource(next) }} />

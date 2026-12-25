@@ -1,5 +1,5 @@
 import type { DayPoint, InsightsResponse } from './insights'
-import { addDays, parseDay, weekdayOf } from './stats'
+import { addDays, isoDay, parseDay, shortDate, weekdayOf } from './stats'
 
 /** Gäster per vecka på Statistik (Overview): veckor måndag till söndag. */
 
@@ -47,4 +47,71 @@ export function byWeek(days: DayPoint[], upcoming: InsightsResponse['upcoming'],
     w.ahead += u.guests
   }
   return out
+}
+
+/* --- Periodens diagram: dag, vecka eller månad --------------------------- */
+
+export type GroupUnit = 'day' | 'week' | 'month'
+
+export const UNIT_WORD: Record<GroupUnit, string> = { day: 'dag', week: 'vecka', month: 'månad' }
+
+/** Upp till 45 dagar per dag, upp till 180 per vecka, längre per månad. */
+export const groupUnit = (days: number): GroupUnit => (days <= 45 ? 'day' : days <= 180 ? 'week' : 'month')
+
+const SUMMED = ['bookings', 'guests', 'orders', 'noShows', 'cancelled', 'revenue', 'cateringRevenue'] as const
+export type Sums = Record<(typeof SUMMED)[number], number>
+
+export interface DayGroup {
+  key: string
+  label: string
+  /** Hela namnet, med "hittills" eller antalet dagar när gruppen inte är hel. */
+  heading: string
+  partial: boolean
+  sums: Sums
+  /** Förra periodens dagar på samma plats i ordningen. */
+  previous?: Sums
+  /** Vilka dagar previous är, för verktygstipset. */
+  previousFrom?: string
+  previousTo?: string
+}
+
+const zero = (): Sums => ({ bookings: 0, guests: 0, orders: 0, noShows: 0, cancelled: 0, revenue: 0, cateringRevenue: 0 })
+
+function add(to: Sums, d: DayPoint) {
+  for (const k of SUMMED) to[k] += d[k] ?? 0
+}
+
+export function groupDays(days: DayPoint[], previous: DayPoint[] | undefined, today: string): DayGroup[] {
+  const unit = groupUnit(days.length)
+  const years = new Set(days.map((d) => d.date.slice(0, 4))).size > 1
+  const out: (DayGroup & { n: number })[] = []
+  days.forEach((d, i) => {
+    const start =
+      unit === 'day' ? d.date : unit === 'week' ? addDays(d.date, -weekdayOf(d.date)) : `${d.date.slice(0, 7)}-01`
+    let g = out[out.length - 1]
+    if (g?.key !== start) {
+      const month = shortDate(start).split(' ')[1]
+      const label =
+        unit === 'day' ? shortDate(start) : unit === 'week' ? `v.${isoWeek(start)}` : years ? `${month} ${start.slice(2, 4)}` : month
+      g = { key: start, label, heading: label, partial: false, sums: zero(), n: 0 }
+      out.push(g)
+    }
+    g.n++
+    add(g.sums, d)
+    const before = previous?.[i]
+    if (before) {
+      add((g.previous ??= zero()), before)
+      g.previousFrom ??= before.date
+      g.previousTo = before.date
+    }
+  })
+  return out.map(({ n, ...g }) => {
+    const s = parseDay(g.key)
+    const full = unit === 'day' ? 1 : unit === 'week' ? 7 : new Date(s.getFullYear(), s.getMonth() + 1, 0).getDate()
+    const end = unit === 'month' ? isoDay(new Date(s.getFullYear(), s.getMonth() + 1, 0)) : addDays(g.key, full - 1)
+    const unfinished = g.key <= today && end >= today
+    const partial = unfinished || n < full
+    const note = unfinished ? 'hittills' : n < full ? `${n} av ${full} dagar` : ''
+    return { ...g, partial, heading: note ? `${g.label}, ${note}` : g.label }
+  })
 }

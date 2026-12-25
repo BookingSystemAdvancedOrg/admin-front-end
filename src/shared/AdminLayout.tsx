@@ -11,6 +11,7 @@ import { LogoutConfirm } from './LogoutConfirm'
 import { syncBackdropImage } from './backdropStore'
 import { MyAvatarButton } from './ProfilePicture'
 import { DesktopHint } from './DesktopHint'
+import { usePhoneAppSync } from '../features/appinstall/install'
 import type { TenantErrorCode } from './tenant'
 import './admin.css'
 import './brand.css'
@@ -26,16 +27,20 @@ import { useSupport } from './support'
 import { SkelCard, SkelPage, SkelTiles } from './Skeleton'
 import { NAV_CLOSED_KEY } from './storageRegistry'
 import { preloadPages } from '../pages'
-import { NAV_FOOTER, NAV_GROUPS, navVisible, onItem, recentPages, rememberPage, requestPageAction, visibleNav } from './nav'
+import { NAV_FOOTER, NAV_GROUPS, navVisible, onItem, recentPages, rememberPage, requestPageAction, roleAllows, visibleNav, waitingByPath, waitingLabel } from './nav'
 import type { NavItem } from './nav'
 import { Icon } from './Icon'
 import { BRANCHES, BRANCH_LABEL, LEAVES, branchVisible, leafVisible, treeOf } from '../features/installningar/settingsTree'
 import { RoleGate } from './RoleGate'
 import { PageBoundary } from './PageBoundary'
 import { CommandPalette } from './CommandPalette'
+import { MOCK_LOCATION_ID, isCancelled, listReservations, todayIn } from '../features/bokningar/bookingsApi'
+import { matchesBooking } from '../features/bokningar/search'
+import { bookingLabels, loadTables, tableNames } from './tables'
 import type { PaletteItem } from './CommandPalette'
 import './ds.css'
 import './tapTargets.css'
+import './shell.css'
 import { HelpChat } from '../features/help/HelpChat'
 import { helpChatEnabled, openHelpChat } from '../features/help/chatState'
 import { ErrorNote } from './ErrorNote'
@@ -46,6 +51,9 @@ import { MobilebarTools } from './AdminTopbar'
 import { LeaveGuard, useGuardedNavigate } from './LeaveGuard'
 import { usePhoneNav } from './dock'
 import { OrderAlert } from './orderAlert/OrderAlert'
+import { useWaitingCounts } from './orderAlert/store'
+import { useWaitingCallbacks } from './callbacksStore'
+import { CountPill } from './CountPill'
 import { Toasts } from './Toast'
 
 /** Grupperna i sidomenyn som användaren har fällt ihop (sparas i webbläsaren). */
@@ -92,6 +100,8 @@ export function AdminLayout() {
   const { email, sub, groups, logout } = useAuth()
   const { tenant, status, error, locationId, refresh } = useTenant()
   const support = useSupport()
+  // Appen på telefonen: sparas på kontot, och webbläsaren slutar föreslå den.
+  usePhoneAppSync(status === 'ready' ? (sub ?? email ?? null) : null)
   // Restaurangen (platser, Stripe-läget, avtalet, abonnemanget) är levande som
   // sidorna: ändras den på annat håll syns det av sig självt.
   useLiveRefresh(() => refresh(), { enabled: status === 'ready' && isApiConfigured() })
@@ -187,7 +197,8 @@ export function AdminLayout() {
       // Menyns egen höjd, oavsett om den rullar eller flyter: panelens höjd
       // minus rullytans synliga del plus allt innehåll i den.
       const natural = aside.offsetHeight - scroller.clientHeight + scroller.scrollHeight
-      setSidebarFlow(natural > window.innerHeight - 24)
+      const bar = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--support-bar-h')) || 0
+      setSidebarFlow(natural > window.innerHeight - 24 - bar)
     }
     measure()
     window.addEventListener('resize', measure)
@@ -305,6 +316,12 @@ export function AdminLayout() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pathname, closedGroups, poured, phone, status, tenant, sidebarFlow])
 
+  // Det som väntar, vid sina sidor i menyn (också sedan larmrutan stängts).
+  const counts = useWaitingCounts()
+  const phoneNav = NAV_GROUPS.flatMap((g) => g.items).find((i) => i.to === '/telefon')!
+  const callbacks = useWaitingCallbacks(locationId, status === 'ready' && navVisible(phoneNav, tenant))
+  const waiting = waitingByPath(counts, callbacks)
+
   const go = usePageTransition()
   // Sidövergången tar den nya bilden först när den nya sidan ritats.
   usePageCommit()
@@ -319,9 +336,11 @@ export function AdminLayout() {
       data-help={`nav:${item.to}`}
       // En länk till en del av en sida (#) markeras inte: sidan själv (Inställningar) är aktiv.
       className={({ isActive }) => (isActive && !item.to.includes('#') ? 'admin-nav-item active' : 'admin-nav-item')}
+      aria-label={waiting[item.to] ? waitingLabel(item, waiting[item.to]) : undefined}
     >
       <Icon name={item.icon} size={18} className="admin-nav-icon" />
       <span className="admin-nav-label">{item.label}</span>
+      <CountPill count={waiting[item.to] ?? 0} />
     </NavLink>
   )
 
@@ -332,13 +351,26 @@ export function AdminLayout() {
         isOwner: tenant?.role === 'owner_user',
         features: tenant?.entitlements.features ?? {},
         locations: locations.length,
+        allows: (path) => roleAllows(path, tenant),
       }}
       autoStart={status === 'ready' && import.meta.env.MODE !== 'test'}
     >
     <div className="admin-shell">
+      <a
+        className="skip-link"
+        href="#innehall"
+        onClick={(e) => {
+          e.preventDefault()
+          const main = document.querySelector<HTMLElement>('.admin-main')
+          if (!main) return
+          main.tabIndex = -1
+          main.focus()
+        }}
+      >
+        Till innehållet
+      </a>
       {support && <SupportBar support={support} onLogout={logout} />}
       <ShellPalette onLogout={() => setConfirmLogout(true)} />
-      <HelpChat />
       {/* Telefonens rad överst: märket, restaurangen och sök, hjälp, ljud och tema (menyn är längst ner). */}
       <header className="admin-mobilebar">
         <span className="admin-mobilebar-brand">
@@ -361,6 +393,7 @@ export function AdminLayout() {
           person={{ name: displayName, role: support ? 'Booqy-support' : primaryGroupLabel(tenant ? [tenant.role] : groups) }}
           email={email}
           intro={pour}
+          waiting={waiting}
           onLogout={() => setConfirmLogout(true)}
         />
       )}
@@ -436,6 +469,8 @@ export function AdminLayout() {
                       onClick={() => toggleGroup(group.id, open)}
                     >
                       {group.label}
+                      {/* Hopfälld grupp: en prick säger att något väntar i den. */}
+                      {!open && items.some((i) => waiting[i.to]) && <span className="nav-waiting-dot" aria-hidden="true" />}
                       <Icon name="chevron-down" size={14} className="admin-nav-chevron" />
                     </button>
                     <div className="admin-nav-items" id={listId}>
@@ -488,7 +523,7 @@ export function AdminLayout() {
         <BusyBar />
         <LeaveGuard />
         {status === 'error' && error ? (
-          <div className="admin-main">
+          <main className="admin-main">
             <section className="admin-card table-card tenant-notice" role="alert">
               <h2 className="card-title">{TENANT_ERROR[error].title}</h2>
               {error === 'unavailable' ? (
@@ -504,13 +539,13 @@ export function AdminLayout() {
                 )}
               </div>
             </section>
-          </div>
+          </main>
         ) : status === 'ready' ? (
           <MotionScope>
             {!support && <DpaBanner />}
             {/* Sidans kod hämtas när den öppnas (App.tsx); under tiden samma skelett som när restaurangen hämtas. */}
             <PageBoundary resetKey={`${locationId ?? ''}${pathname}`}>
-              <Suspense fallback={<div className="admin-main"><SkelPage label="Hämtar sidan"><SkelTiles /><SkelCard rows={5} /></SkelPage></div>}>
+              <Suspense fallback={<main className="admin-main"><SkelPage label="Hämtar sidan"><SkelTiles /><SkelCard rows={5} /></SkelPage></main>}>
                 <RoleGate>
                   <Outlet key={locationId ?? 'no-location'} />
                 </RoleGate>
@@ -518,14 +553,16 @@ export function AdminLayout() {
             </PageBoundary>
           </MotionScope>
         ) : (
-          <div className="admin-main">
+          <main className="admin-main">
             <SkelPage label="Hämtar restaurangen">
               <SkelTiles />
               <SkelCard rows={5} />
             </SkelPage>
-          </div>
+          </main>
         )}
       </div>
+      {/* Sist: den ligger över sidan, och Tab når den efter innehållet. */}
+      <HelpChat />
     </div>
     </GuideProvider>
   )
@@ -534,7 +571,7 @@ export function AdminLayout() {
 /** ⌘K: sidorna man får se, några åtgärder och de senast besökta sidorna. */
 function ShellPalette({ onLogout }: { onLogout: () => void }) {
   const navigate = useGuardedNavigate()
-  const { tenant } = useTenant()
+  const { tenant, locationId } = useTenant()
   const { start } = useGuide()
   const items = useCallback((): PaletteItem[] => {
     const nav = visibleNav(tenant)
@@ -554,7 +591,7 @@ function ShellPalette({ onLogout }: { onLogout: () => void }) {
       ...(helpChatEnabled()
         ? [{ id: 'a-ask', group: 'Åtgärder' as const, label: 'Fråga Booqy', icon: 'help' as const, keywords: 'hjälpassistenten chatt fråga hur gör jag assistent', run: () => openHelpChat() }]
         : []),
-      { id: 'a-logout', group: 'Åtgärder', label: 'Logga ut', icon: 'logout', run: onLogout },
+      { id: 'a-logout', group: 'Åtgärder', label: 'Logga ut', icon: 'logout', searchOnly: true, run: onLogout },
     ]
     const goto: PaletteItem[] = nav.map((n) => ({ id: `n-${n.to}`, group: 'Gå till', label: n.label, icon: n.icon, keywords: n.keywords, run: () => navigate(n.to) }))
     // Inställningarnas grenar och blad: syns när man söker, leder rätt in.
@@ -580,5 +617,34 @@ function ShellPalette({ onLogout }: { onLogout: () => void }) {
       .map((n) => ({ id: `r-${n.to}`, group: 'Senaste', label: n.label, icon: n.icon, run: () => navigate(n.to) }))
     return [...actions, ...goto, ...settings, ...recent]
   }, [tenant, navigate, start, onLogout])
-  return <CommandPalette items={items} />
+  const nav = visibleNav(tenant)
+  const canBook = nav.some((n) => n.to === '/bokningar')
+  const canGuests = nav.some((n) => n.to === '/kunder')
+  const timezone = tenant?.locations.find((l) => l.locationId === locationId)?.timezone
+  const bookings = useCallback(async (): Promise<PaletteItem[]> => {
+    const place = locationId ?? MOCK_LOCATION_ID
+    const [list, tables] = await Promise.all([
+      listReservations(place, todayIn(timezone)),
+      // Utan planritningen visas bokningen ändå, med bordets antal.
+      loadTables(place).catch(() => null),
+    ])
+    const labels = tables && new Map(tables.map((t) => [t.tableId, t.label]))
+    return list
+      .filter((r) => !isCancelled(r.status) && r.status !== 'expired')
+      .sort((a, b) => a.startTime.localeCompare(b.startTime))
+      .map((r) => {
+        const own = bookingLabels(r, labels)
+        return {
+          id: `b-${r.reservationId}`,
+          group: 'Bokningar idag' as const,
+          label: r.customerName || 'Gäst',
+          hint: `${r.startTime} · ${r.partySize} pers · ${tableNames(r.tableIds, own)}`,
+          icon: 'calendar' as const,
+          match: (q: string) => matchesBooking(r, q, r.tableIds.map((id) => own?.get(id) ?? id)),
+          run: () => navigate('/bokningar', { state: { open: r.reservationId } }),
+        }
+      })
+  }, [locationId, timezone, navigate])
+  const guestSearch = useCallback((search: string) => navigate('/kunder', { state: { search } }), [navigate])
+  return <CommandPalette items={items} bookings={canBook ? bookings : undefined} onGuestSearch={canGuests ? guestSearch : undefined} />
 }

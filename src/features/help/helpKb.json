@@ -1112,8 +1112,11 @@
       "answer": "Hinner köket inte med kan du pausa nya beställningar en stund. Beställningar som redan har kommit in påverkas inte.",
       "steps": [
         "Öppna Beställningar och fliken Beställningar.",
-        "Tryck Pausa beställningar och välj hur länge (15, 30, 60 eller 120 minuter).",
-        "Tryck Ta emot beställningar igen när ni är redo."
+        "Tryck Pausa på raden högst upp, där det står Öppet, och välj hur länge (15, 30, 60 eller 120 minuter).",
+        "Tryck Öppna igen på samma rad när ni är redo."
+      ],
+      "highlight": [
+        "help:bestallningar:pausa"
       ],
       "actions": [
         {
@@ -1123,6 +1126,33 @@
           "query": {
             "vy": "ordrar"
           }
+        }
+      ]
+    },
+    {
+      "id": "koksskarm-helskarm",
+      "route": "/bestallningar/kok",
+      "title": "Köksskärmen i helskärm",
+      "audience": "all",
+      "feature": "ordering",
+      "keywords": [
+        "helskärm",
+        "köksskärm helskärm",
+        "kökets surfplatta",
+        "stäng helskärm",
+        "skärmen slocknar"
+      ],
+      "answer": "I helskärm visar köksskärmen bara stationen, klockan och bongarna. Nya beställningar hörs, och skärmen hålls tänd när enheten tillåter det.",
+      "steps": [
+        "Öppna Beställningar och fliken Köksskärm.",
+        "Tryck Helskärm.",
+        "Tryck på krysset uppe till höger för att stänga."
+      ],
+      "actions": [
+        {
+          "id": "koksskarm-helskarm-open",
+          "label": "Öppna helskärm",
+          "to": "/bestallningar/kok"
         }
       ]
     },
@@ -3070,6 +3100,41 @@
       ]
     },
     {
+      "id": "app-pa-telefonen",
+      "route": "/installningar",
+      "title": "Booqy på telefonens hemskärm",
+      "audience": "all",
+      "keywords": [
+        "hemskärm",
+        "hemskärmen",
+        "startskärm",
+        "startskärmen",
+        "telefon app",
+        "app på telefonen",
+        "app i mobilen",
+        "mobilapp",
+        "iphone",
+        "ipad",
+        "android",
+        "samsung",
+        "lägg till på hemskärmen"
+      ],
+      "answer": "Lägg Booqy på telefonens hemskärm så öppnas det som en egen app. Guiden visar ett steg i taget för just din telefon och webbläsare.",
+      "steps": [
+        "Öppna Booqy Admin i webbläsaren på telefonen.",
+        "Tryck på Visa hur på Översikt, eller på Installera appen i menyn.",
+        "Följ stegen, öppna Booqy från hemskärmen och logga in en gång."
+      ],
+      "actions": [
+        {
+          "id": "app-pa-telefonen-open",
+          "label": "Visa hur",
+          "to": "/installningar",
+          "hash": "skrivbordsappen"
+        }
+      ]
+    },
+    {
       "id": "ladda-ner-appen",
       "route": "/installningar",
       "title": "Skrivbordsappen",
@@ -3085,7 +3150,7 @@
         "windows",
         "linux"
       ],
-      "answer": "Booqy Admin finns som app för Mac, Windows och Linux, med samma inloggning som här. Ladda ner appen längst ned i vänstermenyn öppnar Inställningar, Den här enheten, Appen. Där markeras filen för din dator när den går att avgöra säkert.",
+      "answer": "Booqy Admin finns som app för telefonen, Mac, Windows och Linux, med samma inloggning som här. På telefonen trycker du på Installera appen i menyn. På datorn: Ladda ner appen längst ned i vänstermenyn öppnar Inställningar, Den här enheten, Appen. Där markeras filen för din dator när den går att avgöra säkert.",
       "steps": [
         "Öppna Ladda ner appen längst ned i vänstermenyn.",
         "Ladda ner filen som rekommenderas för din dator, eller välj i listan.",
@@ -3342,15 +3407,18 @@
         "dagens",
         "gäster hade vi"
       ],
-      "answer": "Gäster idag står överst på Statistik, under Idag.",
+      "answer": "Välj perioden Idag på Statistik. Gäster står överst.",
       "steps": [],
       "actions": [
         {
           "id": "live-gaster-idag-open",
           "label": "Visa på Statistik",
           "to": "/statistik",
+          "query": {
+            "period": "today"
+          },
           "highlight": [
-            "help:kpi:gaster-idag"
+            "help:kpi:gaster"
           ]
         }
       ],
@@ -3378,15 +3446,18 @@
         "hur många bokningar",
         "bokningar hade vi"
       ],
-      "answer": "Bokningar idag står överst på Statistik, under Idag.",
+      "answer": "Välj perioden Idag på Statistik. Bokningar står överst.",
       "steps": [],
       "actions": [
         {
           "id": "live-bokningar-idag-open",
           "label": "Visa på Statistik",
           "to": "/statistik",
+          "query": {
+            "period": "today"
+          },
           "highlight": [
-            "help:kpi:bokningar-idag"
+            "help:kpi:bokningar"
           ]
         }
       ],
@@ -3399,7 +3470,7 @@
     },
     {
       "id": "live-har-kommit",
-      "route": "/statistik",
+      "route": "/bokningar",
       "title": "Har kommit idag",
       "audience": "all",
       "feature": "reservations",
@@ -3413,16 +3484,13 @@
         "dag",
         "dagens"
       ],
-      "answer": "Har kommit står överst på Statistik, under Idag.",
+      "answer": "Vilka som har kommit ser du i dagens lista på Bokningar.",
       "steps": [],
       "actions": [
         {
           "id": "live-har-kommit-open",
-          "label": "Visa på Statistik",
-          "to": "/statistik",
-          "highlight": [
-            "help:kpi:har-kommit"
-          ]
+          "label": "Visa på Bokningar",
+          "to": "/bokningar"
         }
       ],
       "live": {
@@ -3448,15 +3516,18 @@
         "dag",
         "dagens"
       ],
-      "answer": "Beläggning idag står överst på Statistik, under Idag.",
+      "answer": "Välj perioden Idag på Statistik. Beläggning står överst.",
       "steps": [],
       "actions": [
         {
           "id": "live-belaggning-idag-open",
           "label": "Visa på Statistik",
           "to": "/statistik",
+          "query": {
+            "period": "today"
+          },
           "highlight": [
-            "help:kpi:belaggning-idag"
+            "help:kpi:belaggning"
           ]
         }
       ],
@@ -3481,15 +3552,18 @@
         "dag",
         "dagens"
       ],
-      "answer": "Uteblivna finns på Statistik.",
+      "answer": "Välj perioden Idag på Statistik. Uteblivna står överst.",
       "steps": [],
       "actions": [
         {
           "id": "live-uteblev-idag-open",
           "label": "Visa på Statistik",
           "to": "/statistik",
+          "query": {
+            "period": "today"
+          },
           "highlight": [
-            "help:kpi:bokningar-idag"
+            "help:kpi:uteblivna"
           ]
         }
       ],

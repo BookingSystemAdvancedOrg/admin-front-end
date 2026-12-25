@@ -38,6 +38,11 @@ export const LOGOUT_PENDING_KEY = 'booqy-logout-pending'
 export const MOTION_SEEN_KEY = 'booqy-motion-seen'
 export const THEME_KEY = 'booqy-theme'
 export const APP_HINT_KEY = 'booqy-app-hint'
+/** Lägg Booqy på hemskärmen (features/appinstall): finns appen här, fråga igen senare, steget och sparat på kontot. */
+export const INSTALL_KNOWN_KEY = 'booqy-install-have'
+export const INSTALL_LATER_KEY = 'booqy-install-later'
+export const INSTALL_STEP_KEY = 'booqy-install-step'
+export const INSTALL_SAVED_KEY_PREFIX = 'booqy-install-saved:'
 export const GLASS_BACKDROP_KEY = 'booqy-glass-backdrop'
 /** Hur mycket glaset förenklats för att sidan ska rulla mjukt på den här enheten (liquidGlass/engine.ts). */
 export const GLASS_LEVEL_KEY = 'booqy-glass-level'
@@ -148,6 +153,38 @@ export const STORAGE_REGISTRY: readonly StorageEntry[] = [
     category: 'nödvändig',
   },
   {
+    name: INSTALL_KNOWN_KEY,
+    kind: 'localStorage',
+    setBy: 'Booqy',
+    purpose: 'Att Booqy redan finns på telefonens hemskärm, så att webbläsaren slutar föreslå det. Inga personuppgifter.',
+    lifetime: 'Tills du tar bort appen eller rensar webbläsaren',
+    category: 'nödvändig',
+  },
+  {
+    name: INSTALL_LATER_KEY,
+    kind: 'localStorage',
+    setBy: 'Booqy',
+    purpose: 'Att du stängt kortet "Lägg Booqy på hemskärmen", så att det väntar en vecka. Inga personuppgifter.',
+    lifetime: '7 dagar',
+    category: 'nödvändig',
+  },
+  {
+    name: INSTALL_STEP_KEY,
+    kind: 'sessionStorage',
+    setBy: 'Booqy',
+    purpose: 'Vilket steg du var på i guiden för hemskärmen, så att den öppnas där igen. Inga personuppgifter.',
+    lifetime: 'Tills fliken stängs',
+    category: 'nödvändig',
+  },
+  {
+    name: `${INSTALL_SAVED_KEY_PREFIX}{användar-id}`,
+    kind: 'localStorage',
+    setBy: 'Booqy (appen på telefonen)',
+    purpose: 'Att appen har berättat för ditt konto att den finns på telefonen, så att det bara görs en gång. Bara ditt id och iOS eller Android.',
+    lifetime: 'Tills du tar bort appen',
+    category: 'nödvändig',
+  },
+  {
     name: SOUND_KEY,
     kind: 'localStorage',
     setBy: 'Booqy',
@@ -231,7 +268,7 @@ export const STORAGE_REGISTRY: readonly StorageEntry[] = [
     name: `${STATISTIK_OPEN_KEY_PREFIX}{användar-id}`,
     kind: 'localStorage',
     setBy: 'Booqy',
-    purpose: 'Vilka avsnitt under Fördjupning på Statistik du har fällt ut, så att sidan ser likadan ut nästa gång. Inga personuppgifter.',
+    purpose: 'Vilka avsnitt på Statistik du har fällt ut, så att sidan ser likadan ut nästa gång. Inga personuppgifter.',
     lifetime: 'Tills du rensar webbläsaren',
     category: 'nödvändig',
   },

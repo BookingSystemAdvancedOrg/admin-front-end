@@ -41,7 +41,8 @@ The E2E restaurant is created by the console suite
 
 - The guest site runs locally from `../../customer-front-end` against the dev
   API (Playwright starts it on port 7181), so Stripe's test card is only typed
-  on a localhost page. `E2E_NO_GUEST=1` skips that server.
+  on a localhost page. `E2E_NO_GUEST=1` skips that server. From a git worktree,
+  set `E2E_GUEST_DIR` to the customer-front-end checkout.
 - `60-orders.e2e.ts` opens ordering and today's hours on the order-test
   restaurant for the run, adds E2E dishes, and puts everything back after.
 - Phone numbers are from the PTS range reserved for fiction (070-174 06 05..99,

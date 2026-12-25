@@ -492,17 +492,17 @@
 .evenemang-date {
   grid-column: 1 / -1;
 }
-/* Smalt kort: namnet, sedan "I dag 18:00 · 12 av 40 sålda · Publicerat". */
+/* Smalt kort: namnet, sedan "I dag 18:00 · 12 av 40 sålda · Publicerat"; knappen till höger. */
 @container (max-width: 560px) {
   .evenemang-table.evenemang-events tr {
-    display: grid;
-    grid-template-columns: auto auto minmax(0, 1fr) auto;
+    position: relative;
     align-items: baseline;
     column-gap: 6px;
+    row-gap: 2px;
     min-height: 44px;
   }
-  .evenemang-table.evenemang-events td:first-child {
-    grid-area: 1 / 1 / 2 / 4;
+  .evenemang-table.evenemang-events tr:has(> .evenemang-row-actions) {
+    padding-right: 72px;
   }
   .evenemang-table.evenemang-events td[data-label]::before {
     content: none;
@@ -515,11 +515,10 @@
   .evenemang-table.evenemang-events td:nth-child(3)::after {
     content: ' sålda';
   }
-  .evenemang-table.evenemang-events td:nth-child(5) {
-    grid-area: 1 / 4 / 3 / 5;
-    align-self: center;
-  }
-  .evenemang-table.evenemang-events tr.evenemang-past {
-    display: block;
+  .evenemang-table.evenemang-events td.evenemang-row-actions {
+    position: absolute;
+    right: 0;
+    top: 50%;
+    translate: 0 -50%;
   }
 }

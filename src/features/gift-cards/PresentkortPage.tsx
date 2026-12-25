@@ -149,7 +149,7 @@ function GiftCards({ owner }: { owner: boolean }) {
                   <td data-label="Mottagare" className="presentkort-who" data-buyer={c.recipientName ? undefined : c.buyerEmail}>{c.recipientName || <span className="presentkort-nobody">-</span>}</td>
                   <td data-label="Köpare" className="presentkort-buyer">{c.buyerEmail || '-'}</td>
                   <td data-label="Saldo" className="presentkort-balance-cell"><span className="presentkort-amount">{c.balanceSek.toLocaleString('sv-SE')}</span><span className="presentkort-initial"> av <span className="presentkort-amount">{c.initialSek.toLocaleString('sv-SE')}</span></span> <span className="presentkort-amount">kr</span></td>
-                  <td data-label="Status" className="presentkort-state"><span className="status-badge">{STATUS_LABEL[c.status]}</span>{c.refundFailed ? <RefundFailedNote /> : null}</td>
+                  <td data-label="Status" className="presentkort-state"><span className="status-badge">{STATUS_LABEL[c.status]}</span>{c.refundFailed ? <> <RefundFailedNote /></> : null}</td>
                   <td data-label="Gäller till" className="presentkort-date">{formatDay(c.expiresAt)}</td>
                 </tr>
               ))}

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { FormEvent, ReactNode } from 'react'
+import type { FormEvent, ReactNode, Ref } from 'react'
 import QRCode from 'qrcode'
 import { tokens } from '@booqy/brand'
 import { CODE_MISSING, CodeField, sixDigits } from '../../shared/CodeField'
@@ -34,6 +34,9 @@ function Dialog({ title, onClose, children }: { title: string; onClose: () => vo
   )
 }
 
+const PASSWORD_MISSING = 'Skriv ditt lösenord.'
+const faultField = (err: unknown) => (errorCode(err) === 'wrong_password' ? 'password' : 'code')
+
 type Fault = { field: 'code' | 'password'; text: string }
 
 /** Ett fält fel: texten under formuläret, fältet markerat, skakat och i fokus. */
@@ -50,13 +53,31 @@ function useFault() {
   return { fault, clear: () => setFault(null), fail, code, password }
 }
 
+/** Lösenordet krävs både på och av: en olåst dator eller surfplatta räcker inte. */
+function PasswordField({ value, onChange, inputRef, invalid }: {
+  value: string
+  onChange: (value: string) => void
+  inputRef: Ref<HTMLInputElement>
+  invalid: boolean
+}) {
+  return (
+    <div className="form-field">
+      <label htmlFor="two-step-password">Lösenord</label>
+      <input ref={inputRef} id="two-step-password" type="password" autoComplete="current-password" value={value}
+        onChange={(e) => onChange(e.target.value)}
+        {...(invalid ? { 'aria-invalid': true, 'aria-describedby': 'two-step-error' } : {})} />
+    </div>
+  )
+}
+
 /** Nyckeln till appen (QR-kod ritad här i webbläsaren), sedan en kod som visar att den fungerar. */
 export function TurnOnDialog({ onDone, onClose }: { onDone: () => void; onClose: () => void }) {
   const [key, setKey] = useState<(TwoStepKey & { image: string }) | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
+  const [password, setPassword] = useState('')
   const [code, setCode] = useState('')
   const [busy, setBusy] = useState(false)
-  const { fault, clear, fail, code: field } = useFault()
+  const { fault, clear, fail, code: codeField, password: passwordField } = useFault()
 
   // Redan på (en annan flik hann före): inget att göra här.
   const already = useRef(onDone)
@@ -83,15 +104,16 @@ export function TurnOnDialog({ onDone, onClose }: { onDone: () => void; onClose:
     if (busy) return
     const digits = sixDigits(code)
     if (!digits) return fail('code', CODE_MISSING)
+    if (!password) return fail('password', PASSWORD_MISSING)
     clear()
     setBusy(true)
     try {
-      await verifyTwoStep(digits)
+      await verifyTwoStep(password, digits)
       onDone()
     } catch (err) {
       setBusy(false)
       if (errorCode(err) === 'two_step_already_on') onDone()
-      else fail('code', errorText(err, 'Tvåstegsinloggning slogs inte på.', KNOWN))
+      else fail(faultField(err), errorText(err, 'Tvåstegsinloggning slogs inte på.', KNOWN))
     }
   }
 
@@ -117,8 +139,11 @@ export function TurnOnDialog({ onDone, onClose }: { onDone: () => void; onClose:
               </div>
             </li>
             <li>
-              <CodeField id="two-step-code" label="Kod från appen" value={code} onChange={setCode} inputRef={field}
-                invalid={fault ? 'two-step-error' : undefined} />
+              <CodeField id="two-step-code" label="Kod från appen" value={code} onChange={setCode} inputRef={codeField}
+                invalid={fault?.field === 'code' ? 'two-step-error' : undefined} />
+            </li>
+            <li>
+              <PasswordField value={password} onChange={setPassword} inputRef={passwordField} invalid={fault?.field === 'password'} />
             </li>
           </ol>
           {fault && <ErrorNote id="two-step-error" text={fault.text} />}
@@ -132,7 +157,7 @@ export function TurnOnDialog({ onDone, onClose }: { onDone: () => void; onClose:
   )
 }
 
-/** Av kräver lösenordet och en kod: en olåst dator räcker inte. */
+/** Av kräver lösenordet och en kod. */
 export function TurnOffDialog({ onDone, onClose }: { onDone: () => void; onClose: () => void }) {
   const [password, setPassword] = useState('')
   const [code, setCode] = useState('')
@@ -142,7 +167,7 @@ export function TurnOffDialog({ onDone, onClose }: { onDone: () => void; onClose
   async function submit(event: FormEvent) {
     event.preventDefault()
     if (busy) return
-    if (!password) return fail('password', 'Skriv ditt lösenord.')
+    if (!password) return fail('password', PASSWORD_MISSING)
     const digits = sixDigits(code)
     if (!digits) return fail('code', CODE_MISSING)
     clear()
@@ -152,19 +177,14 @@ export function TurnOffDialog({ onDone, onClose }: { onDone: () => void; onClose
       onDone()
     } catch (err) {
       setBusy(false)
-      fail(errorCode(err) === 'wrong_password' ? 'password' : 'code', errorText(err, 'Tvåstegsinloggning stängdes inte av.', KNOWN))
+      fail(faultField(err), errorText(err, 'Tvåstegsinloggning stängdes inte av.', KNOWN))
     }
   }
 
   return (
     <Dialog title="Stäng av tvåstegsinloggning" onClose={onClose}>
       <form className="two-step-form" onSubmit={submit} noValidate>
-        <div className="form-field">
-          <label htmlFor="two-step-password">Lösenord</label>
-          <input ref={passwordField} id="two-step-password" type="password" autoComplete="current-password" value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            {...(fault?.field === 'password' ? { 'aria-invalid': true, 'aria-describedby': 'two-step-error' } : {})} />
-        </div>
+        <PasswordField value={password} onChange={setPassword} inputRef={passwordField} invalid={fault?.field === 'password'} />
         <CodeField id="two-step-code" label="Kod från appen" value={code} onChange={setCode} inputRef={codeField}
           invalid={fault?.field === 'code' ? 'two-step-error' : undefined} />
         {fault && <ErrorNote id="two-step-error" text={fault.text} />}

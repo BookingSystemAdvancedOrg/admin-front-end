@@ -29,8 +29,8 @@ export async function startTwoStep(): Promise<TwoStepKey> {
   return post<TwoStepKey>('start')
 }
 
-export async function verifyTwoStep(code: string): Promise<void> {
-  if (isApiConfigured()) await post('verify', { code })
+export async function verifyTwoStep(password: string, code: string): Promise<void> {
+  if (isApiConfigured()) await post('verify', { password, code })
   else mockOn = true
 }
 

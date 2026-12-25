@@ -48,6 +48,7 @@ export default function KontoPage() {
                     Valfritt. När du loggar in skriver du lösenordet och sedan en kod från en app på telefonen, till exempel
                     Google Authenticator eller Lösenord på iPhone. Ingen kommer in med bara lösenordet. Byter du telefon:
                     stäng av här först och slå på igen med den nya. Har du tappat bort den hjälper Booqy dig in.
+                    Delar ni en inloggning behöver alla koden.
                   </InfoTooltip>
                 </div>
                 <button type="button" role="switch" className="switch" aria-checked={on} aria-labelledby="two-step-label"

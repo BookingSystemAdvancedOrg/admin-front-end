@@ -341,6 +341,8 @@ export default function OversiktPage() {
     && steps.some((s) => s.id === 'menu' && s.done === false)
     && steps.every((s) => s.id !== 'layout' || s.done === false)
     && !data.today?.length && !data.orders?.length
+  // Den klara listan utfälld: först då frågas servern om tvåstegsinloggning.
+  const [doneOpen, setDoneOpen] = useState(false)
   const [setupOpen, setSetupOpen] = useState<boolean | null>(null)
   const listOpen = setupOpen ?? isNew
   const nextStep = steps.find((s) => s.done === false) ?? steps.find((s) => s.done === null)
@@ -532,13 +534,14 @@ export default function OversiktPage() {
           <PeakMoment text="Kom igång är klart" sub="Restaurangen är redo för gäster" onDone={() => setFinishSeen(true)} />
         )}
         {setupComplete && (
-          <details className="admin-card setup-card setup-card--done" data-tour="getting-started">
+          <details className="admin-card setup-card setup-card--done" data-tour="getting-started"
+            onToggle={(e) => setDoneOpen(e.currentTarget.open)}>
             <summary className="setup-done-summary">
               <span className="setup-check done" aria-hidden="true"><Icon name="check" size={14} /></span>
               <span>Kom igång: allt är klart</span>
               <span className="cell-muted setup-done-toggle">Visa stegen</span>
             </summary>
-            <div className="setup-done-list">{setupList}{!support && <TwoStepReminder />}</div>
+            <div className="setup-done-list">{setupList}{doneOpen && !support && <TwoStepReminder />}</div>
           </details>
         )}
       </main>

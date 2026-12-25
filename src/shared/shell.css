@@ -110,3 +110,21 @@
     display: none;
   }
 }
+
+/* Raderna får aldrig tryckas ihop i listan när gruppen är lång. */
+.palette-option {
+  flex-shrink: 0;
+}
+
+@media (max-width: 600px) {
+  .palette-option {
+    padding-block: 4px;
+  }
+
+  .palette-option-hint {
+    max-width: 58%;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+}

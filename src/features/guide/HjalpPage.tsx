@@ -24,6 +24,8 @@ export default function HjalpPage() {
     allows: (path) => roleAllows(path, tenant),
   }).filter((s) => s.section)
 
+  const playGuide = () => start()
+
   function ask(e: FormEvent) {
     e.preventDefault()
     askHelpChat(question.trim())
@@ -84,7 +86,7 @@ export default function HjalpPage() {
               <h2 className="card-title">Guiden</h2>
             </div>
             {/* En fylld knapp per vy: Fråga, när assistenten är på. */}
-            <button type="button" className={`btn ${askOn ? 'outline' : 'primary'} square help-start`} onClick={() => start()}>
+            <button type="button" className={`btn ${askOn ? 'outline' : 'primary'} square help-start`} onClick={playGuide}>
               Starta guiden
             </button>
           </div>

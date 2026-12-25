@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, within } from '@testing-library/react'
-import { MemoryRouter } from 'react-router-dom'
+import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { AdminLayout } from './AdminLayout'
 import { PHONE_NAV_QUERY } from './dock'
@@ -25,7 +25,15 @@ afterEach(() => {
   window.matchMedia = realMatchMedia
 })
 
-const renderShell = () => render(<MemoryRouter><AdminLayout /></MemoryRouter>)
+const renderShell = () => render(
+  <MemoryRouter>
+    <Routes>
+      <Route element={<AdminLayout />}>
+        <Route path="*" element={<main className="admin-main">Sidan</main>} />
+      </Route>
+    </Routes>
+  </MemoryRouter>,
+)
 
 describe('AdminLayout shell', () => {
   it('shows what waits beside its page in the sidebar', () => {
@@ -46,10 +54,11 @@ describe('AdminLayout shell', () => {
     expect(within(screen.getByRole('dialog', { name: 'Mer' })).getByRole('link', { name: 'Telefon, 1 ny' })).toBeInTheDocument()
   })
 
-  it('starts with a skip link that moves focus to the content', () => {
+  it('starts with a skip link that moves focus to the content', async () => {
     const { container } = renderShell()
     const skip = screen.getByRole('link', { name: 'Till innehållet' })
     expect(container.querySelector('.admin-shell')!.firstElementChild).toBe(skip)
+    await screen.findByText('Sidan')
     fireEvent.click(skip)
     expect(document.activeElement).toBe(container.querySelector('main.admin-main'))
   })

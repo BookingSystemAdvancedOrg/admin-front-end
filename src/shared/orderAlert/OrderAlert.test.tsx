@@ -228,8 +228,10 @@ describe('OrderAlertDialog', () => {
 
   it('keeps Tab inside the box', () => {
     render(<OrderAlertDialog {...props} orders={[order(1)]} />)
-    const ok = screen.getByRole('button', { name: 'Stäng' })
-    fireEvent.keyDown(ok, { key: 'Tab' })
+    // Sista knappen i rutan: Tab går runt till den första lappen.
+    const last = screen.getByRole('button', { name: 'Visa beställningen' })
+    last.focus()
+    fireEvent.keyDown(last, { key: 'Tab' })
     expect(screen.getByRole('button', { name: /^Öppna #1/ })).toHaveFocus()
   })
 })

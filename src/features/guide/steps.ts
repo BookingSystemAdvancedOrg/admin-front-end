@@ -464,6 +464,8 @@ const COUNT_WORD = ['', 'En sak', 'Två saker', 'Tre saker', 'Fyra saker', 'Fem 
 /** Den korta guiden (första inloggningen och Starta guiden): högst fem steg. */
 export function shortGuide(ctx: GuideContext): GuideStep[] {
   const ids = ['welcome', 'oversikt', 'bokningar', 'bestallningar', ctx.isOwner ? 'kom-igang' : 'hjalp']
-  const steps = stepsFor(ctx).filter((s) => ids.includes(s.id))
+  const all = stepsFor(ctx)
+  // I den här ordningen (Kom igång sist), inte i delarnas.
+  const steps = ids.flatMap((id) => all.filter((s) => s.id === id))
   return steps.map((s) => (s.id === 'welcome' ? { ...s, text: `${COUNT_WORD[steps.length]} att känna till.` } : s))
 }

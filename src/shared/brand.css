@@ -1409,6 +1409,9 @@ html.is-saving .btn:disabled {
 .backdrop-swatch--brand {
   background: linear-gradient(135deg, #fbf8f2, #ece4d8);
 }
+:root[data-theme='dark'] .backdrop-swatch--brand {
+  background: linear-gradient(135deg, #241a14, #16100c);
+}
 .backdrop-swatch--custom {
   background: var(--glass-fill);
   font: 600 18px/1 var(--font);

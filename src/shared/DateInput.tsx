@@ -434,7 +434,7 @@ function Calendar({
           ›
         </button>
       </div>
-      <div className="date-cal-grid" role="grid">
+      <div className="date-cal-grid">
         {WEEKDAYS.map((w) => (
           <span key={w} className="date-cal-wd" aria-hidden="true">
             {w}

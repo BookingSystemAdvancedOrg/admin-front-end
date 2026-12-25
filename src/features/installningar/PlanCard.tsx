@@ -180,7 +180,7 @@ function Invoices() {
                   </span>
                   {inv.overdue && <span className="plan-card-badge">Försenad</span>}
                   {inv.url && (
-                    <a className="btn square" href={inv.url} target="_blank" rel="noreferrer">Betala</a>
+                    <a className="btn outline square" href={inv.url} target="_blank" rel="noreferrer">Betala</a>
                   )}
                 </li>
               ))}

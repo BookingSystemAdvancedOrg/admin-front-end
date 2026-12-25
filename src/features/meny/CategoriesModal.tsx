@@ -460,11 +460,11 @@ export function CategoriesModal({
             </button>
           </div>
         )}
-        <ErrorNote text={listError ?? error} />
+        <ErrorNote text={listError ?? error} alwaysRetry={unsent !== null} onRetry={unsent ? () => void save() : undefined} />
         <div className="modal-actions modal-actions--pinned">
           <button type="button" className="btn outline square" onClick={() => closeRef.current()}>Avbryt</button>
           <button type="button" className="btn primary square" disabled={!changed || !timesOk || Boolean(listError) || busy} onClick={() => void save()}>
-            {busy ? 'Sparar…' : unsent ? 'Försök igen' : error ? 'Spara igen' : 'Spara kategorier'}
+            {busy ? 'Sparar…' : error && !unsent ? 'Spara igen' : 'Spara kategorier'}
           </button>
         </div>
       </div>

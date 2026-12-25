@@ -193,7 +193,7 @@ describe('DishModal pause', () => {
     expect(screen.queryByRole('radiogroup', { name: 'Avaktivera till' })).toBeNull()
     await user.click(screen.getByRole('switch', { name: 'Aktiv' }))
     expect(within(screen.getByRole('radiogroup', { name: 'Avaktivera till' })).getByRole('radio', { name: 'Tills vidare' })).toHaveAttribute('aria-checked', 'true')
-    await user.click(screen.getByRole('radio', { name: 'I morgon' }))
+    await user.click(screen.getByRole('radio', { name: 'Hela morgondagen' }))
     await user.click(screen.getByRole('button', { name: 'Spara ändringar' }))
     expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ active: false, inactiveUntil: expect.stringMatching(/T0[34]:00:00Z$/) }))
   })

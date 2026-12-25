@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { MenuItem } from './menuApi'
@@ -84,15 +84,18 @@ describe('MenyPage pause', () => {
   })
 
   it('the toast says until when and Ångra switches the dish on again', async () => {
-    api.update.mockImplementation(async (_l, _id, body) => item({ ...body }))
+    api.update.mockImplementation(async (_l, _id, body) => item({ name: 'Räkmacka', ...body }))
+    api.items = [item({ name: 'Räkmacka' })] // eget namn: notiser från testen ovan ligger kvar
     render(<Toasts />)
-    const user = await open([item()])
-    await user.click(screen.getByRole('switch', { name: 'Toast Skagen aktiv' }))
+    render(<MenyPage />)
+    await screen.findByText('Räkmacka')
+    const user = userEvent.setup()
+    await user.click(screen.getByRole('switch', { name: 'Räkmacka aktiv' }))
     await user.click(screen.getByRole('button', { name: /^Resten av dagen/ }))
-    expect(await screen.findByText(/Toast Skagen av till \S+ 05:00/)).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: 'Ångra' }))
+    const toast = await screen.findByText(/Räkmacka av till \S+ 05:00/)
+    await user.click(within(toast).getByRole('button', { name: 'Ångra' }))
     expect(api.update).toHaveBeenLastCalledWith('l1', 'm1', { active: true, inactiveUntil: null })
-    expect(screen.getByRole('switch', { name: 'Toast Skagen aktiv' })).toHaveAttribute('aria-checked', 'true')
+    await waitFor(() => expect(screen.getByRole('switch', { name: 'Räkmacka aktiv' })).toHaveAttribute('aria-checked', 'true'))
   })
 
   it('switching on clears the schedule at once', async () => {
@@ -119,6 +122,6 @@ describe('MenyPage pause', () => {
     await open([item({ active: false, inactiveUntil: PAST })])
     expect(screen.getByRole('switch', { name: 'Toast Skagen aktiv' })).toHaveAttribute('aria-checked', 'true')
     expect(screen.getByText('Aktiv', { selector: '.status-badge' })).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: /^Av/ })).toBeNull()
+    expect(within(screen.getByRole('table')).queryByRole('button', { name: /^Av/ })).toBeNull()
   })
 })

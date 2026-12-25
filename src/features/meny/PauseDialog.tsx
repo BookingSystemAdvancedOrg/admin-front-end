@@ -136,7 +136,7 @@ export function PauseDialog({
                   aria-busy={mine || undefined}
                   onClick={() => void save({ preset: r.preset, custom: '' })}
                 >
-                  <span className="pause-row-label">{r.label}</span>
+                  <span className="pause-row-label">{r.label}</span>{' '}
                   <span className="pause-row-sub">{mine ? 'Sparar…' : r.sub ?? endOf(r.preset)}</span>
                 </button>
               )

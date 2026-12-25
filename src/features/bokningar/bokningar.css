@@ -842,6 +842,12 @@
     text-align: left;
   }
 
+  /* En lång avgiftstext bryts, den klipps aldrig av kortets kant. */
+  .data-table.bookings-table.has-actions tr.booking-row > td.bk-status .cell-muted {
+    padding-right: 8px;
+    white-space: normal;
+  }
+
   .data-table.bookings-table.has-actions tr.booking-row > td.bk-action {
     grid-area: action;
     padding-right: 8px;

@@ -7,8 +7,8 @@ import { fictionPhone, mail, RUN, TENANT_NAME, TENANT_SLUG, uniq } from '../lib/
 /** Guest side of the E2E restaurant: its own site, booking online, ordering state, old table QR links. */
 const GUEST = optEnv('E2E_GUEST_LOCAL_URL') ?? 'http://localhost:7181'
 const API = env('E2E_API_URL', 'https://dh2m5ildm7.execute-api.eu-north-1.amazonaws.com')
-/** A dev restaurant whose site is deployed. */
-const SITE_SLUG = optEnv('E2E_SITE_SLUG') ?? optEnv('E2E_ORDER_SLUG') ?? 'test-pizza'
+/** A dev restaurant whose site repo keeps its site up to date (test-pizza's hosted site is a build from October). */
+const SITE_SLUG = optEnv('E2E_SITE_SLUG') ?? 'it-hjalparna-nordic-ab'
 
 test.describe('Guest site for the E2E restaurant', () => {
   // A site is files that the restaurant's own site repo deploys. The E2E restaurant was made in the
@@ -30,6 +30,8 @@ test.describe('Guest site for the E2E restaurant', () => {
     await page.screenshot({ path: info.outputPath('site.png') })
     await w.attach(info)
     expect(w.failed, w.failed.join('\n')).toEqual([])
+    const pageErrors = w.consoleErrors.filter((e) => e.startsWith('pageerror'))
+    expect(pageErrors, pageErrors.join('\n')).toEqual([])
   })
 
   test('the API gives a site the E2E restaurant (live after the agreement)', async ({ request }) => {

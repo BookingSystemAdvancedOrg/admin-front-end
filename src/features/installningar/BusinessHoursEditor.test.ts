@@ -18,9 +18,14 @@ describe('nextInterval', () => {
     expect(nextInterval([{ opensAt: '20:00', closesAt: '02:00' }])).toEqual({ opensAt: '17:00', closesAt: '22:00' })
   })
 
-  it('returns null when the last interval closes too late for another', () => {
-    expect(nextInterval([{ opensAt: '18:00', closesAt: '23:30' }])).toBeNull()
-    expect(nextInterval([{ opensAt: '12:00', closesAt: '23:59' }])).toBeNull()
+  it('suggests a time before the first when there is no room after', () => {
+    expect(nextInterval([{ opensAt: '18:00', closesAt: '23:30' }])).toEqual({ opensAt: '13:00', closesAt: '17:00' })
+    expect(nextInterval([{ opensAt: '03:00', closesAt: '23:59' }])).toEqual({ opensAt: '00:00', closesAt: '02:00' })
+  })
+
+  it('returns null when there is room neither before nor after', () => {
+    expect(nextInterval([{ opensAt: '00:00', closesAt: '23:59' }])).toBeNull()
+    expect(nextInterval([{ opensAt: '01:00', closesAt: '23:30' }])).toBeNull()
   })
 
   it('uses the interval that closes latest, not the last in the list', () => {

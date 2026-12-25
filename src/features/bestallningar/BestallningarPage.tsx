@@ -465,7 +465,7 @@ export default function BestallningarPage() {
         {!support && <RefundFailedNote order={order} />}
         <div className="order-actions">
           {order.status === 'confirmed' && !order.paidLate && (
-            <button type="button" className={`btn square ${later ? 'outline' : 'primary'}`} disabled={isBusy}
+            <button type="button" className={`btn square ${later ? 'outline order-start' : 'primary'}`} disabled={isBusy}
               onClick={() => void move(order, 'preparing')}>
               {later ? 'Påbörja nu - skicka sms' : 'Påbörja - skicka sms'}
             </button>

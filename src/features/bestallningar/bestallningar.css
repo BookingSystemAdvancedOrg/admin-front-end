@@ -265,6 +265,10 @@
   flex: 1 1 auto;
 }
 
+.orders-later .order-actions > .order-start {
+  flex-basis: 100%;
+}
+
 .order-actions > .order-cancel {
   margin-left: 0;
 }

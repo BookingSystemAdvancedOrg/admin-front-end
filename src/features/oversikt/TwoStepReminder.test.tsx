@@ -8,7 +8,7 @@ vi.mock('../konto/twoStepApi', () => ({ getTwoStep }))
 const show = () => render(<MemoryRouter><TwoStepReminder /></MemoryRouter>)
 
 describe('påminnelsen om tvåstegsinloggning', () => {
-  beforeEach(() => getTwoStep.mockReset())
+  beforeEach(() => void getTwoStep.mockReset())
 
   it('leads to Mitt konto and says it is optional', async () => {
     getTwoStep.mockResolvedValue(false)

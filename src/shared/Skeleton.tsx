@@ -165,12 +165,12 @@ export function SkelShell({ label }: { label: string }) {
         <header className="admin-topbar" aria-hidden="true">
           <SkelBlock w={220} h={30} />
         </header>
-        <div className="admin-main">
+        <main className="admin-main">
           <div className="skel">
             <SkelTiles />
             <SkelCard rows={5} />
           </div>
-        </div>
+        </main>
       </div>
     </div>
   )

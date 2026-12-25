@@ -18,12 +18,17 @@ export function MenuGrid({
   onAdd,
   onRemoveOne,
   onEdit,
+  onNote,
+  onOrder,
 }: {
   menu: TabMenu
   lines: CartLine[]
   onAdd: (item: TabMenuItem) => void
   onRemoveOne: (item: TabMenuItem) => void
   onEdit: (item: TabMenuItem) => void
+  /** Phones: the allergy and note row under a chosen dish. */
+  onNote?: (item: TabMenuItem) => void
+  onOrder?: () => void
 }) {
   const [category, setCategory] = useState(ALL)
   const [query, setQuery] = useState('')
@@ -73,6 +78,9 @@ export function MenuGrid({
       onAdd={() => onAdd(item)}
       onRemoveOne={() => onRemoveOne(item)}
       onEdit={() => onEdit(item)}
+      lines={onNote ? lines.filter((l) => l.menuItemId === item.menuItemId) : undefined}
+      onNote={onNote ? () => onNote(item) : undefined}
+      onOrder={onOrder}
     />
   )
 

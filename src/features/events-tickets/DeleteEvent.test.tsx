@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -10,7 +11,7 @@ vi.mock('../../shared/tenant', () => ({
     tenant: { role: 'owner_user', entitlements: { maxLocations: null, features: { events: true } } }, locationId: 'loc-a-1',
   }),
 }))
-vi.mock('../../shared/AdminTopbar', () => ({ AdminTopbar: ({ title }: { title: string }) => <h1>{title}</h1> }))
+vi.mock('../../shared/AdminTopbar', () => ({ AdminTopbar: ({ title, actions }: { title: string; actions?: ReactNode }) => <><h1>{title}</h1>{actions}</> }))
 vi.mock('./api', async (orig) => ({
   ...(await orig<typeof import('./api')>()),
   listEvents: vi.fn(), getEvent: vi.fn(), listOrders: vi.fn(), deleteEvent: vi.fn(),
@@ -35,6 +36,12 @@ function at(path: string) {
   )
 }
 
+/** "Radera" ligger i "…" på evenemangets sida. */
+async function deleteFromDetail() {
+  fireEvent.click(await screen.findByRole('button', { name: 'Fler åtgärder' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Radera' }))
+}
+
 beforeEach(() => {
   vi.clearAllMocks()
   vi.mocked(api.getEvent).mockResolvedValue(detail)
@@ -45,7 +52,7 @@ beforeEach(() => {
 describe('Radera evenemang', () => {
   it('asks first, focuses Avbryt, and does not delete on cancel', async () => {
     at('/evenemang/EV1')
-    fireEvent.click(await screen.findByRole('button', { name: 'Radera' }))
+    await deleteFromDetail()
     expect(await screen.findByRole('alertdialog', { name: 'Radera test?' })).toBeTruthy()
     expect(screen.getByText('Sålda biljetter')).toBeTruthy()
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Avbryt' }))
@@ -57,7 +64,7 @@ describe('Radera evenemang', () => {
   it('deletes from the detail page and returns to the list', async () => {
     vi.mocked(api.deleteEvent).mockResolvedValue(undefined)
     at('/evenemang/EV1')
-    fireEvent.click(await screen.findByRole('button', { name: 'Radera' }))
+    await deleteFromDetail()
     fireEvent.click(await screen.findByRole('button', { name: 'Ja, radera evenemanget' }))
     await waitFor(() => expect(api.deleteEvent).toHaveBeenCalledWith('loc-a-1', 'EV1'))
     await waitFor(() => expect(api.listEvents).toHaveBeenCalled())
@@ -76,7 +83,7 @@ describe('Radera evenemang', () => {
   it('on 409 has_active_tickets says who acts and does not delete', async () => {
     vi.mocked(api.deleteEvent).mockRejectedValue(new ApiError(409, 'has_active_tickets', { fromServer: true, details: { activeTickets: 3 } }))
     at('/evenemang/EV1')
-    fireEvent.click(await screen.findByRole('button', { name: 'Radera' }))
+    await deleteFromDetail()
     fireEvent.click(await screen.findByRole('button', { name: 'Ja, radera evenemanget' }))
     expect(await screen.findByText('Evenemanget har 3 sålda biljetter. Avboka och återbetala först.')).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Visa tillfällen' })).toBeTruthy()
@@ -86,9 +93,13 @@ describe('Radera evenemang', () => {
   it('on other failures keeps the event and shows an error', async () => {
     vi.mocked(api.deleteEvent).mockRejectedValue(new ApiError(500, 'internal_error', { fromServer: true }))
     at('/evenemang/EV1')
-    fireEvent.click(await screen.findByRole('button', { name: 'Radera' }))
+    await deleteFromDetail()
     fireEvent.click(await screen.findByRole('button', { name: 'Ja, radera evenemanget' }))
     await waitFor(() => expect(api.deleteEvent).toHaveBeenCalled())
     expect(screen.getByRole('heading', { name: 'test' })).toBeTruthy()
+    expect(await screen.findByRole('dialog', { name: 'test raderades inte' })).toBeTruthy()
+    vi.mocked(api.deleteEvent).mockResolvedValue(undefined)
+    fireEvent.click(screen.getByRole('button', { name: /Försök igen/ }))
+    await waitFor(() => expect(api.deleteEvent).toHaveBeenCalledTimes(2))
   })
 })

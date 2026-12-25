@@ -552,7 +552,7 @@ export default function InstallningarPage() {
       <AdminTopbar
         title="Inställningar"
       />
-      <div className="admin-main settings-main" data-view={view.kind}>
+      <main className="admin-main settings-main" data-view={view.kind}>
         <SettingsTreeNav
           trees={trees}
           current={branch}
@@ -885,7 +885,7 @@ export default function InstallningarPage() {
 
           {branch && <BranchPager order={order} branch={branch} onBranch={go} />}
         </div>
-      </div>
+      </main>
     </>
   )
 }

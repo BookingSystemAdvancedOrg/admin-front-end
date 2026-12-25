@@ -131,7 +131,7 @@
     "expect": {
       "source": "bestallning-pausa",
       "highlight": [
-        "text:Pausa beställningar"
+        "help:bestallningar:pausa"
       ]
     }
   },

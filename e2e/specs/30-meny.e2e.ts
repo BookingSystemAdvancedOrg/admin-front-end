@@ -30,6 +30,7 @@ async function addDish(page: Page, d: { name: string; category: string; price: s
   await pick(dlg.getByLabel('Kategori'), { label: d.category })
   await dlg.getByLabel('Pris (kr)').fill(d.price)
   if (d.alcohol) await dlg.getByRole('switch', { name: 'Innehåller alkohol' }).click()
+  if (d.parts) await dlg.getByRole('button', { name: /^Ingår i menyn/ }).click()
   for (const [i, [part, station]] of (d.parts ?? []).entries()) {
     await dlg.getByRole('button', { name: i === 0 ? 'Dela upp som meny/combo' : 'Lägg till del' }).click()
     await dlg.locator(`#dish-part-${i}`).fill(part)
@@ -59,6 +60,7 @@ test.describe('Admin: Meny', () => {
     await page.getByRole('button', { name: 'Lägg till rätt' }).click()
     const dlg = page.getByRole('dialog', { name: 'Lägg till rätt' })
     await expect.soft(dlg.getByRole('group', { name: 'Allergener' }), 'allergen field').toBeVisible()
+    await dlg.getByRole('button', { name: /^Tillval/ }).click()
     await expect.soft(dlg.getByRole('group', { name: 'Tillval' }), 'add-ons / modifiers field').toBeVisible()
     await expect.soft(dlg.getByRole('button', { name: 'Lägg till tillval' })).toBeVisible()
     await dlg.getByRole('button', { name: 'Avbryt' }).click()
@@ -81,7 +83,8 @@ test.describe('Admin: Meny', () => {
     expect.soft(catNames, 'restaurant can add its own categories').toContain(cat)
     await dlg.getByRole('button', { name: 'Avbryt' }).click()
     cats = await openCats()
-    await cats.getByRole('button', { name: `Ta bort ${cat}` }).click()
+    await cats.getByRole('button', { name: `${cat}, text och tider` }).click()
+    await cats.getByRole('button', { name: 'Ta bort kategori' }).click()
     await cats.getByRole('button', { name: 'Spara kategorier' }).click()
     await expect(cats).toBeHidden({ timeout: 20000 })
   })
@@ -151,7 +154,7 @@ test.describe('Admin: Meny', () => {
   })
 
   test('toggle status off and on persists @webkit', async ({ page }) => {
-    // Inactive dishes move down the list, so count switches instead of following one row.
+    // Another run may have left a dish with the same name, so count switches instead of following one row.
     const on = () => page.locator('[role=switch][aria-label="E2E Chokladfondant aktiv"][aria-checked=true]')
     const off = () => page.locator('[role=switch][aria-label="E2E Chokladfondant aktiv"][aria-checked=false]')
     if ((await on().count()) === 0) await off().first().click()
@@ -159,6 +162,7 @@ test.describe('Admin: Meny', () => {
     const before = await on().count()
     const saved = page.waitForResponse((r) => /\/menu/.test(r.url()) && ['PATCH', 'PUT', 'POST'].includes(r.request().method()), { timeout: 15000 }).catch(() => null)
     await on().first().click()
+    await page.getByRole('dialog').getByRole('button', { name: /^Tills vidare/ }).click()
     await expect(on()).toHaveCount(before - 1)
     const res = await saved
     test.info().annotations.push({ type: 'save request', description: res ? `${res.request().method()} ${res.status()}` : 'none sent within 15 s' })

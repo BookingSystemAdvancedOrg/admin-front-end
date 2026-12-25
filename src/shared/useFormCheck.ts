@@ -4,6 +4,8 @@ import { reducedMotion } from './motion/countUp'
 /** Till fältet som är markerat (aria-invalid), annars till felrutan: mitt i bild och med fokus. */
 export function goToError(scope: ParentNode): void {
   const field = scope.querySelector<HTMLElement>('[aria-invalid="true"]')
+  // Ett fält i ett hopfällt avsnitt går varken att se eller fokusera.
+  field?.closest('details')?.setAttribute('open', '')
   const target = field ?? scope.querySelector<HTMLElement>('.error-note, .form-error, [role="alert"]')
   target?.scrollIntoView?.({ block: 'center', behavior: reducedMotion() ? 'auto' : 'smooth' })
   field?.focus({ preventScroll: true })

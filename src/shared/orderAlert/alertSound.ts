@@ -43,10 +43,10 @@ const LENGTH_S = 1.8
  * Larmet som färdiga ljudprover vid samplingsfrekvensen `sr`. Mjukt
  * mättat (tanh) så att det låter högt utan att klippa, toppen 0,95.
  */
-export function chimeSamples(sr: number): Float32Array {
-  const n = Math.ceil(sr * LENGTH_S)
+export function chimeSamples(sr: number, strikes = STRIKES, length = LENGTH_S): Float32Array {
+  const n = Math.ceil(sr * length)
   const out = new Float32Array(n)
-  for (const [start, note] of STRIKES) {
+  for (const [start, note] of strikes) {
     const f = NOTES[note]
     const from = Math.floor(start * sr)
     for (let i = from; i < n; i++) {
@@ -161,10 +161,18 @@ function bufferFor(c: AudioContext): AudioBuffer {
   return buf
 }
 
-function sound(c: AudioContext): boolean {
+/** Ett enda slag (samma ton som larmets första): ny bong på köksskärmen. */
+function strikeFor(c: AudioContext): AudioBuffer {
+  const samples = chimeSamples(c.sampleRate, [[0, 1]], 0.8)
+  const buf = c.createBuffer(1, samples.length, c.sampleRate)
+  buf.getChannelData(0).set(samples)
+  return buf
+}
+
+function sound(c: AudioContext, buffer = bufferFor): boolean {
   try {
     const src = c.createBufferSource()
-    src.buffer = bufferFor(c)
+    src.buffer = buffer(c)
     const gain = c.createGain()
     gain.gain.value = ALERT_GAIN
     src.connect(gain)
@@ -255,6 +263,15 @@ export async function playOrderAlert(): Promise<ChimeResult> {
   } catch {
     /* ingen vibration */
   }
+  return play(bufferFor)
+}
+
+/** Köksskärmens signal för en ny bong: ett slag, följer enhetens orderljud. */
+export async function playTicketStrike(): Promise<ChimeResult> {
+  return orderSoundOn() ? play(strikeFor) : 'off'
+}
+
+async function play(buffer: typeof bufferFor): Promise<ChimeResult> {
   try {
     // Ingen motor än: en ny får gå i de webbläsare som minns ett tidigare tryck (Chrome).
     const c = ctx && ctx.state !== 'closed' ? ctx : create()
@@ -266,7 +283,7 @@ export async function playOrderAlert(): Promise<ChimeResult> {
       ])
     }
     if (c.state !== 'running') return 'locked'
-    return sound(c) ? 'played' : 'locked'
+    return sound(c, buffer) ? 'played' : 'locked'
   } catch {
     return 'locked'
   }

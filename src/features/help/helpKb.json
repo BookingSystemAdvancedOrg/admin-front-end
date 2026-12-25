@@ -1112,8 +1112,11 @@
       "answer": "Hinner köket inte med kan du pausa nya beställningar en stund. Beställningar som redan har kommit in påverkas inte.",
       "steps": [
         "Öppna Beställningar och fliken Beställningar.",
-        "Tryck Pausa beställningar och välj hur länge (15, 30, 60 eller 120 minuter).",
-        "Tryck Ta emot beställningar igen när ni är redo."
+        "Tryck Pausa på raden högst upp, där det står Öppet, och välj hur länge (15, 30, 60 eller 120 minuter).",
+        "Tryck Öppna igen på samma rad när ni är redo."
+      ],
+      "highlight": [
+        "help:bestallningar:pausa"
       ],
       "actions": [
         {
@@ -1123,6 +1126,33 @@
           "query": {
             "vy": "ordrar"
           }
+        }
+      ]
+    },
+    {
+      "id": "koksskarm-helskarm",
+      "route": "/bestallningar/kok",
+      "title": "Köksskärmen i helskärm",
+      "audience": "all",
+      "feature": "ordering",
+      "keywords": [
+        "helskärm",
+        "köksskärm helskärm",
+        "kökets surfplatta",
+        "stäng helskärm",
+        "skärmen slocknar"
+      ],
+      "answer": "I helskärm visar köksskärmen bara stationen, klockan och bongarna. Nya beställningar hörs, och skärmen hålls tänd när enheten tillåter det.",
+      "steps": [
+        "Öppna Beställningar och fliken Köksskärm.",
+        "Tryck Helskärm.",
+        "Tryck på krysset uppe till höger för att stänga."
+      ],
+      "actions": [
+        {
+          "id": "koksskarm-helskarm-open",
+          "label": "Öppna helskärm",
+          "to": "/bestallningar/kok"
         }
       ]
     },

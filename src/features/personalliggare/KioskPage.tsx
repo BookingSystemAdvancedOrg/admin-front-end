@@ -6,6 +6,7 @@ import { BrandMark } from '../../shared/BrandMark'
 import { BusyBar } from '../../shared/motion/BusyBar'
 import './kiosk.css'
 import { useLiveRefresh } from '../../shared/live'
+import { useWakeLock } from '../../shared/useWakeLock'
 import { Loading } from '../../shared/Loading'
 import { NoLocation } from '../../shared/NoLocation'
 import { PlanLocked } from '../../shared/PlanLocked'
@@ -39,22 +40,7 @@ export default function KioskPage() {
   }, [])
 
   // Skärmen får inte somna medan kiosken står uppe (stöds inte överallt: då gör det inget).
-  useEffect(() => {
-    let lock: { release: () => Promise<void> } | null = null
-    let gone = false
-    const ask = () => {
-      const wl = (navigator as Navigator & { wakeLock?: { request: (t: 'screen') => Promise<{ release: () => Promise<void> }> } }).wakeLock
-      wl?.request('screen').then((l) => { if (gone) void l.release(); else lock = l }).catch(() => undefined)
-    }
-    ask()
-    const again = () => { if (document.visibilityState === 'visible') ask() }
-    document.addEventListener('visibilitychange', again)
-    return () => {
-      gone = true
-      document.removeEventListener('visibilitychange', again)
-      void lock?.release().catch(() => undefined)
-    }
-  }, [])
+  useWakeLock()
 
   let body
   if (!state.tenant) body = <Loading variant="screen" label="Hämtar" />

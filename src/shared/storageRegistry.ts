@@ -56,6 +56,8 @@ export const NAV_CLOSED_KEY = 'booqy-nav-closed'
 export const LEGACY_SAMPLE_DATA_KEY = 'booqy-sample-data'
 /** 2D eller 3D på bordskartan i Bokningar, per enhet. */
 export const FLOOR_VIEW_KEY = 'booqy-floor-view'
+export const KDS_STATION_KEY = 'booqy-kds-station'
+export const KDS_SOURCE_KEY = 'booqy-kds-source'
 export const STATISTIK_OPEN_KEY_PREFIX = 'booqy-statistik-open:'
 export const UPDATED_FLAG_KEY = 'booqy-updated'
 /** Bygget som redan har laddats om en gång för att en sida inte gick att hämta (shared/PageBoundary). */
@@ -202,6 +204,22 @@ export const STORAGE_REGISTRY: readonly StorageEntry[] = [
     category: 'nödvändig',
   },
   {
+    name: KDS_STATION_KEY,
+    kind: 'localStorage',
+    setBy: 'Booqy',
+    purpose: 'Vilken station köksskärmen visar på den här enheten. Sparas bara när du väljer. Inga personuppgifter.',
+    lifetime: 'Tills du rensar webbläsaren',
+    category: 'nödvändig',
+  },
+  {
+    name: KDS_SOURCE_KEY,
+    kind: 'localStorage',
+    setBy: 'Booqy',
+    purpose: 'Om köksskärmen visar alla bongar, bara bord eller bara avhämtning på den här enheten. Sparas bara när du väljer. Inga personuppgifter.',
+    lifetime: 'Tills du rensar webbläsaren',
+    category: 'nödvändig',
+  },
+  {
     name: FLOOR_VIEW_KEY,
     kind: 'localStorage',
     setBy: 'Booqy',
@@ -213,7 +231,7 @@ export const STORAGE_REGISTRY: readonly StorageEntry[] = [
     name: `${STATISTIK_OPEN_KEY_PREFIX}{användar-id}`,
     kind: 'localStorage',
     setBy: 'Booqy',
-    purpose: 'Vilka avsnitt under Fördjupning på Statistik du har fällt ut, så att sidan ser likadan ut nästa gång. Inga personuppgifter.',
+    purpose: 'Vilka avsnitt på Statistik du har fällt ut, så att sidan ser likadan ut nästa gång. Inga personuppgifter.',
     lifetime: 'Tills du rensar webbläsaren',
     category: 'nödvändig',
   },

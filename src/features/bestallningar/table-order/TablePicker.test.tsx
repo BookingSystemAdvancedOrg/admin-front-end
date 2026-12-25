@@ -45,8 +45,9 @@ describe('TablePicker', () => {
     expect(within(map).getByRole('button', { name: /^Bord 7, Bokad, ej här, Johan Lind/ })).toBeDisabled()
     await userEvent.click(within(map).getByRole('button', { name: /^Bord 7,/ }))
     expect(onPick).not.toHaveBeenCalled()
+    await userEvent.click(screen.getByRole('button', { name: 'Förklaring: Förklaring' }))
     expect(within(screen.getByRole('list', { name: 'Förklaring' })).getAllByRole('listitem').map((li) => li.textContent))
-      .toEqual(['Redo att beställa', 'Har beställt', 'Bokad, ej här', 'Ledigt bord'])
+      .toEqual(['Klar att servera', 'Redo att beställa', 'Har beställt', 'Bokad, ej här', 'Ledigt bord'])
     await userEvent.click(within(map).getByRole('button', { name: /^Bord 4, Redo att beställa, Anna Berg/ }))
     expect(onPick).toHaveBeenLastCalledWith(expect.objectContaining({ label: '4' }))
     await userEvent.click(screen.getByRole('tab', { name: 'Uteservering' }))
@@ -74,6 +75,22 @@ describe('TablePicker', () => {
     await userEvent.click(screen.getByRole('button', { name: '4' }))
     await userEvent.click(screen.getByRole('button', { name: 'OK' }))
     expect(onPick).toHaveBeenCalledWith(expect.objectContaining({ label: '4' }))
+  })
+})
+
+describe('flat map', () => {
+  it('keeps every table at least 52 px and remembers 2D or 3D on the device', async () => {
+    const { tables, tabs } = await data()
+    const props = { tables, tabs, floors: mockFloors(), now: Date.now(), view: 'karta' as const, onView: () => {}, onPick: () => {} }
+    const first = render(<TablePicker {...props} />)
+    await userEvent.click(screen.getByRole('button', { name: '2D' }))
+    for (const t of within(screen.getByRole('group', { name: 'Välj bord, Matsal' })).getAllByRole('button')) {
+      expect(parseFloat(t.style.width)).toBeGreaterThanOrEqual(52)
+      expect(parseFloat(t.style.height)).toBeGreaterThanOrEqual(52)
+    }
+    first.unmount()
+    render(<TablePicker {...props} />)
+    expect(screen.getByRole('button', { name: '2D' })).toHaveAttribute('aria-pressed', 'true')
   })
 })
 

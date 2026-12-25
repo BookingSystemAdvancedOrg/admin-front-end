@@ -203,6 +203,15 @@
   outline: 2px solid var(--cta, var(--accent));
   outline-offset: 2px;
 }
+/* Trycket (shared/press.ts) får aldrig tona själva bordet: opacity plattar till dess 3D-låda,
+   så att klicket hamnar på golvet och bordet inte går att välja. Skivan tonas i stället. */
+.floor-scene.scene-ro .scene-table.is-pressed {
+  scale: none;
+  opacity: 1;
+}
+.floor-scene.scene-ro .scene-table.is-pressed .table-top {
+  opacity: 0.75;
+}
 @media (prefers-reduced-motion: no-preference) {
   .floor-scene.scene-ro .scene-table .table-top {
     transition: background 160ms var(--e-out), box-shadow 160ms var(--e-out), outline-color 160ms var(--e-out), translate 160ms var(--e-out);

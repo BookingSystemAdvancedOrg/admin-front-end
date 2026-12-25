@@ -254,8 +254,10 @@ describe('CateringRequestPage', () => {
     const price = await screen.findByLabelText('Rad 1 pris')
     await user.clear(price)
     await user.type(price, '12000')
-    expect(screen.getByRole('alert')).toHaveTextContent('Priset på en rad är för högt. Skriv högst')
-    expect(screen.getByRole('button', { name: 'Nästa: signera' })).toBeDisabled()
+    expect(screen.getByRole('alert')).toHaveTextContent('Priset är för högt. Skriv högst')
+    await user.click(screen.getByRole('button', { name: 'Nästa: signera' }))
+    expect(createOfferVersion).not.toHaveBeenCalled()
+    await waitFor(() => expect(price).toHaveFocus())
   })
 
   it('Neka förfrågan opens the confirmation dialog at once, focus on Avbryt, and declines only after confirming', async () => {
@@ -585,8 +587,10 @@ describe('Offer steps: 1 granska, 2 signera, 3 skicka', () => {
     createOfferVersion.mockResolvedValue(v2)
     renderAt()
     expect(await screen.findByText('Skickad. Kunden signerar med BankID.')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Ändra offerten' }))
     expect(screen.getByRole('heading', { name: 'Ny offertversion (v2)' })).toBeInTheDocument()
     expect(screen.getByText('Ny signatur krävs')).toBeInTheDocument()
+    await user.type(screen.getByLabelText(/Meddelande/), 'Ny tid')
     await user.click(screen.getByRole('button', { name: 'Nästa: signera' }))
     expect(createOfferVersion).toHaveBeenCalled()
     expect(await screen.findByText('Väntar på er signatur')).toBeInTheDocument()
@@ -608,7 +612,9 @@ describe('Offer steps: 1 granska, 2 signera, 3 skicka', () => {
     restaurantSign.mockReset()
     restaurantSign.mockResolvedValue({ kind: 'bankid', qrData: 'bankid.a.0.b', autoStartToken: 'ast' })
     renderAt()
-    await user.click(await screen.findByRole('button', { name: 'Nästa: signera' }))
+    await user.click(await screen.findByRole('button', { name: 'Ändra offerten' }))
+    await user.type(screen.getByLabelText(/Meddelande/), 'Ny tid')
+    await user.click(screen.getByRole('button', { name: 'Nästa: signera' }))
     const card = await screen.findByRole('region', { name: 'Offertens steg' })
     await waitFor(() => expect(restaurantSign).toHaveBeenCalledTimes(1))
     expect(scrolled).toHaveBeenCalledWith({ behavior: 'auto', block: 'start' })
@@ -795,6 +801,7 @@ describe('Customer signs first, then the restaurant', () => {
     expect(within(card).getByRole('status')).toHaveTextContent(`Sista dag att signera: ${formatDate('2027-02-10')}`)
     expect(within(card).queryByRole('button', { name: /Signera|Skicka/ })).toBeNull()
     expect(screen.getByText(/skickad, väntar på kunden/)).toBeInTheDocument()
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Ändra offerten' }))
     expect(screen.getByText('Ersätter v1')).toBeInTheDocument()
   })
 
@@ -820,8 +827,9 @@ describe('Customer signs first, then the restaurant', () => {
     expect(screen.getByText(/, kunden har signerat$/)).toBeInTheDocument()
     expect(stepOf('Ni signerar')).toHaveAttribute('aria-current', 'step')
     expect(stepOf('Kunden signerar')).toHaveClass('is-done')
-    expect(screen.getByText('Kundens signatur gäller inte längre')).toBeInTheDocument()
     expect(restaurantSign).not.toHaveBeenCalled()
+    await user.click(screen.getByRole('button', { name: 'Ändra offerten' }))
+    expect(screen.getByText('Kundens signatur gäller inte längre')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Signera med BankID' }))
     expect(await screen.findByText('Klart. Avtalet är bindande.', {}, { timeout: 3000 })).toBeInTheDocument()
     const sig = screen.getByRole('heading', { name: 'Signerad av båda parter' }).closest('section') as HTMLElement
@@ -896,7 +904,8 @@ describe('Customer signs first, then the restaurant', () => {
     renderAt()
     expect(await screen.findByText('Skickad. Kunden signerar med BankID.')).toBeInTheDocument()
     expect(within(screen.getByRole('list', { name: 'Steg' })).getAllByRole('listitem')).toHaveLength(3)
-    expect(screen.getByRole('button', { name: 'Nästa: signera' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Ändra offerten' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Nästa: signera' })).toBeNull()
   })
 
   it('history names the customer signature and the binding restaurant signature', async () => {
@@ -1081,5 +1090,140 @@ describe('a failed save', () => {
     await waitFor(() => expect(getRequest).toHaveBeenCalledTimes(2))
     await waitFor(() => expect(screen.getByRole('button', { name: 'Spara utkast' })).toBeEnabled())
     expect(screen.getByLabelText(/Meddelande/)).toHaveValue('Vi lagar gärna maten')
+  })
+})
+
+describe('A sent offer and the agreed order', () => {
+  const offer = {
+    version: 1, validUntil: '2027-02-10', signOrder: 'customer_first' as const, equipmentReturn: 'cleaned' as const,
+    lines: [{ menuItemId: 'm1', name: 'Lasagne', unitPrice: 5000, quantity: 35 }], totals: { ...TOTALS, total: 175000 },
+  }
+  const out = (extra: Partial<CateringRequest> = {}) => request({
+    status: 'offer_sent', signOrder: 'customer_first', currentOfferVersion: 1, offer, offers: [offer],
+    sentToCustomerAt: '2026-10-12T12:00:00Z', validUntil: '2027-02-10', ...extra,
+  })
+
+  it('staff see the agreed quantity after signing, with the request folded away', async () => {
+    role = 'staff_user'
+    getRequest.mockResolvedValue(out({ status: 'signed' }))
+    renderAt()
+    const card = (await screen.findByRole('heading', { name: 'Beställning' })).closest('section') as HTMLElement
+    expect(within(card).getByText('35 × Lasagne')).toBeInTheDocument()
+    const original = within(card).getByText('Kundens förfrågan').closest('details') as HTMLDetailsElement
+    expect(original.open).toBe(false)
+    expect(within(original).getByText('20 × Lasagne')).toBeInTheDocument()
+  })
+
+  it('a sent offer is closed; opened and unchanged it cannot be sent again', async () => {
+    const user = userEvent.setup()
+    getRequest.mockResolvedValue(out())
+    renderAt()
+    expect(await screen.findAllByRole('heading', { name: 'Offert v1' })).toHaveLength(2)
+    expect(screen.queryByRole('button', { name: /Skicka/ })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Neka förfrågan' })).toHaveClass('link-action', 'danger')
+    await user.click(screen.getByRole('button', { name: 'Ändra offerten' }))
+    expect(screen.getByRole('button', { name: 'Skicka v2' })).toBeDisabled()
+    await user.type(screen.getByLabelText('Rad 1 antal'), '0')
+    expect(screen.getByRole('button', { name: 'Skicka v2' })).toBeEnabled()
+  })
+
+  it('replacing an offer the customer signed asks first', async () => {
+    const user = userEvent.setup()
+    getRequest.mockResolvedValue(out({ status: 'customer_signed', countersignBy: '2027-02-19' }))
+    createOfferVersion.mockResolvedValue(out())
+    Element.prototype.scrollIntoView = vi.fn()
+    renderAt()
+    await user.click(await screen.findByRole('button', { name: 'Ändra offerten' }))
+    await user.type(screen.getByLabelText('Rad 1 antal'), '0')
+    await user.click(screen.getByRole('button', { name: 'Skicka v2' }))
+    const dialog = screen.getByRole('alertdialog', { name: 'Ersätta signerad offert?' })
+    expect(dialog).toHaveTextContent('Kunden måste signera igen.')
+    await user.click(within(dialog).getByRole('button', { name: 'Behåll v1' }))
+    expect(createOfferVersion).not.toHaveBeenCalled()
+    await user.click(screen.getByRole('button', { name: 'Skicka v2' }))
+    await user.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Skicka v2' }))
+    await waitFor(() => expect(createOfferVersion).toHaveBeenCalledTimes(1))
+  })
+
+  it('shows the amount above the signing button, with the PDF', async () => {
+    getRequest.mockResolvedValue(out({ status: 'customer_signed', countersignBy: '2027-02-19', signing: { offerVersion: 1 } }))
+    Element.prototype.scrollIntoView = vi.fn()
+    renderAt()
+    const card = await screen.findByRole('region', { name: 'Offertens steg' })
+    expect(within(card).getByText('1 750 kr')).toBeInTheDocument()
+    expect(within(card).getByRole('button', { name: 'Visa offerten (PDF)' })).toBeInTheDocument()
+    expect(within(card).getByText('Steg 3 av 4: Ni signerar')).toBeInTheDocument()
+  })
+})
+
+describe('A missing price never goes out as free', () => {
+  it.each(['Nästa: signera', 'Spara utkast'])('%s: every fault under its field, the first focused', async (button) => {
+    const user = userEvent.setup()
+    getRequest.mockResolvedValue(request())
+    renderAt()
+    const price = await screen.findByLabelText('Rad 1 pris')
+    await user.clear(price)
+    await user.click(screen.getByRole('button', { name: /egen rad/ }))
+    expect(screen.getByLabelText('Rad 2 pris')).toHaveValue('')
+    expect(screen.getByLabelText('Rad 2 antal')).toHaveValue('')
+    await user.click(screen.getByRole('button', { name: button }))
+    expect(screen.getAllByText('Skriv ett pris')).toHaveLength(2)
+    expect(screen.getByText('Skriv ett namn')).toBeInTheDocument()
+    expect(screen.getByText('Skriv ett antal')).toBeInTheDocument()
+    await waitFor(() => expect(price).toHaveFocus())
+    expect(createOfferVersion).not.toHaveBeenCalled()
+    expect(saveDraft).not.toHaveBeenCalled()
+    await user.type(price, '50')
+    expect(screen.getAllByText('Skriv ett pris')).toHaveLength(1)
+  })
+
+  it('a typed 0 says Gratis, and a total of 0 kr is refused', async () => {
+    const user = userEvent.setup()
+    getRequest.mockResolvedValue(request())
+    renderAt()
+    const price = await screen.findByLabelText('Rad 1 pris')
+    await user.clear(price)
+    await user.type(price, '0')
+    expect(screen.getByText('Gratis')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Nästa: signera' }))
+    expect(screen.getByText('Totalsumman är 0 kr. Skriv ett pris över 0 kr.')).toBeInTheDocument()
+    expect(createOfferVersion).not.toHaveBeenCalled()
+  })
+
+  it('no lines: Lägg till en rad', async () => {
+    const user = userEvent.setup()
+    getRequest.mockResolvedValue(request())
+    renderAt()
+    await user.click(await screen.findByRole('button', { name: 'Ta bort rad 1' }))
+    await user.click(screen.getByRole('button', { name: 'Nästa: signera' }))
+    expect(screen.getByText('Lägg till en rad')).toBeInTheDocument()
+    expect(createOfferVersion).not.toHaveBeenCalled()
+  })
+})
+
+describe('Reply deadlines', () => {
+  it('lists the most urgent first, shows the deadline, and filters on what waits for you', async () => {
+    const user = userEvent.setup()
+    const soon = new Date(Date.now() + 3 * 3_600_000).toISOString()
+    listRequests.mockResolvedValue([
+      request({ requestId: 'r-later', customerName: 'Bo', deliveryDate: '2027-01-01', expiresAt: '2099-12-18T09:00:00Z' }),
+      request({ requestId: 'r-soon', customerName: 'Cia', deliveryDate: '2027-02-01', expiresAt: soon }),
+      request({ requestId: 'r-done', customerName: 'Di', status: 'confirmed' }),
+    ])
+    render(<MemoryRouter><CateringPage /></MemoryRouter>)
+    const rows = await screen.findAllByRole('row')
+    expect(rows[1]).toHaveTextContent('Cia')
+    expect(rows[1].querySelector('.catering-deadline--soon')).toHaveTextContent('Svara senast')
+    expect(rows[2].querySelector('.catering-deadline--soon')).toBeNull()
+    expect(rows[3].querySelector('.catering-deadline')).toBeNull()
+    await user.click(screen.getByText('Väntar på dig', { selector: '.stat-tile-label' }))
+    expect(screen.getAllByRole('row')).toHaveLength(3)
+  })
+
+  it('puts Svara senast first in the customer card', async () => {
+    getRequest.mockResolvedValue(request({ expiresAt: '2099-12-18T09:00:00Z' }))
+    renderAt()
+    const facts = (await screen.findByRole('heading', { name: 'Kund' })).closest('section') as HTMLElement
+    expect(within(facts).getAllByRole('term')[0]).toHaveTextContent('Svara senast')
   })
 })

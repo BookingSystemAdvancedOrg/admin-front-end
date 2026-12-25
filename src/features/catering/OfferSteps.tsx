@@ -3,7 +3,7 @@ import { TitleInfo } from '../../shared/TitleInfo'
 import { ErrorNote } from '../../shared/ErrorNote'
 import { InfoTooltip } from '../../shared/InfoTooltip'
 import { RestaurantSigning } from './RestaurantSigning'
-import { customerFirst, formatDate, offerStep } from './cateringApi'
+import { customerFirst, formatDate, kronor, offerStep } from './cateringApi'
 import type { CateringRequest, OfferStep } from './cateringApi'
 
 /** Den gamla ordningen (offerter som redan är ute): ni signerar först. */
@@ -46,6 +46,18 @@ function OwnerSigns() {
   )
 }
 
+/** Det man signerar, som ett kvitto. */
+function SignReceipt({ request }: { request: CateringRequest }) {
+  return (
+    <dl className="sign-receipt">
+      <div><dt>Kund</dt><dd>{request.companyName ?? request.customerName}</dd></div>
+      <div><dt>Datum</dt><dd>{formatDate(request.deliveryDate)} kl {request.deliveryTime}</dd></div>
+      {request.guests != null && <div><dt>Gäster</dt><dd>{request.guests}</dd></div>}
+      <div className="sign-receipt-total"><dt>Totalt inkl. moms</dt><dd>{kronor(request.offer!.totals.total)}</dd></div>
+    </dl>
+  )
+}
+
 /** The steps card's id: Nästa: signera brings it into view. */
 export const OFFER_STEPS_ID = 'offertens-steg'
 
@@ -58,7 +70,7 @@ export const OFFER_STEPS_ID = 'offertens-steg'
  * BankID, 3 skicka till kunden. Skicka är låst tills ni har signerat
  * (409 restaurant_signature_required). Varje ny version börjar om.
  */
-export function OfferSteps({ request, canAct, returned, onReturnChecked, onSigned, onSend, sending, sendError, landed = false, signNow = false, onSignStarted }: {
+export function OfferSteps({ request, canAct, returned, onReturnChecked, onSigned, onSend, sending, sendError, landed = false, signNow = false, onSignStarted, onOpenPdf }: {
   request: CateringRequest
   /** Ägaren: signerar och skickar. Personal ser bara stegen. */
   canAct: boolean
@@ -76,6 +88,7 @@ export function OfferSteps({ request, canAct, returned, onReturnChecked, onSigne
   /** Just after Nästa: signera: start the BankID signing without a second press. */
   signNow?: boolean
   onSignStarted?: () => void
+  onOpenPdf?: () => void
 }) {
   const step = offerStep(request)
   const version = request.currentOfferVersion
@@ -89,6 +102,12 @@ export function OfferSteps({ request, canAct, returned, onReturnChecked, onSigne
             info="Kunden signerar först. Sedan signerar ni med BankID. Då är avtalet bindande."
           />
         </div>
+        {step === 3 && (
+          <p className="offer-steps-compact" aria-hidden="true">
+            <span>Steg 3 av 4: Ni signerar</span>
+            <span className="offer-steps-dots"><i className="is-on" /><i className="is-on" /><i className="is-on" /><i /></span>
+          </p>
+        )}
         <OfferStepList step={step} order="customer_first" />
         {step === 2 && (
           <p className="offer-steps-wait" role="status">
@@ -105,9 +124,15 @@ export function OfferSteps({ request, canAct, returned, onReturnChecked, onSigne
               </p>
             )}
             {canAct ? (
-              <div className="offer-steps-actions">
-                <RestaurantSigning request={request} onSigned={onSigned} returned={returned} onReturnChecked={onReturnChecked} />
-              </div>
+              <>
+                {request.offer && <SignReceipt request={request} />}
+                <div className="offer-steps-actions offer-steps-sign">
+                  <RestaurantSigning request={request} onSigned={onSigned} returned={returned} onReturnChecked={onReturnChecked} />
+                  {request.signing?.offerVersion === request.currentOfferVersion && onOpenPdf && (
+                    <button type="button" className="btn outline square" onClick={onOpenPdf}>Visa offerten (PDF)</button>
+                  )}
+                </div>
+              </>
             ) : <OwnerSigns />}
           </>
         )}

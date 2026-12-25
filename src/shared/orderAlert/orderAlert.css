@@ -231,6 +231,17 @@
   white-space: nowrap;
 }
 
+/* Beställd till senare i dag: tiden gästen hämtar. */
+.order-alert-pickup {
+  flex: none;
+  padding: 3px 9px;
+  border-radius: var(--r-pill);
+  background: var(--slip);
+  color: var(--on-slip);
+  font: 700 12px/1.2 var(--font);
+  font-variant-numeric: tabular-nums;
+}
+
 .order-alert-allergy {
   flex: none;
   padding: 3px 9px;
@@ -461,6 +472,7 @@
     font-size: 18px;
   }
 
+  .order-alert-pickup,
   .order-alert-allergy {
     font-size: 14px;
   }

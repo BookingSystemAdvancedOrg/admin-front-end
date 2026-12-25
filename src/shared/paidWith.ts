@@ -86,7 +86,8 @@ export function orderPaidParts(order: {
 }): string[] {
   const parts: string[] = []
   if ((order.giftCard?.debitedOre ?? 0) > 0) {
-    const last4 = last4Of(order.giftCard?.last4)
+    // Presentkortets kod har både bokstäver och siffror ("VP3J").
+    const last4 = /^[0-9A-Z]{4}$/.exec(order.giftCard?.last4 ?? '')?.[0]
     parts.push(last4 ? `Presentkort ****${last4}` : 'Presentkort')
   }
   const rest = paidWithLabel(order.paidWith)

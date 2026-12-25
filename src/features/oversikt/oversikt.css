@@ -223,7 +223,7 @@
 
 /* Udda antal rutor i två spalter: den sista tar hela raden. */
 @container (max-width: 599px) {
-  .stats-row > :last-child:nth-child(odd) {
+  .oversikt-stats > :last-child:nth-child(odd) {
     grid-column: 1 / -1;
   }
 }

@@ -1205,6 +1205,10 @@
   .bookings-table td.bk-pers::after {
     content: ' pers';
   }
+
+  .data-table.bookings-table:not(.keep-table) tr.booking-row > td.bk-action .bk-row-btn {
+    max-width: 106px;
+  }
 }
 
 /* Remsan är en rad även på en smal yta bredvid menyn. */

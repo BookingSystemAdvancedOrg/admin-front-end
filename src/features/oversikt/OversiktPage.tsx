@@ -472,7 +472,7 @@ export default function OversiktPage() {
         {isNew && setupCard}
         {!loading && todo && todo.total > 0 && <TodoTicket items={todo.items} sample={sample} />}
         {stats.length > 0 && (
-          <section className="stats-row" aria-label="Idag" style={{ '--stat-cols': stats.length } as CSSProperties}>
+          <section className="stats-row oversikt-stats" aria-label="Idag" style={{ '--stat-cols': stats.length } as CSSProperties}>
             {stats.map((stat, i) => (
               <StatTile key={stat.label} {...stat} loading={loading} index={i} />
             ))}

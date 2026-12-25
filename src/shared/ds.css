@@ -1856,10 +1856,10 @@ html .help-chip:hover {
 /* Minsta telefonen: hela knappnamnet före plustecknet ("Ny bokning", inte "Ny b..."). */
 @media (max-width: 360px) {
   .admin-right > .admin-topbar .admin-topbar-actions > .btn.primary.cta {
-    flex-shrink: 0;
-    padding-inline: 12px;
+    padding-inline: 8px;
+    font-size: 14px;
   }
-  .admin-right > .admin-topbar .admin-topbar-actions > .btn.primary.cta svg {
+  .admin-right > .admin-topbar .admin-topbar-actions > .btn.primary.cta .cta-plane {
     display: none;
   }
 }

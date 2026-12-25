@@ -1,6 +1,7 @@
 import { expect, type Browser } from '@playwright/test'
 import { env, optEnv } from './env'
-import { freshTotp } from './totp'
+import { fillPassword } from './login'
+import { nextTotp } from './totp'
 
 /**
  * What dev has e-mailed, read as the console's test operator (Mail, Outbox in
@@ -29,9 +30,9 @@ export class Outbox {
     await expect(async () => {
       await page.goto('/')
       await page.getByLabel('Email').fill(env('E2E_OPERATOR_EMAIL'))
-      await page.getByLabel('Password', { exact: true }).fill(env('E2E_OPERATOR_PASSWORD'))
+      await fillPassword(page.getByLabel('Password', { exact: true }), env('E2E_OPERATOR_PASSWORD'))
       await page.locator('.auth__submit').click()
-      await page.getByLabel('6-digit code').fill(await freshTotp(env('E2E_OPERATOR_TOTP_SECRET')), { timeout: 20000 })
+      await page.getByLabel('6-digit code').fill(await nextTotp(env('E2E_OPERATOR_TOTP_SECRET')), { timeout: 20000 })
       await page.locator('.auth__submit').click()
       await expect(page.locator('.auth')).toHaveCount(0, { timeout: 15000 })
       await expect.poll(() => token !== '', { timeout: 15000 }).toBe(true)

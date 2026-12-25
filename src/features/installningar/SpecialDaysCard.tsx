@@ -408,7 +408,7 @@ export function SpecialDaysCard({
             <ErrorNote text={error} />
           )}
           {isOwner && (
-            <SaveBar
+            <SaveBar branch="dagar"
               dirty={dirty}
               busy={busy}
               label="Spara dagar"

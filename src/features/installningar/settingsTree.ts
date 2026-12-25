@@ -1,9 +1,11 @@
 import type { IconName } from '../../shared/Icon'
 import type { FeatureKey } from '../../shared/contracts'
-import { BRANCH_FEATURE, featuresHave } from '../../shared/plan'
+import { BRANCH_FEATURE, featuresHave, planAllows } from '../../shared/plan'
+import { canOpen } from '../../shared/access'
+import type { Area } from '../../shared/access'
 import { slotVisible } from '../../shared/slots'
 import type { Tenant } from '../../shared/tenant'
-import { SUPPORT_HIDDEN_BRANCHES, supportOf } from '../../shared/support'
+import { SUPPORT_HIDDEN_BRANCHES, supportAllowsPath, supportOf } from '../../shared/support'
 import { isDesktopShell } from '../../shared/desktopDownloads'
 
 /**
@@ -153,7 +155,7 @@ export const LEAVES: Leaf[] = [
   { label: 'Adress', branch: 'profil', keywords: 'gatuadress' },
   { label: 'E-post', branch: 'profil', keywords: 'mejl kontakt' },
   { label: 'Väntetid för sena gäster', branch: 'profil', keywords: 'sen grace' },
-  { label: 'Öppettider', branch: 'dagar', keywords: 'öppet stänger veckodagar' },
+  { label: 'Öppettider', branch: 'dagar', keywords: 'öppet stänger veckodagar öppetider' },
   { label: 'Avvikande öppettider', branch: 'dagar', keywords: 'helgdag stängt fullbokat jul midsommar' },
   { label: 'Bokningstid', branch: 'bord', keywords: 'sittning längd' },
   { label: 'Sista sittning', branch: 'bord', find: 'Sista sittning' },
@@ -174,10 +176,10 @@ export const LEAVES: Leaf[] = [
   { label: 'Kvittoskrivare', branch: 'skrivare', keywords: 'skrivare kök bong bongskrivare dryck bar simulerad' },
   { label: 'Vad skickas vart?', branch: 'skrivare', keywords: 'station bar kök dryck kategori skickas till allergi' },
   { label: 'Abonnemang', branch: 'abonnemang', find: 'Abonnemang', keywords: 'plan pris' },
-  { label: 'Betalkort', branch: 'abonnemang', find: 'Betalning', keywords: 'kort byt kort faktura' },
-  { label: 'Stripe', branch: 'betalningar', find: 'Betalningar', keywords: 'kortbetalning utbetalning' },
+  { label: 'Betalkort', branch: 'abonnemang', find: 'Betalning', keywords: 'kort byt kort faktura kvitto betala booqy' },
+  { label: 'Stripe', branch: 'betalningar', find: 'Betalningar', keywords: 'kortbetalning utbetalning swish klarna apple pay google pay' },
   { label: 'Exportera till bokföringen', branch: 'bokforing', keywords: 'sie csv fortnox visma' },
-  { label: 'Konton', branch: 'bokforing', keywords: 'kontoplan verifikation räkenskapsår' },
+  { label: 'Konton', branch: 'bokforing', keywords: 'kontoplan verifikation räkenskapsår moms momssats' },
   { label: 'Lunchen slutar', branch: 'statistik', keywords: 'lunch middag' },
   { label: 'Personalens behörighet', branch: 'behorighet', keywords: 'personal sidor åtkomst' },
   { label: 'Vem har åtkomst', branch: 'booqy', keywords: 'support pass logg åtgärder' },
@@ -187,6 +189,37 @@ export const LEAVES: Leaf[] = [
   { label: 'Volym', branch: 'utseende', keywords: 'ljud' },
   { label: 'Appen', branch: 'skrivbordsappen', find: 'Skrivbordsappen|Appen på telefonen', keywords: 'ladda ner installera skrivbordsappen telefon' },
 ]
+
+/** Träffar på andra sidor: sökningen leder dit när plan och roll tillåter det. */
+export interface PageLeaf {
+  label: string
+  to: string
+  area: Area
+  /** Var den ligger, visas under träffen. */
+  path: string
+  keywords?: string
+  /** Sidans åtgärd (nav.ts requestPageAction). */
+  action?: string
+}
+
+export const PAGE_LEAVES: PageLeaf[] = [
+  { label: 'Bjud in personal', to: '/personal', area: 'personal', path: 'Personal', keywords: 'ny medarbetare inbjudan konto', action: 'invite-staff' },
+  { label: 'Personal och inloggningar', to: '/personal', area: 'personal', path: 'Personal', keywords: 'lösenord användare inloggning' },
+  { label: 'Telefonassistent', to: '/telefon', area: 'telefon', path: 'Telefon', keywords: 'samtal röst' },
+  { label: 'Cateringinställningar', to: '/cateringkalkyl', area: 'catering', path: 'Catering', keywords: 'catering priser leverans' },
+  { label: 'Presentkort', to: '/presentkort', area: 'presentkort', path: 'Presentkort', keywords: 'gåvokort' },
+]
+
+export function searchPages(query: string, tenant: Tenant | null | undefined): PageLeaf[] {
+  const words = fold(query).split(/\s+/).filter(Boolean)
+  if (words.length === 0) return []
+  return PAGE_LEAVES.filter((page) => {
+    if (supportOf(tenant) && !supportAllowsPath(page.to)) return false
+    if (!canOpen(tenant, page.area) || !planAllows(page.to, tenant)) return false
+    const hay = fold(`${page.label} ${page.path} ${page.keywords ?? ''}`)
+    return words.every((w) => hay.includes(w))
+  })
+}
 
 /** Små bokstäver utan accenter, för sökningen. */
 export function fold(text: string): string {

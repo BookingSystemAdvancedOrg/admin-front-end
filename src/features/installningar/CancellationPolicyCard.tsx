@@ -264,7 +264,7 @@ export function CancellationPolicyCard({
             <ErrorNote text={error} />
           )}
           {isOwner && (
-            <SaveBar
+            <SaveBar branch="avbokning"
               dirty={dirty}
               busy={busy}
               label="Spara policy"

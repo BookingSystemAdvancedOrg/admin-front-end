@@ -416,7 +416,7 @@ export function BookingTimeCard({ locationId, isOwner }: { locationId: string | 
             <ErrorNote text={error} />
           )}
           {isOwner ? (
-            <SaveBar
+            <SaveBar branch="bord"
               dirty={dirty}
               busy={busy}
               label="Spara bokningstid"

@@ -172,7 +172,7 @@
   padding: 6px;
   border-radius: var(--radius-card, 18px);
   /* Täckande yta: kortens text bakom listan får inte lysa igenom raderna. */
-  background: linear-gradient(var(--glass-pop, var(--glass-surface)), var(--glass-pop, var(--glass-surface))), var(--surface);
+  background: var(--bq-surface, var(--surface));
   box-shadow: var(--elev-3, var(--shadow));
   animation: stree-pop 180ms var(--ease) both;
 }
@@ -760,4 +760,28 @@
   .settings-profile-card .form-grid {
     grid-template-columns: minmax(0, 1fr);
   }
+}
+
+/* Osparat i en gren: pricken vid grenens rad, kortet, det hopfällda trädet och tillbaka-knappen. */
+.stree-dot {
+  display: inline-block;
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin-left: 8px;
+  border-radius: 50%;
+  background: var(--danger);
+}
+
+.stree-ask {
+  margin: 0 12px 12px;
+}
+
+/* Fel utan eget fält står överst i kortet, fel under fältet. */
+.settings-branch .settings-form-error {
+  margin-bottom: 16px;
+}
+
+.hours-editor-actions .link-action {
+  min-width: 44px;
 }

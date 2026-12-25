@@ -4,7 +4,8 @@ import { AvatarLightbox } from '../../shared/AvatarLightbox'
 import { isRowOpenKey, shouldOpenRow } from '../meny/rowClick'
 import { getMyAvatar, removeUserAvatar, subscribeMyAvatar } from '../../shared/avatarStore'
 import { RowActions } from '../../shared/RowActions'
-import { useEffect, useState, useSyncExternalStore } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { toast } from '@booqy/brand'
 import { booqyFaultText, errorText } from '../../shared/errors'
 import { useConfirm } from '../../shared/ConfirmDialog'
 import { AdminTopbar } from '../../shared/AdminTopbar'
@@ -28,12 +29,15 @@ import {
   inviteUser,
   listUsers,
   reactivateUser,
+  resendInvite,
   updateUserProfile,
 } from '../installningar/usersApi'
 import type { User } from '../installningar/usersApi'
 import { ErrorNote } from '../../shared/ErrorNote'
 import { TitleInfo } from '../../shared/TitleInfo'
 import { Select } from '../../shared/Select'
+
+const reducedMotion = () => Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)
 
 const ROLE_LABEL: Record<User['role'], string> = {
   staff: 'Personal',
@@ -85,6 +89,22 @@ export default function PersonalPage() {
   const placeName = (id?: string) =>
     locations.find((l) => l.locationId === id)?.name ?? 'Ingen plats'
 
+  // Den nyss inbjudna: rullas fram och lyser i 2 sekunder.
+  const [fresh, setFresh] = useState<string | null>(null)
+  const freshRow = useRef<HTMLTableRowElement>(null)
+  useEffect(() => {
+    if (!fresh) return
+    freshRow.current?.scrollIntoView?.({ block: 'center', behavior: reducedMotion() ? 'auto' : 'smooth' })
+    const t = setTimeout(() => setFresh(null), 2000)
+    return () => clearTimeout(t)
+  }, [fresh])
+  const [attempt, setAttempt] = useState(0)
+  function reload() {
+    setLoadError(null)
+    setLoading(true)
+    setAttempt((n) => n + 1)
+  }
+
   useEffect(() => {
     if (!canUse) return
     let cancelled = false
@@ -101,7 +121,7 @@ export default function PersonalPage() {
     return () => {
       cancelled = true
     }
-  }, [canUse])
+  }, [canUse, attempt])
   // Levande: inbjudningar som accepteras och ändringar från en annan plats syns av sig själva.
   useLiveRefresh(async () => {
     setStaff(await listUsers())
@@ -125,10 +145,11 @@ export default function PersonalPage() {
   const shown = place ? staff.filter((s) => s.role !== 'staff' || s.locationId === place) : staff
   const staffOnly = staff.filter((s) => s.role === 'staff')
   const active = staffOnly.filter((s) => s.status === 'active').length
+  const failed = Boolean(loadError)
   const tiles = [
-    { label: 'Medarbetare', value: String(staffOnly.length) },
-    { label: 'Aktiva', value: String(active) },
-    { label: 'Inaktiva', value: String(staffOnly.length - active) },
+    { label: 'Medarbetare', value: String(staffOnly.length), failed },
+    { label: 'Aktiva', value: String(active), failed },
+    { label: 'Inaktiva', value: String(staffOnly.length - active), failed },
     { label: 'Platser', value: String(locations.length) },
   ]
 
@@ -139,8 +160,11 @@ export default function PersonalPage() {
   async function handleSave(values: StaffFormValues) {
     if (modal?.mode === 'invite') {
       const created = await inviteUser(values)
-      setStaff((prev) => [...prev, created])
+      setStaff((prev) => [...prev.filter((s) => s.cognitoSub !== created.cognitoSub), created])
       setModal(null)
+      if (place && created.locationId !== place) setPlace('')
+      setFresh(created.cognitoSub)
+      toast('Inbjudan skickad', { tone: 'success' })
       return
     }
     if (modal?.mode !== 'edit') return
@@ -182,6 +206,19 @@ export default function PersonalPage() {
       replace(user.status === 'active' ? await deactivateUser(user.cognitoSub) : await reactivateUser(user.cognitoSub))
     } catch (err) {
       failRow(errorText(err, user.status === 'active' ? 'Medarbetaren stängdes inte av.' : 'Medarbetaren slogs inte på.'), () => void handleToggle(user))
+    } finally {
+      setBusySub(null)
+    }
+  }
+
+  async function handleResend(user: User) {
+    clearRow()
+    setBusySub(user.cognitoSub)
+    try {
+      await resendInvite(user.cognitoSub)
+      toast('Inbjudan skickad', { tone: 'success' })
+    } catch (err) {
+      failRow(errorText(err, 'Inbjudan skickades inte.'), () => void handleResend(user))
     } finally {
       setBusySub(null)
     }
@@ -267,11 +304,11 @@ export default function PersonalPage() {
             )}
           </div>
           {(loadError ?? rowError) && (
-            <ErrorNote text={loadError ?? rowError} onRetry={!loadError && rowRetry ? rowRetry : undefined} />
+            <ErrorNote text={loadError ?? rowError} onRetry={loadError ? reload : (rowRetry ?? undefined)} />
           )}
           <div className="table-scroll personal-scroll" tabIndex={0}>
             <table className="data-table personal-table">
-              <thead>
+              <thead hidden={failed && staff.length === 0}>
                 <tr>
                   <th>Namn</th>
                   <th>Roll och plats</th>
@@ -293,12 +330,14 @@ export default function PersonalPage() {
                   const canToggle = canManageTarget(caller, s, s.status === 'active' ? 'deactivate' : 'reactivate')
                   const canDelete = canManageTarget(caller, s, 'delete')
                   const busy = busySub === s.cognitoSub
+                  const waiting = s.invited === true && s.status === 'active'
                   return (
                     // Hela raden öppnar Redigera (klick eller Enter) när man får redigera
                     // personen; bilden öppnar profilbilden och knapparna gör sitt eget.
                     <tr
                       key={s.cognitoSub}
-                      className={canEdit ? 'person-row' : undefined}
+                      ref={s.cognitoSub === fresh ? freshRow : undefined}
+                      className={[canEdit && 'person-row', s.cognitoSub === fresh && 'person-new'].filter(Boolean).join(' ') || undefined}
                       tabIndex={canEdit ? 0 : undefined}
                       aria-label={canEdit ? `${s.name || s.email}, öppna för att redigera` : undefined}
                       onClick={(e) => {
@@ -340,12 +379,17 @@ export default function PersonalPage() {
                         )}
                       </td>
                       <td>
-                        <span className={`status-badge ${s.status === 'active' ? 'reserved' : 'cancelled'}`}>
-                          {s.status === 'active' ? 'Aktiv' : 'Inaktiv'}
+                        <span className={`status-badge ${waiting ? 'waiting' : s.status === 'active' ? 'reserved' : 'cancelled'}`}>
+                          {waiting ? 'Inbjuden' : s.status === 'active' ? 'Aktiv' : 'Inaktiv'}
                         </span>
                       </td>
                       <td className="right">
                         <RowActions label="Åtgärder för personen">
+                          {waiting && canEdit && s.cognitoSub !== sub && (
+                            <button type="button" className="link-action" disabled={busy} onClick={() => void handleResend(s)}>
+                              Skicka igen
+                            </button>
+                          )}
                           {canEdit && (
                             <button type="button" className="link-action" disabled={busy} onClick={() => setModal({ mode: 'edit', user: s })}>
                               Redigera

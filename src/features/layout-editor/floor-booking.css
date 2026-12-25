@@ -187,7 +187,8 @@ p.floor-booking-time {
 
 @media (max-width: 600px) {
   .time-grid {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    /* Chipets egen minsta bredd (68 px): fyra i bredd från 390 px, annars tre. */
+    grid-template-columns: repeat(auto-fill, minmax(68px, 1fr));
   }
 
   .nb-change {

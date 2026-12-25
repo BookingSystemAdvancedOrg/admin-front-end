@@ -1484,3 +1484,14 @@
 .sk-columns .chart-tip-swatch--line {
   background: repeating-linear-gradient(90deg, var(--ink) 0 5px, transparent 5px 8px);
 }
+
+/* Minsta telefonen (320 px): "Omsättning" står aldrig under sin (i). */
+@media (max-width: 360px) {
+  .admin-card.sk-kpi {
+    padding-inline: 12px;
+  }
+
+  .sk-kpi-head .sk-kpi-label {
+    letter-spacing: 0;
+  }
+}

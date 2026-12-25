@@ -498,6 +498,12 @@
   box-shadow: none;
 }
 
+/* Den valda fliken i märkespaketets Bar har samma bruna som appens egna flikar. */
+html [data-bq-glide] {
+  --bq-accent: var(--accent);
+  --bq-on-accent: var(--on-accent);
+}
+
 /* Märkespaketets knappar har samma fokusring som appens (index.css). */
 html :is(.bq-btn, .bq-bar__item, .bq-bar__dismiss, .bq-modal__close):focus-visible {
   outline: 2px solid var(--ink);
@@ -1535,26 +1541,112 @@ html.drawer-lock body {
   order: 2;
 }
 
+.admin-topbar-tools {
+  order: 3;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+
 .admin-topbar-actions {
   order: 3;
 }
 
-/* Surfplatta: titeln och knapparna på första raden när de får plats, annars
-   knapparna samlat under titeln från vänsterkanten; datumet på egen rad.
-   Knappraden bryts aldrig mitt i (Sök på en rad, Hjälp/ljud/tema på nästa). */
+/* Verktygen och sidans knappar står lika tätt som knapparna sinsemellan. */
+.admin-topbar-tools + .admin-topbar-actions {
+  margin-left: calc(var(--space-3) - var(--space-4));
+}
+
+/* Dator: en lång adress radbryts under rubriken i stället för att trycka ned
+   knapparna på en egen rad. */
+@media (min-width: 1101px) {
+  .admin-topbar-titles {
+    flex: 1 1 320px;
+  }
+}
+
+/* Surfplatta: rubriken till vänster och verktygen som ikoner till höger på
+   samma rad (namnen finns kvar för skärmläsare och som tips); sidans knappar
+   på raden under, med datumet till höger. Utan knappar står datumet direkt
+   under platsraden. */
 @media (max-width: 1100px) {
   .admin-topbar-side {
     display: contents;
   }
+}
+
+@media (min-width: 601px) and (max-width: 1100px) {
+  .admin-right > .admin-topbar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: var(--space-3) var(--space-4);
+  }
+
+  /* Platsraden får hela bredden under rubriken och verktygen. */
+  .admin-right > .admin-topbar .admin-topbar-titles {
+    display: contents;
+  }
+
+  .admin-right > .admin-topbar .admin-topbar-titles h1 {
+    grid-area: 1 / 1;
+  }
+
+  .admin-right > .admin-topbar .admin-topbar-titles p {
+    grid-area: 2 / 1 / auto / -1;
+    margin-top: calc(-1 * var(--space-3));
+  }
+
+  .admin-topbar-tools {
+    grid-area: 1 / 2;
+    align-self: start;
+  }
+
+  .admin-topbar-tools .palette-trigger {
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+  }
+
+  .admin-topbar-tools .topbar-help {
+    padding: 0 var(--space-2);
+  }
+
+  .admin-topbar-tools .palette-trigger-text,
+  .admin-topbar-tools .topbar-tool-text {
+    position: absolute;
+    width: 1px;
+    min-width: 0;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .admin-topbar-tools .palette-trigger-kbd {
+    display: none;
+  }
 
   .admin-topbar-actions {
-    order: 2;
+    grid-area: 3 / 1 / auto / -1;
     justify-content: flex-start;
+    margin-left: 0;
   }
 
   .admin-topbar-date {
-    order: 3;
-    flex: 1 0 100%;
+    grid-area: 3 / 1 / auto / -1;
+    margin-top: calc(-1 * var(--space-2));
+  }
+
+  /* Datum och knappar på samma rad. */
+  .admin-topbar-side:has(.admin-topbar-actions) .admin-topbar-date {
+    margin-top: 0;
+    justify-self: end;
+  }
+
+  .admin-topbar-side:has(.admin-topbar-date) .admin-topbar-actions {
+    margin-right: 200px;
   }
 }
 
@@ -1653,6 +1745,7 @@ html .help-chip:hover {
   }
   /* Sidans huvud: rubrik och huvudknapp på en rad. */
   .admin-right > .admin-topbar {
+    display: flex;
     flex-wrap: nowrap;
     align-items: center;
     padding: var(--space-3) var(--space-3) var(--space-3) var(--space-4);
@@ -1678,8 +1771,7 @@ html .help-chip:hover {
   /* Platsraden (standard) göms; en underrubrik sidan själv skickar (t.ex.
      "2 väntar på dig") och dagens datum står kvar, på egen rad. */
   .admin-right > .admin-topbar .admin-topbar-titles p:not(.admin-topbar-sub--keep),
-  .admin-right > .admin-topbar .palette-trigger,
-  .admin-right > .admin-topbar .topbar-tools {
+  .admin-right > .admin-topbar .admin-topbar-tools {
     display: none;
   }
   .admin-right > .admin-topbar .admin-topbar-titles p.admin-topbar-sub--keep {
@@ -1708,6 +1800,7 @@ html .help-chip:hover {
     max-width: none;
   }
   .admin-right > .admin-topbar .admin-topbar-actions {
+    margin: 0;
     flex: 0 1 auto;
     width: auto;
     min-width: 0;

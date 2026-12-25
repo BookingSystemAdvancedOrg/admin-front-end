@@ -7,6 +7,9 @@ import { SoundToggle } from './SoundToggle'
 import { ThemeToggle } from './ThemeToggle'
 import { openHelpChat, useHelpChatEnabled } from '../features/help/chatState'
 
+/** Postnumret (118 46) delas aldrig av en radbrytning. */
+const POSTCODE = /\b(\d{3}) (\d{2})\b/
+
 /** Formaterar dagens datum som "Idag, mån 17 augusti 2026". */
 function todayLabel(): string {
   const s = new Intl.DateTimeFormat('sv-SE', {
@@ -34,7 +37,7 @@ export function AdminTopbar({
   // Underrubriken är den valda platsen från API:t, tom innan någon plats finns.
   const location = useLocationSummary()
   // Bara delarna som finns: en plats utan adress får inget hängande " ·".
-  const text = subtitle ?? (location ? [location.name, location.address].filter(Boolean).join(' · ') : '')
+  const text = subtitle ?? (location ? [location.name, location.address].filter(Boolean).join(' · ') : '').replace(POSTCODE, '$1\u00a0$2')
 
   return (
     <header className="admin-topbar">
@@ -43,16 +46,16 @@ export function AdminTopbar({
         {/* En egen underrubrik (t.ex. "2 väntar på dig") står kvar på telefonen; platsraden göms där (ds.css). */}
         {text && <p className={subtitle ? 'admin-topbar-sub--keep' : undefined}>{text}</p>}
       </div>
-      {/* Datum och knappar hålls ihop till höger på datorn. På surfplatta och
-          telefon (ds.css) står datumet på egen rad och knappraden radbryts
-          aldrig mitt i. */}
+      {/* Datum, verktyg och knappar hålls ihop till höger på datorn. På
+          surfplattan (ds.css) står verktygen som ikoner bredvid rubriken och
+          sidans knappar på raden under, med datumet till höger. */}
       <div className="admin-topbar-side">
         {(!actions || keepDate) && <span className="admin-topbar-date">{todayLabel()}</span>}
-        <div className="admin-topbar-actions">
+        <div className="admin-topbar-tools">
           <PaletteTrigger />
           <TopbarTools />
-          {actions}
         </div>
+        {actions && <div className="admin-topbar-actions">{actions}</div>}
       </div>
     </header>
   )

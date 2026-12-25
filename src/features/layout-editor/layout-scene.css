@@ -50,6 +50,16 @@
   outline: none;
 }
 
+/* Den lutade bordsskivan syns lägre än den är: skylten krymper lika mycket, så
+   att numret aldrig sticker ut över kanten (ljust på ljust när bordet är valt),
+   men aldrig under sin läsbara storlek. I 2D är skalan 1. */
+.scene-ro .table-labels {
+  --label-fit: min(1, max(cos(var(--tilt, 0deg)), calc(1 / var(--zoom, 1))));
+  transform: translateZ(1px) translateY(-50%) rotateZ(calc(-1 * var(--spin, 0deg)))
+    translateY(calc(50% * var(--label-fit) / cos(var(--tilt, 0deg)))) rotateX(calc(-1 * var(--tilt, 0deg)))
+    scale(var(--label-fit));
+}
+
 /* Ett litet extra område runt bordet att träffa med fingret. */
 .scene-table::after {
   content: '';

@@ -411,7 +411,7 @@ export default function MenyPage() {
           </>
         }
       />
-      <div className="admin-main">
+      <main className="admin-main">
         {!locationId && !resolvingLocation ? (
           <NoLocation />
         ) : (
@@ -532,7 +532,7 @@ export default function MenyPage() {
         </section>
         </>
         )}
-      </div>
+      </main>
 
       {confirmEl}
       {pauseDishRow && (

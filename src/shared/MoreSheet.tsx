@@ -2,6 +2,8 @@ import { useEffect, useRef } from 'react'
 import type { KeyboardEvent as ReactKeyboardEvent, RefObject } from 'react'
 import { Link } from 'react-router-dom'
 import { BrandMark } from './BrandMark'
+import { CountPill } from './CountPill'
+import { waitingLabel } from './nav'
 import { Icon } from './Icon'
 import type { IconName } from './Icon'
 import { MyAvatarButton } from './ProfilePicture'
@@ -28,6 +30,7 @@ export type QuickAction = { id: string; label: string; icon: IconName; run: () =
  */
 export function MoreSheet({
   groups,
+  waiting,
   isActive,
   quick,
   restaurant,
@@ -43,6 +46,7 @@ export function MoreSheet({
   returnFocus,
 }: {
   groups: SheetGroup[]
+  waiting: Record<string, number>
   isActive: (to: string) => boolean
   quick: QuickAction[]
   restaurant: string
@@ -250,9 +254,11 @@ export function MoreSheet({
                       data-help={`nav:${item.to}`}
                       className={active ? 'bq-more__row is-active' : 'bq-more__row'}
                       aria-current={active ? 'page' : undefined}
+                      aria-label={waiting[item.to] ? waitingLabel(item, waiting[item.to]) : undefined}
                     >
                       <Icon name={item.icon} size={24} className="bq-more__row-icon" />
                       <span className="bq-more__row-label">{item.label}</span>
+                      <CountPill count={waiting[item.to] ?? 0} />
                       <Icon name="chevron-down" size={18} className="bq-more__chev" />
                     </Link>
                   )

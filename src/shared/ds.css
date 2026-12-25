@@ -991,11 +991,6 @@ html .bq-btn--secondary:not(:disabled) {
     display: none;
   }
 
-  /* Fråga Booqy ligger under Mer; ingen flytande knapp över raden. */
-  .help-launcher {
-    display: none;
-  }
-
   .admin-topbar {
     padding: var(--space-4) var(--space-5);
   }
@@ -1571,14 +1566,6 @@ html.drawer-lock body {
 
   .admin-topbar-actions {
     order: 3;
-  }
-}
-
-/* Fråga Booqy flyter längst ner till höger: arbetsytan slutar ovanför den, så
-   att knappen aldrig ligger över sidans sista rad (telefonen har den under Mer). */
-@media (min-width: 601px) and (min-height: 501px), (min-width: 601px) and (pointer: fine) {
-  .admin-shell:has(.help-launcher) .admin-right {
-    padding-bottom: 64px;
   }
 }
 

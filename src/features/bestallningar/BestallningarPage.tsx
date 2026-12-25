@@ -512,7 +512,7 @@ export default function BestallningarPage() {
         title="Beställningar"
         actions={tableOrders && inRouter ? <NewTableOrderButton /> : undefined}
       />
-      <div className={kds ? 'admin-main orders-main orders-kok' : 'admin-main orders-main'}>
+      <main className={kds ? 'admin-main orders-main orders-kok' : 'admin-main orders-main'}>
         {inRouter && <FollowAddress onSearch={setParams} />}
         {!locationId ? (
           resolving ? (
@@ -671,7 +671,7 @@ export default function BestallningarPage() {
             </>}
           </>
         )}
-      </div>
+      </main>
       {!support && refunding && (
         <RefundDialog
           title={`Återbetala #${refunding.number ?? ''}, ${where(refunding, labels)}`}

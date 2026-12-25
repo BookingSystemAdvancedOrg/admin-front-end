@@ -386,10 +386,10 @@ export default function OversiktPage() {
     return (
       <>
         <AdminTopbar title="Översikt" />
-        <div className="admin-main">
+        <main className="admin-main">
           {acceptedNotice}
           <NoLocation staff={!isOwner} />
-        </div>
+        </main>
       </>
     )
   }
@@ -397,7 +397,7 @@ export default function OversiktPage() {
   return (
     <>
       <AdminTopbar title="Översikt" />
-      <div className="admin-main">
+      <main className="admin-main">
         {sample && (
           <div className="sample-notice" role="status">
             <span className="sample-stamp">Exempel</span>
@@ -529,7 +529,7 @@ export default function OversiktPage() {
             <div className="setup-done-list">{setupList}</div>
           </details>
         )}
-      </div>
+      </main>
     </>
   )
 }

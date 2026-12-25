@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { useLiveRefresh } from '../../shared/live'
 import { ConflictError, isConflict, mergeEdits } from '../../shared/merge'
 import { ChangedNote } from '../../shared/ChangedNote'
@@ -31,6 +32,12 @@ const KIND_LABEL = { booking: 'Bokning', order: 'Beställning', catering: 'Cater
 const CONSENT_LABEL = { granted: 'Ja', withdrawn: 'Nej, återkallat', none: 'Inget svar' } as const
 type SearchKind = 'name' | 'email' | 'phone'
 
+/** ⌘K skickar bara texten: @ är e-post, bara siffror och telefontecken är telefon. */
+function kindOf(text: string): SearchKind {
+  if (text.includes('@')) return 'email'
+  return /^[\d\s+()-]+$/.test(text) && text.replace(/\D/g, '').length >= 3 ? 'phone' : 'name'
+}
+
 /** Kunder (planfunktionen "guestCrm"): vem kommer tillbaka och vad har de bokat och beställt. */
 export default function GasterPage() {
   const { tenant } = useTenant()
@@ -55,8 +62,12 @@ function GuestList({ owner, locations }: { owner: boolean; locations: { location
   const [guests, setGuests] = useState<GuestSummary[] | null>(null)
   const [cursor, setCursor] = useState<string | null>(null)
   const [locationId, setLocationId] = useState('')
-  const [kind, setKind] = useState<SearchKind>('name')
-  const [query, setQuery] = useState('')
+  // ⌘K "bland kunder": texten kommer i historikens state, aldrig i adressen.
+  const route = useLocation()
+  const [kind, setKind] = useState<SearchKind>(() => kindOf((route.state as { search?: string } | null)?.search ?? ''))
+  const navigate = useNavigate()
+  const asked = (route.state as { search?: string } | null)?.search
+  const [query, setQuery] = useState(asked ?? '')
   const [searching, setSearching] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [open, setOpen] = useState<string | null>(null)
@@ -68,7 +79,7 @@ function GuestList({ owner, locations }: { owner: boolean; locations: { location
   /** Bara det senaste anropet får skriva listan: en gammal sida landar inte i en ny lista. */
   const seq = useRef(0)
   /** Sökningen som visas (null = listan), så att ett byte av Restaurang söker om i stället för att visa listan. */
-  const searchRef = useRef<{ by: SearchKind; value: string } | null>(null)
+  const searchRef = useRef<{ by: SearchKind; value: string } | null>(asked ? { by: kindOf(asked), value: asked } : null)
 
   // Levande bara för första sidan av listan (inte sökträffar eller "Visa fler").
   const [paging, setPaging] = useState<'first' | 'more' | 'search'>('first')
@@ -108,12 +119,24 @@ function GuestList({ owner, locations }: { owner: boolean; locations: { location
   }, [locationId])
 
   useEffect(() => {
+    // En sökning från ⌘K körs av effekten nedan, inte två gånger.
+    if (asked) return
     const active = searchRef.current
     if (active) void runSearch(active.by, active.value)
     else void load(null, false)
     // runSearch läser locationId från samma rendering som load
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [load])
+
+  useEffect(() => {
+    if (!asked) return
+    setKind(kindOf(asked))
+    setQuery(asked)
+    void runSearch(kindOf(asked), asked)
+    navigate('.', { replace: true, state: null })
+    // bara när en ny sökning skickas hit
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [asked])
 
   function search(e: React.FormEvent) {
     e.preventDefault()

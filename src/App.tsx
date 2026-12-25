@@ -68,7 +68,7 @@ function App() {
         path="bestallningar/kok"
         element={(
           <RoleGate>
-            <PageBoundary resetKey="kok">
+            <PageBoundary resetKey="kok" screen>
               <Suspense fallback={<Loading variant="screen" label="Hämtar" />}>
                 <KitchenFullscreenPage />
               </Suspense>

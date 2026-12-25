@@ -28,6 +28,8 @@ import { TitleInfo } from '../../shared/TitleInfo'
 import { Select } from '../../shared/Select'
 import { SaveBar } from '../../shared/SaveBar'
 import { useDirtyForm } from '../../shared/dirtyForm'
+import { ChangedNote } from '../../shared/ChangedNote'
+import { useLiveForm } from '../../shared/live'
 
 /**
  * Bokningstid (backend shared/booking_rules.py): standardlängd, om
@@ -98,6 +100,17 @@ function ExtensionFields({
   )
 }
 
+async function fetchRules(locationId: string) {
+  const loc = await getLocation(locationId)
+  return {
+    rules: rulesFromLocation(loc.bookingTimeRules, loc.bookingDurationHours),
+    legacy: !loc.bookingTimeRules,
+    graceMinutes: Math.round((loc.gracePeriodHours ?? 0) * 60),
+  }
+}
+
+type Stored = Awaited<ReturnType<typeof fetchRules>>
+
 export function BookingTimeCard({ locationId, isOwner }: { locationId: string | null; isOwner: boolean }) {
   const [saved, setSaved] = useState<BookingTimeRules | null>(null)
   const [rules, setRules] = useState<BookingTimeRules | null>(null)
@@ -109,23 +122,35 @@ export function BookingTimeCard({ locationId, isOwner }: { locationId: string | 
   const [notice, setNotice] = useState<string | null>(null)
   const [failed, setFailed] = useState(false)
 
+  function adopt(next: Stored) {
+    setRules(next.rules)
+    setSaved(next.rules)
+    setLegacy(next.legacy)
+    setGraceMinutes(next.graceMinutes)
+  }
+
   useEffect(() => {
     if (!locationId) return
     let cancelled = false
-    getLocation(locationId)
-      .then((loc) => {
-        if (cancelled) return
-        const value = rulesFromLocation(loc.bookingTimeRules, loc.bookingDurationHours)
-        setRules(value)
-        setSaved(value)
-        setLegacy(!loc.bookingTimeRules)
-        setGraceMinutes(Math.round((loc.gracePeriodHours ?? 0) * 60))
+    fetchRules(locationId)
+      .then((next) => {
+        if (!cancelled) adopt(next)
       })
       .catch((err: unknown) => !cancelled && setError(errorText(err, 'Bokningstiden kunde inte visas.')))
     return () => {
       cancelled = true
     }
   }, [locationId])
+
+  // Levande: det som sparas på en annan plats syns av sig själv så länge inget är ändrat här.
+  const live = useLiveForm<Stored, BookingTimeRules | null>({
+    enabled: Boolean(locationId) && saved !== null && !busy,
+    fetch: () => fetchRules(locationId as string),
+    saved: saved && { rules: saved, legacy, graceMinutes },
+    form: rules,
+    toForm: (s) => s.rules,
+    adopt,
+  })
 
   const disabled = !isOwner || busy || !rules
   // Äldre platser utan regler visar sina tider; Spara blir aktiv först när något ändras.
@@ -184,6 +209,7 @@ export function BookingTimeCard({ locationId, isOwner }: { locationId: string | 
       setRules(value)
       setSaved(value)
       setLegacy(!updated.bookingTimeRules)
+      live.forget()
       setOpen(null)
       setNotice('Sparat. Gäller nya bokningar; befintliga behåller sin tid.')
     } catch (err) {
@@ -200,6 +226,7 @@ export function BookingTimeCard({ locationId, isOwner }: { locationId: string | 
         title="Bokningstid"
         info="Hur länge ett bord är bokat. Specialtider (t.ex. lunchbuffé) gäller bokningar som börjar inom dem. Varje bokning behåller tiden den fick, även om du ändrar här."
       />
+      {dirty && live.there !== null && <ChangedNote onUse={live.takeThere} />}
       <div style={{ height: 16 }} />
       {!locationId ? (
         <p className="cell-muted">Välj en plats först.</p>

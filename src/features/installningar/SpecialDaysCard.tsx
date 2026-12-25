@@ -27,7 +27,9 @@ import { ErrorNote } from '../../shared/ErrorNote'
 import { TitleInfo } from '../../shared/TitleInfo'
 import { Select } from '../../shared/Select'
 import { SaveBar } from '../../shared/SaveBar'
-import { useDirtyForm } from '../../shared/dirtyForm'
+import { stable, useDirtyForm } from '../../shared/dirtyForm'
+import { ChangedNote } from '../../shared/ChangedNote'
+import { useLiveForm } from '../../shared/live'
 
 /**
  * Avvikande öppettider för den valda platsen (backend shared/booking_rules.py):
@@ -75,6 +77,28 @@ function useBookingCounts(locationId: string | null, dates: string[]): { counts:
   return { counts, failed }
 }
 
+/**
+ * Dina ändringar (`mine` mot `before`) ovanpå det senast sparade, dag för dag.
+ * `clash` = första dagen som ändrats olika på båda hållen.
+ */
+function mergeDays(before: SpecialDay[], mine: SpecialDay[], latest: SpecialDay[]) {
+  const byDate = (days: SpecialDay[]) => new Map(days.map((d) => [d.date, d]))
+  const [was, now, there] = [byDate(before), byDate(mine), byDate(latest)]
+  const merged = new Map(there)
+  let clash: string | null = null
+  for (const date of [...new Set([...was.keys(), ...now.keys()])].sort()) {
+    const day = now.get(date)
+    if (stable(day) === stable(was.get(date))) continue
+    const other = stable(there.get(date))
+    if (other !== stable(was.get(date)) && other !== stable(day)) clash ??= date
+    if (day) merged.set(date, day)
+    else merged.delete(date)
+  }
+  return { days: sortDays([...merged.values()]), clash }
+}
+
+const fetchDays = async (locationId: string) => sortDays((await getLocation(locationId)).specialDays ?? [])
+
 export function SpecialDaysCard({
   locationId,
   isOwner,
@@ -93,21 +117,39 @@ export function SpecialDaysCard({
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [failed, setFailed] = useState(false)
+  /** Det sparade när en sparning stannade på en dag som ändrats på båda hållen. */
+  const [clashed, setClashed] = useState<SpecialDay[] | null>(null)
+
+  function adopt(next: SpecialDay[]) {
+    setSaved(next)
+    setDays(next)
+    setClashed(null)
+  }
 
   useEffect(() => {
     if (!locationId) return
     let cancelled = false
-    getLocation(locationId)
-      .then((loc) => {
+    fetchDays(locationId)
+      .then((next) => {
         if (cancelled) return
-        setSaved(loc.specialDays ?? [])
-        setDays(loc.specialDays ?? [])
+        setSaved(next)
+        setDays(next)
       })
       .catch((err: unknown) => !cancelled && setError(errorText(err, 'De avvikande dagarna kunde inte visas.')))
     return () => {
       cancelled = true
     }
   }, [locationId])
+
+  // Levande: dagar som sparas på en annan plats syns av sig själva så länge inget är ändrat här.
+  const live = useLiveForm<SpecialDay[], SpecialDay[]>({
+    enabled: Boolean(locationId) && saved !== null && !busy,
+    fetch: () => fetchDays(locationId as string),
+    saved,
+    form: days,
+    toForm: (s) => s,
+    adopt,
+  })
 
   const upcoming = days.filter((d) => d.date >= today)
   const horizon = addDays(today, BOOKING_HORIZON_DAYS)
@@ -132,6 +174,7 @@ export function SpecialDaysCard({
   }
 
   function discard() {
+    setClashed(null)
     setDays(saved ?? [])
     setDraft(emptyDraft())
     setError(null)
@@ -187,13 +230,26 @@ export function SpecialDaysCard({
     setError(null)
     setNotice(null)
     setFailed(false)
+    setClashed(null)
     setBusy(true)
     try {
+      // Hela listan ersätts på servern: börja från det senaste och lägg bara det du ändrat ovanpå.
+      const latest = await fetchDays(locationId)
+      const from = (list: SpecialDay[]) => list.filter((d) => d.date >= today)
+      const merged = mergeDays(from(saved ?? []), upcoming, from(latest))
+      if (merged.clash) {
+        setSaved(latest)
+        setDays(merged.days)
+        setClashed(latest)
+        setError(`${dayLabel(merged.clash)} har ändrats på en annan plats. Spara igen för att behålla ditt, eller välj Använd.`)
+        setFailed(true)
+        return
+      }
       const updated = await updateLocation(locationId, {
-        specialDays: upcoming.length ? sortDays(upcoming) : null,
+        specialDays: merged.days.length ? merged.days : null,
       })
-      setSaved(updated.specialDays ?? [])
-      setDays(updated.specialDays ?? [])
+      adopt(sortDays(updated.specialDays ?? []))
+      live.forget()
       setNotice('Sparat. Bokningssidan visar det inom några minuter.')
     } catch (err) {
       setError(errorText(err, 'De avvikande dagarna sparades inte.', { owner_only: 'Bara restaurangens ägare kan ändra öppettiderna. Be ägaren göra det.', forbidden: 'Bara restaurangens ägare kan ändra öppettiderna. Be ägaren göra det.' }))
@@ -209,6 +265,16 @@ export function SpecialDaysCard({
         title="Avvikande öppettider"
         info="Stängda dagar, fullbokade tider, andra öppettider eller dagar utan onlinebokning. Gästerna ser det på bokningssidan. Fullbokade tider kan gäster inte boka online, men ni kan fortfarande lägga in bokningar själva. Bokningar som redan finns avbokas inte automatiskt. Fullbokat till 00:00 gäller resten av natten."
       />
+      {(clashed !== null || (dirty && live.there !== null)) && (
+        <ChangedNote
+          onUse={() => {
+            if (clashed) adopt(clashed)
+            else live.takeThere()
+            setError(null)
+            setFailed(false)
+          }}
+        />
+      )}
       <div style={{ height: 16 }} />
       {!locationId ? (
         <p className="cell-muted">Välj en plats först.</p>

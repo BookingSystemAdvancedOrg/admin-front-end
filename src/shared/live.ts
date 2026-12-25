@@ -294,7 +294,7 @@ export function useLiveForm<S, F>(opts: {
   form: F
   toForm: (s: S) => F
   adopt: (s: S) => void
-}): { there: S | null; takeThere: () => void } {
+}): { there: S | null; takeThere: () => void; forget: () => void } {
   const [there, setThere] = useState<S | null>(null)
   // Formulär och sparat värde läses efter svaret, inte före: det du skriver
   // medan hämtningen pågår räknas som ändrat och skrivs aldrig över.
@@ -318,6 +318,7 @@ export function useLiveForm<S, F>(opts: {
   }, { enabled: opts.enabled })
   return {
     there,
+    forget: () => setThere(null),
     takeThere: () => {
       if (there === null) return
       opts.adopt(there)

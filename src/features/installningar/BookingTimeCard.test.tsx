@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { act, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { BookingTimeCard } from './BookingTimeCard'
@@ -83,5 +83,29 @@ describe('BookingTimeCard', () => {
     render(<BookingTimeCard locationId="loc-1" isOwner={false} />)
     expect(await screen.findByText('Bara ägaren kan ändra.')).toBeInTheDocument()
     expect(screen.getByLabelText('Standardlängd')).toBeDisabled()
+  })
+})
+
+/** Sidan hämtar om (som vid ett nytt puls-slag). */
+const poll = () => act(async () => { window.dispatchEvent(new Event('online')) })
+
+describe('bokningstid som sparats på en annan plats', () => {
+  const at = (hours: number) => ({ locationId: 'loc-1', bookingDurationHours: hours, gracePeriodHours: 0.25 })
+
+  it('syns av sig själv, och det du ändrat här står kvar med en rad om det andra', async () => {
+    const user = userEvent.setup()
+    getLocation.mockResolvedValue(at(2))
+    render(<BookingTimeCard locationId="loc-1" isOwner />)
+    await screen.findByText(/Nu: 2 tim/)
+    getLocation.mockResolvedValue(at(3))
+    await poll()
+    expect(await screen.findByText(/Nu: 3 tim/)).toBeInTheDocument()
+
+    await chooseOption(screen.getByLabelText('Standardlängd'), '90')
+    getLocation.mockResolvedValue(at(1))
+    await poll()
+    expect(await screen.findByText(/Ändrades nyss på en annan plats/)).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Använd' }))
+    expect(screen.getByText(/Nu: 1 tim/)).toBeInTheDocument()
   })
 })

@@ -7,10 +7,10 @@
   list-style: none;
 }
 .inlagg-row {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: 56px minmax(0, 1fr);
   align-items: center;
-  gap: var(--bq-space-2) var(--bq-space-3);
+  gap: var(--bq-space-1) var(--bq-space-3);
   width: 100%;
   padding: var(--bq-space-3) 0;
   border: 0;
@@ -23,9 +23,97 @@
 .inlagg-row[aria-current='true'] .inlagg-caption {
   font-weight: 600;
 }
+.inlagg-thumb {
+  grid-row: span 2;
+  width: 56px;
+  height: 56px;
+  object-fit: cover;
+  border-radius: var(--bq-radius-inner);
+}
+.inlagg-noimage {
+  display: block;
+  background: var(--wash-strong);
+}
 .inlagg-caption {
-  flex: 1 1 12rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.inlagg-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--bq-space-1) var(--bq-space-3);
+  font-size: var(--bq-text-sm);
+  color: var(--bq-muted);
+}
+.inlagg-empty {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--bq-space-3);
+}
+.inlagg-delete {
+  min-height: 44px;
+  margin-right: auto;
+}
+.modal.inlagg-picker {
+  width: 760px;
+}
+.inlagg-search {
+  width: 100%;
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: var(--bq-radius-inner);
+  font: inherit;
+  color: var(--bq-ink);
+}
+.inlagg-dishes {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-content: start;
+  gap: var(--bq-space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+@media (min-width: 900px) {
+  .inlagg-dishes {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+}
+.inlagg-dish {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--bq-space-1);
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--bq-ink);
+  font: inherit;
+  font-size: var(--bq-text-sm);
+  text-align: left;
+}
+.inlagg-dish img,
+.inlagg-dish .inlagg-noimage {
+  width: 100%;
+  aspect-ratio: 1;
+  object-fit: cover;
+  border-radius: var(--bq-radius-inner);
+}
+.inlagg-dish-name {
   overflow-wrap: anywhere;
+}
+/* Bara bilden tonas ner: namnet och skälet ska gå att läsa. */
+.inlagg-dish:disabled img,
+.inlagg-dish:disabled .inlagg-noimage {
+  opacity: 0.35;
+}
+.inlagg-dish-why {
+  font-weight: 600;
+  color: var(--bq-muted);
 }
 .inlagg-editor {
   display: grid;

@@ -91,10 +91,13 @@ export function OrderAlert({ guardMs = OK_GUARD_MS }: { guardMs?: number } = {})
 
 const FOCUSABLE = 'button:not([disabled]), [href], [tabindex]:not([tabindex="-1"])'
 
-/** "#12, Åsa Öberg, 18:40, 460 kr, allergi": samma ord som raden läses upp med. */
+/** "Hämtas 18:00" för en beställning till senare i dag, annars tomt. */
+const pickupText = (order: Order) => (order.pickupAt ? `Hämtas ${clock(order.pickupAt)}` : '')
+
+/** "#12, Åsa Öberg, 18:40, hämtas 20:00, 460 kr, allergi": samma ord som raden läses upp med. */
 function slipLabel(order: Order): string {
   const allergy = order.lines.some((l) => l.allergy)
-  return [`#${order.number ?? ''}`, order.customerName, clock(order.confirmedAt ?? order.createdAt), isSupportNow() ? '' : kronor(order.totalAmount), allergy ? 'allergi' : '']
+  return [`#${order.number ?? ''}`, order.customerName, clock(order.confirmedAt ?? order.createdAt), pickupText(order).toLowerCase(), isSupportNow() ? '' : kronor(order.totalAmount), allergy ? 'allergi' : '']
     .filter(Boolean)
     .join(', ')
 }
@@ -409,6 +412,7 @@ function OrderSlip({
       </span>
       <span className="order-alert-who">
         {order.customerName && <span className="order-alert-name">{order.customerName}</span>}
+        {order.pickupAt && <span className="order-alert-pickup">{pickupText(order)}</span>}
         {allergy && <span className="order-alert-allergy">Allergi</span>}
       </span>
       <span className="order-alert-what">{orderSummary(order)}</span>

@@ -1,5 +1,5 @@
 import { MemoryRouter } from 'react-router-dom'
-import { act, render, screen, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { KitchenDisplay } from './KitchenDisplay'
@@ -257,6 +257,15 @@ describe('a new ticket', () => {
     await poll()
     expect(screen.getByText('NY')).toBeInTheDocument()
     expect(playTicketStrike).not.toHaveBeenCalled()
+  })
+
+  it('strikes when the ticket of an order for later comes, hours after its alert', async () => {
+    listTickets.mockResolvedValue([])
+    show()
+    await screen.findByText('Inga bongar just nu.')
+    listTickets.mockResolvedValue([{ ...KITCHEN, mode: 'pickup', pickupAt: new Date(Date.now() + 20 * 60_000).toISOString() }])
+    await poll()
+    await waitFor(() => expect(playTicketStrike).toHaveBeenCalledTimes(1))
   })
 
   it('is still new after a failed fetch followed by a good one', async () => {

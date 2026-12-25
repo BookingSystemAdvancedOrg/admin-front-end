@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react'
+import { isLater } from '../../features/bestallningar/ordersApi'
 import type { Order } from '../../features/bestallningar/ordersApi'
 import type { RequestSummary } from '../../features/catering/cateringApi'
 import { CATERING_ALERT_KEY, CATERING_PINGED_KEY_PREFIX, ORDER_ALERT_KEY } from '../storageRegistry'
@@ -323,7 +324,11 @@ function feed<T>(t: Track<T>, locationId: string, items: readonly T[], from: Fee
  * Larmar (ljud och ruta) för de som är nya för den här fliken.
  */
 export function feedOrders(locationId: string, list: readonly Order[], from: FeedSource = 'page', options?: FeedOptions): void {
-  if (inScope(orders as Track<unknown>, locationId)) setWaiting('orders', list.filter(ORDER_KIND.isNew).length)
+  if (inScope(orders as Track<unknown>, locationId)) {
+    // En beställning till senare i dag väntar på köket först när dess tid är inne (under Nya på sidan).
+    const now = Date.now()
+    setWaiting('orders', list.filter((o) => ORDER_KIND.isNew(o) && !isLater(o, now)).length)
+  }
   feed(orders, locationId, list, from, options)
 }
 

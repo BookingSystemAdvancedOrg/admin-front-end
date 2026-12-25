@@ -132,7 +132,8 @@ export function KitchenDisplay({ locationId, station, onStation, labels = null, 
     const here = added.filter((t) => (!at || t.stationId === at) && (!from || (from === 'bord') === isTabTicket(t)))
     setArriving(new Set(here.map(key)))
     // Onlinebeställningar har redan orderlarmet; bordens bongar, MAKULERAD och SKICKA NU får ett slag.
-    if (here.some((t) => isTabTicket(t) || t.kind === 'tab_void' || t.fire)) {
+    // En beställning till senare larmade när den kom, kanske timmar innan: bongen får ett slag när köket ska börja.
+    if (here.some((t) => isTabTicket(t) || t.pickupAt || t.kind === 'tab_void' || t.fire)) {
       void playTicketStrike().then((result) => setLocked(result === 'locked'))
     }
   }, [])

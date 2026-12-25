@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Icon } from '../../shared/Icon'
 import { isApiConfigured } from '../../shared/api'
-import { Num } from '../../shared/motion/Num'
+import { Num, REVEAL_MS } from '../../shared/motion/Num'
 import { TrendBadge } from '../../shared/TrendBadge'
 import { useTrendPop } from '../../shared/motion/useTrendPop'
 import { toneClass, trendOf } from '../../shared/trend'
@@ -208,7 +208,7 @@ export function MonthCard({
 function KpiValue({ trend, index, warn = false, children }: { trend: Trend; index: number; warn?: boolean; children: string }) {
   // Varningen (många uteblivna) går före tonen.
   const tone = warn ? 'neutral' : trend.tone
-  const ref = useTrendPop<HTMLElement>(tone, 700 + index * 60)
+  const ref = useTrendPop<HTMLElement>(tone, REVEAL_MS + index * 60)
   return (
     <>
       <dd ref={ref} className={toneClass(tone).trim() || undefined}>

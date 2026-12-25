@@ -274,8 +274,18 @@ export function deleteTemplate(id: string): Promise<void> {
   return apiFetch<void>(`/marketing/templates/${encodeURIComponent(id)}`, { method: 'DELETE' })
 }
 
-export function previewTemplate(t: TemplateInput): Promise<{ subject: string; html: string }> {
-  return apiFetch('/marketing/preview', { method: 'POST', body: JSON.stringify({ template: cleanTemplate(t) }) })
+/** `discount`: visar rutan med gästens rabattkod (en exempelkod). En äldre backend kan inte det: då visas mejlet utan. */
+export async function previewTemplate(t: TemplateInput, discount?: CampaignDiscount | null): Promise<{ subject: string; html: string }> {
+  const ask = (extra: object) =>
+    apiFetch<{ subject: string; html: string }>('/marketing/preview', {
+      method: 'POST',
+      body: JSON.stringify({ template: cleanTemplate(t), ...extra }),
+    })
+  if (!discount) return ask({})
+  return ask({ discount }).catch((err) => {
+    if (err instanceof ApiError && err.status === 400) return ask({})
+    throw err
+  })
 }
 
 // --- målgrupper och kampanjer ----------------------------------------------

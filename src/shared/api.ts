@@ -268,15 +268,18 @@ export async function apiFetch<T>(
   try {
     // Servern nås inte för att förnya tokenen: samma fel som ett tappat
     // anrop, aldrig "utloggad" (sessionen gäller fortfarande).
-    const token = await getAccessToken()
+    let token = await getAccessToken()
     res = await send(token)
     // Ett 401 loggar inte ut direkt: förnya en gång och försök igen. Bara om
     // servern säger att sessionen är slut visas inloggningen (AuthContext).
     if (res.status === 401 && token && !(await isAccountDisabled(res))) {
       const fresh = await refreshAfterUnauthorized(token)
-      if (fresh) res = await send(fresh)
+      if (fresh) {
+        token = fresh
+        res = await send(fresh)
+      }
     }
-    if (res.status === 401 && token && (await isAccountDisabled(res))) signOutDisabled()
+    if (res.status === 401 && token && (await isAccountDisabled(res))) signOutDisabled(token)
     ok = res.ok
   } catch (err) {
     attempt?.stop()

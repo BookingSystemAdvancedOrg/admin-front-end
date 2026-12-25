@@ -68,7 +68,7 @@ export function NewReservationModal({
   const sizeOk = partySizeOk(partySize)
   const valid = sizeOk && form.guestOk && slot.startTime && slot.tableIds.length > 0
   // Ifyllt men inte bokat: adminen frågar innan man lämnar sidan. Boka kräver ett giltigt formulär.
-  useUnsavedGuard(Boolean(name.trim() || phone.trim() || email.trim() || notes.trim() || slot.startTime))
+  useUnsavedGuard(form.typed || Boolean(slot.startTime))
 
   function chooseSource(value: StaffChannel) {
     if (value === source) return

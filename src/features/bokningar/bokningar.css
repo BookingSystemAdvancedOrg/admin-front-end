@@ -1010,7 +1010,12 @@
   .bookings-head {
     flex-wrap: nowrap;
     gap: 6px;
-    margin-bottom: 4px;
+    margin-bottom: 0;
+    padding-block: 0;
+  }
+
+  .data-table.bookings-table tbody .bk-stage:first-child th {
+    padding-block: 4px;
   }
 
   .bookings-head .day-nav {

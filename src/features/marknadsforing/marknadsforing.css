@@ -974,8 +974,12 @@ p.mk-send-preview {
   container: mk-campaigns / inline-size;
 }
 
-.mk-c-actions .row-actions.row-actions--inline {
-  flex-wrap: wrap;
+.mk-c-actions {
+  white-space: nowrap;
+}
+
+.mk-c-actions .row-actions-box {
+  margin-left: 8px;
 }
 
 @container mk-campaigns (max-width: 800px) {
@@ -1025,7 +1029,7 @@ p.mk-send-preview {
     text-align: right;
   }
 
-  .data-table.mk-campaigns .mk-c-status::before {
+  .data-table.mk-campaigns td.mk-c-status::before {
     display: none;
   }
 
@@ -1034,7 +1038,7 @@ p.mk-send-preview {
   }
 
   /* "Skickade 238" på en rad */
-  .data-table.mk-campaigns :is(.mk-c-num, .mk-c-codes)::before {
+  .data-table.mk-campaigns td:is(.mk-c-num, .mk-c-codes)::before {
     content: attr(data-label);
     display: inline;
     margin-right: 0.4em;
@@ -1072,7 +1076,7 @@ p.mk-send-preview {
     display: none;
   }
 
-  .data-table.mk-campaigns .mk-c-actions::before {
+  .data-table.mk-campaigns td.mk-c-actions::before {
     display: none;
   }
 }

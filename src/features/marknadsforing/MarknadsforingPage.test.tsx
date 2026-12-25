@@ -78,6 +78,12 @@ const draftCampaign: Campaign = {
   stats: { sent: 0 },
 }
 
+/** Radens åtgärd ligger i "…"-menyn, som ritas utanför raden. */
+async function rowAction(row: HTMLElement, name: string) {
+  await userEvent.click(within(row).getByRole('button', { name: 'Åtgärder' }))
+  await userEvent.click(screen.getByRole('button', { name }))
+}
+
 function renderAt(path = '/marknadsforing') {
   return render(
     <MemoryRouter initialEntries={[path]}>
@@ -169,7 +175,7 @@ describe('MarknadsforingPage', () => {
     api.sendCampaign.mockResolvedValue({ ...draftCampaign, status: 'scheduled', scheduledAt: '2026-10-19T10:00:00Z', audienceSize: 42 })
     renderAt('/marknadsforing?flik=kampanjer')
     const row = (await screen.findByText('Vårutskick')).closest('tr') as HTMLElement
-    await userEvent.click(within(row).getByRole('button', { name: 'Testa' }))
+    await rowAction(row, 'Testa')
     expect(await screen.findByText('Ett testmejl är skickat till agare@roma.se.')).toBeInTheDocument()
     await userEvent.click(within(row).getByRole('button', { name: 'Skicka' }))
     const dialog = await screen.findByRole('dialog', { name: 'Skicka Vårutskick' })
@@ -237,7 +243,7 @@ describe('MarknadsforingPage', () => {
     expect(within(dialog).getByText('Målgrupp')).toBeInTheDocument()
     expect(api.audienceSize).toHaveBeenCalledWith({ type: 'segment', exportId: 'exp-1' })
     await userEvent.click(within(dialog).getByRole('button', { name: 'Avbryt' }))
-    await userEvent.click(within(row).getByRole('button', { name: 'Redigera' }))
+    await rowAction(row, 'Redigera')
     // Spara följer ändringarna: ett namnbyte, målgruppen följer med orörd.
     expect(await screen.findByRole('button', { name: 'Spara utkast' })).toBeDisabled()
     await userEvent.type(screen.getByLabelText(/^Namn/), '!')
@@ -278,16 +284,16 @@ describe('MarknadsforingPage', () => {
     api.cancelCampaign.mockResolvedValue({ status: 'cancelled' })
     renderAt('/marknadsforing?flik=kampanjer')
     const row = (await screen.findByText('Helgen')).closest('tr') as HTMLElement
-    await userEvent.click(within(row).getByRole('button', { name: 'Stoppa utskicket' }))
+    await rowAction(row, 'Stoppa utskicket')
     const ask = await screen.findByRole('alertdialog', { name: 'Stoppa Helgen?' })
     await userEvent.click(within(ask).getByRole('button', { name: 'Behåll' }))
     expect(api.cancelCampaign).not.toHaveBeenCalled()
-    await userEvent.click(within(row).getByRole('button', { name: 'Stoppa utskicket' }))
+    await rowAction(row, 'Stoppa utskicket')
     await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Stoppa utskicket' }))
     await waitFor(() => expect(api.cancelCampaign).toHaveBeenCalledWith(scheduled.campaignId))
 
     const draftRow = screen.getByText('Vårutskick').closest('tr') as HTMLElement
-    await userEvent.click(within(draftRow).getByRole('button', { name: 'Ta bort' }))
+    await rowAction(draftRow, 'Ta bort')
     await userEvent.click(within(await screen.findByRole('alertdialog', { name: 'Ta bort Vårutskick?' })).getByRole('button', { name: 'Behåll' }))
     expect(api.deleteCampaign).not.toHaveBeenCalled()
   })
@@ -298,7 +304,7 @@ describe('MarknadsforingPage', () => {
     api.cancelCampaign.mockRejectedValueOnce(new ApiError(500, 'internal_error')).mockResolvedValue({ status: 'cancelled' })
     renderAt('/marknadsforing?flik=kampanjer')
     const row = (await screen.findByText('Helgen')).closest('tr') as HTMLElement
-    await userEvent.click(within(row).getByRole('button', { name: 'Stoppa utskicket' }))
+    await rowAction(row, 'Stoppa utskicket')
     await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Stoppa utskicket' }))
     await userEvent.click(await screen.findByRole('button', { name: 'Försök igen' }))
     await waitFor(() => expect(api.cancelCampaign).toHaveBeenCalledTimes(2))
@@ -311,7 +317,7 @@ describe('MarknadsforingPage', () => {
     api.updateCampaign.mockResolvedValue(segmentCampaign)
     renderAt('/marknadsforing?flik=kampanjer')
     const row = (await screen.findByText('Vårutskick')).closest('tr') as HTMLElement
-    await userEvent.click(within(row).getByRole('button', { name: 'Redigera' }))
+    await rowAction(row, 'Redigera')
     await screen.findByRole('dialog', { name: 'Kampanj' })
     const aud = screen.getByRole('combobox', { name: 'Vilka får utskicket' })
     expect(aud).toHaveTextContent('Sparad målgrupp')

@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import { CampaignsTab } from './CampaignsTab'
 import * as api from './marketingApi'
@@ -22,6 +22,7 @@ describe('a stopped campaign (status paused)', () => {
     render(<CampaignsTab onOpen={() => {}} />)
     expect(await screen.findByText('Stoppad')).toBeInTheDocument()
     expect(screen.getByText(text)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Åtgärder' }))
     expect(screen.getByRole('button', { name: 'Stoppa utskicket' })).toBeInTheDocument()
   })
 })

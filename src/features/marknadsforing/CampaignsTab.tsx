@@ -621,7 +621,7 @@ export function CampaignsTab({ onOpen, support = false }: { onOpen: (tab: TabId)
                         {c.status === 'draft' && !support && (
                           <button type="button" className="btn outline square mk-small" onClick={() => setSending(c)}>Skicka</button>
                         )}
-                        {hasMenu && <RowActions label="Åtgärder">
+                        {hasMenu && <RowActions label="Åtgärder" menu="always">
                           {c.status === 'draft' && (
                             <>
                               <button type="button" className="link-action" onClick={() => setForm({ campaign: c })}>Redigera</button>

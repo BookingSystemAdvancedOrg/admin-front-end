@@ -5,6 +5,7 @@ import { InfoTooltip } from '../../shared/InfoTooltip'
 import { useTenant } from '../../shared/tenant'
 import { getPrintStatus, printFault } from './printApi'
 import type { PrintStatus } from './printApi'
+import './bestallningar.css'
 
 const EVERY_MS = 30_000
 

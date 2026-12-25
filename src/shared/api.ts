@@ -1,4 +1,4 @@
-import { AuthUnavailableError, getAccessToken, refreshAfterUnauthorized } from '../features/auth/cognito'
+import { AuthUnavailableError, getAccessToken, refreshAfterUnauthorized, signOutDisabled } from '../features/auth/cognito'
 import { busyEnd, busyStart } from './motion/busy'
 import { markPlanPending } from './planPending'
 import { markSupportEnded } from './supportEnded'
@@ -123,6 +123,16 @@ async function toApiError(res: Response): Promise<ApiError> {
   }
 }
 
+/** 401 `account_disabled`: kontot är avstängt, en ny token hjälper inte. */
+async function isAccountDisabled(res: Response): Promise<boolean> {
+  try {
+    const body = (await res.clone().json()) as { error?: string; code?: string }
+    return body.code === 'account_disabled' || body.error === 'account_disabled'
+  } catch {
+    return false
+  }
+}
+
 /**
  * Omförsök, så att ett tillfälligt "upptaget" inte blir ett fel för gästen:
  * - 429 utan lång Retry-After = API Gatewayns tak - anropet kördes aldrig,
@@ -198,11 +208,37 @@ export const PLAN_CHANGED_EVENT = 'booqy:plan-changed'
  * strimma överst, ingen DATA_CHANGED_EVENT (sidorna hämtar inte om) och
  * inget omförsök (ett 429 spenderar inte en plats till i taket).
  */
-export type ApiFetchOptions = RequestInit & { quiet?: boolean }
+export type ApiFetchOptions = RequestInit & { quiet?: boolean; timeoutMs?: number }
+
+/** Ett anrop som inte svarar ges upp, annars stannar den levande hämtningen för gott. */
+export const DEFAULT_TIMEOUT_MS = 35_000
+/** De tätaste hämtningarna (beställningar, bongar, bord). */
+export const POLL_TIMEOUT_MS = 10_000
+
+/** En signal per försök: vår tidsgräns eller anroparens avbrott, tills svaret är läst. */
+function attemptSignal(ms: number, caller?: AbortSignal | null) {
+  const controller = new AbortController()
+  let timedOut = false
+  const timer = setTimeout(() => {
+    timedOut = true
+    controller.abort()
+  }, ms)
+  const abort = () => controller.abort(caller?.reason)
+  if (caller?.aborted) abort()
+  else caller?.addEventListener('abort', abort, { once: true })
+  return {
+    signal: controller.signal,
+    timedOut: () => timedOut,
+    stop() {
+      clearTimeout(timer)
+      caller?.removeEventListener('abort', abort)
+    },
+  }
+}
 
 export async function apiFetch<T>(
   path: string,
-  { quiet = false, ...options }: ApiFetchOptions = {},
+  { quiet = false, timeoutMs = DEFAULT_TIMEOUT_MS, ...options }: ApiFetchOptions = {},
 ): Promise<T> {
   if (!API_BASE_URL) {
     throw new Error(
@@ -213,14 +249,20 @@ export async function apiFetch<T>(
   // Skrivningar syns som en strimma överst (shared/motion/BusyBar) tills de är klara.
   const writing = method !== 'GET' && !quiet
   if (writing) busyStart()
-  const send = (token: string | null) => fetchWithRetry(method, () => fetch(`${API_BASE_URL}${path}`, {
-    ...options,
-    headers: {
-      'Content-Type': 'application/json',
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      ...options.headers,
-    },
-  }), !quiet)
+  let attempt: ReturnType<typeof attemptSignal> | undefined
+  const send = (token: string | null) => fetchWithRetry(method, () => {
+    attempt?.stop()
+    attempt = attemptSignal(timeoutMs, options.signal)
+    return fetch(`${API_BASE_URL}${path}`, {
+      ...options,
+      signal: attempt.signal,
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...options.headers,
+      },
+    })
+  }, !quiet)
   let res: Response
   let ok = false
   try {
@@ -230,20 +272,23 @@ export async function apiFetch<T>(
     res = await send(token)
     // Ett 401 loggar inte ut direkt: förnya en gång och försök igen. Bara om
     // servern säger att sessionen är slut visas inloggningen (AuthContext).
-    if (res.status === 401 && token) {
+    if (res.status === 401 && token && !(await isAccountDisabled(res))) {
       const fresh = await refreshAfterUnauthorized(token)
       if (fresh) res = await send(fresh)
     }
+    if (res.status === 401 && token && (await isAccountDisabled(res))) signOutDisabled()
     ok = res.ok
   } catch (err) {
-    // fetch() avvisar bara när svaret aldrig kom (offline, tappad anslutning).
-    if (err instanceof TypeError || err instanceof AuthUnavailableError) throw new NetworkError()
+    attempt?.stop()
+    // fetch() avvisar bara när svaret aldrig kom (offline, tappad anslutning, vår tidsgräns).
+    if (attempt?.timedOut() || err instanceof TypeError || err instanceof AuthUnavailableError) throw new NetworkError()
     throw err
   } finally {
     if (writing) busyEnd(ok)
   }
   if (!res.ok) {
     const err = await toApiError(res)
+    attempt?.stop()
     if (res.status === 403 && err.code === 'feature_not_in_plan' && typeof window !== 'undefined') {
       markPlanPending()
       window.dispatchEvent(new CustomEvent(PLAN_CHANGED_EVENT, { detail: { path } }))
@@ -257,8 +302,13 @@ export async function apiFetch<T>(
     throw err
   }
   if (writing && typeof window !== 'undefined') window.dispatchEvent(new CustomEvent(DATA_CHANGED_EVENT, { detail: { path } }))
-  if (res.status === 204) {
-    return undefined as T
+  try {
+    if (res.status === 204) return undefined as T
+    return (await res.json()) as T
+  } catch (err) {
+    if (attempt?.timedOut()) throw new NetworkError()
+    throw err
+  } finally {
+    attempt?.stop()
   }
-  return (await res.json()) as T
 }

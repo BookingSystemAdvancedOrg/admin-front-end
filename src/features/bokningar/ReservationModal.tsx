@@ -33,6 +33,7 @@ import {
   clockLabel,
   dayLabel,
   errorMessage,
+  feeWaiting,
   formatKr,
   guestChange,
   guestChangeText,
@@ -63,7 +64,7 @@ import { useModalFocus } from '../../shared/useModalFocus'
 import ModalOverlay from '../../shared/ModalOverlay'
 import { useSheetDrag, useSheetExit } from '../../shared/motion/sheet'
 import { ErrorNote } from '../../shared/ErrorNote'
-import { paidWithLabel } from '../../shared/paidWith'
+import { paidWithLabel, refundFailedText } from '../../shared/paidWith'
 import { Select } from '../../shared/Select'
 import { RefundDialog } from '../../shared/RefundDialog'
 import { BackButton } from '../../shared/BackButton'
@@ -88,6 +89,7 @@ const HISTORY_ACTION: Record<string, string> = {
   expired: 'Kortet lades aldrig in - bordet släpptes',
   fee: 'Avgift',
   refund: 'Återbetalning',
+  refund_failed: 'Återbetalningen kom inte fram',
   extended: 'Sluttid ändrad',
   shortened: 'Sluttid ändrad',
   link_resent: 'Kortlänk skickad igen',
@@ -131,7 +133,7 @@ function historyText(h: HistoryEntry): string {
   const parts = [base]
   if (h.action === 'status' && status) parts[0] = status
   if (h.action === 'fee' && status) parts.push(`${status.toLowerCase()} ${amount}`.trim())
-  if (h.action === 'refund' && amount) parts.push(amount)
+  if ((h.action === 'refund' || h.action === 'refund_failed') && amount) parts.push(amount)
   if (h.action === 'extended' || h.action === 'shortened') {
     parts.push(`${String(h.previous ?? '')} till ${String(h.endTime ?? '')}`)
     if (h.override) parts.push('utanför regeln')
@@ -140,7 +142,8 @@ function historyText(h: HistoryEntry): string {
   if (h.action === 'created' && h.cardSkipped) parts.push('utan kort (för nära starttiden)')
   if (h.action === 'guest_changed') parts.push(guestChangeText(h, dayLabel))
   if (h.action === 'card_link_sent' && typeof h.sends === 'number' && h.sends > 1) parts.push(`${h.sends} sms`)
-  if (typeof h.reason === 'string' && h.reason) parts.push(`"${h.reason}"`)
+  // Stripes orsak till en återbetalning som inte kom fram är en kod, ingens ord.
+  if (typeof h.reason === 'string' && h.reason && h.action !== 'refund_failed') parts.push(`"${h.reason}"`)
   return parts.filter(Boolean).join(' · ')
 }
 
@@ -234,10 +237,14 @@ export function ReservationModal({
   }
 
   const resend = () => run(() => resendGuaranteeLink(r.locationId, r.reservationId), RESEND_FAILED, 'resend')
-  const chargeAgain = () => run(() => paymentAction(r.locationId, r.reservationId, 'charge'), undefined, 'charge')
+  const chargeAgain = () => run(async () => {
+    const updated = await paymentAction(r.locationId, r.reservationId, 'charge')
+    if (feeWaiting(updated)) setNotice('Stripe har inte svarat än. Booqy fortsätter att försöka.')
+    return updated
+  }, undefined, 'charge')
   const chargeButton = (variant: 'primary' | 'outline') => (
     <button type="button" className={`btn ${variant} square`} disabled={busy} onClick={() => void chargeAgain()}>
-      {running === 'charge' ? 'Debiterar…' : 'Debitera avgiften igen'}
+      {running === 'charge' ? 'Debiterar…' : feeWaiting(r) ? 'Dra avgiften nu' : 'Debitera avgiften igen'}
     </button>
   )
 
@@ -326,6 +333,7 @@ export function ReservationModal({
     return () => document.removeEventListener('keydown', onKey)
   })
   const p = r.payment
+  const failedRefund = refundFailedText(r.refundFailed, formatKr)
   // Debitera igen is the next step only when nothing else is (not on a guest who may still come).
   const primaryRetry = !actions.arrive && !actions.resend
   const canLeave = Boolean(actions.leave && leaveVia && order?.label !== 'Lägg till' && stillSeated(r))
@@ -598,12 +606,13 @@ export function ReservationModal({
                         ? `drogs inte${paymentFailureLabel(p.error) ? ` (${paymentFailureLabel(p.error)})` : ''}`
                         : p.status === 'refunded'
                           ? 'återbetald'
-                          : 'pågår'}
+                          : feeWaiting(r) ? 'väntar på Stripe' : 'pågår'}
                     {p.refundedAmount ? ` · återbetalt ${formatKr(p.refundedAmount)}` : ''}
                   </dd>
                 </>
               ) : null}
             </dl>
+            {!support && failedRefund && <p className="form-error">{failedRefund}</p>}
 
             {support && r.status === 'pending' && (
               <p className="field-hint" role="status">

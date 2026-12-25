@@ -7,7 +7,7 @@ import { MAX_PARTY, bookedText, timesText } from '../installningar/bookingRules'
 import type { GuaranteePolicy } from '../installningar/locationApi'
 import { normalizePhone as normalizeE164, PHONE_INVALID } from '../../shared/phone'
 import { mockTableList } from '../layout-editor/mockFloor'
-import type { PaidWith } from '../../shared/paidWith'
+import type { PaidWith, RefundFailure } from '../../shared/paidWith'
 
 /**
  * Klient mot bokningsrutterna (backend functions/mark-arrived,
@@ -181,6 +181,8 @@ export interface Reservation {
   /** Kort saknas efter att sällskapet växt förbi kortgränsen (personalen). */
   cardNeeded?: CardNeeded
   payment?: ReservationPayment
+  /** Återbetalningar av avgiften som inte kom fram till gästen. */
+  refundFailed?: RefundFailure[]
   pendingExpiresAt?: string
   /** Bokningstidsregeln bokningen fick (äldre bokningar: egen längd, ej förlängbar). */
   bookingRule?: BookingRule
@@ -329,12 +331,13 @@ export function feeSummary(r: Reservation): string | null {
   if (!p?.amount) return null
   const refunded = p.refundedAmount ?? 0
   if (p.status === 'succeeded' || p.status === 'refunded') {
+    if (r.refundFailed?.length) return `${formatKr(p.amount)} (återbetalningen kom inte fram)`
     return refunded > 0
       ? `${formatKr(p.amount)} (återbetalt ${formatKr(refunded)})`
       : formatKr(p.amount)
   }
   if (p.status === 'failed') return `${formatKr(p.amount)} drogs inte`
-  return `${formatKr(p.amount)} pågår`
+  return `${formatKr(p.amount)} ${feeWaiting(r) ? 'väntar på Stripe' : 'pågår'}`
 }
 
 /** Kort text när kort krävs men ingen länk gick iväg: vad som hände och vem som gör något. */
@@ -415,6 +418,10 @@ export function guestChangeText(h: HistoryEntry, dayLabel?: (date: string) => st
   return parts.length ? `tidigare ${parts.join(', ')}` : ''
 }
 
+/** Avgiften är begärd men Stripe har inte svarat än. Servern försöker igen själv; samma betalning dras aldrig två gånger. */
+export const feeWaiting = (r: Reservation): boolean =>
+  r.payment?.status === 'pending' && (r.status === 'no_show' || r.status === 'cancelled_no_charge')
+
 /** Vilka handlingar personalen kan erbjudas för en bokning. Servern har
  * sista ordet (tidsfönster, grace period) - ett nej visas som fel. */
 export function availableActions(r: Reservation, isOwner: boolean, support: boolean = isSupportNow()) {
@@ -436,6 +443,7 @@ export function availableActions(r: Reservation, isOwner: boolean, support: bool
     retryCharge:
       r.status === 'no_show_charge_failed' ||
       r.status === 'cancelled_charge_failed' ||
+      feeWaiting(r) ||
       (r.status === 'no_show' && Boolean(r.guarantee?.noShowFee) && Boolean(r.cardOnFile)),
     refund: isOwner && charged && p?.status === 'succeeded' && remaining > 0,
     refundable: charged && p?.status === 'succeeded' ? remaining : 0,
@@ -834,7 +842,13 @@ export function mockReservations(date: string, locationId: string = MOCK_LOCATIO
       },
     }),
     r('4', when('19:00', 200), 2, [5], 'reserved', { customerName: 'Erik Holm' }),
-    r('5', when('19:30', 90), 3, [9], 'cancelled_no_charge', { customerName: 'Lina Berg' }),
+    r('5', when('19:30', 90), 3, [9], 'cancelled_no_charge', {
+      customerName: 'Lina Berg',
+      cardOnFile: true,
+      guaranteeCard: { method: 'card', brand: 'visa', last4: '4242' },
+      guarantee: { noShowFee: 90000, lateCancelFee: 30000, cancelCutoffHours: 24 },
+      payment: { kind: 'late_cancel', status: 'pending', amount: 30000, attempt: 1 },
+    }),
     r('6', when('20:00', 75), 4, [8], 'pending', {
       customerName: 'Nora Lund',
       source: 'phone',
@@ -1248,12 +1262,25 @@ export function changeStatus(
   )
 }
 
+/** Utan API: avgiften dras, eller betalas tillbaka helt eller delvis. */
+function mockPayment(r: Reservation, action: 'charge' | 'refund', amount?: number): Reservation {
+  const p = r.payment ?? {}
+  if (action === 'charge') {
+    const late = r.status.startsWith('cancelled')
+    return mockSave({ ...r, status: late ? 'cancelled_charged' : 'no_show_charged', payment: { ...p, status: 'succeeded', amount: p.amount ?? r.guarantee?.noShowFee } })
+  }
+  const total = p.amount ?? 0
+  const refundedAmount = (p.refundedAmount ?? 0) + (amount ?? total - (p.refundedAmount ?? 0))
+  return mockSave({ ...r, payment: { ...p, refundedAmount, status: refundedAmount >= total ? 'refunded' : p.status } })
+}
+
 export function paymentAction(
   locationId: string,
   id: string,
   action: 'charge' | 'refund',
   refund?: { amount?: number; reason?: string; notifyGuest?: boolean },
 ): Promise<Reservation> {
+  if (!isApiConfigured()) return Promise.resolve().then(() => ({ ...mockPayment(mockFind(id), action, refund?.amount), locationId }))
   return apiFetch<Reservation>(
     `${base(locationId)}/reservations/${encodeURIComponent(id)}/payment`,
     { method: 'POST', body: JSON.stringify({ action, ...(action === 'refund' ? refund : {}) }) },

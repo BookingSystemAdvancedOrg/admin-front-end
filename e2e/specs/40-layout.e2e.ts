@@ -41,13 +41,20 @@ test.describe('Admin: Layout', () => {
     await page.getByRole('button', { name: 'Publicera layout' }).click()
     const confirm = page.getByRole('dialog').getByRole('button', { name: /Publicera/ })
     if (await confirm.isVisible({ timeout: 3000 }).catch(() => false)) await confirm.click()
-    const done = page.getByText(/Publicerad och aktiverad|Publicerad som version|är publicerad men inte aktiverad/).first()
+    const done = page.getByText(/Publicerad och aktiverad|Publicerad som version|är publicerad men/).first()
     await expect(done).toBeVisible({ timeout: 30000 })
-    info.annotations.push({ type: 'publish result', description: (await done.textContent()) ?? '' })
-    // First publish activates at once; later ones switch over at a scheduled time (by design).
-    // While a switch is already booked a new version is published but not activated, and the
-    // page says so (it used to claim "Publicerad" while the version stayed inactive).
-    expect(await done.textContent()).toMatch(/aktiverad som version|bytet sker|versionsbyte är redan inbokat|Det finns bokningar på bord som inte finns i den nya layouten/)
+    const text = (await done.textContent()) ?? ''
+    info.annotations.push({ type: 'publish result', description: text })
+    // The first publish applies at once; a later one takes over on a date the page names, after
+    // the bookings that exist. While a switch is already booked, or bookings sit on tables that
+    // are gone, the version is published but not in use, and the page says so and why.
+    expect(text).toMatch(new RegExp([
+      /Publicerad och aktiverad som version \d+ - gäller nu/,
+      /Publicerad som version \d+\. Den tar över \d{1,2} \p{L}+ \d{4}/u,
+      /Version \d+ är publicerad men gäller inte än, för .+ tar redan över/,
+      /Version \d+ är publicerad men inte aktiverad: En annan version väntar redan på att ta över/,
+      /Version \d+ är publicerad men inte aktiverad: Det finns bokningar på bord som inte finns i den nya layouten/,
+    ].map((r) => r.source).join('|'), 'u'))
     // QR-beställning vid bordet är borttagen (2026-11-17): ingen QR-knapp i layouten.
     await expect(page.getByRole('button', { name: 'QR-koder' })).toHaveCount(0)
     await w.attach(info)

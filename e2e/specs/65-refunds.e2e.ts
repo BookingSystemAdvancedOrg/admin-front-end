@@ -28,6 +28,18 @@ async function openRefund(page: Page) {
 const left = async (dlg: ReturnType<Page['getByRole']>) =>
   ((await dlg.locator('.refund-left').innerText()).match(/([\d\s]+(?:,\d+)?)\s*kr/)?.[1] ?? '').replace(/\s/g, '').replace(',', '.')
 
+/** The suite's orders with all their money back are closed too, or they stay under Nya for the staff to cook. */
+test.afterAll(async ({ browser }) => {
+  const page = await (await browser.newContext({ storageState: '.auth/pizza.json', baseURL: test.info().project.use.baseURL })).newPage()
+  const api = await Api.attach(page)
+  const { orders } = (await (await api.get('/orders')).json()) as { orders: { orderId: string; status: string; refundable?: number; customerName?: string }[] }
+  for (const o of orders) {
+    if (!/^E2E Gäst/.test(o.customerName ?? '') || o.refundable || !['confirmed', 'preparing', 'ready'].includes(o.status)) continue
+    const r = await api.put(`/orders/${o.orderId}/status`, { status: 'cancelled' })
+    expect(r.ok(), `the refunded order is closed: ${r.status()}`).toBe(true)
+  }
+})
+
 test('refund dialog: capped amount, reason, Meddela gästen, bad input explained', async ({ page }, info) => {
   const dlg = await openRefund(page)
   await expect(dlg).toBeVisible()

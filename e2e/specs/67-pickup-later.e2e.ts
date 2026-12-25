@@ -225,6 +225,29 @@ test('only times the kitchen can keep, inside the opening hours, and the server 
   expect(await orderOf('nekad'), 'no order was made').toBeUndefined()
 })
 
+test('the owner\'s preparation time in Inställningar moves the times the guest can pick', async ({ browser }) => {
+  const guest = await guestPage(browser)
+  const setPrep = async (minutes: number) => {
+    await page.goto('/installningar#bestallning')
+    const field = page.getByLabel('Tillagningstid som gästen ser (min)')
+    await expect(field).toBeEnabled({ timeout: 30000 })
+    await field.fill(String(minutes))
+    const button = page.getByRole('button', { name: 'Spara beställning' })
+    await button.click()
+    await expect.poll(async () => (await json<{ ordering: { prepMinutes: number } }>('')).ordering.prepMinutes, { timeout: 20000 }).toBe(minutes)
+  }
+  test.skip((await pickupTimes(guest)).length < 8, 'too late in the day to order for later')
+  try {
+    await setPrep(60)
+    await openCart(guest)
+    const first = (await pickupTimes(guest))[0]
+    expect(Date.parse(first), 'nothing sooner than the kitchen needs').toBeGreaterThanOrEqual(Date.now() + 59 * MIN)
+    expect((await options(guest.getByRole('combobox', { name: 'Hämtas' })))[1]).toBe(clock(first))
+  } finally {
+    await setPrep(PREP)
+  }
+})
+
 test('an order for later waits, and goes to the kitchen at once when it is started early', async ({ browser }, info) => {
   test.setTimeout(180_000)
   const guest = await guestPage(browser)

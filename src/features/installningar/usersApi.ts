@@ -32,6 +32,8 @@ export interface User {
   createdAt: string
   /** Förhandsgodkänd länk till profilbilden (1 h), eller null. Frivillig. */
   avatarUrl?: string | null
+  /** true tills den inbjudna har loggat in. Bara i listan, saknas i äldre API-versioner. */
+  invited?: boolean
 }
 
 export interface UserInviteRequest {
@@ -158,12 +160,23 @@ export function canManageTarget(
 
 /** Mappar API:ts { error: string } + statuskod till svenska meddelanden. */
 function toFriendlyUserError(err: unknown): Error {
+  const friendly = friendlyUserError(err)
+  // Statusen, koden och request-id:t följer med, så att felrutan vet vem som gör något.
+  if (!(err instanceof ApiError) || friendly === err) return friendly
+  return Object.assign(
+    new ApiError(err.status, friendly.message, { code: err.code, field: (friendly as ApiError).field, requestId: err.requestId }),
+    (friendly as { conflict?: boolean }).conflict ? { conflict: true } : null,
+  )
+}
+
+function friendlyUserError(err: unknown): Error {
   if (!(err instanceof ApiError)) {
     return err instanceof Error ? err : new Error('Något gick fel hos Booqy. Försök igen om en stund.')
   }
 
   console.error(`[Users] ${err.status}: ${err.message}`)
-  if (err.status === 0 || (err.status === 403 && err.code !== 'forbidden')) return new Error(commonError(err))
+  // Booqys fel och de gemensamma: felet som det är, errorText skriver texten och ger knapparna.
+  if (err.status === 0 || err.status >= 500 && err.status !== 501 && err.status !== 503 || (err.status === 403 && err.code !== 'forbidden')) return err
 
   const withField = (e: Error) => Object.assign(e, { field: err.field })
   switch (err.status) {
@@ -192,7 +205,7 @@ function toFriendlyUserError(err: unknown): Error {
       return new Error('Användaren finns inte längre. Någon har nog redan tagit bort den.')
     case 409:
       if (err.message.includes('already exists')) {
-        return new Error('Det finns redan en användare med den e-postadressen. Använd en annan e-postadress.')
+        return Object.assign(new Error('Det finns redan en användare med den e-postadressen. Använd en annan e-postadress.'), { field: 'email' })
       }
       return Object.assign(
         new Error('Någon annan ändrade användaren samtidigt. Nu visas det senaste. Spara igen om det behövs.'),
@@ -201,9 +214,9 @@ function toFriendlyUserError(err: unknown): Error {
     case 429:
       return new Error('För många försök på kort tid. Vänta en minut och försök igen.')
     case 501:
-      return new ApiError(501, `Den här delen är inte klar hos Booqy än. ${BOOQY_FAULT}`)
+      return new Error(`Den här delen är inte klar hos Booqy än. ${BOOQY_FAULT}`)
     case 503:
-      return new ApiError(503, `Booqy svarar inte just nu. ${BOOQY_FAULT}`)
+      return new Error(`Booqy svarar inte just nu. ${BOOQY_FAULT}`)
     default:
       return new Error(commonError(err, 'Något gick fel med användaren.'))
   }
@@ -302,6 +315,18 @@ export function reactivateUser(cognitoSub: string): Promise<User> {
       method: 'POST',
     }),
   )
+}
+
+/** Skickar inbjudan igen till någon som inte har loggat in (högst en gång var femte minut). */
+export async function resendInvite(cognitoSub: string): Promise<void> {
+  try {
+    await apiFetch<void>(`/users/${encodeURIComponent(cognitoSub)}/resend-invite`, { method: 'POST' })
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 429) {
+      throw new ApiError(429, 'Inbjudan skickades nyss. Vänta fem minuter och skicka igen.', { code: err.code })
+    }
+    throw toFriendlyUserError(err)
+  }
 }
 
 export function deleteUser(cognitoSub: string): Promise<void> {

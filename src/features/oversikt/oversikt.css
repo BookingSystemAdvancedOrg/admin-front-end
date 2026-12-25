@@ -69,8 +69,10 @@
 .next-row {
   position: relative;
   display: flex;
+  /* På de smalaste telefonerna går Anlänt ned en rad i stället för att klämma namnet. */
+  flex-wrap: wrap;
   align-items: center;
-  gap: 12px;
+  gap: 8px 12px;
   min-height: 64px;
   padding: 8px 0;
   border-bottom: 1px solid var(--border);
@@ -87,7 +89,7 @@
 }
 
 .next-who {
-  flex: 1;
+  flex: 1 1 7rem;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -140,6 +142,7 @@
 
 .next-arrive {
   flex: none;
+  margin-left: auto;
   min-height: 44px;
   padding: 0 14px;
 }

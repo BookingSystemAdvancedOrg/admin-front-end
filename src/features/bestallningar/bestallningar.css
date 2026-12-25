@@ -927,6 +927,21 @@
   background: var(--bq-surface);
 }
 
+/* Telefon: klockan och stäng på egen rad, så att stationerna syns. */
+@media (max-width: 599px) {
+  .kds-screen .kds-bar {
+    flex-wrap: wrap;
+    row-gap: 6px;
+  }
+
+  .kds-screen .kds-tools {
+    position: static;
+    order: -1;
+    width: 100%;
+    justify-content: flex-end;
+  }
+}
+
 .kds-screen .kds-grid {
   gap: 10px;
 }

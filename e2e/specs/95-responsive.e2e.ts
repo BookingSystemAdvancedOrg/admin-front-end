@@ -28,9 +28,21 @@ for (const width of [375, 393, 768]) {
       test.skip(width === 768 && info.project.name !== 'chromium', 'tablet once')
       await page.goto('/')
       await ready(page, 'Översikt')
-      const burger = page.getByRole('button', { name: /meny|Öppna menyn|Menu|^Mer$/i }).first()
-      if (await burger.isVisible().catch(() => false)) await burger.click()
-      await page.getByRole('link', { name: 'Bokningar' }).first().click()
+      if (width <= 600) {
+        // Phones: the icon bar at the bottom. Mer opens a sheet over the page with the pages that are not in the bar.
+        const dock = page.getByRole('navigation', { name: 'Snabbmeny' })
+        const sheet = page.getByRole('dialog', { name: 'Mer' })
+        await dock.getByRole('button', { name: /^Mer/ }).click()
+        await expect(sheet).toBeVisible()
+        await sheet.getByRole('link', { name: 'Statistik', exact: true }).click()
+        await ready(page, 'Statistik')
+        await expect(sheet, 'a page change closes the sheet').toHaveCount(0)
+        // The tiles on the page have links to Bokningar too: take the one in the bar.
+        await dock.getByRole('link', { name: 'Bokningar', exact: true }).click()
+      } else {
+        await page.getByRole('navigation', { name: 'Huvudmeny' }).getByRole('link', { name: 'Bokningar', exact: true }).click()
+      }
+      await expect(page).toHaveURL(/\/bokningar$/)
       await ready(page, 'Bokningar')
     })
     test('new booking page is usable @mobile', async ({ page }, info) => {

@@ -77,6 +77,8 @@ export interface Order {
   refund?: { amount: number; at?: string; items?: { amount: number; at?: string; reason?: string }[] }
   /** Vad ägaren fortfarande kan återbetala av kortdelen (öre). */
   refundable?: number
+  /** Med presentkortets del (öre). Saknas från en äldre server. */
+  refundLeft?: number
   /**
    * Presentkortets del. refundableOre: vad ägaren kan lägga tillbaka på kortet (saknas från en äldre server, som
    * bara gör det vid avbrott). unreturnedOre: kortet var makulerat, så restaurangen betalar den delen själv.
@@ -263,7 +265,8 @@ export function refundOrder(
   }
   return apiFetch<Order>(`${base(locationId)}/${order.orderId}/refund`, {
     method: 'POST',
-    body: JSON.stringify(input),
+    // Det skärmen visade: skickas samma återbetalning igen (svaret kom aldrig) säger servern nej.
+    body: JSON.stringify({ ...input, ...(order.refundLeft !== undefined ? { left: order.refundLeft } : {}) }),
   })
 }
 

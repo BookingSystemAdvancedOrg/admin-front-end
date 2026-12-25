@@ -2,6 +2,7 @@ import { useLiveRefresh } from '../../shared/live'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Bar, Button, Card, Field, Input, Modal, StatTile, toast } from '@booqy/brand'
 import { AdminTopbar } from '../../shared/AdminTopbar'
+import { RefundFailedNote } from '../../shared/RefundDialog'
 import { errorText, focusErrorField } from '../../shared/errors'
 import { useTenant } from '../../shared/tenant'
 import { canOpen } from '../../shared/access'
@@ -146,7 +147,7 @@ function GiftCards({ owner }: { owner: boolean }) {
                     <td data-label="Mottagare" className="presentkort-who">{c.recipientName || '-'}</td>
                     <td data-label="Köpare" className="presentkort-who">{c.buyerEmail || '-'}</td>
                     <td data-label="Saldo"><span className="presentkort-amount">{c.balanceSek.toLocaleString('sv-SE')}</span> av <span className="presentkort-amount">{c.initialSek.toLocaleString('sv-SE')} kr</span></td>
-                    <td data-label="Status"><span className="status-badge">{STATUS_LABEL[c.status]}</span></td>
+                    <td data-label="Status"><span className="status-badge">{STATUS_LABEL[c.status]}</span>{c.refundFailed ? <RefundFailedNote /> : null}</td>
                     <td data-label="Gäller till" className="presentkort-date">{stockholmDate(c.expiresAt)}</td>
                   </tr>
                 ))}
@@ -206,7 +207,7 @@ function CardModal({ cardId, owner, onClose, onChanged }: { cardId: string; owne
         <>
           <dl className="presentkort-facts">
             <dt>Saldo</dt><dd>{kr(card.balanceOre)} av {card.initialSek.toLocaleString('sv-SE')} kr</dd>
-            <dt>Status</dt><dd>{STATUS_LABEL[card.status]}</dd>
+            <dt>Status</dt><dd>{STATUS_LABEL[card.status]}{card.refundFailed ? <> <RefundFailedNote /></> : null}</dd>
             <dt>Gäller till</dt><dd>{stockholmDate(card.expiresAt)}</dd>
             {card.recipientName ? <><dt>Till</dt><dd>{card.recipientName}</dd></> : null}
           </dl>

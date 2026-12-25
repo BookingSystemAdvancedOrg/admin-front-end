@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { applyGlassBackdrop, forgetBackdropImage, readGlassBackdrop } from './glassBackdrop'
 import { deleteBackdrop, getLibrary, loadLibrary, selectBackdrop, uploadBackdrop } from './backdropStore'
 
@@ -34,4 +34,17 @@ describe('bildbiblioteket', () => {
     expect(getLibrary().selectedId).toBeNull()
     expect(readGlassBackdrop()).toEqual({ mode: 'clear' })
   })
+})
+
+it('en bakgrundsbild krymps som förut: 2560 px JPEG 0,86', async () => {
+  vi.stubGlobal('createImageBitmap', vi.fn().mockResolvedValue({ width: 5120, height: 2560, close: vi.fn() }))
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({ drawImage: () => {} } as never)
+  const toBlob = vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation((done) => done(new Blob(['x'], { type: 'image/jpeg' })))
+  URL.createObjectURL = () => 'blob:b'
+  getLibrary().items.length = 0
+  expect(await uploadBackdrop(new File(['x'], 'a.jpg', { type: 'image/jpeg' }))).toBeNull()
+  expect(toBlob).toHaveBeenCalledWith(expect.any(Function), 'image/jpeg', 0.86)
+  expect(getLibrary().items[0]).toMatchObject({ width: 2560, height: 1280 })
+  vi.restoreAllMocks()
+  vi.unstubAllGlobals()
 })

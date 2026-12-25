@@ -40,8 +40,9 @@ type View = { filter: SubscriberFilter; email: string | null }
  * går via gästintegriteten, så varje återkallelse står i samtyckesloggen.
  * Nya mottagare läggs bara till av gästen själv.
  */
-/** `support`: Booqy-support kan inte ladda ned listan eller radera gäster (servern vägrar). */
-export function SubscribersTab({ support = false }: { support?: boolean } = {}) {
+/** `support`: Booqy-support kan inte ladda ned listan eller radera gäster (servern vägrar).
+ * `staff`: personal laddar inte ned listan (bara ägaren). */
+export function SubscribersTab({ support = false, staff = false }: { support?: boolean; staff?: boolean } = {}) {
   const [view, setView] = useState<View>({ filter: 'subscribed', email: null })
   const [query, setQuery] = useState('')
   // Listan hör till en vy; en annan vy visar laddning direkt.
@@ -209,7 +210,7 @@ export function SubscribersTab({ support = false }: { support?: boolean } = {}) 
               <option value="suppressed">Spärrade</option>
               <option value="">Alla</option>
             </Select>
-            {!support && (
+            {!support && !staff && (
               <button type="button" className="btn outline square" disabled={exporting} onClick={() => void doExport()}>
                 {exporting ? 'Laddar ned…' : 'Ladda ned CSV'}
               </button>

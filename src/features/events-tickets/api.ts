@@ -1,3 +1,4 @@
+import { formatOre } from '../../shared/money'
 import { NOT_YOUR_FAULT } from '../../shared/errors'
 import { apiFetch } from '../../shared/api'
 
@@ -47,6 +48,8 @@ export interface Order {
   buyerName?: string; buyerEmail?: string; createdAt: string; paidAt?: string; tickets: Ticket[]
   /** Ett andrahandsköp: biljetterna kommer från andra gäster, inga nya platser. */
   resale?: boolean
+  /** Stripe kunde inte betala tillbaka: pengarna är kvar hos restaurangen. */
+  refundFailed?: { refundId: string; amountOre: number; at: string }
 }
 export interface GuestList { scanKey: string; tickets: Ticket[]; counters: { sold: number; checkedIn: number; capacity: number } }
 export interface CheckIn { ticketId: string; sig: string; at: string; clientId: string }
@@ -105,7 +108,7 @@ export function newId(): string {
 }
 
 export function kr(ore: number): string {
-  return `${(ore / 100).toLocaleString('sv-SE', { maximumFractionDigits: 2 })} kr`
+  return formatOre(ore)
 }
 
 export function when(iso: string): string {

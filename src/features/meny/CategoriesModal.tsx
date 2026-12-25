@@ -22,10 +22,12 @@ import { InfoTooltip } from '../../shared/InfoTooltip'
 import { NO_TICKET, printErrorText } from '../bestallningar/printApi'
 import type { TicketRouting } from '../bestallningar/printApi'
 import { SendTo } from '../printers/SendTo'
-import { categoryStation, soundsLikeDrinks } from '../printers/kinds'
+import { categoryStation, soundsLikeDrinks, stationLabel } from '../printers/kinds'
 
 /** En kategori i listan, med rätten på bordsbeställningar (saknas = standard). */
 type Row = {
+  /** Stabil nyckel i listan, också för en ny kategori utan id. */
+  key: string
   categoryId?: string
   name: string
   course?: Course
@@ -33,12 +35,15 @@ type Row = {
   description: string
   mode: 'always' | 'chosen'
   periods: PeriodDraft[]
-  /** Text och tider utfällda. */
+  /** Panelen utfälld. */
   open: boolean
 }
 
+let added = 0
+
 function toRow(c: CategoryRow & { course?: Course }, open = false): Row {
   return {
+    key: c.categoryId ?? `ny-${++added}`,
     ...(c.categoryId ? { categoryId: c.categoryId } : {}),
     name: c.name,
     ...(c.course ? { course: c.course } : {}),
@@ -88,8 +93,9 @@ const COURSES: { id: Course; label: string }[] = [
  * ta bort. En kategori med rätter kan inte tas bort (servern säger samma
  * sak); flytta rätterna först. Hela listan sparas på en gång.
  *
- * Under "Text och tider" har varje kategori texten under rubriken och sina
- * serveringstider (gäller rätter utan egna).
+ * Raden visar namn, antal och en kort sammanfattning; utfälld har den namnet,
+ * texten under rubriken, serveringstiderna (gäller rätter utan egna), rätten
+ * och vart bongen går. Skrivarvalet sparas med Spara kategorier, efter listan.
  *
  * Sparade någon annan listan under tiden (409) hämtas den senaste och dina
  * ändringar läggs ovanpå (mergeCategoryRows); sparningen görs en gång till.
@@ -102,6 +108,7 @@ export function CategoriesModal({
   onSave,
   fetchLatest,
   onCancel,
+  onDone,
   routing,
   onRoute,
   timeZone = DEFAULT_TIMEZONE,
@@ -112,35 +119,24 @@ export function CategoriesModal({
   version: number
   /** Antal rätter per categoryId. */
   dishCounts: Record<string, number>
-  onSave: (rows: MenuCategoryInput[], version: number) => Promise<void>
+  /** Sparar listan; svaret (de sparade) behövs för en ny kategoris skrivare. */
+  onSave: (rows: MenuCategoryInput[], version: number) => Promise<MenuCategories | void>
+  /** Allt är sparat: dialogen kan stängas. */
+  onDone?: () => void
   /** Den senaste sparade listan (efter 409). */
   fetchLatest: () => Promise<MenuCategories>
   onCancel: () => void
-  /** Bongarna: varje sparad kategori får "Skickas till" (sparas direkt). Saknas = inga beställningar. */
+  /** Bongarna: varje kategori får "Bong till". Saknas = inga beställningar. */
   routing?: TicketRouting
-  onRoute?: (categoryId: string, next: string) => Promise<void>
+  onRoute?: (next: Record<string, string>) => Promise<void>
   /** Platsens tidszon; serveringstiderna gäller den. */
   timeZone?: string
 }) {
   const dialogRef = useModalFocus()
-  const [routeError, setRouteError] = useState<string | null>(null)
-  const [routePending, setRoutePending] = useState<Record<string, string>>({})
-  async function route(categoryId: string, next: string) {
-    if (!onRoute) return
-    setRouteError(null)
-    setRoutePending((p) => ({ ...p, [categoryId]: next }))
-    try {
-      await onRoute(categoryId, next)
-    } catch (err) {
-      setRouteError(printErrorText(err))
-    } finally {
-      setRoutePending((p) => {
-        const rest = { ...p }
-        delete rest[categoryId]
-        return rest
-      })
-    }
-  }
+  /** Skrivarval som inte sparats än, per radnyckel. */
+  const [routes, setRoutes] = useState<Record<string, string>>({})
+  /** Listan är sparad men skrivarvalen kom inte fram: Försök igen sparar bara dem. */
+  const [unsent, setUnsent] = useState<Record<string, string> | null>(null)
   // Listan och versionen som dina ändringar utgår från.
   const [base, setBase] = useState<{ categories: MenuCategoryEntry[]; version: number }>(() => ({ categories, version }))
   const [rows, setRows] = useState<Row[]>(() => categories.map((c) => toRow(c)))
@@ -188,9 +184,15 @@ export function CategoriesModal({
 
   // Ändrade kategorier: ett klick utanför eller Escape frågar först.
   // Spara följer listan: avstängd tills något lagts till, ändrats, flyttats eller tagits bort.
-  const changed = JSON.stringify(payload(rows, base.categories)) !== JSON.stringify(savedPayload(base.categories))
+  const listChanged = (list: Row[]) => JSON.stringify(payload(list, base.categories)) !== JSON.stringify(savedPayload(base.categories))
+  const stationOf = (r: Row) =>
+    routes[r.key] ?? (routing ? categoryStation(routing, r.categoryId ?? '', r.name) ?? NO_TICKET : NO_TICKET)
+  const routesChanged = rows.some(
+    (r) => routes[r.key] !== undefined && routes[r.key] !== (routing ? categoryStation(routing, r.categoryId ?? '', r.name) ?? NO_TICKET : NO_TICKET),
+  )
   const timesOk = rows.every(hoursValid)
-  const dirty = newName.trim() !== '' || changed || !timesOk
+  const changed = listChanged(rows) || newName.trim() !== '' || routesChanged || unsent !== null
+  const dirty = changed || !timesOk
   const [confirmEl, ask] = useConfirm()
   const closeRef = useRef<() => void>(() => {})
   closeRef.current = () => {
@@ -233,39 +235,70 @@ export function CategoriesModal({
   }
 
   async function save() {
-    if (busy || listError || !changed || !timesOk) return
+    if (busy || !changed || !timesOk) return
+    // Ett namn som står kvar i Ny kategori sparas med.
+    const list = newName.trim() && rows.length < MAX_CATEGORIES ? [...rows, toRow({ name: newName.trim() })] : rows
+    if (categoryListError(list)) return
+    setRows(list)
+    setNewName('')
     setBusy(true)
     setError(null)
-    let sent = rows
+    let sent = list
     try {
-      try {
-        await onSave(payload(rows, base.categories), base.version)
-      } catch (err) {
-        if (!isConflict(err)) throw err
-        // Någon annan sparade emellan: lägg dina ändringar ovanpå det senaste.
-        const latest = await fetchLatest()
-        const merged = mergeCategoryRows(base.categories, payload(rows, base.categories), latest.categories)
-        // Sammanslagningen rör inte rätten: dina val läggs tillbaka, annars deras.
-        const mergedRows: Row[] = merged.rows.map((r) => {
-          const mine = rows.find((x) => (r.categoryId ? x.categoryId === r.categoryId : !x.categoryId && x.name.trim() === r.name))
-          const course = mine?.course ?? latest.categories.find((x) => x.categoryId === r.categoryId)?.course
-          const clash = merged.conflicts.some((c) => c.categoryId === r.categoryId && c.field)
-          return toRow({ ...r, ...(course ? { course } : {}) }, clash || Boolean(mine?.open))
-        })
-        setBase({ categories: latest.categories, version: latest.version })
-        setRows(mergedRows)
-        sent = mergedRows
-        setConflicts(Object.fromEntries(merged.conflicts.map((c) => [`${c.categoryId}:${c.field ?? 'name'}`, c.theirs])))
-        if (merged.conflicts.length) {
-          setError(
-            merged.conflicts.every((c) => !c.field)
-              ? 'Någon annan bytte namn på samma kategori nyss. Välj namn och spara igen.'
-              : 'Någon annan ändrade samma kategori nyss. Välj vad som ska gälla och spara igen.',
-          )
+      let saved: MenuCategories | void = undefined
+      if (listChanged(list)) {
+        try {
+          saved = await onSave(payload(list, base.categories), base.version)
+        } catch (err) {
+          if (!isConflict(err)) throw err
+          // Någon annan sparade emellan: lägg dina ändringar ovanpå det senaste.
+          const latest = await fetchLatest()
+          const merged = mergeCategoryRows(base.categories, payload(list, base.categories), latest.categories)
+          // Sammanslagningen rör inte rätten: dina val läggs tillbaka, annars deras.
+          const mergedRows: Row[] = merged.rows.map((r) => {
+            const mine = list.find((x) => (r.categoryId ? x.categoryId === r.categoryId : !x.categoryId && x.name.trim() === r.name))
+            const course = mine?.course ?? latest.categories.find((x) => x.categoryId === r.categoryId)?.course
+            const clash = merged.conflicts.some((c) => c.categoryId === r.categoryId)
+            const row = toRow({ ...r, ...(course ? { course } : {}) }, clash || Boolean(mine?.open))
+            return mine ? { ...row, key: mine.key } : row
+          })
+          setBase({ categories: latest.categories, version: latest.version })
+          setRows(mergedRows)
+          sent = mergedRows
+          setConflicts(Object.fromEntries(merged.conflicts.map((c) => [`${c.categoryId}:${c.field ?? 'name'}`, c.theirs])))
+          if (merged.conflicts.length) {
+            setError(
+              merged.conflicts.every((c) => !c.field)
+                ? 'Någon annan bytte namn på samma kategori nyss. Välj namn och spara igen.'
+                : 'Någon annan ändrade samma kategori nyss. Välj vad som ska gälla och spara igen.',
+            )
+            return
+          }
+          saved = await onSave(payload(mergedRows, latest.categories), latest.version)
+        }
+      }
+      // Kategorierna först, sedan skrivarna (en ny kategori har fått sitt id nu).
+      const map: Record<string, string> = { ...unsent }
+      for (const r of sent) {
+        const next = routes[r.key]
+        const id = r.categoryId ?? (saved ? saved.categories.find((c) => c.name === r.name.trim())?.categoryId : undefined)
+        if (next !== undefined && id) map[id] = next
+      }
+      if (onRoute && Object.keys(map).length) {
+        try {
+          await onRoute(map)
+        } catch (err) {
+          if (saved) {
+            setBase(saved)
+            setRows(saved.categories.map((c) => toRow(c)))
+          }
+          setRoutes(map)
+          setUnsent(map)
+          setError(printErrorText(err))
           return
         }
-        await onSave(payload(mergedRows, latest.categories), latest.version)
       }
+      onDone?.()
     } catch (err) {
       setError(errorText(err, 'Kategorierna sparades inte.'))
       highlight(err, sent)
@@ -289,32 +322,60 @@ export function CategoriesModal({
       return JSON.stringify(hoursOf(r)) !== JSON.stringify(normalizeServing(was?.serving))
     })
     if (!list[i]) return
-    if (field !== 'name') patch(i, { open: true })
+    patch(i, { open: true })
     setFocus({ id: field === 'name' ? `cat-${i}` : field === 'description' ? `cat-${i}-description` : `cat-${i}-serving` })
     setInvalid(field === 'name' ? `cat-${i}` : `cat-${i}-${field}`)
   }
 
-  /** "Text och tider": ihopfälld rad med en kort sammanfattning; utfälld text och serveringstider. */
-  function categoryExtras(r: Row, i: number) {
+  /** Raden: namn, antal och sammanfattning; utfälld allt om kategorin. */
+  function categoryRow(r: Row, i: number) {
     const label = r.name || 'Kategorin'
+    const count = r.categoryId ? dishCounts[r.categoryId] ?? 0 : 0
     const valid = hoursValid(r)
-    const summary = [cleanDescription(r.description), servingLabel(valid ? hoursOf(r) : null)].filter(Boolean).join(' · ')
+    const station = routing ? routing.stations.find((s) => s.stationId === stationOf(r)) : undefined
+    const summary = [cleanDescription(r.description), servingLabel(valid ? hoursOf(r) : null), station && stationLabel(station)]
+      .filter(Boolean)
+      .join(' · ')
+    const nameThere = changedThere(r.categoryId, r.name)
     const textThere = extraThere(r, 'description')
     const hoursThere = extraThere(r, 'serving')
     // Ändrat på annat håll syns även på en ihopfälld rad.
-    const note = !valid ? 'Tiderna är inte klara' : textThere || hoursThere ? 'Ändrad på annan plats' : null
+    const note = !valid ? 'Tiderna är inte klara' : nameThere !== null || textThere || hoursThere ? 'Ändrad på annan plats' : null
+    const toggle = () => patch(i, { open: !r.open })
     return (
-      <div className="meny-category-extras">
-        <button type="button" className="meny-category-more" aria-expanded={r.open} aria-label={`${label}, text och tider`}
-          aria-describedby={`cat-${i}-summary`} onClick={() => patch(i, { open: !r.open })}>
-          <span className="meny-category-more-label">Text och tider</span>
-          <span id={`cat-${i}-summary`} className={`meny-category-summary${!valid && !r.open ? ' is-invalid' : ''}`}>
-            {r.open ? '' : note ?? summary}
-          </span>
-          <Icon name="chevron-down" size={16} />
-        </button>
+      <li key={r.key} className="meny-category-row">
+        <div className="meny-category-head">
+          <button type="button" className="meny-category-main" aria-expanded={r.open} aria-label={`${label}, text och tider`}
+            aria-describedby={`cat-${i}-summary`} onClick={toggle}>
+            <span className="meny-category-title">
+              <span className="meny-category-name">{r.name || 'Ny kategori'}</span>
+              <span className="meny-category-count">{count} {count === 1 ? 'rätt' : 'rätter'}</span>
+            </span>
+            <span id={`cat-${i}-summary`} className={`meny-category-summary${!valid && !r.open ? ' is-invalid' : ''}`}>
+              {note ?? summary.charAt(0).toUpperCase() + summary.slice(1)}
+            </span>
+          </button>
+          <button type="button" className="meny-icon-btn" aria-label={`Flytta ${r.name || 'kategorin'} upp`}
+            disabled={i === 0} onClick={() => move(i, -1)}>
+            <Icon name="arrow-up" size={16} />
+          </button>
+          <button type="button" className="meny-icon-btn" aria-label={`Flytta ${r.name || 'kategorin'} ner`}
+            disabled={i === rows.length - 1} onClick={() => move(i, 1)}>
+            <Icon name="arrow-down" size={16} />
+          </button>
+          {/* Samma som att trycka på raden; en gång räcker för tangentbord och skärmläsare. */}
+          <button type="button" className="meny-icon-btn meny-category-chevron" aria-hidden="true" tabIndex={-1} data-open={r.open || undefined} onClick={toggle}>
+            <Icon name="chevron-down" size={16} />
+          </button>
+        </div>
         {r.open && (
           <div className="meny-category-panel">
+            <div className="form-field">
+              <label htmlFor={`cat-${i}`}>Namn</label>
+              <input id={`cat-${i}`} value={r.name} maxLength={NAME_MAX} aria-invalid={invalid === `cat-${i}` ? true : undefined}
+                onChange={(e) => { setInvalid(null); patch(i, { name: e.target.value }) }} />
+              {nameThere !== null && <ChangedNote value={nameThere} onUse={() => patch(i, { name: nameThere })} />}
+            </div>
             <div className="form-field">
               <label htmlFor={`cat-${i}-description`}>Text under rubriken</label>
               <input id={`cat-${i}-description`} value={r.description} maxLength={DESCRIPTION_MAX} placeholder="Till exempel Dryck ingår"
@@ -337,9 +398,33 @@ export function CategoriesModal({
               <ChangedNote value={servingLabel(hoursThere.serving) || 'alltid'}
                 onUse={() => patch(i, { mode: hoursThere.serving?.length ? 'chosen' : 'always', periods: toPeriodDrafts(hoursThere.serving) })} />
             )}
+            {routing ? (
+              <>
+                <div className="form-field">
+                  <label htmlFor={`cat-course-${i}`}>Serveras som</label>
+                  <Select id={`cat-course-${i}`} value={shownCourse(r)}
+                    aria-label={`${r.name || 'Kategorin'}, rätt`}
+                    onChange={(e) => patch(i, { course: e.target.value as Course })}>
+                    {COURSES.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
+                  </Select>
+                </div>
+                <div className="meny-category-sendto">
+                  <span className="meny-category-sendto-label">Bong till</span>
+                  <SendTo label={`${r.name || 'Kategorin'} skickas till`} stations={routing.stations} compact
+                    disabled={!onRoute}
+                    value={stationOf(r)}
+                    onChange={(next) => setRoutes((p) => ({ ...p, [r.key]: next }))} />
+                </div>
+              </>
+            ) : null}
+            <button type="button" className="row-action danger meny-category-remove"
+              disabled={count > 0 || rows.length === 1}
+              onClick={() => setRows((prev) => prev.filter((_, k) => k !== i))}>
+              {count > 0 ? `Flytta ${count} ${count === 1 ? 'rätt' : 'rätter'} först` : 'Ta bort kategori'}
+            </button>
           </div>
         )}
-      </div>
+      </li>
     )
   }
 
@@ -351,69 +436,12 @@ export function CategoriesModal({
           <h2>Kategorier</h2>
           {routing ? (
             <InfoTooltip label="Skickas till">
-              Skickas till: vilken skrivare hela kategorins bongar hamnar på. Ett tryck sparar direkt. En rätt kan välja egen.
-              Bordsbeställningar följer samma val. Rätt: om kategorin är förrätt, varmrätt, efterrätt eller dryck när personalen tar beställningen vid bordet.
+              Bong till: vilken skrivare hela kategorins bongar hamnar på. En rätt kan välja egen.
+              Bordsbeställningar följer samma val. Serveras som: om kategorin är förrätt, varmrätt, efterrätt eller dryck när personalen tar beställningen vid bordet.
             </InfoTooltip>
           ) : null}
         </div>
-        <ol className="meny-category-list">
-          {rows.map((r, i) => {
-            const count = r.categoryId ? dishCounts[r.categoryId] ?? 0 : 0
-            return (
-              <li key={r.categoryId ?? `new-${i}`} className="meny-category-row">
-                <div className="form-field">
-                  <label htmlFor={`cat-${i}`} className="sr-only">Kategori {i + 1}</label>
-                  <input id={`cat-${i}`} value={r.name} maxLength={NAME_MAX} aria-invalid={invalid === `cat-${i}` ? true : undefined}
-                    onChange={(e) => { setInvalid(null); patch(i, { name: e.target.value }) }} />
-                  {(() => {
-                    const there = changedThere(r.categoryId, r.name)
-                    return there === null ? null : (
-                      <ChangedNote value={there}
-                        onUse={() => patch(i, { name: there })} />
-                    )
-                  })()}
-                </div>
-                <span className="cell-muted meny-category-count">{count} {count === 1 ? 'rätt' : 'rätter'}</span>
-                <button type="button" className="btn outline square meny-icon-btn" aria-label={`Flytta ${r.name || 'kategorin'} upp`}
-                  disabled={i === 0} onClick={() => move(i, -1)}>
-                  <Icon name="arrow-up" size={16} />
-                </button>
-                <button type="button" className="btn outline square meny-icon-btn" aria-label={`Flytta ${r.name || 'kategorin'} ner`}
-                  disabled={i === rows.length - 1} onClick={() => move(i, 1)}>
-                  <Icon name="arrow-down" size={16} />
-                </button>
-                <button type="button" className="btn outline square meny-icon-btn" aria-label={`Ta bort ${r.name || 'kategorin'}`}
-                  title={count ? 'Flytta rätterna till en annan kategori först' : 'Ta bort'}
-                  disabled={count > 0 || rows.length === 1}
-                  onClick={() => setRows((prev) => prev.filter((_, k) => k !== i))}>
-                  <Icon name="trash" size={16} />
-                </button>
-                {categoryExtras(r, i)}
-                {routing ? (
-                  <div className="meny-category-sendto" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                    <label htmlFor={`cat-course-${i}`} className="cell-muted">Rätt</label>
-                    <Select id={`cat-course-${i}`} value={shownCourse(r)}
-                      aria-label={`${r.name || 'Kategorin'}, rätt`}
-                      onChange={(e) => {
-                        const course = e.target.value as Course
-                        setRows((prev) => prev.map((x, k) => (k === i ? { ...x, course } : x)))
-                      }}>
-                      {COURSES.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
-                    </Select>
-                  </div>
-                ) : null}
-                {routing && r.categoryId ? (
-                  <div className="meny-category-sendto">
-                    <SendTo label={`${r.name || 'Kategorin'} skickas till`} stations={routing.stations} compact
-                      disabled={!onRoute}
-                      value={routePending[r.categoryId] ?? categoryStation(routing, r.categoryId, r.name) ?? NO_TICKET}
-                      onChange={(next) => void route(r.categoryId!, next)} />
-                  </div>
-                ) : null}
-              </li>
-            )
-          })}
-        </ol>
+        <ol className="meny-category-list">{rows.map(categoryRow)}</ol>
         {rows.length < MAX_CATEGORIES && (
           <div className="meny-category-add">
             <div className="form-field">
@@ -432,11 +460,11 @@ export function CategoriesModal({
             </button>
           </div>
         )}
-        <ErrorNote text={listError ?? error ?? routeError} />
+        <ErrorNote text={listError ?? error} />
         <div className="modal-actions modal-actions--pinned">
-          <button type="button" className="btn outline square" onClick={onCancel}>Avbryt</button>
+          <button type="button" className="btn outline square" onClick={() => closeRef.current()}>Avbryt</button>
           <button type="button" className="btn primary square" disabled={!changed || !timesOk || Boolean(listError) || busy} onClick={() => void save()}>
-            {busy ? 'Sparar…' : error ? 'Spara igen' : 'Spara kategorier'}
+            {busy ? 'Sparar…' : unsent ? 'Försök igen' : error ? 'Spara igen' : 'Spara kategorier'}
           </button>
         </div>
       </div>

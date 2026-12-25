@@ -96,9 +96,12 @@ describe('DishRow', () => {
 
   it('Redigera opens once and Radera only deletes', async () => {
     const { user, onOpen, onDelete } = setup()
-    await user.click(screen.getAllByRole('button', { name: 'Redigera' })[0])
+    const menu = () => user.click(screen.getByRole('button', { name: 'Åtgärder för rätten' }))
+    await menu()
+    await user.click(screen.getByRole('button', { name: 'Redigera' }))
     expect(onOpen).toHaveBeenCalledTimes(1)
-    await user.click(screen.getAllByRole('button', { name: 'Radera' })[0])
+    await menu()
+    await user.click(screen.getByRole('button', { name: 'Radera' }))
     expect(onDelete).toHaveBeenCalledWith(dish)
     expect(onOpen).toHaveBeenCalledTimes(1)
   })

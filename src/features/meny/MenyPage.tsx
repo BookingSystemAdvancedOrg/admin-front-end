@@ -12,7 +12,7 @@ import { AdminTopbar } from '../../shared/AdminTopbar'
 import { useLocationId } from '../../shared/location'
 import { currentLocation, useTenant } from '../../shared/tenant'
 import { DEFAULT_TIMEZONE } from '../installningar/data'
-import { allergenText, categoryName, DEFAULT_CATEGORIES } from './data'
+import { allergenText, DEFAULT_CATEGORIES } from './data'
 import type { Dish, DishCategory, MenuCategoryEntry } from './data'
 import { DishModal } from './DishModal'
 import type { DishFormValues } from './DishModal'
@@ -40,7 +40,7 @@ import { ImageLightbox } from '../../shared/ImageLightbox'
 import { DishRow } from './DishRow'
 import { effectiveServing } from './serving'
 import { isCentre } from './imageFocus'
-import { SkelBlock, SkelTableRows } from '../../shared/Skeleton'
+import { SkelTableRows } from '../../shared/Skeleton'
 import { ErrorNote } from '../../shared/ErrorNote'
 import { EmptyReceipt } from '../../shared/EmptyReceipt'
 import { isApiConfigured } from '../../shared/api'
@@ -136,7 +136,7 @@ export default function MenyPage() {
   const [addedId, setAddedId] = useState<string | null>(null)
   useEffect(() => {
     if (!addedId) return
-    document.querySelector(`[data-dish="${CSS.escape(addedId)}"]`)?.scrollIntoView?.({ block: 'center' })
+    document.querySelector(`[data-dish="${addedId}"]`)?.scrollIntoView?.({ block: 'center' })
     const id = window.setTimeout(() => setAddedId(null), 1500)
     return () => window.clearTimeout(id)
   }, [addedId])
@@ -230,7 +230,7 @@ export default function MenyPage() {
     edits.current += 1
     setCategories(saved.categories)
     setCategoriesVersion(saved.version)
-    setCategoriesOpen(false)
+    return saved
   }
 
   /** Den senaste sparade kategorilistan (CategoriesModal lägger ihop vid 409). */
@@ -664,13 +664,14 @@ export default function MenyPage() {
       {categoriesOpen && (
         <CategoriesModal
           routing={ordering && routing ? routing : undefined}
-          onRoute={canEdit && locationId ? async (categoryId, next) => setRouting(await saveCategoryRouting(locationId, { [categoryId]: next })) : undefined}
+          onRoute={canEdit && locationId ? async (next) => setRouting(await saveCategoryRouting(locationId, next)) : undefined}
           categories={categories}
           timeZone={timeZone}
           version={categoriesVersion}
           dishCounts={dishCounts}
           onSave={saveCategories}
           fetchLatest={latestCategories}
+          onDone={() => setCategoriesOpen(false)}
           onCancel={() => setCategoriesOpen(false)}
         />
       )}

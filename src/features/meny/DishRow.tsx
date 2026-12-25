@@ -119,24 +119,25 @@ export function DishRow({
         </span>
       </td>
       <td className="right">
-        <RowActions label="Åtgärder för rätten" tour={index === 0 ? 'menu-row-actions' : undefined}>
+        <RowActions label="Åtgärder för rätten" menu="always" tour={index === 0 ? 'menu-row-actions' : undefined}>
           <button
             type="button"
-            className="link-action"
+            className="row-action"
             disabled={!canEdit || busy}
             onClick={() => onOpen(dish)}
           >
             Redigera
           </button>
+          {locationId && <Slot id="meny.dish.share" props={{ locationId, menuItemId: dish.id }} />}
+          <span className="meny-menu-line" role="separator" />
           <button
             type="button"
-            className="link-action danger"
+            className="row-action danger"
             disabled={!canEdit || busy}
             onClick={() => onDelete(dish)}
           >
             Radera
           </button>
-          {locationId && <Slot id="meny.dish.share" props={{ locationId, menuItemId: dish.id }} />}
         </RowActions>
       </td>
     </tr>

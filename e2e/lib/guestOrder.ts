@@ -11,7 +11,7 @@ export async function guestPage(browser: Browser) {
   return ctx.newPage()
 }
 
-async function payWithTestCard(page: Page) {
+export async function payWithTestCard(page: Page) {
   const frame = page.frameLocator('iframe[title*="Secure payment"], iframe[name^="__privateStripeFrame"]').first()
   await expect(frame.locator('input[name=number]')).toBeVisible({ timeout: 30000 })
   await frame.locator('input[name=number]').fill('4242424242424242')
@@ -24,21 +24,27 @@ async function payWithTestCard(page: Page) {
 /** The checkout's one button, whatever the step. */
 export const cta = (page: Page) => page.locator('.checkout-cta button, button.checkout-next').first()
 
+type Extra = { email?: string; giftCode?: string }
+
 /** From the cart to the last press before the payment. */
-export async function fillCheckout(page: Page, name: string, phone = '070-174 06 05') {
+export async function fillCheckout(page: Page, name: string, phone = '070-174 06 05', { email, giftCode }: Extra = {}) {
   await cta(page).click() // cart -> who
   await page.getByLabel('Namn').fill(name)
   await page.locator('.booking-field', { hasText: 'Mobilnummer' }).locator('input').last().fill(phone)
   await cta(page).click() // -> receipt
-  await page.getByLabel('E-post').fill(mail('order'))
+  await page.getByLabel('E-post').fill(email ?? mail('order'))
   await page.getByLabel('Allergier eller önskemål').fill('E2E: jordnötsallergi, inga nötter')
   await cta(page).click() // -> confirm
   await page.getByRole('checkbox', { name: /Jag förstår att beställningen/ }).check()
+  if (giftCode) {
+    await page.getByRole('button', { name: 'Har du ett presentkort?' }).click()
+    await page.getByLabel('Presentkortskod').fill(giftCode)
+  }
   await page.waitForTimeout(2500) // turnstile (Cloudflare's always-pass dev key)
 }
 
-export async function checkout(page: Page, name: string, phone?: string) {
-  await fillCheckout(page, name, phone)
+export async function checkout(page: Page, name: string, phone?: string, extra?: Extra) {
+  await fillCheckout(page, name, phone, extra)
   await cta(page).click() // -> payment
   await payWithTestCard(page)
   await cta(page).click() // pay

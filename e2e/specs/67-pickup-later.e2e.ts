@@ -1,9 +1,10 @@
 import { test, expect, type Page } from '@playwright/test'
 import { existsSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs'
 import { Api, stockholmDate } from '../lib/api'
-import { RUN, fictionPhone } from '../lib/data'
+import { RUN, fictionPhone, mail } from '../lib/data'
 import { optEnv } from '../lib/env'
-import { GUEST, SLUG, checkout, cta, fillCheckout, guestPage } from '../lib/guestOrder'
+import { GUEST, SLUG, checkout, cta, fillCheckout, guestPage, payWithTestCard } from '../lib/guestOrder'
+import { Outbox, hasOutbox } from '../lib/outbox'
 import { options, pick } from '../lib/select'
 import { openOrderList } from '../lib/ui'
 
@@ -12,7 +13,9 @@ import { openOrderList } from '../lib/ui'
  * time in the cart and pays with Stripe's test card; the ticket and the print
  * wait until the kitchen's time (pickup time less the preparation time), or
  * come at once when the kitchen starts earlier. An order handed over without
- * the kitchen marking its tickets closes them on the server.
+ * the kitchen marking its tickets closes them on the server. The last order is
+ * paid partly with a gift card bought here: cancelled, each part goes back to
+ * where it came from, and the gift card is then refunded too.
  *
  * One test waits for the kitchen's time for real, so the file takes up to
  * 20 minutes. Everything it changes is put back, and its orders are refunded.
@@ -30,7 +33,14 @@ const WEEKDAY = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday
 
 type Order = {
   orderId: string; status: string; customerName?: string; pickupAt?: string; kitchenAt?: string; readyEstimate?: string
-  refundable?: number; paymentStatus?: string
+  refundable?: number; paymentStatus?: string; totalAmount?: number
+  giftCard?: { last4?: string; debitedOre?: number; refundedOre?: number }
+  refund?: { amount?: number; refundId?: string }
+}
+type GiftSettings = { enabled: boolean; version: number }
+type GiftCard = {
+  cardId: string; last4: string; balanceOre: number; status: string; buyerEmail?: string; refundPending?: boolean
+  transactions?: { kind: string; amountOre: number }[]
 }
 type Ticket = { orderId?: string; status: string; stationId: string; pickupAt?: string }
 
@@ -79,6 +89,17 @@ async function openCart(guest: Page) {
 const pickupTimes = async (guest: Page) =>
   (await (await guest.request.get(api.loc('/ordering'))).json()).pickupTimes as string[]
 
+/** The owner's gift cards: under /tenant, not under the location. */
+async function gift<T>(path: string, method = 'GET', data?: unknown): Promise<T> {
+  const r = await page.request.fetch(`${api.base}/tenant/gift-cards${path}`, { method, data, headers: { Authorization: api.token } })
+  expect(r.ok(), `${method} gift-cards${path.split('?')[0]}: ${r.status()}`).toBe(true)
+  return r.json()
+}
+const giftMail = (run: string) => mail(`senare-gift-${run}`)
+const giftCardOf = async (email: string) =>
+  (await gift<{ cards: GiftCard[] }>('')).cards.find((c) => c.buyerEmail === email)
+const newId = () => crypto.randomUUID().replace(/-/g, '')
+
 /** Puts the saved hours and ordering back, and removes the dish, the printer and what is left to refund. */
 async function putBack() {
   const failed: string[] = []
@@ -104,6 +125,16 @@ async function putBack() {
   })
   if (existsSync(RESTORE)) {
     const old = JSON.parse(readFileSync(RESTORE, 'utf8'))
+    if (old.gift) {
+      await step('gift cards', async () => {
+        for (const c of (await gift<{ cards: GiftCard[] }>('')).cards) {
+          if (!c.buyerEmail?.startsWith(giftMail('').split('@')[0]) || c.status === 'void' || !c.balanceOre) continue
+          await gift(`/${c.cardId}/refund`, 'POST', { txId: newId(), reason: 'E2E' })
+        }
+        const now = await gift<GiftSettings>('/settings')
+        if (now.enabled !== old.gift.enabled) await gift('/settings', 'PUT', { ...now, enabled: old.gift.enabled })
+      })
+    }
     await step('print settings', async () => {
       const { settings } = await json<{ settings: { autoPrint: boolean } }>('/print')
       if (settings.autoPrint !== old.autoPrint) {
@@ -265,4 +296,84 @@ test('as soon as possible works as before, and handing the order over closes its
   await expect.poll(async () => (await ticketsOf(order.orderId)).map((t) => t.status), { message: 'the ticket is closed', timeout: 30000 }).toEqual(['ready'])
   await expect(guest.getByRole('heading', { name: 'Hämtad' })).toBeVisible({ timeout: 60000 })
   await guest.screenshot({ path: info.outputPath('collected.png') })
+})
+
+test('part gift card, part card, for later: both parts shown, and a cancelled order gives each its own back', async ({ browser }, info) => {
+  test.setTimeout(8 * MIN)
+  test.skip(!hasOutbox(), 'the gift card code only comes by e-mail: no console operator to read the outbox with')
+  const settings = await page.request.get(`${api.base}/tenant/gift-cards/settings`, { headers: { Authorization: api.token } })
+  test.skip(settings.status() === 403, 'gift cards are not in this restaurant\'s plan')
+  const before = (await settings.json()) as GiftSettings
+  writeFileSync(RESTORE, JSON.stringify({ ...JSON.parse(readFileSync(RESTORE, 'utf8')), gift: { enabled: before.enabled } }))
+  if (!before.enabled) await gift('/settings', 'PUT', { ...before, enabled: true })
+
+  // A guest buys a gift card of 100 kr.
+  const guest = await guestPage(browser)
+  const buyer = giftMail(RUN)
+  await guest.goto(`${GUEST}/presentkort?restaurang=${SLUG}`)
+  await guest.getByText('Eget belopp', { exact: true }).click({ timeout: 30000 })
+  await guest.getByLabel(/^Belopp/).fill('100')
+  await guest.getByLabel('Din e-post').fill(buyer)
+  await guest.getByRole('button', { name: /^Till betalning/ }).click()
+  await payWithTestCard(guest)
+  await guest.getByRole('button', { name: /^Betala 100 kr/ }).click()
+  await expect(guest.getByRole('heading', { name: 'Tack för köpet!' })).toBeVisible({ timeout: 60000 })
+  await expect.poll(async () => (await giftCardOf(buyer))?.balanceOre, { message: 'the gift card is issued', timeout: 60000 }).toBe(10000)
+  const card = (await giftCardOf(buyer))!
+  const outbox = await Outbox.open(browser)
+  const code = (await outbox.textTo(buyer, /^Presentkort till/)).match(/^Kod: (\S+)$/m)?.[1] ?? ''
+  expect(code.endsWith(card.last4), 'the e-mail has the code of this card').toBe(true)
+
+  // The dish costs 120 kr: 100 from the gift card, 20 from the test card.
+  const orderMail = mail(`senare-order-${RUN}`)
+  const box = await openCart(guest)
+  const at = (await pickupTimes(guest)).find((t) => Date.parse(t) > Date.now() + 30 * MIN)
+  test.skip(!at, 'too late in the day to order for later')
+  await pick(box, { label: clock(at!) })
+  await checkout(guest, guestName('presentkort'), fictionPhone(), { email: orderMail, giftCode: code })
+  const paid = guest.locator('.order-paid-part')
+  await expect(paid.filter({ hasText: `Presentkort ****${card.last4}` })).toContainText('100 kr', { timeout: 60000 })
+  await expect(paid.filter({ hasText: 'Visa ****4242' })).toContainText('20 kr')
+  await guest.screenshot({ path: info.outputPath('both-parts.png'), fullPage: true })
+  const receipt = await outbox.textTo(orderMail, /./)
+  expect(receipt, 'the receipt says the chosen time').toContain(`klar att hämta kl. ${clock(at!)}`)
+  expect(receipt).toContain(`Presentkort ****${card.last4}`)
+
+  await expect.poll(async () => (await orderOf('presentkort'))?.status, { timeout: 60000 }).toBe('confirmed')
+  const order = (await orderOf('presentkort'))!
+  expect(order.totalAmount).toBe(12000)
+  expect(order.giftCard?.debitedOre).toBe(10000)
+  expect(order.refundable, 'what Stripe charged').toBe(2000)
+  expect((await giftCardOf(buyer))?.balanceOre, 'the gift card is empty').toBe(0)
+
+  // The restaurant cancels it in the order list.
+  await openBoard()
+  const row = page.locator('.order-card').filter({ hasText: guestName('presentkort') })
+  await expect(row).toContainText(/120 kr · Presentkort \+ Visa \*{4}4242/)
+  await page.screenshot({ path: info.outputPath('admin-parts.png'), fullPage: true })
+  await row.getByRole('button', { name: /^Avbryt/ }).click()
+  const confirm = page.getByRole('button', { name: /^Bekräfta: avbryt och återbetala/ })
+  await expect(confirm).toHaveText(/120 kr \(presentkort 100 kr\)/)
+  await confirm.click()
+  await expect.poll(async () => (await orderOf('presentkort'))?.status, { timeout: 60000 }).toBe('cancelled')
+  const gone = (await orderOf('presentkort'))!
+  expect(gone.refund?.amount, 'Stripe gives the card its 20 kr').toBe(2000)
+  expect(gone.refund?.refundId, 'a refund that Stripe made').toMatch(/^(re|pyr)_/)
+  expect(gone.giftCard?.refundedOre).toBe(10000)
+  const back = await gift<GiftCard>(`/${card.cardId}`)
+  expect([back.balanceOre, back.status], 'the gift card has its 100 kr again').toEqual([10000, 'active'])
+  expect(back.transactions?.map((t) => `${t.kind} ${t.amountOre}`).sort()).toEqual(['issue 10000', 'redeem -10000', 'reverse 10000'])
+  const again = await api.post(`/orders/${order.orderId}/refund`, { amount: 100, notifyGuest: false })
+  expect(again.status(), 'nothing is left to refund').toBe(409)
+
+  const both = new RegExp(`100 kr till ditt presentkort \\*{4}${card.last4} och 20 kr till ditt kort`)
+  await expect(guest.getByText(both)).toBeVisible({ timeout: 60000 })
+  await guest.setViewportSize({ width: 375, height: 812 })
+  await guest.screenshot({ path: info.outputPath('cancelled-phone.png'), fullPage: true })
+  expect(await outbox.textTo(orderMail, /avbruten/)).toMatch(both)
+
+  // The buyer gets the gift card's money back, so nothing is left behind.
+  await gift(`/${card.cardId}/refund`, 'POST', { txId: newId(), reason: 'E2E' })
+  const done = await gift<GiftCard>(`/${card.cardId}`)
+  expect([done.balanceOre, done.status, done.refundPending], 'refunded in Stripe').toEqual([0, 'void', false])
 })

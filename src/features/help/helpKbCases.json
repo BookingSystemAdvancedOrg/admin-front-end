@@ -302,7 +302,7 @@
     "expect": {
       "route": "/statistik",
       "highlight": [
-        "help:kpi:gaster-idag"
+        "help:kpi:gaster"
       ],
       "live": null
     }
@@ -316,7 +316,7 @@
     "expect": {
       "route": "/statistik",
       "highlight": [
-        "help:kpi:belaggning-idag"
+        "help:kpi:belaggning"
       ],
       "live": null
     }
@@ -389,7 +389,7 @@
       "live": "guestsToday",
       "route": "/statistik",
       "highlight": [
-        "help:kpi:gaster-idag"
+        "help:kpi:gaster"
       ]
     }
   },
@@ -402,7 +402,7 @@
     "expect": {
       "live": "bookingsToday",
       "highlight": [
-        "help:kpi:bokningar-idag"
+        "help:kpi:bokningar"
       ]
     }
   },

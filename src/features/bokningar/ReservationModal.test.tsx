@@ -283,6 +283,44 @@ describe('ReservationModal', () => {
     expect(screen.queryByRole('dialog', { name: 'Återbetala avgiften' })).toBeNull()
   })
 
+  it('a late cancellation fee that waits on Stripe can be charged by staff, and says so while Stripe is silent', async () => {
+    const user = userEvent.setup()
+    const waiting = booking({ status: 'cancelled_no_charge', payment: { kind: 'late_cancel', status: 'pending', amount: 25000 } })
+    paymentAction.mockResolvedValueOnce(waiting)
+    const onChanged = vi.fn()
+    render(<ReservationModal today={TODAY} reservation={waiting} isOwner={false} onChanged={onChanged} onClose={() => {}} />)
+    expect(screen.getByText(/Sen avbokning 250 kr · väntar på Stripe/)).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Dra avgiften nu' }))
+    expect(paymentAction).toHaveBeenCalledWith('loc-1', 'r1', 'charge')
+    expect(await screen.findByText('Stripe har inte svarat än. Booqy fortsätter att försöka.')).toBeInTheDocument()
+
+    const charged = booking({ status: 'cancelled_charged', payment: { kind: 'late_cancel', status: 'succeeded', amount: 25000 } })
+    paymentAction.mockResolvedValueOnce(charged)
+    await user.click(screen.getByRole('button', { name: 'Dra avgiften nu' }))
+    await waitFor(() => expect(onChanged).toHaveBeenLastCalledWith(charged))
+    expect(screen.queryByText(/Stripe har inte svarat än/)).toBeNull()
+  })
+
+  it('says who pays when a refund of the fee came back, never the raw Stripe code', () => {
+    render(
+      <ReservationModal
+        today={TODAY}
+        reservation={booking({
+          status: 'no_show_charged',
+          payment: { kind: 'no_show', status: 'succeeded', amount: 50000, refundedAmount: 20000 },
+          refundFailed: [{ amount: 20000, refundId: 're_1' }],
+          history: [{ at: '2026-10-12T18:00:00Z', by: 'stripe', action: 'refund_failed', amount: 20000, reason: 'lost_or_stolen_card' }],
+        })}
+        isOwner
+        onChanged={() => {}}
+        onClose={() => {}}
+      />,
+    )
+    expect(screen.getByText(/Återbetalningen på 200 kr kom inte fram\. Pengarna är tillbaka på ert Stripe-saldo: betala tillbaka till gästen på annat sätt\./)).toBeInTheDocument()
+    expect(screen.getByText(/Återbetalningen kom inte fram · 200 kr/)).toBeInTheDocument()
+    expect(screen.queryByText(/lost_or_stolen_card/)).toBeNull()
+  })
+
   it('a refund that hits a 409 reloads the booking so the dialog shows what is left now', async () => {
     const user = userEvent.setup()
     const charged = (refundedAmount: number) => booking({

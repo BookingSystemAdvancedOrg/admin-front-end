@@ -1,18 +1,22 @@
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
-import { act, render, screen, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import BokningarPage from './BokningarPage'
-import { todayIn } from './bookingsApi'
+import { addDays, dayLabel, todayIn } from './bookingsApi'
+import { ApiError } from '../../shared/api'
+import { refreshNow } from '../../shared/live'
 import type { Reservation } from './bookingsApi'
 import { clearVersionLabelsCache } from '../../shared/bookingTables'
 
 const listReservations = vi.fn()
 const changeStatus = vi.fn()
+const getReservation = vi.fn()
 vi.mock('./bookingsApi', async (orig) => ({
   ...(await orig<typeof import('./bookingsApi')>()),
   listReservations: (...a: unknown[]) => listReservations(...a),
   changeStatus: (...a: unknown[]) => changeStatus(...a),
+  getReservation: (...a: unknown[]) => getReservation(...a),
 }))
 vi.mock('../../shared/api', async (orig) => ({
   ...(await orig<typeof import('../../shared/api')>()),
@@ -76,6 +80,7 @@ beforeEach(() => {
   clearVersionLabelsCache()
   listReservations.mockReset()
   changeStatus.mockReset()
+  getReservation.mockReset()
 })
 
 afterEach(() => {
@@ -357,3 +362,60 @@ function Where() {
   const l = useLocation()
   return <output data-testid="at">{l.pathname}{l.search}</output>
 }
+
+describe('BokningarPage, the open booking leaves the list', () => {
+  const tomorrow = addDays(todayIn('Europe/Stockholm'), 1)
+  const refresh = () => act(async () => void refreshNow())
+
+  async function openAndType(user: ReturnType<typeof userEvent.setup>) {
+    listReservations.mockResolvedValueOnce([booking()]).mockResolvedValue([])
+    const view = render(<MemoryRouter><BokningarPage /></MemoryRouter>)
+    await user.click(await screen.findByText('Lamo'))
+    await user.click(screen.getByRole('button', { name: 'Ändra' }))
+    await user.type(screen.getByLabelText('Meddelande / anteckning'), 'Fönsterbord')
+    return view
+  }
+
+  it('keeps the dialog and the typed text, and shows where a moved booking went, with one fetch', async () => {
+    const user = userEvent.setup()
+    getReservation.mockResolvedValue(booking({ date: tomorrow, startTime: '20:00' }))
+    await openAndType(user)
+    await refresh()
+    const dialog = screen.getByRole('dialog', { name: 'Bokning' })
+    expect(await within(dialog).findByText(`${dayLabel(tomorrow)} 20:00`)).toBeInTheDocument()
+    expect(within(dialog).getByLabelText('Meddelande / anteckning')).toHaveValue('Fönsterbord')
+    await refresh()
+    await refresh()
+    expect(getReservation).toHaveBeenCalledTimes(1)
+    expect(getReservation).toHaveBeenCalledWith('loc-1', 'r1')
+  })
+
+  it('says a removed booking no longer exists and keeps the typed text', async () => {
+    const user = userEvent.setup()
+    getReservation.mockRejectedValue(new ApiError(404, 'reservation not found', { fromServer: true }))
+    await openAndType(user)
+    await refresh()
+    expect(await screen.findByText(/Bokningen finns inte längre/)).toBeInTheDocument()
+    expect(screen.getByLabelText('Meddelande / anteckning')).toHaveValue('Fönsterbord')
+    expect(screen.getByRole('button', { name: 'Spara' })).toBeDisabled()
+    expect(getReservation).toHaveBeenCalledTimes(1)
+  })
+
+  it('closes when the location changes', async () => {
+    const user = userEvent.setup()
+    getReservation.mockResolvedValue(booking({ date: tomorrow }))
+    const view = await openAndType(user)
+    tenantLocationId = 'loc-2'
+    view.rerender(<MemoryRouter><BokningarPage /></MemoryRouter>)
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  })
+
+  it('gives the live list reads a 10 s limit, not the first one', async () => {
+    listReservations.mockResolvedValue([booking()])
+    render(<MemoryRouter><BokningarPage /></MemoryRouter>)
+    await screen.findByText('Lamo')
+    await refresh()
+    expect(listReservations).toHaveBeenNthCalledWith(1, 'loc-1', todayIn('Europe/Stockholm'))
+    expect(listReservations).toHaveBeenLastCalledWith('loc-1', todayIn('Europe/Stockholm'), 10_000)
+  })
+})

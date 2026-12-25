@@ -1,3 +1,4 @@
+import { formatOre } from '../../shared/money'
 import { NOT_YOUR_FAULT } from '../../shared/errors'
 import { apiFetch } from '../../shared/api'
 
@@ -8,6 +9,8 @@ export interface Settings { enabled: boolean; amountsSek: number[]; customMinSek
 export interface Card {
   cardId: string; last4: string; initialSek: number; balanceSek: number; balanceOre: number; status: CardStatus
   expiresAt: string; soldAtLocationId?: string; purchasedAt?: string; buyerEmail?: string; recipientName?: string
+  /** Stripe kunde inte betala tillbaka: pengarna är kvar hos restaurangen. */
+  refundFailed?: { refundId: string; amountOre: number; at: string }
 }
 export interface Tx { txId: string; kind: string; amountOre: number; balanceAfterOre: number; channel: string; at: string }
 export interface CardDetail extends Card {
@@ -49,7 +52,7 @@ export function newTxId(): string {
 }
 
 export function kr(ore: number): string {
-  return `${(ore / 100).toLocaleString('sv-SE', { maximumFractionDigits: 2 })} kr`
+  return formatOre(ore)
 }
 
 export const STATUS_LABEL: Record<CardStatus, string> = { active: 'Aktivt', used: 'Förbrukat', expired: 'Utgånget', void: 'Makulerat' }

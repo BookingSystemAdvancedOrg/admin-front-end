@@ -782,19 +782,39 @@ export function mockMove(tabId: string, body: { requestId: string; expectedVersi
         const open = s.tabs.get(other)!
         fail(409, 'table_has_open_order', `${tableTitle(open.tableLabel)} har redan en öppen beställning.`, open)
       }
-      const fromLabel = tab.tableLabel
-      s.locks.delete(tab.tableId)
-      s.locks.set(body.tableId, tabId)
-      tab.tableId = body.tableId
-      tab.tableLabel = t.table.label
-      tab.floorName = t.floor.name
-      const round = newRound(tab, 'move', [], now)!
-      round.fromLabel = fromLabel
-      round.toLabel = t.table.label
-      touch(s, tab, 'move', now)
-      return result(tab, round)
+      return result(tab, putAt(s, tab, t, now))
     }),
   )
+}
+
+/** Beställningen till ett annat bord, med bongen Flyttad. */
+function putAt(s: Store, tab: MockTab, to: ReturnType<typeof tablesWithFloors>[number], now: number) {
+  const fromLabel = tab.tableLabel
+  s.locks.delete(tab.tableId)
+  s.locks.set(to.table.id, tab.tabId)
+  tab.tableId = to.table.id
+  tab.tableLabel = to.table.label
+  tab.floorName = to.floor.name
+  const round = newRound(tab, 'move', [], now)!
+  round.fromLabel = fromLabel
+  round.toLabel = to.table.label
+  touch(s, tab, 'move', now)
+  return round
+}
+
+/** Bokningar byter bord för en sittande gäst: gästens öppna beställningar följer med, en per bord. */
+export function mockGuestTables(reservationId: string, tableIds: string[]): Promise<SendWarning[]> {
+  return later(() => {
+    const s = db()
+    const own = [...s.tabs.values()].filter((t) => t.status === 'open' && t.reservationId === reservationId)
+    const moving = own.filter((t) => !tableIds.includes(t.tableId))
+    const taken = tableIds.map((id) => s.locks.get(id)).find((id) => id && !own.some((t) => t.tabId === id))
+    if (taken) fail(409, 'table_has_open_order', `${tableTitle(s.tabs.get(taken)!.tableLabel)} har redan en öppen beställning.`)
+    const free = tablesWithFloors().filter((x) => tableIds.includes(x.table.id) && !s.locks.has(x.table.id))
+    if (free.length < moving.length) fail(409, 'guest_has_orders', 'Gästen har flera öppna beställningar. Flytta dem i Beställningar.')
+    moving.forEach((tab, i) => putAt(s, tab, free[i], Date.now()))
+    return []
+  })
 }
 
 export function mockClose(tabId: string, body: { requestId: string; expectedVersion: number; dropHeld?: boolean }): Promise<Tab> {

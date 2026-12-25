@@ -319,7 +319,7 @@ function SendDialog({ campaign, templates, onDone, onClose }: { campaign: Campai
   useEffect(() => {
     if (!template) return
     let cancelled = false
-    previewTemplate({ ...template, subject: rawSubject })
+    previewTemplate({ ...template, subject: rawSubject }, campaign.discount)
       .then((p) => !cancelled && setPreview(p))
       .catch(() => !cancelled && setPreview(null))
     return () => {

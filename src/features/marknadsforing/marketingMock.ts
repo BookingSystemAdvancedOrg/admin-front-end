@@ -1,5 +1,5 @@
 import { ApiError, type ApiFetchOptions } from '../../shared/api'
-import type { Campaign, CampaignInput, Template } from './marketingApi'
+import type { Campaign, CampaignDiscount, CampaignInput, Template, TemplateInput } from './marketingApi'
 
 /**
  * Mallar och kampanjer utan API (VITE_API_BASE_URL osatt): i minnet, med samma
@@ -56,6 +56,24 @@ function fromInput(input: CampaignInput): Pick<Campaign, 'name' | 'templateId' |
   }
 }
 
+const escape = (text: string) => text.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`)
+
+/** Förhandsvisningen: mallens texter, och rutan med en exempelkod före knappen (som application/shared/marketing.py). */
+function preview({ template, discount }: { template: TemplateInput; discount?: CampaignDiscount }) {
+  const fill = (text: string) => escape(text.replaceAll('{förnamn}', 'Anna').replaceAll('{restaurang}', 'Roma'))
+  const parts = template.blocks.map((b) =>
+    b.type === 'heading' ? `<h1>${fill(b.text)}</h1>`
+      : b.type === 'text' ? `<p>${fill(b.text)}</p>`
+        : b.type === 'button' ? `<p><b>${fill(b.label)}</b></p>` : '')
+  if (discount) {
+    const button = template.blocks.findIndex((b) => b.type === 'button')
+    const min = discount.minOrderOre ? `, minst ${discount.minOrderOre / 100} kr` : ''
+    parts.splice(button < 0 ? parts.length : button, 0,
+      `<div style="border:2px dashed #350001;padding:16px;text-align:center"><p>Din rabattkod</p><h2>TEST-0000</h2><p>${discount.percent} % på din nästa beställning${min}.</p></div>`)
+  }
+  return { subject: template.subject.replaceAll('{restaurang}', 'Roma'), html: parts.join('') }
+}
+
 /** Svar för mallar, kampanjer och målgruppsstorlek, annars undefined. */
 export function mockMarketing(path: string, options: ApiFetchOptions = {}): Promise<unknown> | undefined {
   const method = (options.method ?? 'GET').toUpperCase()
@@ -69,6 +87,7 @@ export function mockMarketing(path: string, options: ApiFetchOptions = {}): Prom
   if (parts[0] === 'audience' && method === 'GET') {
     return done({ count: new URLSearchParams(query).get('type') === 'all' ? 240 : 96 })
   }
+  if (parts[0] === 'preview' && method === 'POST') return done(preview(JSON.parse(String(options.body))))
   if (parts[0] !== 'campaigns') return undefined
 
   if (parts.length === 1) {

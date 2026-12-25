@@ -118,7 +118,7 @@ export function SlotTablePicker({
   /** Bokningens egen tid och egna bord (och deras platser totalt). */
   keep?: { date: string; startTime: string; tableIds: string[]; seats?: number }
   walkIn?: boolean | 'running'
-  /** En sittande gäst flyttas: vid bokningens egen tid (t.ex. 14:35) går de bord att välja som är lediga nu. */
+  /** En sittande gäst flyttas: vid bokningens egen tid går också de bord att välja som är lediga nu. */
   seated?: boolean
   /** Dag och tid står fast, bara borden går att ändra. */
   locked?: boolean
@@ -197,10 +197,17 @@ export function SlotTablePicker({
     let cancelled = false
     const own0 = seated ? latest.current.keep : undefined
     const load = getAvailability(locationId, date, { walkIn }).then(async (result) => {
-      if (!own0 || own0.date !== date || result.slots.some((s) => s.startTime === own0.startTime)) return result
-      // Den egna tiden står inte i listan: bordens läge nu gäller för den (servern kontrollerar vid Spara).
+      if (!own0 || own0.date !== date) return result
+      // Gästen sitter redan: också bord som är lediga från nu går att välja, inte bara de som
+      // var lediga hela den bokade tiden (servern kontrollerar vid Spara).
       const now = await getAvailability(locationId, date, { walkIn: true }).then((a) => a.slots[0], () => undefined)
-      return now ? { ...result, slots: [...result.slots, { ...now, startTime: own0.startTime }] } : result
+      if (!now) return result
+      const own = result.slots.find((s) => s.startTime === own0.startTime)
+      const tables = [...now.tables, ...(own?.tables ?? []).filter((t) => !now.tables.some((n) => n.tableId === t.tableId))]
+      return {
+        ...result,
+        slots: [...result.slots.filter((s) => s !== own), { ...now, ...own, startTime: own0.startTime, tables }],
+      }
     })
     load
       .then((result) => {

@@ -8,6 +8,7 @@ import {
   getTabMenu,
   listTabs,
   mockSentRounds,
+  moveGuestTables,
   moveTab,
   newRequestId,
   openTab,
@@ -189,6 +190,18 @@ describe('table order API (mock store)', () => {
     const moved = await moveTab(LOC, t3.tabId, { requestId: newRequestId(), expectedVersion: t3.version, tableId: 'mock-t4' })
     expect(moved.round).toMatchObject({ kind: 'move', fromLabel: '3', toLabel: '4' })
     expect(moved.tab.tableLabel).toBe('4')
+  })
+
+  it('a guest who changes table in Bokningar takes the open order along', async () => {
+    const tab = (await list()).tabs.find((t) => t.reservationId && t.tableLabel === '3')!
+    const busy = await caught(moveGuestTables(LOC, tab.reservationId!, ['mock-t10']))
+    expect(busy.code).toBe('table_has_open_order')
+    expect(await moveGuestTables(LOC, tab.reservationId!, ['mock-t4'])).toEqual([])
+    const after = (await list()).tabs.find((t) => t.tabId === tab.tabId)!
+    expect(after.tableLabel).toBe('4')
+    // Samma bord igen ändrar inget.
+    await moveGuestTables(LOC, tab.reservationId!, ['mock-t4'])
+    expect((await list()).tabs.find((t) => t.tabId === tab.tabId)!.version).toBe(after.version)
   })
 
   it('serves the menu with course and station per dish', async () => {

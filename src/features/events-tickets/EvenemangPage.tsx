@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { Bar, Button, Card, Field, Input, Modal, Printing, StatTile, toast } from '@booqy/brand'
 import { AdminTopbar } from '../../shared/AdminTopbar'
+import { RefundFailedNote } from '../../shared/RefundDialog'
 import { ApiError } from '../../shared/api'
 import { errorCode, errorText } from '../../shared/errors'
 import { ErrorNote } from '../../shared/ErrorNote'
@@ -509,7 +510,7 @@ function Orders({ locationId, eventId, onChanged }: { locationId: string; eventI
                   <div className="evenemang-order-cell" role="cell" data-label="Biljetter">{o.qty}</div>
                   <div className="evenemang-order-cell" role="cell" data-label="Belopp">{kr(o.amountOre)}</div>
                   <div className="evenemang-order-cell" role="cell" data-label="Tid">{when(o.paidAt ?? o.createdAt)}</div>
-                  <div className="evenemang-order-cell evenemang-order-status" role="cell" data-label="Status">{orderStatus(o)}</div>
+                  <div className="evenemang-order-cell evenemang-order-status" role="cell" data-label="Status">{orderStatus(o)}{o.refundFailed ? <RefundFailedNote /> : null}</div>
                   <div className="evenemang-order-actions" role="cell">
                     {refundable.map((t, i) => (
                       <Button key={t.ticketId} size="sm" variant="ghost"

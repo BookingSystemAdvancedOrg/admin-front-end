@@ -1,5 +1,5 @@
 import { useLiveRefresh } from '../../shared/live'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Bar, Button, Card, Field, Input, Modal, toast } from '@booqy/brand'
 import { BrandSelect as Select } from '../../shared/Select'
@@ -108,41 +108,57 @@ function Ledger() {
         </div>
       ) : null}
       <div id={`pl-panel-${tab}`} role={owner ? 'tabpanel' : undefined}>
-        {tab === 'idag' ? <Today locationId={location.locationId} owner={owner} persons={persons} /> : null}
+        {tab === 'idag' ? <Today locationId={location.locationId} zone={location.timezone} owner={owner} persons={persons} /> : null}
         {tab === 'personer' ? <Persons persons={persons} onSaved={loadPersons} /> : null}
-        {tab === 'rattelser' ? <Corrections locationId={location.locationId} persons={persons} /> : null}
+        {tab === 'rattelser' ? <Corrections locationId={location.locationId} zone={location.timezone} persons={persons} /> : null}
         {tab === 'exportera' ? <Export locationId={location.locationId} /> : null}
       </div>
     </>
   )
 }
 
+/** Dagens datum, som går vidare med klockan (skärmen står ofta på över midnatt). */
+function useToday(zone?: string | null): string {
+  const [, setSeen] = useState(() => today(zone))
+  useLiveRefresh(async () => setSeen(today(zone)))
+  return today(zone)
+}
+
 // --- Idag -------------------------------------------------------------------------------------
 
-function Today({ locationId, owner, persons }: { locationId: string; owner: boolean; persons: Person[] }) {
-  const [day, setDay] = useState(today)
-  const [data, setData] = useState<Day | null>(null)
+function Today({ locationId, zone, owner, persons }: { locationId: string; zone?: string | null; owner: boolean; persons: Person[] }) {
+  const now = useToday(zone)
+  // Bara en annan dag än idag hålls kvar.
+  const [picked, setPicked] = useState<string | null>(null)
+  const day = picked ?? now
+  const [loaded, setLoaded] = useState<{ day: string; data: Day } | null>(null)
+  const asked = useRef(day)
+  const data = loaded?.data ?? null
   const [busy, setBusy] = useState<string | null>(null)
   const [forPerson, setForPerson] = useState('')
   const [inspecting, setInspecting] = useState(false)
   const [loadError, setLoadError] = useState<string | null>(null)
   const navigate = useNavigate()
 
+  const fetchDay = useCallback(async () => {
+    asked.current = day
+    const next = await getDay(locationId, day)
+    // Ett svar för en dag som inte längre visas skriver inte över.
+    if (asked.current !== day) return
+    setLoaded({ day, data: next })
+    setLoadError(null)
+  }, [locationId, day])
   const load = useCallback(async () => {
     try {
-      setData(await getDay(locationId, day))
-      setLoadError(null)
+      await fetchDay()
     } catch (err) {
       setLoadError(errorText(err, 'Liggaren kunde inte visas.', ERRORS))
     }
-  }, [locationId, day])
+  }, [fetchDay])
 
   useEffect(() => { void load() }, [load])
   // Levande: in- och utcheckningar från en annan enhet syns av sig själva.
-  useLiveRefresh(async () => {
-    setData(await getDay(locationId, day))
-    setLoadError(null)
-  }, { enabled: busy === null })
+  useLiveRefresh(fetchDay, { enabled: busy === null })
 
   async function register(kind: Kind, personId?: string) {
     setBusy(`${kind}:${personId ?? 'me'}`)
@@ -232,9 +248,10 @@ function Today({ locationId, owner, persons }: { locationId: string; owner: bool
 
       <Card title="Liggaren">
         <Field label="Dag">
-          <DateInput inputClassName="bq-input" value={day} max={today()} onChange={(e) => e.target.value && setDay(e.target.value)} />
+          <DateInput inputClassName="bq-input" value={day} max={now}
+            onChange={(e) => e.target.value && setPicked(e.target.value === today(zone) ? null : e.target.value)} />
         </Field>
-        {data ? <Rows rows={data.records} /> : null}
+        {loaded?.day === day ? <Rows rows={loaded.data.records} /> : loadError ? null : <div role="status" aria-label="Hämtar dagen"><SkelRows n={3} cols={2} /></div>}
       </Card>
 
       {inspecting ? <InspectionView locationId={locationId} day={day} onClose={() => setInspecting(false)} /> : null}
@@ -274,12 +291,24 @@ function Rows({ rows, identity = false }: { rows: Row[]; identity?: boolean }) {
 }
 
 function InspectionView({ locationId, day, onClose }: { locationId: string; day: string; onClose: () => void }) {
-  const [view, setView] = useState<Inspection | null>(null)
+  const [loaded, setLoaded] = useState<{ day: string; view: Inspection } | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [attempt, setAttempt] = useState(0)
+  const view = loaded?.day === day ? loaded.view : null
 
   useEffect(() => {
-    getInspection(locationId, day).then(setView).catch((err) => setError(errorText(err, 'Liggaren kunde inte visas.', ERRORS)))
+    let live = true
+    getInspection(locationId, day).then(
+      (next) => {
+        if (!live) return
+        setLoaded({ day, view: next })
+        setError(null)
+      },
+      (err) => live && setError(errorText(err, 'Liggaren kunde inte visas.', ERRORS)),
+    )
+    return () => {
+      live = false
+    }
   }, [locationId, day, attempt])
 
   return (
@@ -547,9 +576,15 @@ function MyCode({ locationId, name, hasCode, onChanged }: { locationId: string; 
 
 // --- Rättelser (ägaren) -----------------------------------------------------------------------------
 
-function Corrections({ locationId, persons }: { locationId: string; persons: Person[] }) {
-  const [day, setDay] = useState(today)
-  const [data, setData] = useState<Day | null>(null)
+function Corrections({ locationId, zone, persons }: { locationId: string; zone?: string | null; persons: Person[] }) {
+  const now = useToday(zone)
+  const [picked, setPicked] = useState<string | null>(null)
+  // Ett påbörjat formulär behåller sin dag, också över midnatt.
+  const [held, setHeld] = useState<string | null>(null)
+  const day = picked ?? held ?? now
+  const [loaded, setLoaded] = useState<{ day: string; data: Day } | null>(null)
+  const asked = useRef(day)
+  const data = loaded?.day === day ? loaded.data : null
   const [target, setTarget] = useState<Row | null>(null)
   const [personId, setPersonId] = useState('')
   const [kind, setKind] = useState<Kind>('check_in')
@@ -561,18 +596,25 @@ function Corrections({ locationId, persons }: { locationId: string; persons: Per
   // Ifyllt men inte sparat: Spara följer med och adminen frågar innan man lämnar.
   const dirty = Boolean(target || personId || time || reason.trim())
   useUnsavedGuard(dirty)
+  if (dirty !== (held !== null)) setHeld(dirty ? day : null)
 
+  const fetchDay = useCallback(async () => {
+    asked.current = day
+    const next = await getDay(locationId, day)
+    if (asked.current !== day) return
+    setLoaded({ day, data: next })
+    setLoadError(null)
+  }, [locationId, day])
   const load = useCallback(async () => {
     try {
-      setData(await getDay(locationId, day))
-      setLoadError(null)
+      await fetchDay()
     } catch (err) {
       setLoadError(errorText(err, 'Liggaren kunde inte visas.', ERRORS))
     }
-  }, [locationId, day])
+  }, [fetchDay])
 
   useEffect(() => { void load() }, [load])
-  useLiveRefresh(async () => setData(await getDay(locationId, day)), { enabled: !saving })
+  useLiveRefresh(fetchDay, { enabled: !saving })
 
   function pick(row: Row | null) {
     setTarget(row)
@@ -607,7 +649,12 @@ function Corrections({ locationId, persons }: { locationId: string; persons: Per
         <p className="cell-muted">Välj en rad nedan, eller fyll i för att efterregistrera.</p>
         <form className="form-grid" onSubmit={save} aria-label="Rättelse">
           <Field label="Dag" required>
-            <DateInput inputClassName="bq-input" value={day} max={today()} onChange={(e) => { if (e.target.value) { setDay(e.target.value); pick(null) } }} />
+            <DateInput inputClassName="bq-input" value={day} max={now} onChange={(e) => {
+              if (!e.target.value) return
+              setPicked(e.target.value === today(zone) ? null : e.target.value)
+              setHeld(null)
+              pick(null)
+            }} />
           </Field>
           <Field label="Person" required>
             <Select value={personId} onChange={(e) => setPersonId(e.target.value)}>

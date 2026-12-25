@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -323,6 +323,16 @@ describe('MarknadsforingPage', () => {
     expect((await screen.findAllByText('b@example.se')).length).toBeGreaterThan(0)
     expect(screen.getAllByText('a@example.se').length).toBeGreaterThan(0)
     expect(api.listSubscribers).toHaveBeenLastCalledWith('subscribed', 'c1')
+  })
+
+  it('shows the CSV export to the owner only, not to staff with Marknadsföring', async () => {
+    renderAt('/marknadsforing?flik=mottagare')
+    expect(await screen.findByRole('button', { name: 'Ladda ned CSV' })).toBeInTheDocument()
+    cleanup()
+    tenant = { ...tenant, role: 'staff_user', access: { areas: ['marknadsforing'] } }
+    renderAt('/marknadsforing?flik=mottagare')
+    expect(await screen.findByRole('heading', { name: 'Mottagare' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Ladda ned CSV' })).not.toBeInTheDocument()
   })
 
   it('builds a tracked link with a QR code', async () => {

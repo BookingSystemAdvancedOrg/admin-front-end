@@ -99,6 +99,7 @@ describe('FloorBooking', () => {
       name: 'Anna',
       source: 'walk_in',
       notifyGuest: false,
+      requestId: expect.any(String),
     })
     expect(await screen.findByText('Bokat: Anna, bord 1 kl 18:30.')).toBeInTheDocument()
   })

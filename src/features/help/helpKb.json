@@ -1733,7 +1733,7 @@
       "answer": "Ägaren svarar på en förfrågan med en offert. Kunden signerar först, sedan signerar ägaren med BankID. Då är avtalet bindande.",
       "steps": [
         "Öppna Catering och tryck på förfrågan.",
-        "Justera raderna, rabatt, leverans, antal bleck och moms. Lägg till från cateringmenyn vid behov.",
+        "Justera raderna, rabatt, leverans, antal bleck och moms. Lägg till från cateringmenyn vid behov. Är offerten redan skickad: tryck Ändra offerten först.",
         "Kolla Datum: Leverans, Sista dag att signera och (företag) Fakturan ska vara betald senast.",
         "Tryck Skicka offerten (eller Spara utkast). Kunden får den direkt och signerar först.",
         "När kunden har signerat får ni sms och mejl. Öppna förfrågan och tryck Signera med BankID. Då är avtalet bindande.",
@@ -1789,9 +1789,9 @@
         "paket",
         "allergener"
       ],
-      "answer": "Om gästerna ser cateringkalkylen, beställningsregler, leveranspriser och cateringmenyn ställer ägaren in under Catering, Inställningar och rabatter.",
+      "answer": "Om gästerna ser cateringkalkylen, beställningsregler, leveranspriser och cateringmenyn ställer ägaren in under Catering, Inställningar.",
       "steps": [
-        "Öppna Catering och tryck Inställningar och rabatter.",
+        "Öppna Catering och tryck Inställningar.",
         "Slå på Visa kalkylen för kunder på webbplatsen.",
         "Gå igenom korten (beställningsregler, leveranspris, moms och servering med flera) och tryck Spara inställningar.",
         "Lägg till rätter och paket under cateringmenyn med Ny rätt och Nytt paket."
@@ -1818,7 +1818,7 @@
       ],
       "answer": "Rabatt efter antal gäster lägger ägaren upp som rabattnivåer.",
       "steps": [
-        "Öppna Catering och tryck Inställningar och rabatter.",
+        "Öppna Catering och tryck Inställningar.",
         "Tryck Ny rabattnivå.",
         "Fyll i namn, från och till antal gäster och Rabatt (%).",
         "Tryck Spara nivå."

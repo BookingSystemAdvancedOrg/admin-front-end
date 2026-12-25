@@ -24,10 +24,6 @@ export interface OrderRules {
 
 export type DiscountScope = 'alla_ratter'
 
-export const DISCOUNT_SCOPE_LABEL: Record<DiscountScope, string> = {
-  alla_ratter: 'Alla rätter i beställningen',
-}
-
 export interface DeliveryPricing {
   /** Fritextnamn på leveransområdet, t.ex. "Östergötland". */
   area: string

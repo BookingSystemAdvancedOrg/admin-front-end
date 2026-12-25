@@ -98,9 +98,10 @@ for (const size of SIZES) {
       await expect(page.getByRole('heading', { level: 1 })).toContainText('Berg & Co')
       await expect(page.getByText('Berg & Co (559911-2233)', { exact: true })).toBeVisible()
       await expect(page.getByText('Berg & Co ()')).toHaveCount(0)
-      // The sent offer already has lines, so the next step is open; adding a dish raises the total.
+      // A sent offer is closed until Ändra offerten; unchanged it cannot go again, adding a dish raises the total.
+      await page.getByRole('button', { name: 'Ändra offerten' }).click()
       const next = page.getByRole('button', { name: 'Nästa: signera' })
-      await expect(next).toBeEnabled()
+      await expect(next).toBeDisabled()
       const total = page.locator('main').getByText(/Totalt inkl\. moms/).first()
       await expect(total).toBeVisible()
       const before = await page.getByText(/^\d[\d\s]* kr$/).count()

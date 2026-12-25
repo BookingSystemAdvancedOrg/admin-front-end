@@ -129,8 +129,14 @@
 
 /* --- diagram --- */
 
+/* Staplarna minst 3:1 mot kortet i båda lägena, och skilda från bokningsdagarna. */
 .mk-chart {
+  --mk-visits: #a88462;
   margin: 0;
+}
+
+:root[data-theme='dark'] .mk-chart {
+  --mk-visits: #8a6a4e;
 }
 
 .mk-chart svg {
@@ -140,7 +146,7 @@
 }
 
 .mk-bar {
-  fill: var(--neutral-fill);
+  fill: var(--mk-visits);
   transition: fill 160ms var(--ease);
 }
 
@@ -167,7 +173,7 @@
   height: 9px;
   margin-right: 6px;
   border-radius: var(--r-md);
-  background: var(--neutral-fill);
+  background: var(--mk-visits);
   vertical-align: -1px;
 }
 

@@ -67,11 +67,17 @@
   display: flex;
   flex-direction: column;
   gap: var(--bq-space-2);
-  padding: 2px 12px;
+  /* Samma indrag som bokningskortet under. */
+  padding: 8px var(--space-6);
 }
 /* Hel yta: kön läses, tapeten ska inte synas igenom. */
 .admin-card.queue-card {
   background: var(--bq-surface);
+}
+@media (max-width: 600px) {
+  .queue-card {
+    padding-inline: var(--space-4);
+  }
 }
 .queue-card .table-chip-link {
   margin-right: 4px;

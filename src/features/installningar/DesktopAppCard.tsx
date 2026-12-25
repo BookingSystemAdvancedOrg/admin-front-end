@@ -71,7 +71,8 @@ function CommandRow({ shell }: { shell: InstallShell }) {
         {shell === 'windows' ? 'Windows: i PowerShell' : 'Mac och Linux: i Terminal'}
       </span>
       <div className="desktop-app__cmd-row">
-        <code>{command}</code>
+        {/* Raden skrollar i sidled på smala skärmar: nåbar med tangentbordet. */}
+        <code tabIndex={0}>{command}</code>
         <button type="button" className="btn outline square" onClick={() => void copy()}>
           {copied ? 'Kopierat' : 'Kopiera'}
         </button>

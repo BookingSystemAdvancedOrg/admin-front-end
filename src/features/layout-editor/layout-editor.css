@@ -889,6 +889,15 @@
   transition: transform 400ms var(--e-out);
 }
 
+/* 3D i redigeraren: skivan syns ungefär hälften så hög, så numret och
+   platsbrickan står bredvid varandra (annars stack numret ut ovanför kanten,
+   mörkt på mörkt i mörkt läge). Ett långt namn bryts till två rader. */
+.floor-world.is-3d .table-labels {
+  flex-flow: row wrap;
+  justify-content: center;
+  gap: 1px 4px;
+}
+
 .table-el.round .table-top,
 .table-el.round .table-base,
 .table-el.round .table-face.side-ring {

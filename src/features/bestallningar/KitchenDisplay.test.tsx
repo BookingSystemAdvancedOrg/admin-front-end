@@ -229,6 +229,12 @@ describe('a new ticket', () => {
     expect(screen.getAllByText('NY')).toHaveLength(2)
   })
 
+  it('prints an empty queue on a receipt, readable across the kitchen', async () => {
+    listTickets.mockResolvedValue([])
+    show()
+    expect((await screen.findByText('Inga bongar just nu.')).closest('.empty-receipt')).not.toBeNull()
+  })
+
   it('leaves the pickup orders to the order alert', async () => {
     listTickets.mockResolvedValue([])
     show()

@@ -785,3 +785,8 @@
 .hours-editor-actions .link-action {
   min-width: 44px;
 }
+
+/* Spara står aldrig dikt an mot sista fältet. */
+.settings-branch .form-grid + .save-bar {
+  margin-top: 12px;
+}

@@ -102,7 +102,8 @@
 }
 
 .booking-row.muted td {
-  opacity: 0.6;
+  /* 4,5:1 även för den grå texten i raden. */
+  opacity: 0.8;
 }
 
 /* Namn, Ny gäst / Återkommande och ikonerna med luft emellan; på smala
@@ -1075,13 +1076,14 @@
     display: none;
   }
 
-  /* En bokning: tiden, gästen och nästa steg. */
+  /* En bokning: tiden, gästen och nästa steg. Bordet får hela bredden under
+     knappen, så att "Bord 1 + 2" aldrig hamnar bakom den. */
   .data-table.bookings-table:not(.keep-table) tr.booking-row {
     display: grid !important;
     grid-template-columns: 64px max-content minmax(0, 1fr) auto;
     grid-template-areas:
       'time guest guest action'
-      'time pers tables action'
+      'time pers tables tables'
       'time status status status';
     gap: 0 8px;
     align-items: center;

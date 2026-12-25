@@ -12,6 +12,7 @@ import { errorText } from '../../shared/errors'
 import { byCourse, getRouting, isTabTicket, listTickets, printErrorText, reprintTicket, setTicketStatus, tabCourseText, TICKET_TEXT } from './printApi'
 import type { Station, StationTicket } from './printApi'
 import { SkelBlock, SkelBox } from '../../shared/Skeleton'
+import { EmptyReceipt } from '../../shared/EmptyReceipt'
 import { ErrorNote } from '../../shared/ErrorNote'
 
 /**
@@ -388,7 +389,7 @@ export function KitchenDisplay({ locationId, station, onStation, labels = null, 
       ) : (
         <>
           <h2 className={list.length > 1 ? 'orders-column-title sr-only' : 'orders-column-title'}>{current?.name ?? 'Bongar'} <span className="cell-muted">{open.length}</span></h2>
-          {open.length ? <div className="kds-grid">{open.map(card)}</div> : <p className="cell-muted">Inga bongar just nu.</p>}
+          {open.length ? <div className="kds-grid">{open.map(card)}</div> : <EmptyReceipt label="Inga bongar just nu." live={false} />}
           {ready.length > 0 && (
             <>
               <h2 className="orders-column-title">Klara <span className="cell-muted">{ready.length}</span></h2>

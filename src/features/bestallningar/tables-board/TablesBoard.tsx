@@ -28,7 +28,7 @@ import { addDays, errorMessage, mockDayReservations, todayIn, updateReservation 
 import { isApiConfigured } from '../../../shared/api'
 import { canOrder, firstName, seatedGuest } from '../table-order/tableState'
 import { tableTitle } from '../../../shared/tables'
-import { useLiveRefresh } from '../../../shared/live'
+import { SERVICE_MAX_BACKOFF_MS, useLiveRefresh } from '../../../shared/live'
 import { StatTile } from '../../../shared/motion/StatTile'
 import { Num } from '../../../shared/motion/Num'
 import { Loading } from '../../../shared/Loading'
@@ -247,7 +247,7 @@ export function TablesBoard({ locationId, isOwner, canDropIn = false, arrivals =
     seen.current = null
     void refresh()
   }, [locationId, refresh])
-  useLiveRefresh(refresh, { everyMs: TAB_POLL_MS })
+  useLiveRefresh(refresh, { everyMs: TAB_POLL_MS, maxBackoffMs: SERVICE_MAX_BACKOFF_MS })
 
   /** Puts a fresh copy of one tab into the board (after a write or a 409 with the tab). */
   function put(tab: Tab) {

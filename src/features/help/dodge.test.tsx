@@ -116,3 +116,27 @@ describe('Fråga Booqy launcher', () => {
     expect(btn.style.getPropertyValue('--dodge')).toBe('0px')
   })
 })
+
+describe('Fråga Booqy launcher while the page scrolls', () => {
+  it('does no hit test during scrolling, one round after it stops and none after unmount', async () => {
+    const hit = vi.fn(() => [] as Element[])
+    document.elementsFromPoint = hit
+    const { unmount } = render(<Launcher />)
+    frame()
+    const one = hit.mock.calls.length
+    expect(one).toBeGreaterThan(0)
+    for (let i = 1; i <= 20; i++) {
+      act(() => scrollPage(i * 40))
+      // the page changes under the scroll too (MutationObserver), and the 1 s interval fires
+      document.body.setAttribute('class', `c${i}`)
+      await act(async () => { await vi.advanceTimersByTimeAsync(100) })
+    }
+    expect(hit.mock.calls.length).toBe(one)
+    await act(async () => { await vi.advanceTimersByTimeAsync(200) })
+    expect(hit.mock.calls.length).toBe(one * 2)
+    act(() => scrollPage(900))
+    unmount()
+    await act(async () => { await vi.advanceTimersByTimeAsync(2000) })
+    expect(hit.mock.calls.length).toBe(one * 2)
+  })
+})

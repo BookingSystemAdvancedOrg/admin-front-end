@@ -6,6 +6,7 @@ import { ORDERS_PATH } from '../../features/bestallningar/table-order/links'
 import type { Order } from '../../features/bestallningar/ordersApi'
 import { formatDate } from '../../features/catering/cateringApi'
 import type { RequestSummary } from '../../features/catering/cateringApi'
+import { closeHelpChat } from '../../features/help/chatState'
 import { canOpen } from '../access'
 import { Icon } from '../Icon'
 import ModalOverlay from '../ModalOverlay'
@@ -54,6 +55,17 @@ export function OrderAlert({ guardMs = OK_GUARD_MS }: { guardMs?: number } = {})
   const shownOrders = ordersEnabled ? open : []
   const shownRequests = cateringEnabled ? requests : []
   if (shownOrders.length + shownRequests.length === 0) return null
+  function openOrder(orderId: string) {
+    // Beställningarna stängs först (frågar sidan om osparat syns frågan, inte gömd under rutan); förfrågningarna står kvar.
+    acknowledgeKind('orders')
+    closeHelpChat()
+    const go = () => {
+      requestOrderFocus(orderId)
+      if (window.location.pathname !== '/bestallningar') navigate(ORDERS_PATH)
+    }
+    if (pathname === '/bestallningar') go()
+    else requestLeave(go)
+  }
   return (
     <OrderAlertDialog
       orders={shownOrders}
@@ -63,22 +75,12 @@ export function OrderAlert({ guardMs = OK_GUARD_MS }: { guardMs?: number } = {})
       latest={latest}
       guardMs={guardMs}
       onOk={acknowledgeOrders}
-      onOpenAll={() => {
-        acknowledgeKind('orders')
-        if (pathname !== '/bestallningar') requestLeave(() => navigate(ORDERS_PATH))
-      }}
-      onOpen={(orderId) => {
-        // Beställningarna stängs först (frågar sidan om osparat syns frågan, inte gömd under rutan); förfrågningarna står kvar.
-        acknowledgeKind('orders')
-        const go = () => {
-          requestOrderFocus(orderId)
-          if (window.location.pathname !== '/bestallningar') navigate(ORDERS_PATH)
-        }
-        if (pathname === '/bestallningar') go()
-        else requestLeave(go)
-      }}
+      // Flera: den nyaste markeras (sidan byter till listan även när den redan visar borden eller köket).
+      onOpenAll={() => openOrder(shownOrders[0].orderId)}
+      onOpen={openOrder}
       onOpenRequest={(requestId) => {
         acknowledgeKind('catering')
+        closeHelpChat()
         const target = `/catering/${locationId}/${requestId}`
         if (pathname === target) return
         requestLeave(() => navigate(target))

@@ -90,6 +90,15 @@ html.has-support-bar .admin-shell {
 
 html.has-support-bar .admin-sidebar:not(.admin-sidebar--flow) {
   top: calc(var(--support-bar-h) + var(--shell-gap, 12px));
+  min-height: calc(100svh - 24px - var(--support-bar-h));
+}
+
+/* Datorer: menyn är exakt så hög som det som syns under remsan, så Logga ut inte hamnar utanför. */
+@media (min-width: 901px) {
+  html.has-support-bar .admin-sidebar:not(.admin-sidebar--flow) {
+    height: calc(100svh - 24px - var(--support-bar-h));
+    min-height: 0;
+  }
 }
 
 @media (max-width: 600px), (pointer: coarse) and (max-height: 500px) {

@@ -63,7 +63,8 @@ export function CommandPalette({
 }) {
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
-  const [active, setActive] = useState(0)
+  // Valet följer raden, inte platsen: bokningarna kommer efteråt och får inte byta det under handen (null = första).
+  const [activeId, setActiveId] = useState<string | null>(null)
   const inputRef = useRef<HTMLInputElement>(null)
   const listRef = useRef<HTMLDivElement>(null)
   const returnTo = useRef<HTMLElement | null>(null)
@@ -83,7 +84,7 @@ export function CommandPalette({
   const show = useCallback(() => {
     returnTo.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
     setQuery('')
-    setActive(0)
+    setActiveId(null)
     setOpen(true)
     loadToday()
   }, [loadToday])
@@ -143,7 +144,8 @@ export function CommandPalette({
       return true
     })
   }, [all, text, today, guestQuery, onGuestSearch])
-  const current = Math.min(active, Math.max(results.length - 1, 0))
+  const current = Math.max(results.findIndex((r) => r.id === activeId), 0)
+  const setActive = (i: number) => setActiveId(results[i]?.id ?? null)
 
   useEffect(() => {
     listRef.current?.querySelector<HTMLElement>('[aria-selected="true"]')?.scrollIntoView?.({ block: 'nearest' })
@@ -208,7 +210,7 @@ export function CommandPalette({
             value={query}
             onChange={(e) => {
               setQuery(e.target.value)
-              setActive(0)
+              setActiveId(null)
             }}
           />
           <kbd className="palette-kbd">Esc</kbd>

@@ -13,7 +13,7 @@ import type { ErrorInfo } from '../../shared/errors'
 import { METRICS, resolveLive } from './live'
 import { spotlight } from './spotlight'
 import type { HelpTurn } from './helpApi'
-import { OPEN_EVENT, helpChatEnabled, setHelpChatEnabled, withContext } from './chatState'
+import { CLOSE_EVENT, OPEN_EVENT, helpChatEnabled, setHelpChatEnabled, withContext } from './chatState'
 import type { HelpContext } from './chatState'
 import { KB, actionAllowed, actionHref, entryVisible, viewOf } from './kb'
 import type { HelpAction, HelpAnswer } from './kb'
@@ -106,6 +106,15 @@ export function HelpChat() {
     window.addEventListener(OPEN_EVENT, show)
     return () => window.removeEventListener(OPEN_EVENT, show)
   }, [show])
+
+  useEffect(() => {
+    const hide = () => {
+      // Bara helskärmen döljer sidan; på större skärmar står panelen kvar.
+      if (window.matchMedia?.('(max-width: 600px)').matches) setOpen(false)
+    }
+    window.addEventListener(CLOSE_EVENT, hide)
+    return () => window.removeEventListener(CLOSE_EVENT, hide)
+  }, [])
 
   useEffect(() => {
     if (open) inputRef.current?.focus()

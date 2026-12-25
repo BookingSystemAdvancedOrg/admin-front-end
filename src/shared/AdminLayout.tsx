@@ -194,7 +194,8 @@ export function AdminLayout() {
       // Menyns egen höjd, oavsett om den rullar eller flyter: panelens höjd
       // minus rullytans synliga del plus allt innehåll i den.
       const natural = aside.offsetHeight - scroller.clientHeight + scroller.scrollHeight
-      setSidebarFlow(natural > window.innerHeight - 24)
+      const bar = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--support-bar-h')) || 0
+      setSidebarFlow(natural > window.innerHeight - 24 - bar)
     }
     measure()
     window.addEventListener('resize', measure)

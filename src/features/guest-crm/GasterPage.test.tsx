@@ -90,6 +90,20 @@ describe('GasterPage', () => {
 describe('GasterPage loading', () => {
   const owner = () => ({ role: 'owner_user', entitlements: { maxLocations: null, features: { guestCrm: true } }, locations: [] })
 
+  it('searches a phone number sent from the palette as a phone number', async () => {
+    tenant = owner()
+    vi.mocked(api.listGuests).mockClear()
+    vi.mocked(api.searchGuests).mockResolvedValue({ guests: [anna] })
+    render(
+      <MemoryRouter initialEntries={[{ pathname: '/kunder', state: { search: '070 123' } }]}>
+        <GasterPage />
+      </MemoryRouter>,
+    )
+    await waitFor(() => expect(api.searchGuests).toHaveBeenCalledWith({ phone: '070 123' }, undefined))
+    expect(api.searchGuests).toHaveBeenCalledTimes(1)
+    expect(api.listGuests).not.toHaveBeenCalled()
+  })
+
   it('Försök igen after a failed first load fetches the list again', async () => {
     tenant = owner()
     vi.mocked(api.listGuests).mockReset()

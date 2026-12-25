@@ -290,6 +290,18 @@ describe('OrderAlert in the shell', () => {
     expect(playOrderAlert).toHaveBeenCalledTimes(3)
   })
 
+  it('Visa beställningarna marks the newest, also when Beställningar already shows the tables', async () => {
+    vi.useFakeTimers()
+    listOrders.mockResolvedValue(list([]))
+    shell('/bestallningar')
+    await tick(0)
+    listOrders.mockResolvedValue(list([order(1), order(2)]))
+    await tick()
+    fireEvent.click(screen.getByRole('button', { name: 'Visa beställningarna' }))
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+    expect(takeOrderFocus()).toBe('order-2')
+  })
+
   it('a row goes to Beställningar with that order and closes the box', async () => {
     vi.useFakeTimers()
     listOrders.mockResolvedValue(list([]))

@@ -68,6 +68,24 @@ describe('CommandPalette', () => {
     expect(open).toHaveBeenCalled()
   })
 
+  it('keeps the row moved to when today\'s bookings arrive after it', async () => {
+    const go = vi.fn()
+    let arrive: (items: PaletteItem[]) => void = () => undefined
+    const load = () => new Promise<PaletteItem[]>((resolve) => (arrive = resolve))
+    const items = (): PaletteItem[] => [
+      { id: 'a', group: 'Åtgärder', label: 'Annons', icon: 'plus', run: () => go('a') },
+      { id: 'b', group: 'Åtgärder', label: 'Analys', icon: 'plus', run: () => go('b') },
+    ]
+    render(<CommandPalette items={items} bookings={load} />)
+    fireEvent.keyDown(window, { key: 'k', ctrlKey: true })
+    const input = screen.getByRole('combobox')
+    fireEvent.change(input, { target: { value: 'an' } })
+    fireEvent.keyDown(input, { key: 'ArrowDown' })
+    await act(async () => arrive([{ id: 'g', group: 'Bokningar idag', label: 'Anna', icon: 'calendar', match: () => true, run: () => go('g') }]))
+    fireEvent.keyDown(input, { key: 'Enter' })
+    expect(go).toHaveBeenCalledWith('b')
+  })
+
   it('closes on Esc', () => {
     setup()
     fireEvent.keyDown(window, { key: 'k', metaKey: true })

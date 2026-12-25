@@ -101,6 +101,8 @@ export interface TenantTerms {
  * med e-post (10 dagars betalningstid utan kort, 30 om faktura är avtalat).
  */
 export interface TenantBilling {
+  /** Månadspriset i kr exkl. moms. Saknas på Gratis, när det inte är känt och i äldre API-versioner. */
+  priceSek?: number
   /** Booqy har startat avtalet (kunden finns hos Stripe). */
   customer: boolean
   hasCard: boolean
@@ -245,7 +247,7 @@ const LOCAL_DEMO_TENANT: Tenant = {
   dpa: { currentVersion: '2026-12-v1', acceptedVersion: null, acceptedAt: null, required: false, upToDate: false },
   terms: { currentVersion: '2026-11-v1', acceptedVersion: null, acceptedAt: null, upToDate: false },
   billing: {
-    customer: true, hasCard: false, cardBrand: null, cardLast4: null,
+    priceSek: 4695, customer: true, hasCard: false, cardBrand: null, cardLast4: null,
     collection: 'invoice', preference: 'card', daysUntilDue: 10, pastDue: false,
   },
   role: 'owner_user',

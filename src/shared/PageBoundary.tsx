@@ -4,6 +4,7 @@ import { ErrorNote } from './ErrorNote'
 import { booqyFaultText } from './errors'
 import { PAGE_RELOAD_KEY } from './storageRegistry'
 import { hasUnsaved } from './unsaved'
+import './pageBoundary.css'
 
 /** En sidas kod kom inte fram (nätet, eller en ny version har ersatt filen). */
 const LOAD_FAILED = /dynamically imported module|importing a module script failed|unable to preload css|not a valid javascript mime type/i
@@ -23,7 +24,8 @@ function reloadOnce(reload: () => void) {
   reload()
 }
 
-type Props = { resetKey: string; children: ReactNode; reload?: () => void }
+/** `screen`: utan skalets meny (kiosken), rutan mitt på skärmen. */
+type Props = { resetKey: string; children: ReactNode; screen?: boolean; reload?: () => void }
 type State = { error: Error | null }
 
 /**
@@ -52,7 +54,7 @@ export class PageBoundary extends Component<Props, State> {
     if (!error) return this.props.children
     const loading = LOAD_FAILED.test(String(error))
     return (
-      <main className="admin-main">
+      <main className={this.props.screen ? 'admin-main page-error--screen' : 'admin-main'}>
         <section className="admin-card table-card tenant-notice" role="alert">
           <h2 className="card-title">{loading ? 'Sidan kunde inte hämtas' : 'Sidan kunde inte visas'}</h2>
           {loading ? (

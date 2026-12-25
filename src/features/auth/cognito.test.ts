@@ -534,6 +534,39 @@ describe('staying signed in (transient failures, proactive refresh)', () => {
     await expect(mod.refreshAfterUnauthorized('stale')).resolves.toBe('fresh')
     expect(refreshCalls()).toBe(1)
   })
+
+  it('a refresh whose body stalls is given up, so the calls waiting for it go on', async () => {
+    const mod = await signedInWithExpiredToken()
+    vi.mocked(fetch).mockImplementationOnce(async (_url, init) => new Response(new ReadableStream({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode('{"status":'))
+        init?.signal?.addEventListener('abort', () => controller.error(new DOMException('aborted', 'AbortError')))
+      },
+    }), { status: 200 }))
+    vi.mocked(fetch).mockResolvedValue(authenticated('new'))
+    let token: string | null = null
+    void mod.getAccessToken().then((t) => { token = t })
+    await vi.advanceTimersByTimeAsync(20_000)
+    expect(token).toBe('new')
+  })
+
+  it('a disabled account signs out, but a late answer to the previous login does not touch the new one', async () => {
+    const mod = await import('./cognito')
+    vi.mocked(fetch).mockResolvedValue(authenticated('second'))
+    await mod.signIn('anna@kallarestaurang.se', 'pw')
+    const signedOut = vi.fn()
+    mod.onSignedOutElsewhere(signedOut)
+
+    mod.signOutDisabled('first')
+    expect(signedOut).not.toHaveBeenCalled()
+    expect(mod.accountDisabled()).toBe(false)
+    await expect(mod.getAccessToken()).resolves.toBe('second')
+
+    mod.signOutDisabled('second')
+    expect(signedOut).toHaveBeenCalledTimes(1)
+    expect(mod.accountDisabled()).toBe(true)
+    expect(refreshCalls()).toBe(0)
+  })
 })
 
 describe('forgot password (backend /auth/forgot-password and /auth/reset-password)', () => {

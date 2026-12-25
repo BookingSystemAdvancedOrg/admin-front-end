@@ -629,7 +629,7 @@ export default function BokningarPage() {
                       {g.id !== 'all' && (
                         <tr className="bk-stage" data-flip={`stage-${g.id}`}>
                           <th colSpan={rowButtons ? 6 : 5} scope="rowgroup">
-                            {g.label} <span className="bk-stage-n"><Num>{String(g.rows.length)}</Num></span>
+                            {g.label} <span className="bk-stage-n"><Num pace="service">{String(g.rows.length)}</Num></span>
                             {g.id === 'coming' && lateCount > 0 && <span className="bk-stage-late"> · {lateCount} {lateCount > 1 ? 'sena' : 'sen'}</span>}
                           </th>
                         </tr>
@@ -677,7 +677,7 @@ export default function BokningarPage() {
                             <div className="cell-muted bk-contact">{SOURCE_LABEL[r.source]}</div>
                           )}
                         </td>
-                        <td className="bk-pers" data-label="Pers"><Num>{r.partySize}</Num></td>
+                        <td className="bk-pers" data-label="Pers"><Num pace="service">{r.partySize}</Num></td>
                         <td className="bk-tables"><TableLinks ids={r.tableIds} labels={labelsFor(r)} date={r.date} /></td>
                         <td className="bk-status">
                           {lateBy >= 5 ? (

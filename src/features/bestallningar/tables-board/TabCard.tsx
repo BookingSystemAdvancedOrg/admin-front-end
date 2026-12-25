@@ -89,7 +89,7 @@ export function TabCard({
           {tab.guestName && <span className="tab-card-name">{tab.guestName}</span>}
           {tab.covers ? (
             <span className="tab-card-covers">
-              <Icon name="users" size={14} /> <Num>{String(tab.covers)}</Num>
+              <Icon name="users" size={14} /> <Num pace="service">{String(tab.covers)}</Num>
             </span>
           ) : null}
           {tab.floorName && <span className="cell-muted">{tab.floorName}</span>}
@@ -106,7 +106,7 @@ export function TabCard({
         {stuck && <span className="tab-card-stuck">Inte skickad</span>}
         {!support && (
           <span className="tab-card-total">
-            <span className="cell-muted">Att slå in</span> <Num>{kronor(tab.referenceTotal)}</Num>
+            <span className="cell-muted">Att slå in</span> <Num pace="service">{kronor(tab.referenceTotal)}</Num>
           </span>
         )}
       </button>

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Bar, Button, Modal } from '@booqy/brand'
 import { Icon } from '../../../shared/Icon'
 import { kronor } from '../ordersApi'
@@ -29,15 +29,25 @@ export function ItemEditor({
   line,
   onSave,
   onClose,
+  focusNote = false,
 }: {
   item: TabMenuItem
   /** the line being edited; null = a new line */
   line: CartLine | null
   onSave: (extra: LineExtra & { quantity: number; course: Course }) => void
   onClose: () => void
+  /** Opened from an allergy or note button: the Allergi field is ready for typing. */
+  focusNote?: boolean
 }) {
   const [options, setOptions] = useState<TabOption[]>(line?.options ?? [])
-  const [note, setNote] = useState(line?.note ?? '')
+  const [note, setNote] = useState(line?.allergy ? '' : line?.note ?? '')
+  const [allergic, setAllergic] = useState(line?.allergy ? line.note ?? '' : '')
+  const allergyRef = useRef<HTMLInputElement>(null)
+  useEffect(() => {
+    if (!focusNote) return
+    const raf = requestAnimationFrame(() => allergyRef.current?.focus())
+    return () => cancelAnimationFrame(raf)
+  }, [focusNote])
   const [allergy, setAllergy] = useState(Boolean(line?.allergy))
   const [course, setCourse] = useState<Course>(line?.course ?? item.course)
   const [quantity, setQuantity] = useState(line?.quantity ?? 1)
@@ -56,7 +66,7 @@ export function ItemEditor({
           <Button variant="ghost" onClick={onClose}>Avbryt</Button>
           <Button
             disabled={!ready}
-            onClick={() => onSave({ options, note: note.trim(), allergy, course, quantity })}
+            onClick={() => onSave({ options, note: [allergic.trim(), note.trim()].filter(Boolean).join(', ').slice(0, NOTE_MAX), allergy, course, quantity })}
           >
             {line ? 'Spara' : 'Lägg till'}
           </Button>
@@ -64,6 +74,28 @@ export function ItemEditor({
       }
     >
       <div className="to-editor">
+        <fieldset className="to-option-group">
+          <legend>Allergi</legend>
+          <div className="to-allergy-row">
+            <label className="to-field">
+              <span className="sr-only">Vilken allergi?</span>
+              <input ref={allergyRef} type="text" value={allergic} maxLength={NOTE_MAX} placeholder="Vilken allergi?" autoComplete="off"
+                enterKeyHint="done"
+                onChange={(e) => {
+                  setAllergic(e.target.value)
+                  setAllergy(e.target.value.trim() !== '')
+                }} />
+            </label>
+            <button type="button" className={`to-chip-btn to-chip-btn--allergy${allergy ? ' is-on' : ''}`} aria-pressed={allergy}
+              onClick={() => setAllergy((a) => !a)}>
+              Allergi
+            </button>
+          </div>
+          <p className="to-allergen-fact">
+            {item.allergens.length ? `Innehåller: ${item.allergens.join(', ')}` : item.allergensNone ? 'Inga av de 14 allergenerna' : 'Allergener saknas'}
+          </p>
+        </fieldset>
+
         <div className="to-editor-qty">
           <span className="to-label" id="to-editor-qty">Antal</span>
           <div className="to-stepper" role="group" aria-labelledby="to-editor-qty">
@@ -91,10 +123,6 @@ export function ItemEditor({
                 </button>
               )
             })}
-            <button type="button" className={`to-chip-btn to-chip-btn--allergy${allergy ? ' is-on' : ''}`} aria-pressed={allergy}
-              onClick={() => setAllergy((a) => !a)}>
-              Allergi
-            </button>
           </div>
           <label className="to-note">
             <span className="sr-only">Notering till köket</span>
@@ -102,7 +130,7 @@ export function ItemEditor({
               value={note}
               maxLength={NOTE_MAX}
               rows={2}
-              placeholder={allergy ? 'Vilken allergi?' : 'Notering'}
+              placeholder="Notering"
               onChange={(e) => setNote(e.target.value)}
             />
             <span className="to-note-count cell-muted" aria-hidden="true">{note.length}/{NOTE_MAX}</span>

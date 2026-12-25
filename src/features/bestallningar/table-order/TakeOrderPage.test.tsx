@@ -439,6 +439,40 @@ describe('TakeOrderPage', () => {
   })
 })
 
+describe('phone', () => {
+  const open = async () => {
+    h.phone = true
+    const user = userEvent.setup()
+    renderAt('/bestallningar/bord/ny?bord=mock-t4&bokning=mockres8')
+    await screen.findByRole('button', { name: /^Cola, / })
+    return user
+  }
+
+  it('sends two colas from the menu in three presses', async () => {
+    const user = await open()
+    expect(screen.queryByRole('region', { name: 'Beställning' })).toBeNull()
+    await user.click(screen.getByRole('button', { name: /^Cola, / }))
+    await user.click(screen.getByRole('button', { name: 'Lägg till en' }))
+    const bar = screen.getByRole('region', { name: 'Beställning' })
+    expect(bar).toHaveTextContent('2 rätter')
+    expect(bar).toHaveTextContent('Dryck 2')
+    await user.click(within(bar).getByRole('button', { name: /^Skicka/ }))
+    expect(openTab.mock.calls[0][1].items).toEqual([expect.objectContaining({ menuItemId: 'm-cola', quantity: 2 })])
+  })
+
+  it('adds an allergy to the line that is there, without adding one', async () => {
+    const user = await open()
+    await user.click(screen.getByRole('button', { name: /^Cola, / }))
+    await user.click(screen.getByRole('button', { name: 'Allergi / notering, Cola' }))
+    const field = screen.getByRole('textbox', { name: 'Vilken allergi?' })
+    await waitFor(() => expect(field).toHaveFocus())
+    await user.type(field, 'nötter')
+    await user.click(screen.getByRole('button', { name: 'Spara' }))
+    expect(await screen.findByRole('button', { name: 'Allergi: nötter, Cola' })).toBeInTheDocument()
+    expect(screen.getByRole('region', { name: 'Beställning' })).toHaveTextContent('1 rätt')
+  })
+})
+
 describe('an unanswered send survives leaving the page', () => {
   it('sends again with the same requestId after unmount and restore', async () => {
     const user = userEvent.setup()

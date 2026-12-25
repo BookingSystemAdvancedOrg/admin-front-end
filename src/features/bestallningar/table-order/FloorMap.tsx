@@ -1,10 +1,14 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import type { CSSProperties } from 'react'
 import type { Floor, TableElement } from '../../layout-editor/data'
 import { Icon } from '../../../shared/Icon'
+import { InfoTooltip } from '../../../shared/InfoTooltip'
+import { FLOOR_VIEW_KEY } from '../../../shared/storageRegistry'
 import { tableTitle } from '../../../shared/tables'
 import { holdProgress, holdSpoken, holdText, holdWindow, useLiveNow } from './holdTimer'
-import { canOrder, firstName, hhmm, legendStates, MAP_STATE_TEXT, seatedGuest, tableMapState } from './tableState'
+import { canOrder, firstName, hhmm, legendStates, MAP_STATE_TEXT, READY_FOOD_TEXT, seatedGuest, tableMapState } from './tableState'
+import { readyCourses, readyLabel } from '../tables-board/tabState'
 import type { Tab, TableState } from './types'
 import './takeOrder.css'
 import { Segmented } from '../../../shared/Segmented'
@@ -18,6 +22,24 @@ import { useTicketFlight } from '../../../shared/motion/flight'
  * free (faint, off). Only the first two can be tapped; each shows the
  * guest's first name. Used by the table picker and the Bord view.
  */
+
+/** Under this map width the plan starts flat, from it tilted. */
+const FLAT_BELOW = 900
+/** Flat tables: room for number, name and time inside the shape (never under 52 px). */
+const FLAT_ROUND = 68
+const FLAT_W = 64
+const FLAT_H = 62
+/** Height of a standing sign: 3D tables keep this much apart so no sign covers one. */
+const SIGN_H = 76
+
+function savedMode(): '2d' | '3d' | null {
+  try {
+    const v = window.localStorage.getItem(FLOOR_VIEW_KEY)
+    return v === '2d' || v === '3d' ? v : null
+  } catch {
+    return null
+  }
+}
 
 /** Whole minutes since an ISO time ("32 min", "1 h 5 min"). */
 export function elapsed(iso: string, now: number): string {
@@ -88,15 +110,15 @@ interface Drawn {
   numSize: number
 }
 
-export function drawnSize(t: Pick<TableElement, 'w' | 'h' | 'shape' | 'rotation'>, scale: number): Drawn {
+export function drawnSize(t: Pick<TableElement, 'w' | 'h' | 'shape' | 'rotation'>, scale: number, flat = false): Drawn {
   const round = t.shape === 'round'
   let w: number
   let h: number
   if (round) {
-    w = h = Math.max(MIN_ROUND, Math.max(t.w, t.h) * scale)
+    w = h = Math.max(flat ? FLAT_ROUND : MIN_ROUND, Math.max(t.w, t.h) * scale)
   } else {
-    w = Math.max(MIN_RECT_W, t.w * scale)
-    h = Math.max(MIN_RECT_H, t.h * scale)
+    w = Math.max(flat ? FLAT_W : MIN_RECT_W, t.w * scale)
+    h = Math.max(flat ? FLAT_H : MIN_RECT_H, t.h * scale)
   }
   const a = ((t.rotation % 360) + 360) % 360
   const rad = (a * Math.PI) / 180
@@ -161,18 +183,21 @@ export function chairSize(w: number, h: number): number {
 }
 
 /** The smallest scale at which no two drawn tables touch (GAP px apart). */
-export function minScale(tables: Pick<TableElement, 'x' | 'y' | 'w' | 'h' | 'shape' | 'rotation'>[]): number {
+export function minScale(tables: Pick<TableElement, 'x' | 'y' | 'w' | 'h' | 'shape' | 'rotation'>[], flat = false): number {
+  const chairs = flat ? 0 : CHAIR_ROOM
   let need = 0
   for (let pass = 0; pass < 3; pass++) {
     const s = Math.max(need, 0.05)
-    const d = tables.map((t) => drawnSize(t, s))
+    const d = tables.map((t) => drawnSize(t, s, flat))
     let next = 0
     for (let i = 0; i < tables.length; i++) {
       for (let j = i + 1; j < tables.length; j++) {
         const dx = Math.abs(tables[i]!.x - tables[j]!.x)
         const dy = Math.abs(tables[i]!.y - tables[j]!.y)
-        const sx = dx > 0 ? ((d[i]!.boxW + d[j]!.boxW) / 2 + GAP + CHAIR_ROOM) / dx : Infinity
-        const sy = dy > 0 ? ((d[i]!.boxH + d[j]!.boxH) / 2 + GAP + CHAIR_ROOM) / dy : Infinity
+        const sx = dx > 0 ? ((d[i]!.boxW + d[j]!.boxW) / 2 + GAP + chairs) / dx : Infinity
+        const apart = (d[i]!.boxH + d[j]!.boxH) / 2 + GAP + chairs
+        const tall = flat ? apart : Math.max(apart, SIGN_H + Math.max(d[i]!.boxH, d[j]!.boxH) / 2)
+        const sy = dy > 0 ? tall / dy : Infinity
         next = Math.max(next, Math.min(sx, sy))
       }
     }
@@ -197,9 +222,11 @@ export interface FloorMapProps {
   label?: string
   /** False: a restaurant without bookings, where every table takes an order. */
   arrivals?: boolean
+  /** Where the rooms, 2D/3D and (i) go, to share a row with the page's own controls. */
+  tools?: HTMLElement | null
 }
 
-export function FloorMap({ floors, tables, tabs, now, onPick, selectedId, disabledIds, highlightIds, label = 'Bordskarta', arrivals = true }: FloorMapProps) {
+export function FloorMap({ floors, tables, tabs, now, onPick, selectedId, disabledIds, highlightIds, label = 'Bordskarta', arrivals = true, tools }: FloorMapProps) {
   const byId = useMemo(() => new Map(tables.map((t) => [t.tableId, t])), [tables])
   const tabById = useMemo(() => new Map(tabs.map((t) => [t.tabId, t])), [tabs])
   const drawn = floors.filter((f) => f.tables.length > 0)
@@ -209,7 +236,6 @@ export function FloorMap({ floors, tables, tabs, now, onPick, selectedId, disabl
   const [floorId, setFloorId] = useState<string | null>(initial)
   const floor = drawn.find((f) => f.id === floorId) ?? drawn[0]
   const view = floor ? bounds(floor) : null
-  const floorMin = useMemo(() => (floor ? minScale(floor.tables) : 1), [floor])
   // The guest whose booking holds the table: on an open order only the same booking.
   const holder = (state: TableState) => {
     if (!arrivals || !state.guest) return null
@@ -220,6 +246,17 @@ export function FloorMap({ floors, tables, tabs, now, onPick, selectedId, disabl
   const clock = useLiveNow(now, timed)
   const wellRef = useRef<HTMLDivElement>(null)
   const [wellW, setWellW] = useState(0)
+  const [mode, setMode] = useState(savedMode)
+  const flat = mode ? mode === '2d' : (wellW || (typeof window === 'undefined' ? 1200 : window.innerWidth)) < FLAT_BELOW
+  const floorMin = useMemo(() => (floor ? minScale(floor.tables, flat) : 1), [floor, flat])
+  const pickMode = (next: '2d' | '3d') => {
+    setMode(next)
+    try {
+      window.localStorage.setItem(FLOOR_VIEW_KEY, next)
+    } catch {
+      /* private mode: the view is a convenience */
+    }
+  }
   // En väntande gäst som sätts vid bordet: lappen flyger dit.
   const mainRef = useRef<HTMLDivElement>(null)
   useTicketFlight(mainRef)
@@ -241,15 +278,22 @@ export function FloorMap({ floors, tables, tabs, now, onPick, selectedId, disabl
   // height, but never below the scale where tables would touch (then the
   // well scrolls sideways).
   const vh = typeof window === 'undefined' ? 800 : window.innerHeight
-  const fit = Math.min(wellW || view.w, (vh * 1.05 * view.w) / view.h)
+  const fit = flat ? wellW || view.w : Math.min(wellW || view.w, (vh * 1.05 * view.w) / view.h)
   const stageW = Math.max(fit, view.w * floorMin)
   const scale = stageW / view.w
   const stageH = (stageW * view.h) / view.w
-  const view3d = tiltView(stageW, stageH)
+  const view3d = flat ? { tilt: 0, persp: 1200, saved: 0 } : tiltView(stageW, stageH)
+  const scrolls = wellW > 0 && stageW > wellW + 1
 
   const counts = (f: Floor) => f.tables.filter((t) => byId.has(t.id) && canOrder(byId.get(t.id)!, arrivals)).length
   // The guests waiting to order, by name, over every floor: no hunting on the map.
   const waiting = tables.filter((t) => tableMapState(t, arrivals) === 'ready' && !disabledIds?.has(t.tableId))
+
+  // Food on the pass, first in the chips above the map.
+  const food = tables.flatMap((t) => {
+    const tab = t.tabId ? tabById.get(t.tabId) : undefined
+    return tab && !disabledIds?.has(t.tableId) ? readyCourses(tab).map((course) => ({ table: t, course })) : []
+  })
 
   function cell(t: TableElement) {
     const state = byId.get(t.id)
@@ -257,7 +301,8 @@ export function FloorMap({ floors, tables, tabs, now, onPick, selectedId, disabl
     const kind = tableMapState(state, arrivals)
     const disabled = !canOrder(state, arrivals) || (disabledIds?.has(t.id) ?? false)
     const tab = state.tabId ? tabById.get(state.tabId) : undefined
-    const d = drawnSize(t, scale)
+    const d = drawnSize(t, scale, flat)
+    const served = tab ? readyCourses(tab).length === 0 : true
     const hold = holdWindow(holder(state), clock)
     const late = hold ? holdProgress(hold, clock) : 0
     // On an open order the tab says who; the booking only when it is the same one.
@@ -278,9 +323,10 @@ export function FloorMap({ floors, tables, tabs, now, onPick, selectedId, disabl
     const name = tableTitle(state.label)
     // The visible text closes the accessible name (WCAG 2.5.3: "1 2 pl", "3 Åsa 1:20 h").
     const subText = typeof sub === 'string' ? sub : kind === 'booked' ? hhmm(state.guest!.startTime) : `${state.seats} pl`
-    const visible = [state.label, subText, hold ? holdText(hold, clock) : ''].filter(Boolean).join(' ')
+    const visible = [state.label, served ? subText : 'Klar', hold ? holdText(hold, clock) : ''].filter(Boolean).join(' ')
     const aria = [
       name,
+      served ? '' : READY_FOOD_TEXT,
       MAP_STATE_TEXT[kind],
       who,
       pers ? `${pers} pers` : `${state.seats} platser`,
@@ -307,7 +353,7 @@ export function FloorMap({ floors, tables, tabs, now, onPick, selectedId, disabl
         key={t.id}
         type="button"
         data-ticket-target={t.id}
-        className={`to-map-table is-${kind} is-${t.shape === 'round' ? 'round' : 'rect'}${t.id === selectedId ? ' is-selected' : ''}${disabled ? ' is-disabled' : ''}${highlightIds?.has(t.id) ? ' is-highlight' : ''}${hold ? ' is-timed' : ''}${hold && late >= 1 ? ' is-over' : ''}${hold && hold.end - clock >= 0 && hold.end - clock < 10 * 60_000 ? ' is-soon' : ''}`}
+        className={`to-map-table is-${kind} is-${t.shape === 'round' ? 'round' : 'rect'}${served ? '' : ' is-klar'}${t.id === selectedId ? ' is-selected' : ''}${disabled ? ' is-disabled' : ''}${highlightIds?.has(t.id) ? ' is-highlight' : ''}${hold ? ' is-timed' : ''}${hold && late >= 1 ? ' is-over' : ''}${hold && hold.end - clock >= 0 && hold.end - clock < 10 * 60_000 ? ' is-soon' : ''}`}
         style={style}
         disabled={disabled}
         aria-pressed={t.id === selectedId}
@@ -323,14 +369,19 @@ export function FloorMap({ floors, tables, tabs, now, onPick, selectedId, disabl
         <span className="to-map-edge" aria-hidden="true" />
         <span className="to-map-top" aria-hidden="true" />
         <span className="to-map-sign" aria-hidden="true">
-          {(kind === 'ready' || kind === 'open') && (
+          {!served && (
+            <span className="to-map-klar">
+              <Icon name="check" size={18} />
+            </span>
+          )}
+          {served && (kind === 'ready' || kind === 'open') && (
             <span className="to-map-badge">
               <Icon name={kind === 'ready' ? 'plus' : 'receipt'} size={14} />
             </span>
           )}
           <span className="to-map-text">
             <span className="to-map-label">{state.label}</span>{' '}
-            <span className="to-map-sub">{sub}</span>
+            <span className="to-map-sub">{served ? sub : 'Klar'}</span>
           </span>{' '}
           {hold && <RollText className="to-map-timer">{holdText(hold, clock)}</RollText>}
         </span>
@@ -338,27 +389,8 @@ export function FloorMap({ floors, tables, tabs, now, onPick, selectedId, disabl
     )
   }
 
-  return (
-    <div className={`to-map${arrivals ? '' : ' to-map--walkup'}`}>
-      <ul className="to-legend" aria-label="Förklaring">
-        {legendStates(arrivals).map((k) => (
-          <li key={k} className={`is-${k}`}>
-            <span className="to-legend-swatch" aria-hidden="true" />
-            {MAP_STATE_TEXT[k]}
-          </li>
-        ))}
-      </ul>
-      <div className="to-map-main" ref={mainRef}>
-      {waiting.length > 0 && (
-        <div className="to-waiting" role="group" aria-label="Redo att beställa">
-          {waiting.map((t) => (
-            <button key={t.tableId} type="button" className="to-waiting-guest" data-ticket={t.tableId} onClick={() => onPick(t)}>
-              <span className="to-waiting-name">{seatedGuest(t)!.name || 'Gäst'}</span>
-              <span className="to-waiting-table">{tableTitle(t.label)}</span>
-            </button>
-          ))}
-        </div>
-      )}
+  const controls = (
+    <>
       {drawn.length > 1 && (
         <Segmented
           className="to-seg to-map-floors"
@@ -376,7 +408,53 @@ export function FloorMap({ floors, tables, tabs, now, onPick, selectedId, disabl
           }))}
         />
       )}
-      <div className="to-map-well" ref={wellRef}>
+      <Segmented
+        className="to-seg to-map-mode"
+        kind="pressed"
+        label="Kartvy"
+        value={flat ? '2d' : '3d'}
+        onChange={pickMode}
+        options={[{ value: '2d', label: '2D' }, { value: '3d', label: '3D' }]}
+      />
+      <span className="to-map-info">
+        <InfoTooltip label="Förklaring">
+          <ul className="to-legend" aria-label="Förklaring">
+            <li className="is-klar">
+              <span className="to-legend-swatch" aria-hidden="true" />
+              {READY_FOOD_TEXT}
+            </li>
+            {legendStates(arrivals).map((k) => (
+              <li key={k} className={`is-${k}`}>
+                <span className="to-legend-swatch" aria-hidden="true" />
+                {MAP_STATE_TEXT[k]}
+              </li>
+            ))}
+          </ul>
+        </InfoTooltip>
+      </span>
+    </>
+  )
+
+  return (
+    <div className={`to-map${arrivals ? '' : ' to-map--walkup'}${flat ? ' to-map--flat' : ''}`}>
+      {tools ? createPortal(controls, tools) : <div className="to-map-tools">{controls}</div>}
+      <div className="to-map-main" ref={mainRef}>
+      {(food.length > 0 || waiting.length > 0) && (
+        <div className="to-waiting" role="group" aria-label={food.length ? READY_FOOD_TEXT : 'Redo att beställa'}>
+          {food.map(({ table: t, course }) => (
+            <button key={`${t.tableId}-${course}`} type="button" className="to-waiting-guest to-waiting-klar" onClick={() => onPick(t)}>
+              <Icon name="check" size={18} /> {tableTitle(t.label)} · {readyLabel(course)}
+            </button>
+          ))}
+          {waiting.map((t) => (
+            <button key={t.tableId} type="button" className="to-waiting-guest" data-ticket={t.tableId} onClick={() => onPick(t)}>
+              <span className="to-waiting-name">{seatedGuest(t)!.name || 'Gäst'}</span>
+              <span className="to-waiting-table">{tableTitle(t.label)}</span>
+            </button>
+          ))}
+        </div>
+      )}
+      <div className={`to-map-well${scrolls ? ' is-scroll' : ''}`} ref={wellRef}>
         <div
           className="to-map-stage"
           role="group"

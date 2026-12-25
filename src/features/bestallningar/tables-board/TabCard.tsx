@@ -10,6 +10,10 @@ import {
   courseProgress,
   elapsed,
   fireReady,
+  nextHeldCourse,
+  readyCourses,
+  readyLabel,
+  readyTickets,
   tabTitle,
   undispatched,
 } from './tabState'
@@ -33,6 +37,7 @@ export function TabCard({
   onOpen,
   onAdd,
   onFire,
+  onServe,
   onClose,
 }: {
   tab: Tab
@@ -45,6 +50,7 @@ export function TabCard({
   onOpen: (tab: Tab) => void
   onAdd: (tab: Tab) => void
   onFire: (tab: Tab, course: Course) => void
+  onServe?: (tab: Tab, course: Course) => void
   onClose: (tab: Tab) => void
 }) {
   const support = useSupport() !== null
@@ -60,6 +66,8 @@ export function TabCard({
   const showAdd = next.kind !== 'add' && !tab.parkedAt
   const showNext = !(support && next.kind === 'pay')
   const stuck = undispatched(tab).length > 0
+  const food = readyCourses(tab)
+  const servable = readyTickets(tab).some((t) => t.sourceId)
   const title = tabTitle(tab)
   return (
     <article
@@ -110,6 +118,17 @@ export function TabCard({
           </span>
         )}
       </button>
+      {food.map((course) => (
+        <div key={course} className="tab-ready">
+          <span className="tab-ready-text"><Icon name="check" size={16} /> {readyLabel(course)}</span>
+          {servable && onServe && (
+            <button type="button" className={`btn ${nextHeldCourse(tab) ? 'outline' : 'primary'} square`} disabled={busy}
+              aria-label={`${readyLabel(course).replace(' klar', '')} serverad`} onClick={() => onServe(tab, course)}>
+              Serverad
+            </button>
+          )}
+        </div>
+      ))}
       <div className="tab-card-actions">
         {showAdd && (
           <button type="button" className="btn outline square" disabled={busy} onClick={() => onAdd(tab)}>

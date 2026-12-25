@@ -229,7 +229,7 @@ export function RefundDialog({
         {note ? <p className="refund-note">{note}</p> : null}
 
         <div className="refund-summary">
-          <p aria-live="polite">{summary ?? 'Ange ett belopp.'}</p>
+          <p aria-live="polite">{summary ?? (amount !== null && amount > remaining ? `Ange ett belopp på högst ${refundKr(remaining)}.` : 'Ange ett belopp.')}</p>
           {!manual && (
             <InfoTooltip label="Stripes avgift">
               Stripe behåller sin avgift för kortbetalningen även när ni återbetalar. Gästen får tillbaka hela

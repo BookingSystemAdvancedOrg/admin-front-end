@@ -378,6 +378,7 @@ export default function BestallningarPage() {
     () => new Map((orders ?? []).filter((o) => o.readyEstimate).map((o) => [o.orderId, o.readyEstimate!])),
     [orders],
   )
+  const collected = useMemo(() => new Set((orders ?? []).filter((o) => o.status === 'completed').map((o) => o.orderId)), [orders])
   /** Bordet som knapp till Layout (bordet markerat), avhämtning som text. */
   function tableChip(order: Order, className: string, iconSize?: number) {
     if (order.mode !== 'table') return <span className={className}>Avhämtning</span>
@@ -580,7 +581,7 @@ export default function BestallningarPage() {
               <KitchenDisplay key={locationId} locationId={locationId} station={params.get('station') ?? kdsStation()}
                 onStation={(station) => { saveKdsStation(station); view({ station }) }} labels={labels} tableIds={ticketTables}
                 date={listDate ?? undefined} source={params.get('kalla') ?? kdsSource()}
-                onSource={(kalla) => { saveKdsSource(kalla); view({ kalla }) }} readyTimes={readyTimes}
+                onSource={(kalla) => { saveKdsSource(kalla); view({ kalla }) }} readyTimes={readyTimes} collected={collected}
                 tools={(
                   <div className="kds-tools">
                     {ordering?.open && (

@@ -1,5 +1,5 @@
 import { SERVICE_MAX_BACKOFF_MS, useLiveRefresh } from '../../shared/live'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { onOrderAudioUnlocked, playTicketStrike, unlockOrderAudio } from '../../shared/orderAlert/alertSound'
 import { Icon } from '../../shared/Icon'
@@ -73,7 +73,7 @@ function key(t: StationTicket): string {
   return `${t.sourceId}/${t.stationId}`
 }
 
-export function KitchenDisplay({ locationId, station, onStation, labels = null, tableIds, date, source = null, onSource, readyTimes, tools, muted = false }: {
+export function KitchenDisplay({ locationId, station, onStation, labels = null, tableIds, date, source = null, onSource, readyTimes, collected, tools, muted = false }: {
   locationId: string
   station: string | null
   onStation: (stationId: string) => void
@@ -88,13 +88,16 @@ export function KitchenDisplay({ locationId, station, onStation, labels = null, 
   date?: string
   /** Utlovad hämttid per orderId (avhämtningens bongar). */
   readyTimes?: Map<string, string>
+  /** Hämtade beställningar (orderId): bongen är klar även om köket aldrig tryckte Klar. */
+  collected?: ReadonlySet<string>
   /** Det som står sist i stationsraden (Pausa, Helskärm, klockan). */
   tools?: ReactNode
   /** Orderlarmet kunde inte höras (helskärmen har ingen larmruta). */
   muted?: boolean
 }) {
   const [stations, setStations] = useState<Station[] | null>(null)
-  const [tickets, setTickets] = useState<StationTicket[] | null>(null)
+  const [fetched, setTickets] = useState<StationTicket[] | null>(null)
+  const tickets = useMemo(() => fetched?.filter((t) => isTabTicket(t) || !t.orderId || !collected?.has(t.orderId)) ?? null, [fetched, collected])
   const [loadError, setLoadError] = useState<string | null>(null)
   const [routingError, setRoutingError] = useState<string | null>(null)
   const [busy, setBusy] = useState<string | null>(null)

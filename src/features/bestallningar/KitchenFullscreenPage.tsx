@@ -70,6 +70,7 @@ export default function KitchenFullscreenPage() {
     () => new Map(orders.filter((o) => o.readyEstimate).map((o) => [o.orderId, o.readyEstimate!])),
     [orders],
   )
+  const collected = useMemo(() => new Set(orders.filter((o) => o.status === 'completed').map((o) => o.orderId)), [orders])
   const tools = (
     <div className="kds-tools">
       {refused && <span className="kds-sleep" role="status">Skärmen kan slockna</span>}
@@ -87,7 +88,7 @@ export default function KitchenFullscreenPage() {
       <PrinterFault locationId={locationId} onShowTickets={null} />
       {locationId ? (
         <KitchenDisplay key={locationId} locationId={locationId} station={station} source={source} labels={labels} tableIds={tableIds}
-          date={date} readyTimes={readyTimes} tools={tools} muted={muted}
+          date={date} readyTimes={readyTimes} collected={collected} tools={tools} muted={muted}
           onStation={(next) => { saveKdsStation(next); setStation(next) }}
           onSource={(next) => { saveKdsSource(next); setSource(next) }} />
       ) : (

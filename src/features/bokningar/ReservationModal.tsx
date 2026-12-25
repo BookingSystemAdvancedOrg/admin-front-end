@@ -895,13 +895,14 @@ function PanelButtons({
 /** 409 för en sittande gäst: säg från när det valda bordet är bokat. */
 async function takenText(r: Reservation, tableIds: string[]): Promise<string> {
   const day = await listReservations(r.locationId, r.date).catch(() => [])
-  const next = day
+  // Bara det som krockar med besöket: en senare bokning, eller någon som redan satt där, är inte svaret.
+  const first = day
     .filter((b) => b.reservationId !== r.reservationId && ACTIVE_STATUSES.includes(b.status) && !b.leftAt
-      && b.startTime > r.startTime && b.tableIds.some((id) => tableIds.includes(id)))
+      && b.startTime < r.endTime && b.endTime > r.startTime && b.tableIds.some((id) => tableIds.includes(id)))
     .map((b) => b.startTime)
     .sort()[0]
-  return next
-    ? `Bordet är upptaget från ${next}. Välj ett annat bord.`
+  return first && first > r.startTime
+    ? `Bordet är upptaget från ${first}. Välj ett annat bord.`
     : 'Någon hann boka bordet. Välj ett annat bord.'
 }
 

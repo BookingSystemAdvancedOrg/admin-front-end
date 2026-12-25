@@ -157,12 +157,17 @@ export interface GuestExport {
 }
 
 export interface KeptItem {
-  kind: 'booking' | 'order' | 'catering'
-  locationId: string
+  kind: 'booking' | 'order' | 'catering' | 'ticketOrder' | 'ticket' | 'giftCard'
+  locationId: string | null
   status: string | null
   date: string | null
   id: string | null
+  /** Bara när själva bokningen är över: varför den ändå behölls. */
+  reason?: 'fee_open' | 'stripe_unavailable' | 'stripe_refused'
 }
+
+/** Pågår fortfarande (bokning, beställning, biljett): avbokas eller avslutas först. Övriga säger själva i listan vad som behövs. */
+const ongoing = (k: KeptItem) => !k.reason && k.kind !== 'giftCard'
 
 export interface EraseResult {
   consentWithdrawn: ConsentChannel[]
@@ -185,9 +190,10 @@ const FEATURE_KEPT: Record<string, [string, string]> = {
 function evidenceText(r: EraseResult): string {
   const signed = r.keptEvidence ?? []
   if (!signed.length) return ''
-  const until = signed.flatMap((e) => (e.kept ?? []).flatMap((k) => (k.lockedUntil ? [k.lockedUntil] : []))).sort().at(-1)
+  const dates = signed.flatMap((e) => (e.kept ?? []).flatMap((k) => (k.lockedUntil ? [k.lockedUntil] : []))).sort()
+  const until = dates.at(-1)
   const what = signed.length === 1 ? 'Ett påskrivet avtal sparas låst' : `${signed.length} påskrivna avtal sparas låsta`
-  const end = until ? `till ${new Date(until).toLocaleDateString('sv-SE', { dateStyle: 'long' })}` : 'tills bokföringstiden är slut'
+  const end = until ? `${dates[0] === until ? '' : 'som längst '}till ${new Date(until).toLocaleDateString('sv-SE', { dateStyle: 'long' })}` : 'tills bokföringstiden är slut'
   return ` ${what} med undertecknarens uppgifter (namn och, med BankID, personnummer) ${end}.`
 }
 
@@ -260,8 +266,9 @@ export function eraseSummary(r: EraseResult): string {
   const log = r.consentWithdrawn.length
     ? ' Adressen tas bort ur samtyckesloggen vid nästa automatiska gallring; bara en spärr finns kvar.'
     : ''
-  const kept = r.kept.length
-    ? ` ${r.kept.length} pågående ${r.kept.length === 1 ? 'post' : 'poster'} finns kvar: avboka eller avsluta och radera igen.`
+  const open = r.kept.filter(ongoing).length
+  const kept = open
+    ? ` ${open} pågående ${open === 1 ? 'post' : 'poster'} finns kvar: avboka eller avsluta och radera igen.`
     : ''
   return `Klart: ${parts.join(', ')}.${log}${evidenceText(r)}${featureText(r)}${kept}`
 }

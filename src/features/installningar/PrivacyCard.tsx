@@ -67,8 +67,15 @@ const SOURCE_LABEL: Record<string, string> = {
   erasure: 'radering på gästens begäran',
 }
 
-const KEPT_KIND: Record<KeptItem['kind'], string> = { booking: 'Bokning', order: 'Beställning', catering: 'Catering' }
-// Det som behålls vid radering är alltid något som pågår (se guest-privacy).
+const KEPT_KIND: Record<KeptItem['kind'], string> = {
+  booking: 'Bokning', order: 'Beställning', catering: 'Catering', ticketOrder: 'Biljettköp', ticket: 'Biljett', giftCard: 'Presentkort',
+}
+// Det som behålls vid radering pågår oftast (se guest-privacy); annars står det vad som behövs.
+const KEPT_REASON: Record<NonNullable<KeptItem['reason']>, string> = {
+  fee_open: 'avgiften är inte avslutad, radera igen när den är det',
+  stripe_unavailable: 'kortet kunde inte raderas hos Stripe, radera igen om en stund',
+  stripe_refused: 'Stripe raderade inte kortet, radera igen och kontakta Booqy om det inte går',
+}
 const KEPT_STATUS: Record<string, string> = {
   reserved: 'bokad',
   pending: 'väntar på kortgaranti',
@@ -80,6 +87,17 @@ const KEPT_STATUS: Record<string, string> = {
   offer_sent: 'offert skickad',
   change_requested: 'ändring begärd',
   signed: 'påskriven',
+  paid: 'betald',
+  partly_refunded: 'delvis återbetald',
+  refunded: 'återbetald',
+  valid: 'giltig',
+  checked_in: 'insläppt',
+}
+
+function keptText(k: KeptItem): string {
+  if (k.kind === 'giftCard') return 'saldo kvar, återbetala det eller radera igen när det är förbrukat'
+  if (k.kind === 'ticketOrder' && k.status === 'pending') return KEPT_STATUS.pending_payment
+  return (k.reason && KEPT_REASON[k.reason]) ?? (k.status && KEPT_STATUS[k.status]) ?? k.status ?? 'okänd status'
 }
 
 function when(iso: string | null): string {
@@ -123,7 +141,7 @@ export function KeptList({ items }: { items: KeptItem[] }) {
     <ul className="privacy-kept">
       {items.map((k) => (
         <li key={`${k.kind}-${k.id}`}>
-          {KEPT_KIND[k.kind]} {k.date ?? ''} <span className="cell-muted">({(k.status && KEPT_STATUS[k.status]) ?? k.status ?? 'okänd status'})</span>
+          {KEPT_KIND[k.kind] ?? 'Post'} {k.date ?? ''} <span className="cell-muted">({keptText(k)})</span>
         </li>
       ))}
     </ul>

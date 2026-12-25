@@ -13,13 +13,21 @@ describe('eraseSummary', () => {
   it('counts several, with the latest date, and says the bookkeeping period when there is none', () => {
     const two = [{ kept: [{ lockedUntil: '2033-01-15T12:00:00Z' }] }, { kept: [{ lockedUntil: '2035-03-01T12:00:00Z' }] }]
     expect(eraseSummary({ ...done, keptEvidence: two })).toContain('2 påskrivna avtal sparas låsta')
-    expect(eraseSummary({ ...done, keptEvidence: two })).toContain('till 1 mars 2035.')
+    expect(eraseSummary({ ...done, keptEvidence: two })).toContain('som längst till 1 mars 2035.')
     expect(eraseSummary({ ...done, keptEvidence: [{}] })).toContain('tills bokföringstiden är slut.')
   })
 
   it('names what the add-ons keep', () => {
     const features = { 'events-tickets': { kept: { ticketTransactions: 2 } }, 'gift-cards': { kept: { giftCards: 0 } } }
     expect(eraseSummary({ ...done, features })).toContain('Sparat för bokföringen: 2 biljettransaktioner.')
+  })
+
+  it('asks to cancel only what is still on, not a gift card or a booking that is over', () => {
+    const item = { locationId: 'l', status: 'x', date: null }
+    const kept: EraseResult['kept'] = [
+      { ...item, kind: 'giftCard', id: 'g' }, { ...item, kind: 'booking', id: 'b', reason: 'fee_open' }]
+    expect(eraseSummary({ ...done, kept })).toBe('Klart: 1 post anonymiserades.')
+    expect(eraseSummary({ ...done, kept: [...kept, { ...item, kind: 'ticketOrder', id: 't' }] })).toContain('1 pågående post finns kvar')
   })
 
   it('adds nothing for an older server', () => {

@@ -1,7 +1,7 @@
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { PrivacyCard } from './PrivacyCard'
+import { KeptList, PrivacyCard } from './PrivacyCard'
 import { resetMockPrivacy } from './privacyApi'
 import { ApiError } from '../../shared/api'
 
@@ -129,5 +129,20 @@ describe('PrivacyCard', () => {
     render(<PrivacyCard />)
     await user.click(screen.getByRole('button', { name: 'Sök' }))
     expect(screen.getByRole('alert')).toHaveTextContent('e-post, telefonnummer')
+  })
+})
+
+describe('KeptList', () => {
+  it('says what each kept item is and what it needs', () => {
+    render(<KeptList items={[
+      { kind: 'ticketOrder', locationId: 'l', status: 'pending', date: '2027-01-02', id: 't' },
+      { kind: 'giftCard', locationId: null, status: 'active', date: '2028-01-02', id: 'g' },
+      { kind: 'booking', locationId: 'l', status: 'completed', date: '2026-12-01', id: 'b', reason: 'fee_open' },
+    ]} />)
+    expect(screen.getAllByRole('listitem').map((li) => li.textContent)).toEqual([
+      'Biljettköp 2027-01-02 (väntar på betalning)',
+      'Presentkort 2028-01-02 (saldo kvar, återbetala det eller radera igen när det är förbrukat)',
+      'Bokning 2026-12-01 (avgiften är inte avslutad, radera igen när den är det)',
+    ])
   })
 })

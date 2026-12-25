@@ -13,6 +13,7 @@ import { useConfirm } from '../../shared/ConfirmDialog'
 import { RowActions } from '../../shared/RowActions'
 import { LAYOUT_VIEW_KEY } from '../../shared/storageRegistry'
 import { useUnsavedGuard } from '../../shared/unsaved'
+import { LAYOUT_TOO_SMALL, useMedia } from '../../shared/useMedia'
 import { getStoredLocationId, useLocationId } from '../../shared/location'
 import { hasFeature, useTenant } from '../../shared/tenant'
 import { LayoutVersionsModal } from './LayoutVersionsModal'
@@ -174,20 +175,6 @@ const OPENING_TOOLS: { tool: Tool; kind: OpeningKind; warn: string }[] = [
   { tool: 'kitchen', kind: 'kitchen', warn: 'Kökets ingång kan bara placeras på en vägg - rita väggen först.' },
 ]
 
-/** Sant medan skärmen matchar frågan (false utan matchMedia). */
-function useMedia(query: string): boolean {
-  const get = () => typeof window.matchMedia === 'function' && window.matchMedia(query).matches
-  const [small, setSmall] = useState(get)
-  useEffect(() => {
-    if (typeof window.matchMedia !== 'function') return
-    const mq = window.matchMedia(query)
-    const on = () => setSmall(mq.matches)
-    mq.addEventListener?.('change', on)
-    return () => mq.removeEventListener?.('change', on)
-  }, [query])
-  return small
-}
-
 function readLayoutView(): string | null {
   try {
     return localStorage.getItem(LAYOUT_VIEW_KEY)
@@ -203,7 +190,7 @@ function readLayoutView(): string | null {
  * /layout?bord=... (bokmärken) går vidare till Ny bokning med bordet markerat.
  */
 export default function LayoutEditorPage() {
-  const small = useMedia('(max-width: 767px)')
+  const small = useMedia(LAYOUT_TOO_SMALL)
   const [params] = useSearchParams()
   const { tenant } = useTenant()
   // Utan bordsbokning i planen finns ingen Ny bokning: då bara redigeraren.
@@ -2214,7 +2201,7 @@ function LayoutEditor() {
         title="Layout"
         actions={
           <span className="row-actions layout-actions">
-            <span className="cell-muted">{versionLabel}</span>
+            <span className="cell-muted" title={versionLabel || undefined}>{versionLabel}</span>
             {!narrow && moreActions}
             {!readOnly && (
               <>

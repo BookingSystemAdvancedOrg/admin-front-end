@@ -8,6 +8,7 @@ import { requestPageAction } from '../../shared/nav'
 import { useTenant } from '../../shared/tenant'
 import { HelpLimited, HelpOff, HelpUnavailable, askHelp, getHelpStatus } from './helpApi'
 import { ErrorActions } from '../../shared/ErrorNote'
+import { asksContact, ContactBooqy } from '../../shared/contactBooqy'
 import { BOOQY_FAULT } from '../../shared/errors'
 import type { ErrorInfo } from '../../shared/errors'
 import { METRICS, resolveLive } from './live'
@@ -17,6 +18,7 @@ import { CLOSE_EVENT, OPEN_EVENT, helpChatEnabled, setHelpChatEnabled, withConte
 import type { HelpContext } from './chatState'
 import { KB, actionAllowed, actionHref, entryVisible, viewOf } from './kb'
 import type { HelpAction, HelpAnswer } from './kb'
+import { OWNER_TEXT, REFUSE_TEXT } from './retrieve'
 import './helpChat.css'
 
 /**
@@ -358,6 +360,7 @@ export function HelpChat() {
               <Actions
                 actions={m.answer.actions.filter((a) => actionAllowed(a, tenant))}
                 primary={m.id === lastAssistant}
+                contact={needsContact(m.answer)}
                 onGo={go}
               />
             </li>
@@ -415,8 +418,13 @@ export function HelpChat() {
   return full ? createPortal(panel, document.body) : panel
 }
 
-function Actions({ actions, primary, onGo }: { actions: HelpAction[]; primary: boolean; onGo: (a: HelpAction) => void }) {
-  if (actions.length === 0) return null
+/** Inget svar i hjälpen (inte ägarens sak, inte en hemlighet), eller ett svar som hänvisar till Booqy. */
+function needsContact(answer: HelpAnswer): boolean {
+  return asksContact(answer.text) || (!answer.known && answer.text !== OWNER_TEXT && answer.text !== REFUSE_TEXT)
+}
+
+function Actions({ actions, primary, contact, onGo }: { actions: HelpAction[]; primary: boolean; contact: boolean; onGo: (a: HelpAction) => void }) {
+  if (actions.length === 0 && !contact) return null
   return (
     <div className="help-actions">
       {actions.map((a, i) => (
@@ -430,6 +438,7 @@ function Actions({ actions, primary, onGo }: { actions: HelpAction[]; primary: b
           <Icon name="arrow-right" size={16} />
         </button>
       ))}
+      {contact && <ContactBooqy className="btn outline square help-go" />}
     </div>
   )
 }

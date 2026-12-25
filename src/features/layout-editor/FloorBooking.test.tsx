@@ -4,6 +4,7 @@ import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError } from '../../shared/api'
 import { msToNextMinute } from '../bokningar/SlotTablePicker'
+import { hasUnsaved } from '../../shared/unsaved'
 import { FloorBooking } from './FloorBooking'
 
 const todayNow = vi.hoisted(() => ({ value: '2026-11-13' }))
@@ -70,6 +71,23 @@ function renderIt() {
 }
 
 describe('FloorBooking', () => {
+  it('asks before typed guest details are lost, not for the prefilled Drop-in or after a saved booking', async () => {
+    const user = userEvent.setup()
+    createManualReservation.mockResolvedValue({ customerName: 'Anna', startTime: '18:30' })
+    renderIt()
+    await screen.findByRole('button', { name: /Bord 1, 4 pl, 2 lediga tider/ })
+    expect(hasUnsaved()).toBe(false)
+    await user.click(screen.getByRole('radio', { name: /Drop-in/ }))
+    expect(await screen.findByDisplayValue('Drop-in')).toBeInTheDocument()
+    expect(hasUnsaved()).toBe(false)
+    await user.clear(screen.getByLabelText('Namn'))
+    await user.type(screen.getByLabelText('Namn'), 'Anna')
+    await waitFor(() => expect(hasUnsaved()).toBe(true))
+    await user.click(screen.getByRole('button', { name: /^Placera vid bord \d/ }))
+    await waitFor(() => expect(createManualReservation).toHaveBeenCalled())
+    await waitFor(() => expect(hasUnsaved()).toBe(false))
+  })
+
   it('books a drop-in at the one nearest time, with no list of times', async () => {
     const user = userEvent.setup()
     createManualReservation.mockResolvedValue({ customerName: 'Anna', startTime: '18:30' })

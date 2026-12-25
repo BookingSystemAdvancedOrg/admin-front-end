@@ -8,13 +8,15 @@ import { setupContext } from './setupHelp'
  * En rad i Kom igång: raden länkar till steget, ? bredvid öppnar Fråga Booqy
  * med steget som sammanhang, och varje delsteg (telefonassistenten) frågar
  * om just det delsteget. askOn = assistenten är på för restaurangen.
+ * smallScreen: planen ritas på en större skärm, och det står på raden.
  * onSkip: "Hoppa över" på ett steg som är kvar, "Ångra" på ett överhoppat.
  */
-export function SetupStepItem({ step, askOn, onSkip, busy = false }: {
+export function SetupStepItem({ step, askOn, onSkip, busy = false, smallScreen = false }: {
   step: SetupStep
   askOn: boolean
   onSkip?: (step: SetupStep, skipped: boolean) => void
   busy?: boolean
+  smallScreen?: boolean
 }) {
   // Kvar eller okänt (kunde inte kontrolleras): ägaren kan alltid hoppa över ett valbart steg.
   const canSkip = Boolean(onSkip) && step.skippable && step.done !== true
@@ -29,7 +31,7 @@ export function SetupStepItem({ step, askOn, onSkip, busy = false }: {
           <span className="setup-step__text">
             <span className="activity-text setup-step__label">{step.label}</span>
             <span className={`activity-time setup-status ${step.state === 'done' ? 'is-done' : step.later ? 'setup-later' : step.done === null ? 'is-unknown' : 'is-todo'}`}>
-              {step.state === 'done' ? 'Klart' : step.later ?? (step.done === null ? 'Kunde inte kontrolleras' : 'Att göra')}
+              {step.state === 'done' ? 'Klart' : step.later ?? (step.done === null ? 'Kunde inte kontrolleras' : smallScreen && step.id === 'layout' ? 'På en större skärm' : 'Att göra')}
             </span>
           </span>
         </Link>

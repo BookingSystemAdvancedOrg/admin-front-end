@@ -23,7 +23,7 @@ function cssFiles(dir: string): string[] {
 
 // Selektorer som är knappar eller beter sig som knappar.
 const BUTTONISH =
-  /\.btn\b|\bbutton\b|\.row-action|-btn\b|-btn[.:\s,[]|\.cta\b|\.auth-submit|\.admin-nav-item|\.appearance-toggle|\.sk-chip|\.board-chip|\.move-table|\.mk-tab|\.mk-swatch|\.backdrop-swatch|\.bg-preview-nav|\.lightbox-close|\.help-launcher|\.compact-select|\.switch\b|\.to-map-table|\.to-map-top|\.scene-table|\.to-tile|\.to-tstep|\.to-table-chip|\.to-table-row|\.bq-dock__disc|\.pset-kind-btn|\.pset-add-plus|\.pset-pick-tile|\.orders-views|\.kds-stations|\[data-glide\]|\.table-chip-link|\.mk-starter|\.desktop-app__list a|\.bq-btn|\.sk-export|\.tool-btn|\[data-glass='control'\]/
+  /\.btn\b|\bbutton\b|\.row-action|-btn\b|-btn[.:\s,[]|\.cta\b|\.auth-submit|\.admin-nav-item|\.appearance-toggle|\.sk-chip|\.board-chip|\.move-table|\.mk-tab|\.mk-swatch|\.backdrop-swatch|\.bg-preview-nav|\.lightbox-close|\.compact-select|\.switch\b|\.to-map-table|\.to-map-top|\.scene-table|\.to-tile|\.to-tstep|\.to-table-chip|\.to-table-row|\.bq-dock__disc|\.pset-kind-btn|\.pset-add-plus|\.pset-pick-tile|\.orders-views|\.kds-stations|\[data-glide\]|\.table-chip-link|\.mk-starter|\.desktop-app__list a|\.bq-btn|\.tool-btn|\[data-glass='control'\]/
 // Elevationstokens som ger sken under en yta.
 const GLOW_TOKEN = /var\(--(elev-\d|shadow(-lg)?|lg-shadow|dock-shadow|liquid-depth|bq-shadow-(sm|md|lg))\b/
 

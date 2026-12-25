@@ -6,7 +6,7 @@ import { NoLocation } from './NoLocation'
 describe('NoLocation', () => {
   it('sends the owner to the settings', () => {
     render(<MemoryRouter><NoLocation /></MemoryRouter>)
-    expect(screen.getByRole('link', { name: 'Till inställningar' })).toHaveAttribute('href', '/installningar')
+    expect(screen.getByRole('link', { name: 'Fyll i restaurangens uppgifter' })).toHaveAttribute('href', '/installningar#profil')
   })
 
   it('tells staff to ask the owner, with no link they cannot use', () => {

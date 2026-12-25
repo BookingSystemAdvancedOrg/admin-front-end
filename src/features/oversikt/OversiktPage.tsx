@@ -17,6 +17,7 @@ import {
   activeOrders,
   bookingsToday,
   clockIn,
+  nextSetupStep,
   revenueToday,
   revenueUntil,
   stepsFromServer,
@@ -57,6 +58,7 @@ import './setup.css'
 import './oversikt.css'
 import { useHelpChatEnabled } from '../help/chatState'
 import { useSupport } from '../../shared/support'
+import { LAYOUT_TOO_SMALL, useMedia } from '../../shared/useMedia'
 import { SetupStepItem } from './SetupStepItem'
 import { TwoStepReminder } from './TwoStepReminder'
 import { setupProgress } from './setupProgress'
@@ -150,6 +152,7 @@ export default function OversiktPage() {
   const support = useSupport() !== null
   // Fråga Booqy om ett steg: bara när assistenten är på för restaurangen.
   const askOn = useHelpChatEnabled()
+  const smallScreen = useMedia(LAYOUT_TOO_SMALL)
   // Kommer man hit direkt efter att ha godkänt avtalet (AvtalPage) står en kvittens överst.
   const { state: navState, pathname: here } = useLocation()
   const navigate = useNavigate()
@@ -338,7 +341,7 @@ export default function OversiktPage() {
   const setupComplete = isOwner && !loading && steps.length > 0 && steps.every((s) => s.done === true)
 
   const stepItem = (step: (typeof steps)[number]) => (
-    <SetupStepItem key={step.id} step={step} askOn={askOn} onSkip={skip} busy={skipping !== null} />
+    <SetupStepItem key={step.id} step={step} askOn={askOn} onSkip={skip} busy={skipping !== null} smallScreen={smallScreen} />
   )
   const setupList = steps.map(stepItem)
   // Medan något är kvar visas bara det som är kvar, så att dagens bokningar inte trycks ned.
@@ -366,7 +369,7 @@ export default function OversiktPage() {
   const [doneOpen, setDoneOpen] = useState(false)
   const [setupOpen, setSetupOpen] = useState<boolean | null>(null)
   const listOpen = setupOpen ?? isNew
-  const nextStep = steps.find((s) => s.done === false) ?? steps.find((s) => s.done === null)
+  const nextStep = nextSetupStep(steps, smallScreen)
 
   const setupCard = setupIncomplete && (
     <section className="admin-card activity-card setup-card setup-card--open" aria-label="Kom igång" data-tour="getting-started">
@@ -379,7 +382,7 @@ export default function OversiktPage() {
           <>
             <progress className="setup-progress" max={steps.length} value={doneCount} aria-label="Klara steg" />
             {nextStep && (
-              <Link className="btn outline square setup-next" to={nextStep.to}>
+              <Link className={`btn ${isNew ? 'primary' : 'outline'} square setup-next`} to={nextStep.to}>
                 {nextStep.label}
               </Link>
             )}

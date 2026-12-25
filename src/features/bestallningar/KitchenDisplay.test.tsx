@@ -78,6 +78,23 @@ describe('KitchenDisplay', () => {
     expect(await screen.findByRole('status')).toHaveTextContent('skickad till Kök igen')
   })
 
+  it('leaves out the ticket of an order the guest has collected, on every station and in the counts', async () => {
+    const other: StationTicket = { ...KITCHEN, sourceId: 'o2', orderId: 'o2', number: 13 }
+    listTickets.mockResolvedValue([KITCHEN, BAR, other])
+    render(<KitchenDisplay locationId="loc-1" station="kok" onStation={() => {}} collected={new Set(['o1'])} />)
+    expect(await screen.findByRole('article', { name: /^Bong #13/ })).toBeInTheDocument()
+    expect(screen.queryByRole('article', { name: /^Bong #12/ })).toBeNull()
+    expect(await screen.findByRole('button', { name: /^Kök/ })).toHaveTextContent('1')
+    expect(screen.getByRole('button', { name: /^Bar/ })).toHaveTextContent('0')
+  })
+
+  it('keeps a finished ticket under Klara also when the guest has collected the order', async () => {
+    listTickets.mockResolvedValue([{ ...KITCHEN, status: 'ready', updatedAt: new Date().toISOString() }])
+    render(<KitchenDisplay locationId="loc-1" station="kok" onStation={() => {}} collected={new Set(['o1'])} />)
+    expect(await screen.findByRole('article', { name: /^Bong #12/ })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Ångra klar' })).toBeInTheDocument()
+  })
+
   it('switches station', async () => {
     const user = userEvent.setup()
     const onStation = vi.fn()
@@ -224,6 +241,12 @@ describe('a new ticket', () => {
     expect(playTicketStrike).toHaveBeenCalledTimes(1)
     await user.click(screen.getAllByRole('button', { name: 'Påbörja' })[0])
     expect(screen.getAllByText('NY')).toHaveLength(2)
+  })
+
+  it('prints an empty queue on a receipt, readable across the kitchen', async () => {
+    listTickets.mockResolvedValue([])
+    show()
+    expect((await screen.findByText('Inga bongar just nu.')).closest('.empty-receipt')).not.toBeNull()
   })
 
   it('leaves the pickup orders to the order alert', async () => {

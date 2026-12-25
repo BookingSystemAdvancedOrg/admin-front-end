@@ -70,7 +70,7 @@ test('partial refund with reason, double click refunds once, then the rest, then
   const api = await Api.attach(page, '/bestallningar')
   const list = await (await api.get('/orders')).json()
   const orders: { orderId: string; refundable?: number; customerName?: string }[] = list.orders ?? list.items ?? list
-  const mine = orders.find((o) => (o.refundable ?? 0) > 0 && /E2E/.test(o.customerName ?? ''))
+  const mine = orders.find((o) => (o.refundable ?? 0) > 0 && /^E2E Gäst/.test(o.customerName ?? ''))
   expect(mine, 'the E2E order is in the list').toBeTruthy()
   const over = await api.post(`/orders/${mine!.orderId}/refund`, { amount: (mine!.refundable ?? 0) + 100 })
   expect(over.status(), 'refund above what is left is refused').toBeGreaterThanOrEqual(400)

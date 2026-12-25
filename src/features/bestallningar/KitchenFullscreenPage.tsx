@@ -20,6 +20,7 @@ import { clock, listOrders } from './ordersApi'
 import type { Order } from './ordersApi'
 import { PrinterFault } from './PrinterFault'
 import { useNow } from './ticketTime'
+import { useCollected } from './useCollected'
 import './bestallningar.css'
 
 const ORDERS_EVERY_MS = 10_000
@@ -70,6 +71,7 @@ export default function KitchenFullscreenPage() {
     () => new Map(orders.filter((o) => o.readyEstimate).map((o) => [o.orderId, o.readyEstimate!])),
     [orders],
   )
+  const collected = useCollected(locationId, orders, date)
   const tools = (
     <div className="kds-tools">
       {refused && <span className="kds-sleep" role="status">Skärmen kan slockna</span>}
@@ -87,7 +89,7 @@ export default function KitchenFullscreenPage() {
       <PrinterFault locationId={locationId} onShowTickets={null} />
       {locationId ? (
         <KitchenDisplay key={locationId} locationId={locationId} station={station} source={source} labels={labels} tableIds={tableIds}
-          date={date} readyTimes={readyTimes} tools={tools} muted={muted}
+          date={date} readyTimes={readyTimes} collected={collected} tools={tools} muted={muted}
           onStation={(next) => { saveKdsStation(next); setStation(next) }}
           onSource={(next) => { saveKdsSource(next); setSource(next) }} />
       ) : (

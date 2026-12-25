@@ -126,13 +126,20 @@ test.describe('Admin: Inställningar, appearance and Bakgrund', () => {
     await seg.getByRole('button', { name: 'Färg' }).click()
     await page.getByRole('group', { name: 'Färg bakom glaset' }).getByRole('button').nth(1).click()
     await seg.getByRole('button', { name: 'Egen bild' }).click()
-    await page.getByLabel('Ladda upp ny bild').setInputFiles('fixtures/backdrop.jpg')
+    const [saved] = await Promise.all([
+      page.waitForResponse((r) => /\/me\/backdrops\/[^/]+\/complete$/.test(r.url()) && r.request().method() === 'POST', { timeout: 30000 }),
+      page.getByLabel('Ladda upp ny bild').setInputFiles('fixtures/backdrop.jpg'),
+    ])
+    expect(saved.ok(), `upload: ${saved.status()}`).toBe(true)
     await expect(page.getByRole('list', { name: 'Dina bilder' }).getByRole('button', { name: /Visa bild/ }).first()).toBeVisible({ timeout: 30000 })
     await page.screenshot({ path: info.outputPath('bakgrund.png') })
     await w.attach(info)
     expect.soft(w.failed, w.failed.join('\n')).toEqual([])
     await seg.getByRole('button', { name: 'Färg' }).click()
     await page.getByRole('button', { name: 'Booqys bakgrund' }).click()
+    // The library holds 20 images: take this one away again.
+    const gone = await page.request.delete(saved.url().replace(/\/complete$/, ''), { headers: { Authorization: (await saved.request().allHeaders())['authorization'] } })
+    expect(gone.ok(), `delete the image: ${gone.status()}`).toBe(true)
   })
 
   test('downloads card (desktop app) is visible in the browser', async ({ page }, info) => {

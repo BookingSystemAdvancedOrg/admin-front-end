@@ -27,6 +27,31 @@ async function open(page: Page, path: string, size: (typeof SIZES)[number]) {
   return errors
 }
 
+for (const width of [320, 361, 375, 390, 601, 620, 650, 700, 744, 768, 820, 834, 899, 900]) {
+  const min = width < 700 ? 2 : 5 // phones and split screens are tight, but the label stays inside
+  test(`bookings: every tile label fits inside its tile at ${width} px`, async ({ page }) => {
+    await open(page, '/bokningar', { name: String(width), width, height: 1024 })
+    const tiles = page.locator('.bookings-stats .stat-tile')
+    const tooWide = () => tiles.evaluateAll((els, min) => els.map((tile) => {
+      const label = tile.querySelector('.stat-tile-label')!
+      const text = document.createRange()
+      text.selectNodeContents(label)
+      const t = text.getBoundingClientRect()
+      const box = tile.getBoundingClientRect()
+      return { label: label.textContent, left: Math.round(t.left - box.left), right: Math.round(box.right - t.right) }
+    }).filter((r) => r.left < min || r.right < min), min)
+    await expect(tiles).toHaveCount(4)
+    await expect(tiles.first()).toContainText('Kommer')
+    await expect.poll(tooWide, `today: the label keeps at least ${min} px to both edges`).toEqual([])
+    // Another day has other labels, and "Bokningar" is the longest of them.
+    await page.getByRole('button', { name: 'Nästa dag' }).click()
+    await expect(tiles.first()).toContainText('Bokningar')
+    await expect(tiles).toHaveCount(4)
+    await expect.poll(tooWide, `tomorrow: the label keeps at least ${min} px to both edges`).toEqual([])
+    expect(await page.evaluate(() => document.documentElement.scrollWidth), 'no sideways scroll').toBeLessThanOrEqual(width)
+  })
+}
+
 for (const size of SIZES) {
   test.describe(`flows ${size.name}`, () => {
     test(`bookings: change the party size and the booking stays in the list ${size.name}`, async ({ page }) => {

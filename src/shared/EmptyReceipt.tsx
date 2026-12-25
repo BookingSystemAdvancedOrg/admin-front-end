@@ -10,13 +10,16 @@ export function EmptyReceipt({
   label,
   action,
   onAction,
+  live = true,
 }: {
   label: string
   action?: string
   onAction?: () => void
+  /** false på en sida som redan har ett eget meddelande att läsa upp (köksskärmen). */
+  live?: boolean
 }) {
   return (
-    <div className="empty-receipt" role="status">
+    <div className="empty-receipt" role={live ? 'status' : undefined}>
       <div className="empty-receipt-paper">
         <div className="empty-receipt-slip">
           <span className="empty-receipt-rule" aria-hidden="true" />

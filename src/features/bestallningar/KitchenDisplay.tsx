@@ -1,5 +1,5 @@
 import { SERVICE_MAX_BACKOFF_MS, useLiveRefresh } from '../../shared/live'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { onOrderAudioUnlocked, playTicketStrike, unlockOrderAudio } from '../../shared/orderAlert/alertSound'
 import { Icon } from '../../shared/Icon'
@@ -12,6 +12,7 @@ import { errorText } from '../../shared/errors'
 import { byCourse, getRouting, isTabTicket, listTickets, printErrorText, reprintTicket, setTicketStatus, tabCourseText, TICKET_TEXT } from './printApi'
 import type { Station, StationTicket } from './printApi'
 import { SkelBlock, SkelBox } from '../../shared/Skeleton'
+import { EmptyReceipt } from '../../shared/EmptyReceipt'
 import { ErrorNote } from '../../shared/ErrorNote'
 
 /**
@@ -73,7 +74,7 @@ function key(t: StationTicket): string {
   return `${t.sourceId}/${t.stationId}`
 }
 
-export function KitchenDisplay({ locationId, station, onStation, labels = null, tableIds, date, source = null, onSource, readyTimes, tools, muted = false }: {
+export function KitchenDisplay({ locationId, station, onStation, labels = null, tableIds, date, source = null, onSource, readyTimes, collected, tools, muted = false }: {
   locationId: string
   station: string | null
   onStation: (stationId: string) => void
@@ -88,13 +89,17 @@ export function KitchenDisplay({ locationId, station, onStation, labels = null, 
   date?: string
   /** Utlovad hämttid per orderId (avhämtningens bongar). */
   readyTimes?: Map<string, string>
+  /** Hämtade beställningar (orderId): bongen är klar även om köket aldrig tryckte Klar. */
+  collected?: ReadonlySet<string>
   /** Det som står sist i stationsraden (Pausa, Helskärm, klockan). */
   tools?: ReactNode
   /** Orderlarmet kunde inte höras (helskärmen har ingen larmruta). */
   muted?: boolean
 }) {
   const [stations, setStations] = useState<Station[] | null>(null)
-  const [tickets, setTickets] = useState<StationTicket[] | null>(null)
+  const [fetched, setTickets] = useState<StationTicket[] | null>(null)
+  // Bara bongar som väntar: en klar ligger kvar sin kvart under Klara, med Ångra klar och utskrift.
+  const tickets = useMemo(() => fetched?.filter((t) => t.status === 'ready' || isTabTicket(t) || !t.orderId || !collected?.has(t.orderId)) ?? null, [fetched, collected])
   const [loadError, setLoadError] = useState<string | null>(null)
   const [routingError, setRoutingError] = useState<string | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
@@ -384,7 +389,7 @@ export function KitchenDisplay({ locationId, station, onStation, labels = null, 
       ) : (
         <>
           <h2 className={list.length > 1 ? 'orders-column-title sr-only' : 'orders-column-title'}>{current?.name ?? 'Bongar'} <span className="cell-muted">{open.length}</span></h2>
-          {open.length ? <div className="kds-grid">{open.map(card)}</div> : <p className="cell-muted">Inga bongar just nu.</p>}
+          {open.length ? <div className="kds-grid">{open.map(card)}</div> : <EmptyReceipt label="Inga bongar just nu." live={false} />}
           {ready.length > 0 && (
             <>
               <h2 className="orders-column-title">Klara <span className="cell-muted">{ready.length}</span></h2>

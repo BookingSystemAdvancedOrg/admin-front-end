@@ -44,3 +44,16 @@ export function placeInfo(
     above,
   }
 }
+
+/** "…"-menyns plats (shared/RowActions.tsx): som infobubblan, men med högerkanten i linje med knappens. */
+export function placeMenu(
+  anchor: Pick<DOMRect, 'top' | 'bottom' | 'left' | 'right'>,
+  size: { width: number; height: number },
+  vw: number,
+  vh: number,
+  safe: Insets = NONE,
+): InfoPlace {
+  const minLeft = safe.left + EDGE
+  const left = Math.max(minLeft, Math.min(anchor.right - size.width, vw - safe.right - EDGE - size.width))
+  return { ...placeInfo(anchor, size, vw, vh, safe), left: Math.round(left) }
+}

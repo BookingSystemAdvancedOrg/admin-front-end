@@ -25,6 +25,12 @@ vi.mock('../installningar/usersApi', async (orig) => ({
   inviteUser: vi.fn(),
   deactivateUser: vi.fn(),
   deleteUser: vi.fn(),
+  resendInvite: vi.fn(),
+}))
+const toast = vi.fn()
+vi.mock('@booqy/brand', async (orig) => ({
+  ...(await orig<typeof import('@booqy/brand')>()),
+  toast: (...a: unknown[]) => toast(...a),
 }))
 
 const LOCATIONS = [
@@ -162,6 +168,44 @@ describe('PersonalPage', () => {
     fireEvent.click(within(row).getByRole('button', { name: 'Inaktivera' }))
     await waitFor(() => expect(users.deactivateUser).toHaveBeenCalledWith('staff-1'))
     expect(screen.queryByRole('dialog', { name: 'Redigera medarbetare' })).not.toBeInTheDocument()
+  })
+
+  it('toasts and highlights the new row after an invite', async () => {
+    vi.mocked(users.inviteUser).mockResolvedValue({ ...ANNA, cognitoSub: 'staff-3', name: 'Cia Ny' })
+    renderPage()
+    await screen.findByText('Anna Servis')
+    fireEvent.click(screen.getByRole('button', { name: /Bjud in personal/ }))
+    const dialog = screen.getByRole('dialog', { name: 'Bjud in personal' })
+    fireEvent.change(within(dialog).getByLabelText('Namn'), { target: { value: 'Cia Ny' } })
+    fireEvent.change(within(dialog).getByLabelText('E-post'), { target: { value: 'cia@example.com' } })
+    fireEvent.change(within(dialog).getByLabelText('Telefon'), { target: { value: '+46701234560' } })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Skicka inbjudan' }))
+    await waitFor(() => expect(screen.getByText('Cia Ny').closest('tr')).toHaveClass('person-new'))
+    expect(toast).toHaveBeenCalledWith('Inbjudan skickad', { tone: 'success' })
+  })
+
+  it('shows Inbjuden and Skicka igen only until the person has logged in', async () => {
+    vi.mocked(users.resendInvite).mockResolvedValue(undefined)
+    vi.mocked(users.listUsers).mockResolvedValue([OWNER, { ...ANNA, invited: true }, BO])
+    renderPage()
+    const row = (await screen.findByText('Anna Servis')).closest('tr') as HTMLElement
+    expect(within(row).getByText('Inbjuden')).toBeInTheDocument()
+    fireEvent.click(within(row).getByRole('button', { name: 'Skicka igen' }))
+    await waitFor(() => expect(users.resendInvite).toHaveBeenCalledWith('staff-1'))
+    expect(screen.getAllByRole('button', { name: 'Skicka igen' })).toHaveLength(1)
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('shows both error buttons and no zeros when the list fails, and reloads', async () => {
+    vi.mocked(users.listUsers).mockRejectedValueOnce(new ApiError(500, 'internal_error', { code: 'internal_error' }))
+    renderPage()
+    const retry = await screen.findByRole('button', { name: 'Försök igen' })
+    expect(screen.getByRole('button', { name: 'Rapportera till Booqy' })).toBeInTheDocument()
+    const figures = screen.getByRole('region', { name: 'Personalens siffror' })
+    expect(within(figures).getAllByText('-')).toHaveLength(3)
+    expect(screen.queryByRole('columnheader')).toBeNull()
+    fireEvent.click(retry)
+    expect(await screen.findByText('Anna Servis')).toBeInTheDocument()
   })
 
   it('shows staff a note and never loads the list', () => {

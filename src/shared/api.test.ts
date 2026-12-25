@@ -4,12 +4,14 @@ const auth = vi.hoisted(() => ({
   AuthUnavailableError: class AuthUnavailableError extends Error {},
   getAccessToken: vi.fn(() => Promise.resolve<string | null>('tok')),
   refreshAfterUnauthorized: vi.fn(() => Promise.resolve<string | null>('tok2')),
+  signOutDisabled: vi.fn(),
 }))
 
 vi.mock('../features/auth/cognito', () => ({
   AuthUnavailableError: auth.AuthUnavailableError,
   getAccessToken: auth.getAccessToken,
   refreshAfterUnauthorized: auth.refreshAfterUnauthorized,
+  signOutDisabled: auth.signOutDisabled,
 }))
 
 async function loadApi() {
@@ -144,6 +146,18 @@ describe('apiFetch och ett 401', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1)
   })
 
+  it('ett avstängt konto loggas ut direkt, utan förnyelse och utan nytt anrop', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(json(401, { error: 'account_disabled' }))
+    vi.stubGlobal('fetch', fetchMock)
+    const { apiFetch } = await loadApi()
+
+    await expect(apiFetch('/tenant')).rejects.toMatchObject({ status: 401, code: 'account_disabled' })
+    expect(auth.signOutDisabled).toHaveBeenCalledTimes(1)
+    expect(auth.signOutDisabled).toHaveBeenCalledWith('tok')
+    expect(auth.refreshAfterUnauthorized).not.toHaveBeenCalled()
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
   it('servern nås inte för att förnya: nätverksfel, inte utloggad', async () => {
     auth.getAccessToken.mockRejectedValueOnce(new auth.AuthUnavailableError())
     vi.stubGlobal('fetch', vi.fn())
@@ -222,5 +236,74 @@ describe('Booqy-support: passet är slut', () => {
     await expect(apiFetch('/tenant')).rejects.toMatchObject({ status: 403 })
     expect(ended.supportEnded()).toBe(true)
     ended.resetSupportEnded()
+  })
+})
+
+describe('apiFetch tidsgräns', () => {
+  afterEach(() => vi.useRealTimers())
+  /** Ett svar som aldrig kommer, men avbryts av signalen som riktiga fetch. */
+  const hang = (_url: string, init: RequestInit) => new Promise<Response>((_, reject) => {
+    init.signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')))
+  })
+  /** Ett svar vars kropp stannar halvvägs. */
+  const stall = async (_url: string, init: RequestInit) => new Response(new ReadableStream({
+    start(controller) {
+      controller.enqueue(new TextEncoder().encode('{"items":'))
+      init.signal?.addEventListener('abort', () => controller.error(new DOMException('aborted', 'AbortError')))
+    },
+  }), { status: 200 })
+  const settled = (p: Promise<unknown>) => {
+    const state: { error?: unknown; done: boolean } = { done: false }
+    p.then(() => { state.done = true }, (error: unknown) => Object.assign(state, { done: true, error }))
+    return state
+  }
+
+  it('en hämtning som aldrig får svar ges upp efter sin tid, och nästa går ut', async () => {
+    vi.useFakeTimers()
+    const fetchMock = vi.fn(hang)
+    vi.stubGlobal('fetch', fetchMock)
+    const { apiFetch, NetworkError, POLL_TIMEOUT_MS } = await loadApi()
+    const first = settled(apiFetch('/locations/l/orders', { timeoutMs: POLL_TIMEOUT_MS }))
+    await vi.advanceTimersByTimeAsync(9_999)
+    expect(first.done).toBe(false)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(first.error).toBeInstanceOf(NetworkError)
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    fetchMock.mockImplementationOnce(async () => json(200, { orders: [] }))
+    await expect(apiFetch('/locations/l/orders', { timeoutMs: POLL_TIMEOUT_MS })).resolves.toEqual({ orders: [] })
+  })
+
+  it('allt annat har 35 sekunder, och en skrivning som fått tidsgräns skickas en gång', async () => {
+    vi.useFakeTimers()
+    const fetchMock = vi.fn(hang)
+    vi.stubGlobal('fetch', fetchMock)
+    const { apiFetch, NetworkError } = await loadApi()
+    const post = settled(apiFetch('/x', { method: 'POST', body: '{}' }))
+    await vi.advanceTimersByTimeAsync(34_999)
+    expect(post.done).toBe(false)
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(post.error).toBeInstanceOf(NetworkError)
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('ett svar vars kropp stannar ges också upp', async () => {
+    vi.useFakeTimers()
+    vi.stubGlobal('fetch', vi.fn(stall))
+    const { apiFetch, NetworkError } = await loadApi()
+    const read = settled(apiFetch('/x', { timeoutMs: 10_000 }))
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(read.error).toBeInstanceOf(NetworkError)
+  })
+
+  it('anroparens avbrott är inget nätverksfel', async () => {
+    vi.stubGlobal('fetch', vi.fn(hang))
+    const { apiFetch, NetworkError } = await loadApi()
+    const caller = new AbortController()
+    const call = apiFetch('/x', { signal: caller.signal }).catch((e: unknown) => e)
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    caller.abort()
+    const err = await call
+    expect(err).not.toBeInstanceOf(NetworkError)
+    expect((err as Error).name).toBe('AbortError')
   })
 })

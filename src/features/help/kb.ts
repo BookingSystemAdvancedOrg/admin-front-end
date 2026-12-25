@@ -4,6 +4,7 @@ import type { Tenant } from '../../shared/tenant'
 import { AREAS, canOpen } from '../../shared/access'
 import type { Area } from '../../shared/access'
 import { isDesktopShell } from '../../shared/desktopDownloads'
+import { detectPhone, inPhoneApp } from '../appinstall/install'
 import { pathAllowedBy, planAllows } from '../../shared/plan'
 import { branchVisible, isBranch } from '../installningar/settingsTree'
 import data from './helpKb.json'
@@ -115,6 +116,7 @@ export const ROUTE_PATTERNS = [
   '/bokningar',
   '/bokningar/ny',
   '/bestallningar',
+  '/bestallningar/kok',
   '/bestallningar/bord/ny',
   '/bestallningar/bord/:tabId/lagg-till',
   '/meny',
@@ -157,13 +159,13 @@ export function viewOf(tenant: Tenant | null): HelpView {
   }
 }
 
-/** Hjälptexter om att ladda ner skrivbordsappen. */
-export const DOWNLOAD_ENTRIES = ['ladda-ner-appen']
+/** Hjälptexter om att ladda ner skrivbordsappen eller lägga appen på hemskärmen. */
+export const DOWNLOAD_ENTRIES = ['ladda-ner-appen', 'app-pa-telefonen']
 
 /** Får den inloggade se hjälptexten (roll, plan, statistik)? Samma regel som servern. */
 export function entryVisible(entry: Pick<HelpEntry, 'id' | 'audience' | 'feature' | 'insights' | 'area'> & { route?: string | null }, view: HelpView): boolean {
-  // Om att ladda ner appen: inte i skrivbordsappen själv.
-  if (DOWNLOAD_ENTRIES.includes(entry.id) && isDesktopShell()) return false
+  // Om att ladda ner appen: inte i den installerade appen själv.
+  if (DOWNLOAD_ENTRIES.includes(entry.id) && (isDesktopShell() || inPhoneApp())) return false
   // Med ett område avgör behörigheten, annars rollen.
   if (entry.area && view.areas) {
     if (view.role !== 'owner_user' && !view.areas.includes(entry.area)) return false
@@ -193,7 +195,9 @@ export function actionAllowed(action: HelpAction, tenant: Tenant | null): boolea
   if (typeof action?.to !== 'string' || typeof action.label !== 'string' || !action.label.trim()) return false
   if (!(ROUTE_PATTERNS as readonly string[]).includes(action.to) || action.to.includes(':')) return false
   if (action.to === '/settings/payments') return false
-  if (isDesktopShell() && (action.to === '/ladda-ner' || action.hash === 'skrivbordsappen')) return false
+  // Guiden för hemskärmen öppnas på telefonen; på datorn leder samma länk till skrivbordsappen.
+  if (action.id === 'app-pa-telefonen-open' && !detectPhone()) return false
+  if ((isDesktopShell() || inPhoneApp()) && (action.to === '/ladda-ner' || action.hash === 'skrivbordsappen')) return false
   const item = NAV_ITEMS.find((n) => onItem(action.to, n))
   if (item && !navVisible(item, tenant)) return false
   // Sidor och inställningsgrenar utanför planen (även /cateringkalkyl, som inte står i menyn).

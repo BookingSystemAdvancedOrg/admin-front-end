@@ -9,6 +9,9 @@ import type { PointerEvent as ReactPointerEvent, ReactNode } from 'react'
 import { Navigate, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../auth/useAuth'
 import { AdminTopbar } from '../../shared/AdminTopbar'
+import { useConfirm } from '../../shared/ConfirmDialog'
+import { RowActions } from '../../shared/RowActions'
+import { LAYOUT_VIEW_KEY } from '../../shared/storageRegistry'
 import { useUnsavedGuard } from '../../shared/unsaved'
 import { getStoredLocationId, useLocationId } from '../../shared/location'
 import { hasFeature, useTenant } from '../../shared/tenant'
@@ -171,9 +174,8 @@ const OPENING_TOOLS: { tool: Tool; kind: OpeningKind; warn: string }[] = [
   { tool: 'kitchen', kind: 'kitchen', warn: 'Kökets ingång kan bara placeras på en vägg - rita väggen först.' },
 ]
 
-/** Sant när skärmen är för smal för redigeraren (telefon). */
-function useSmallScreen(): boolean {
-  const query = '(max-width: 767px)'
+/** Sant medan skärmen matchar frågan (false utan matchMedia). */
+function useMedia(query: string): boolean {
   const get = () => typeof window.matchMedia === 'function' && window.matchMedia(query).matches
   const [small, setSmall] = useState(get)
   useEffect(() => {
@@ -182,8 +184,16 @@ function useSmallScreen(): boolean {
     const on = () => setSmall(mq.matches)
     mq.addEventListener?.('change', on)
     return () => mq.removeEventListener?.('change', on)
-  }, [])
+  }, [query])
   return small
+}
+
+function readLayoutView(): string | null {
+  try {
+    return localStorage.getItem(LAYOUT_VIEW_KEY)
+  } catch {
+    return null
+  }
 }
 
 /**
@@ -193,7 +203,7 @@ function useSmallScreen(): boolean {
  * /layout?bord=... (bokmärken) går vidare till Ny bokning med bordet markerat.
  */
 export default function LayoutEditorPage() {
-  const small = useSmallScreen()
+  const small = useMedia('(max-width: 767px)')
   const [params] = useSearchParams()
   const { tenant } = useTenant()
   // Utan bordsbokning i planen finns ingen Ny bokning: då bara redigeraren.
@@ -204,12 +214,12 @@ export default function LayoutEditorPage() {
     return (
       <>
         <AdminTopbar title="Layout" />
-        <div className="admin-main">
+        <main className="admin-main">
           <p className="layout-small-notice" role="note">
             <Icon name="tool-floor" size={20} />
             Redigera på en större skärm.
           </p>
-        </div>
+        </main>
       </>
     )
   }
@@ -275,7 +285,17 @@ function LayoutEditor() {
   // klickades och motsvarande punkt på golvet.
   const [menu, setMenu] = useState<{ x: number; y: number; target: SelItem | null; at: { x: number; y: number } } | null>(null)
   const [tool, setTool] = useState<Tool>('select')
-  const [is3d, setIs3d] = useState(true)
+  const narrow = useMedia('(max-width: 1100px)')
+  const [confirmEl, ask] = useConfirm()
+  // 3D först; valet 2D/3D minns den här datorn eller plattan.
+  const [is3d, setIs3d] = useState(() => readLayoutView() !== '2d')
+  useEffect(() => {
+    try {
+      localStorage.setItem(LAYOUT_VIEW_KEY, is3d ? '3d' : '2d')
+    } catch {
+      // privat läge eller full lagring: valet gäller bara nu
+    }
+  }, [is3d])
   // Visar våningen under som en genomskinlig skugga - så att man alltid ser
   // att man befinner sig på en annan våning, och kan rikta in t.ex. en
   // trappa mot samma plats som på våningen under.
@@ -288,7 +308,9 @@ function LayoutEditor() {
   const [spaceDown, setSpaceDown] = useState(false)
   const [isRotating, setIsRotating] = useState(false)
   const groundPick = useRef<string | null>(null)
-  const [spin, setSpin] = useState(45)
+  const [turned, setSpin] = useState(0)
+  // 2D visas alltid rakt: höger på skärmen är höger på planen.
+  const spin = is3d ? turned : 0
   // Kamerans lutning (0 = rakt ovanifrån, uppåt = mer från sidan). Dra i 3D vrider och lutar vyn.
   const [tilt, setTilt] = useState(TILT_DEG)
   const [manualZoom, setManualZoom] = useState(1)
@@ -299,6 +321,8 @@ function LayoutEditor() {
   const [fitBounds, setFitBounds] = useState(() => contentBounds(emptyFloor(1)))
   const [showHelp, setShowHelp] = useState(false)
   const [sceneSize, setSceneSize] = useState({ w: 1000, h: 600 })
+  const [inset, setInset] = useState(0)
+  const toolsRef = useRef<HTMLDivElement>(null)
   const [wallDraft, setWallDraft] = useState<WallDraft | null>(null)
   const [openingDraft, setOpeningDraft] = useState<OpeningDraft | null>(null)
   const [groundDraft, setGroundDraft] = useState<GroundDraft | null>(null)
@@ -337,8 +361,6 @@ function LayoutEditor() {
     null,
   )
   const readOnly = viewMode === 'live'
-  // Medan utkastet sparas ersätts ritytan av serverns svar: en ändring då hade försvunnit.
-  const locked = readOnly || saving
   const sceneRef = useRef<HTMLDivElement>(null)
   const warnTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const nextId = useRef(1)
@@ -363,6 +385,9 @@ function LayoutEditor() {
     if (!scene) return
     const ro = new ResizeObserver(() => {
       setSceneSize({ w: scene.clientWidth, h: scene.clientHeight })
+      // Svävar verktygen över ritytan (stor skärm) passas rummet in till höger om dem.
+      const tools = toolsRef.current
+      setInset(tools && getComputedStyle(tools).position === 'absolute' ? tools.offsetLeft + tools.offsetWidth : 0)
     })
     ro.observe(scene)
     // Sidan har EN rullning: vanlig scroll över ritytan rullar sidan (den
@@ -375,7 +400,7 @@ function LayoutEditor() {
         e.preventDefault()
         const rect = scene.getBoundingClientRect()
         zoomBy(Math.pow(1.0015, -e.deltaY), {
-          x: e.clientX - rect.left - rect.width / 2,
+          x: e.clientX - rect.left - (rect.width + view.current.inset) / 2,
           y: e.clientY - rect.top - rect.height / 2,
         })
         return
@@ -447,6 +472,9 @@ function LayoutEditor() {
   // Platsens utkast är inte inläst: inget får ändras, sparas eller publiceras.
   // En tom editor hade annars raderat alla sparade bord.
   const awaitingDraft = Boolean(locationId) && !draftLoaded
+  // Medan utkastet sparas ersätts ritytan av serverns svar: en ändring då hade försvunnit.
+  const locked = readOnly || saving || awaitingDraft
+  const loadFailed = awaitingDraft && Boolean(loadError)
 
   // Levande: utan osparade ändringar följer utkastet med det som sparas på
   // annat håll; med osparade ändringar visas bara en rad (de läggs ovanpå när du sparar).
@@ -591,14 +619,14 @@ function LayoutEditor() {
   /* --- Auto-zoom -------------------------------------------------------- */
 
   const bounds = fitBounds
-  const fit = sceneFit(bounds, sceneSize, is3d, spin)
+  const fit = sceneFit(bounds, { w: sceneSize.w - inset, h: sceneSize.h }, is3d, spin)
   const zoom = clamp(fit, 0.2, 1.15) * manualZoom
   const tx = -(bounds.x + bounds.w / 2)
   const ty = -(bounds.y + bounds.h / 2)
 
   // Senaste vy-värdena för händelselyssnare som registreras en gång (hjulet).
-  const view = useRef({ manualZoom, pan })
-  view.current = { manualZoom, pan }
+  const view = useRef({ manualZoom, pan, inset })
+  view.current = { manualZoom, pan, inset }
 
   /** Zoomar med `factor`, med punkten `cursor` (px från scenens mitt) stilla. */
   function zoomBy(factor: number, cursor = { x: 0, y: 0 }) {
@@ -643,7 +671,7 @@ function LayoutEditor() {
     const scene = sceneRef.current
     if (!scene) return { x: 0, y: 0 }
     const rect = scene.getBoundingClientRect()
-    const mx = clientX - (rect.left + rect.width / 2 + pan.x)
+    const mx = clientX - (rect.left + (rect.width + inset) / 2 + pan.x)
     const my = clientY - (rect.top + rect.height / 2 + pan.y)
     const T = is3d ? (tilt * Math.PI) / 180 : 0
     const d = PERSPECTIVE
@@ -1514,7 +1542,7 @@ function LayoutEditor() {
     const scene = sceneRef.current
     if (!scene) return { x: bounds.x + bounds.w / 2, y: bounds.y + bounds.h / 2 }
     const rect = scene.getBoundingClientRect()
-    const p = unproject(rect.left + rect.width / 2, rect.top + rect.height / 2)
+    const p = unproject(rect.left + (rect.width + inset) / 2, rect.top + rect.height / 2)
     return { x: snap(p.x), y: snap(p.y) }
   }
 
@@ -1527,12 +1555,14 @@ function LayoutEditor() {
     const scene = sceneRef.current
     if (!scene) return { minX: bounds.x, minY: bounds.y, maxX: bounds.x + bounds.w, maxY: bounds.y + bounds.h }
     const r = scene.getBoundingClientRect()
-    const ix = r.width * 0.12
+    // Verktygen kan sväva över ritytans vänstra del: dit läggs inga bord.
+    const left = r.left + inset
+    const ix = (r.width - inset) * 0.12
     const iy = r.height * 0.12
     const corners = [
-      unproject(r.left + ix, r.top + iy),
+      unproject(left + ix, r.top + iy),
       unproject(r.right - ix, r.top + iy),
-      unproject(r.left + ix, r.bottom - iy),
+      unproject(left + ix, r.bottom - iy),
       unproject(r.right - ix, r.bottom - iy),
     ]
     return {
@@ -1595,12 +1625,23 @@ function LayoutEditor() {
     if (target) fitTo(target)
   }
 
-  function removeCurrentFloor() {
+  async function removeCurrentFloor() {
     if (locked || floors.length <= 1) return
-    const rest = floors.filter((f) => f.id !== floor.id)
-    setFloors(rest.map((f, i) => ({ ...f, name: `Våning ${i + 1}` })))
+    const n = floor.tables.length
+    const ok = await ask({
+      title: `Ta bort ${floor.name}${n ? ` och ${n === 1 ? '1 bord' : `${n} bord`}` : ''}?`,
+      confirmLabel: 'Ta bort',
+      danger: true,
+    })
+    if (!ok) return
+    // Utkastet kan ha hämtats på nytt medan frågan stod öppen: räkna på det senaste.
+    const rest = floorsRef.current.filter((f) => f.id !== floor.id)
+    if (rest.length === 0 || rest.length === floorsRef.current.length) return
+    // Bara de numrerade namnen numreras om: "Uteservering" heter kvar så.
+    setFloors(rest.map((f, i) => (/^Våning \d+$/.test(f.name) ? { ...f, name: `Våning ${i + 1}` } : f)))
     setCurrentFloorId(rest[0].id)
     setSelection(null)
+    fitTo(rest[0])
     markDirty()
   }
 
@@ -2142,6 +2183,29 @@ function LayoutEditor() {
                   ? `${selected.length} valda · dra för att flytta alla · Delete tar bort · Cmd/Ctrl+D duplicerar`
                   : null
 
+  // Smal skärm: Versioner, Se live och Ångra ligger i "…".
+  const item = narrow ? 'row-action' : 'btn outline'
+  const moreActions = (
+    <>
+      <button type="button" className={item} disabled={!locationId} onClick={() => setShowVersions(true)}>
+        Versioner
+      </button>
+      <button
+        type="button"
+        className={item}
+        disabled={!locationId || liveLoading || saving || publishing || (!readOnly && awaitingDraft)}
+        onClick={readOnly ? showDraft : showLive}
+      >
+        {liveLoading ? 'Hämtar…' : readOnly ? 'Se utkast' : 'Se live'}
+      </button>
+      {!readOnly && canDiscard && (
+        <button type="button" className={item} disabled={saving || publishing} onClick={discardDraft}>
+          Ångra ändringar
+        </button>
+      )}
+    </>
+  )
+
   return (
     <>
       <AdminTopbar
@@ -2149,29 +2213,9 @@ function LayoutEditor() {
         actions={
           <span className="row-actions layout-actions">
             <span className="cell-muted">{versionLabel}</span>
-            <button
-              type="button"
-              className="btn outline"
-              disabled={!locationId}
-              onClick={() => setShowVersions(true)}
-            >
-              Versioner
-            </button>
-            <button
-              type="button"
-              className="btn outline"
-              disabled={!locationId || liveLoading || saving || publishing || (!readOnly && awaitingDraft)}
-              onClick={readOnly ? showDraft : showLive}
-            >
-              {liveLoading ? 'Hämtar…' : readOnly ? 'Se utkast' : 'Se live'}
-            </button>
+            {!narrow && moreActions}
             {!readOnly && (
               <>
-                {canDiscard && (
-                  <button type="button" className="btn outline" disabled={saving || publishing} onClick={discardDraft}>
-                    Ångra ändringar
-                  </button>
-                )}
                 <button
                   type="button"
                   className="btn outline"
@@ -2196,16 +2240,21 @@ function LayoutEditor() {
                 </button>
               </>
             )}
+            {narrow && (
+              <RowActions label="Mer" menu="always">
+                {moreActions}
+              </RowActions>
+            )}
           </span>
         }
       />
-      <div className="admin-main">
+      <main className="admin-main">
         {!locationId && !resolvingLocation && (
           <p className="form-error" role="alert">
             Layouten kan inte sparas än, för restaurangen har ingen plats. Lägg till platsen under Inställningar först.
           </p>
         )}
-        <ErrorNote text={loadError} onRetry={retryLoad} alwaysRetry />
+        {!loadFailed && <ErrorNote text={loadError} onRetry={retryLoad} alwaysRetry />}
         {shownLayoutError && (
           <ErrorNote text={shownLayoutError} />
         )}
@@ -2240,7 +2289,7 @@ function LayoutEditor() {
           </div>
         )}
         <div className="editor-row">
-          <div className="editor-toolbar" role="toolbar" aria-label="Verktyg" data-tour="layout-tools">
+          <div ref={toolsRef} className="editor-toolbar" role="toolbar" aria-label="Verktyg" data-tour="layout-tools">
             <ToolButton icon="tool-select" caption="Välj" title="Välj, flytta och ändra storlek (3D: dra på tom yta för att vrida vyn)" shortcut={keyForTool('select')} active={tool === 'select' && !handMode} onClick={() => chooseTool('select')} />
             <ToolButton icon="tool-hand" caption="Hand" title="Hand - dra för att panorera (eller håll inne mellanslag)" shortcut={keyForTool('hand')} active={handMode} onClick={() => (handMode ? chooseTool('select') : chooseTool('hand'))} />
             <span className="tool-sep" aria-hidden="true" />
@@ -2253,6 +2302,22 @@ function LayoutEditor() {
             <span className="tool-sep" aria-hidden="true" />
             <ToolButton icon="table-square" caption="Fyrkant" title="Fyrkantigt bord - klicka, eller dra ut det på planen" shortcut={keyForTool('add-square')} active={placing?.shape === 'square'} disabled={locked} onPointerDown={(e) => onTableToolPointerDown(e, 'square')} onClick={() => !suppressToolClick.current && chooseTool('add-square')} />
             <ToolButton icon="table-round" caption="Runt" title="Runt bord - klicka, eller dra ut det på planen" shortcut={keyForTool('add-round')} active={placing?.shape === 'round'} disabled={locked} onPointerDown={(e) => onTableToolPointerDown(e, 'round')} onClick={() => !suppressToolClick.current && chooseTool('add-round')} />
+          </div>
+
+          <div className="floor-tabs" onPointerDown={(e) => e.stopPropagation()}>
+            {floors.map((f) => (
+              <button
+                key={f.id}
+                type="button"
+                className={f.id === floor.id ? 'active' : ''}
+                onClick={() => switchFloor(f.id)}
+              >
+                {f.name}
+              </button>
+            ))}
+            <button type="button" className="add" title="Lägg till våning (börjar tom)" disabled={saving || awaitingDraft} onClick={addFloor}>
+              +
+            </button>
           </div>
 
           <div
@@ -2271,22 +2336,12 @@ function LayoutEditor() {
             onPointerLeave={onScenePointerUp}
             onContextMenu={onSceneContextMenu}
           >
-            <LayoutPrep done={!resolvingLocation && !awaitingDraft} />
-            <div className="floor-tabs" onPointerDown={(e) => e.stopPropagation()}>
-              {floors.map((f) => (
-                <button
-                  key={f.id}
-                  type="button"
-                  className={f.id === floor.id ? 'active' : ''}
-                  onClick={() => switchFloor(f.id)}
-                >
-                  {f.name}
-                </button>
-              ))}
-              <button type="button" className="add" title="Lägg till våning (börjar tom)" disabled={saving} onClick={addFloor}>
-                +
-              </button>
-            </div>
+            <LayoutPrep done={!resolvingLocation && (!awaitingDraft || loadFailed)} />
+            {loadFailed && (
+              <div className="layout-load-failed" style={{ paddingLeft: inset + 16 }} onPointerDown={(e) => e.stopPropagation()}>
+                <ErrorNote text={loadError} onRetry={retryLoad} alwaysRetry />
+              </div>
+            )}
 
             <div className="scene-controls" onPointerDown={(e) => e.stopPropagation()}>
               {!readOnly && (
@@ -2310,14 +2365,14 @@ function LayoutEditor() {
                   +
                 </button>
               </div>
-              <div className="view-toggle">
+              {is3d && <div className="view-toggle">
                 <button type="button" className="view-icon" title="Rotera vyn moturs (eller Alt + dra)" aria-label="Rotera moturs" onClick={() => setSpin((s) => s - 45)}>
                   <Icon name="rotate" size={18} className="icon-mirror" />
                 </button>
                 <button type="button" className="view-icon" title="Rotera vyn medurs (eller Alt + dra)" aria-label="Rotera medurs" onClick={() => setSpin((s) => s + 45)}>
                   <Icon name="rotate" size={18} />
                 </button>
-              </div>
+              </div>}
               <div className="view-toggle">
                 <button
                   type="button"
@@ -2358,7 +2413,7 @@ function LayoutEditor() {
                 ['--tilt' as string]: is3d ? `${tilt}deg` : '0deg',
                 ['--spin' as string]: `${spin}deg`,
                 ['--zoom' as string]: zoom,
-                ['--pan-x' as string]: `${pan.x}px`,
+                ['--pan-x' as string]: `${pan.x + inset / 2}px`,
                 ['--pan-y' as string]: `${pan.y}px`,
               }}
             >
@@ -2578,21 +2633,30 @@ function LayoutEditor() {
           </div>
 
           <aside className="admin-card props-panel">
-            <div>
-              <p className="props-kicker">VALT ELEMENT</p>
-              <p className="props-title">
-                {selected.length > 1
-                  ? `${selected.length} element valda`
-                  : selectedTable
-                  ? tableTitle(selectedTable.label.replace(/^T(?=\d)/, ''))
-                  : selectedWall
-                    ? 'Vägg'
-                    : selectedOpening
-                      ? OPENING_LABEL[selectedOpening.kind]
-                      : selectedGround
-                        ? 'Markyta'
-                        : floor.name}
-              </p>
+            <div className="props-head">
+              <div>
+                {selected.length > 0 && <p className="props-kicker">VALT ELEMENT</p>}
+                <p className="props-title">
+                  {selected.length > 1
+                    ? `${selected.length} element valda`
+                    : selectedTable
+                    ? tableTitle(selectedTable.label.replace(/^T(?=\d)/, ''))
+                    : selectedWall
+                      ? 'Vägg'
+                      : selectedOpening
+                        ? OPENING_LABEL[selectedOpening.kind]
+                        : selectedGround
+                          ? 'Markyta'
+                          : floor.name}
+                </p>
+              </div>
+              {selected.length === 0 && floors.length > 1 && !locked && (
+                <RowActions label={`Mer för ${floor.name}`} menu="always">
+                  <button type="button" className="row-action danger" onClick={() => void removeCurrentFloor()}>
+                    Ta bort {floor.name}
+                  </button>
+                </RowActions>
+              )}
             </div>
 
             {/* `disabled` på en <fieldset> stänger av ALLA knappar/fält den
@@ -2808,24 +2872,6 @@ function LayoutEditor() {
 
             {selected.length === 0 && (
               <>
-                <div className="props-field">
-                  <p className="props-label">VÅNINGAR</p>
-                  <div className="floor-list">
-                    {floors.map((f) => (
-                      <button
-                        key={f.id}
-                        type="button"
-                        className={f.id === floor.id ? 'floor-pill active' : 'floor-pill'}
-                        onClick={() => switchFloor(f.id)}
-                      >
-                        {f.name}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-                <button type="button" className="btn outline" onClick={addFloor}>
-                  + Lägg till våning
-                </button>
                 {/* En rad räcker; resten fälls ut för den som vill läsa */}
                 <details className="props-tip">
                   <summary>
@@ -2839,14 +2885,6 @@ function LayoutEditor() {
                     eller förlängs. Tryck ? för alla kortkommandon.
                   </p>
                 </details>
-                {floors.length > 1 && (
-                  <>
-                    <div className="props-divider" />
-                    <button type="button" className="btn danger-outline" onClick={removeCurrentFloor}>
-                      Ta bort {floor.name}
-                    </button>
-                  </>
-                )}
               </>
             )}
             </fieldset>
@@ -2864,8 +2902,9 @@ function LayoutEditor() {
             {editorName ? ` · Redigeras av ${editorName}` : ''}
           </span>
         </div>
-      </div>
+      </main>
 
+      {confirmEl}
       {menu && (
         <div
           className="context-menu"

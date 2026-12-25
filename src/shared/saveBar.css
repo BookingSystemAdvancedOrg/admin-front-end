@@ -1,5 +1,5 @@
-/* Spara-raden (SaveBar.tsx). Orörd: stilla sist i formuläret. Ändrad: glas
-   som följer med längst ner i bild, över telefonens meny (--dock-space).
+/* Spara-raden (SaveBar.tsx). Orörd: stilla sist i formuläret. Ändrad: en
+   täckande rad som följer med längst ner i bild, över telefonens meny (--dock-space).
    Fråga Booqy lyfter sig själv över raden (features/help/dodge.ts). */
 
 .save-bar {
@@ -37,16 +37,22 @@
   position: sticky;
   bottom: calc(var(--dock-space, 0px) + 12px);
   z-index: 20;
+  margin-top: 12px;
   padding: 8px 8px 8px 16px;
   border-radius: var(--radius-pill);
   /* Opaque: fields that scroll under the bar never show through it. */
   background: var(--bq-surface);
-  box-shadow: var(--glass-edge), var(--elev-2);
+  box-shadow: var(--lit-edge), var(--elev-3);
   animation: save-bar-in var(--dur-base, 220ms) var(--ease-out) both;
 }
 
 .save-bar--dirty .save-bar-status {
   margin-right: auto;
+}
+
+/* Fältet man går till hamnar ovanför raden och telefonens meny, aldrig under. */
+:root:has(.save-bar--dirty) :where(input, textarea, .b-select) {
+  scroll-margin-bottom: calc(var(--dock-space, 0px) + 88px);
 }
 
 @keyframes save-bar-in {
@@ -56,11 +62,12 @@
   }
 }
 
-/* Telefon: knapparna delar raden, statusen ovanför. */
-@media (max-width: 600px) {
-  /* Fri från menyns runda plusknapp, som sticker upp ovanför raden. */
+/* Telefon och smal surfplatta: knapparna delar raden, statusen ovanför. */
+@media (max-width: 900px) {
+  :root:has(.save-bar--dirty) :where(input, textarea, .b-select) {
+    scroll-margin-bottom: calc(var(--dock-space, 0px) + 136px);
+  }
   .save-bar--dirty {
-    bottom: calc(var(--dock-space, 0px) + 24px);
     border-radius: var(--radius-card, 22px);
     padding: 10px;
   }
@@ -71,6 +78,18 @@
   .save-bar--dirty .btn {
     flex: 1 1 0;
     min-width: 0;
+  }
+}
+/* Minsta telefonen: en lång text ("Ångra ändringar") får en egen rad i stället för att gå utanför knappen. */
+@media (max-width: 360px) {
+  .save-bar--dirty .btn {
+    flex: 1 1 auto;
+  }
+}
+/* Fri från menyns runda plusknapp, som sticker upp ovanför raden. */
+@media (max-width: 600px) {
+  .save-bar--dirty {
+    bottom: calc(var(--dock-space, 0px) + 24px);
   }
 }
 

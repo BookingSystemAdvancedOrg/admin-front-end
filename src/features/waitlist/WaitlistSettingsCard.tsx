@@ -85,7 +85,7 @@ function SettingsForm({ locationId }: { locationId: string }) {
             onChange={(e) => edit({ ...draft, maxWaiting: Number(e.target.value) })} />
         </Field>
         {saveError && <div className="queue-actions"><ErrorNote text={saveError} /></div>}
-        <SaveBar
+        <SaveBar branch="bord"
           className="queue-actions"
           dirty={dirty}
           busy={saving}

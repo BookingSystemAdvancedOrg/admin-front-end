@@ -9,7 +9,7 @@ import { tableTitle } from '../../../shared/tables'
 import { clock, kronor } from '../ordersApi'
 import { useSupport } from '../../../shared/support'
 import { TICKET_TEXT } from '../printApi'
-import { elapsed, fireLabel, heldByCourse, itemTicket, PAY_TIP, tabTitle, VOID_REASONS } from './tabState'
+import { elapsed, fireLabel, heldByCourse, itemTicket, PAY_TIP, readyCourses, readyTickets, tabTitle, VOID_REASONS } from './tabState'
 import { nextAction, visitStep } from './visit'
 import { VisitSteps } from './VisitSteps'
 
@@ -59,6 +59,7 @@ export function TabDetail({
   onDismiss,
   onAdd,
   onFire,
+  onServe,
   onVoid,
   onMove,
   onClose,
@@ -71,6 +72,7 @@ export function TabDetail({
   onDismiss: () => void
   onAdd: () => void
   onFire: (course: Course) => void
+  onServe?: (course: Course) => void
   onVoid: () => void
   onMove: () => void
   onClose: () => void
@@ -86,6 +88,10 @@ export function TabDetail({
   const next = nextAction(tab)
   // Support never closes a tab: Betald is not their step.
   const primary = support && next.kind === 'pay' ? null : next
+  const food = readyCourses(tab)
+  const servable = Boolean(onServe) && readyTickets(tab).some((t) => t.sourceId)
+  // Food on the pass with nothing to send first: Serverad is the step, the rest waits.
+  const serveFirst = servable && food.length > 0 && held.length === 0
   const hasSent = tab.items.some((i) => i.state === 'sent')
   const groups = COURSE_ORDER.map((c) => ({ course: c, items: tab.items.filter((i) => i.course === c) })).filter((g) => g.items.length)
 
@@ -124,7 +130,7 @@ export function TabDetail({
 
       <div className="tab-detail-actions">
         {primary && (
-          <button type="button" className="btn primary square tab-next" disabled={busy}
+          <button type="button" className={`btn ${serveFirst ? 'outline' : 'primary'} square tab-next`} disabled={busy}
             onClick={() => (primary.kind === 'fire' ? onFire(primary.course) : primary.kind === 'pay' ? onClose() : onAdd())}>
             <Icon name={primary.kind === 'fire' ? 'send' : primary.kind === 'pay' ? 'check' : primary.label === 'Lägg till' ? 'plus' : 'receipt'} size={18} /> {primary.label}
           </button>
@@ -162,7 +168,20 @@ export function TabDetail({
       <section className="tab-detail-section" aria-label="Rätter">
         {groups.map((g) => (
           <div key={g.course} className="tab-detail-course">
-            <h3>{COURSE_LABEL[g.course]}</h3>
+            <div className="tab-detail-course-head">
+              <h3>{COURSE_LABEL[g.course]}</h3>
+              {food.includes(g.course) && (
+                <span className="tab-ready">
+                  <span className="tab-ready-text"><Icon name="check" size={16} /> Klar</span>
+                  {servable && (
+                    <button type="button" className={`btn ${held.length || g.course !== food[0] ? 'outline' : 'primary'} square`} disabled={busy}
+                      aria-label={`${COURSE_LABEL[g.course]} serverad`} onClick={() => onServe!(g.course)}>
+                      Serverad
+                    </button>
+                  )}
+                </span>
+              )}
+            </div>
             <ul>
               {g.items.map((i) => {
                 const st = itemState(tab, i)

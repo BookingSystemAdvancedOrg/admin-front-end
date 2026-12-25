@@ -102,12 +102,15 @@ const COMMON: Record<string, Mapped> = {
   stripe_unavailable: booqy(`Stripe svarar inte just nu. ${NOT_YOUR_FAULT}`),
   payment_unavailable: booqy(`Betaltjänsten svarar inte just nu. ${NOT_YOUR_FAULT}`),
   signing_not_configured: booqy(`Signering med BankID är inte aktiverad än, Booqy slutför anslutningen. ${NOT_YOUR_FAULT}`),
-  internal_error: booqy(`Något gick snett. ${BOOQY_FAULT}`),
+  internal_error: booqy(BOOQY_FAULT),
   service_unavailable: booqy(`Booqy svarar inte just nu. ${BOOQY_FAULT}`),
-  access_denied: booqy(`Något gick snett. ${BOOQY_FAULT}`),
-  accessdenied: booqy(`Något gick snett. ${BOOQY_FAULT}`),
-  accessdeniedexception: booqy(`Något gick snett. ${BOOQY_FAULT}`),
+  access_denied: booqy(BOOQY_FAULT),
+  accessdenied: booqy(BOOQY_FAULT),
+  accessdeniedexception: booqy(BOOQY_FAULT),
 }
+
+/** Koder som inte säger vad som gick fel: sidans egen mening ("Kunde inte spara.") står först. */
+const ACTION_FIRST = new Set(['internal_error', 'service_unavailable', 'access_denied', 'accessdenied', 'accessdeniedexception'])
 
 /** Koder vars betydelse vi känner igen på formen, när ingen text finns för just den. */
 function byShape(status: number, code: string): Mapped | null {
@@ -189,7 +192,7 @@ export function describeError(
     if (isSentence(err.message)) return info({ text: err.message, actor: isBooqyFault(status, code) ? 'booqy' : 'user' })
   }
   const common = COMMON[code] ?? COMMON[code.toLowerCase()]
-  if (common) return info(common)
+  if (common) return info(ACTION_FIRST.has(code.toLowerCase()) ? { ...common, text: joined(action, common.text) } : common)
   if (err instanceof ApiError || code === 'network' || code === 'timeout') {
     const shape = byShape(status, code)
     if (shape) return info({ ...shape, text: shape.actor === 'booqy' || code === 'invalid_value' || code === 'required' || code === 'invalid_request' ? joined(action, shape.text) : shape.text })

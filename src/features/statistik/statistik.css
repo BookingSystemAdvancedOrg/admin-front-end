@@ -13,13 +13,6 @@
 
 /* --- Verktygsraden: period ---------------------------------------------- */
 
-.sk-toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px 16px;
-}
-
 .sk-chips {
   display: flex;
   flex-wrap: wrap;
@@ -55,20 +48,7 @@
   color: var(--muted);
 }
 
-.sk-progress {
-  margin-left: auto;
-  font: 500 12px/1.4 var(--mono);
-  color: var(--muted);
-}
-
 /* --- Hjälten och ringarna --------------------------------------------------- */
-
-.sk-hero {
-  display: grid;
-  grid-template-columns: minmax(260px, 1fr) minmax(0, 2.2fr);
-  gap: 20px;
-  align-items: stretch;
-}
 
 .sk-kpi {
   display: flex;
@@ -93,18 +73,6 @@
   white-space: nowrap;
 }
 
-.sk-kpi--hero .sk-kpi-value {
-  font-size: 46px;
-  letter-spacing: -0.03em;
-}
-
-.sk-kpi-insight {
-  font: 500 14px/1.45 var(--font);
-  color: var(--ink);
-  max-width: 28em;
-  text-wrap: balance;
-}
-
 .sk-facts {
   display: grid;
   /* the label column may shrink and wrap on narrow phones, so the numbers stay in view */
@@ -127,14 +95,6 @@
   margin: 0;
   color: var(--ink);
   font-variant-numeric: tabular-nums;
-}
-
-.sk-rings {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
-  gap: 12px 18px;
-  padding: 18px 22px 22px;
-  align-content: start;
 }
 
 .sk-ring {
@@ -383,12 +343,6 @@
   stroke-linecap: round;
 }
 
-.sk-dot {
-  fill: var(--surface);
-  stroke: var(--sk-steel);
-  stroke-width: 2;
-}
-
 .sk-legend {
   display: flex;
   flex-wrap: wrap;
@@ -416,13 +370,6 @@
 }
 
 /* Tabellen bakom diagrammet. */
-.sk-table summary {
-  font: 500 12px/1.4 var(--mono);
-  color: var(--muted);
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-
 .sk-table table {
   width: 100%;
   margin-top: 8px;
@@ -555,31 +502,15 @@
 
 /* --- Responsivt -------------------------------------------------------------- */
 
-@media (max-width: 1100px) {
-  .sk-kpis {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
 @media (max-width: 1000px) {
-  .sk-hero,
   .sk-charts {
     grid-template-columns: minmax(0, 1fr);
-  }
-
-  .sk-kpi--hero .sk-kpi-value {
-    font-size: 36px;
   }
 }
 
 @media (max-width: 600px) {
   .sk-kpis {
     gap: 12px;
-  }
-
-  .sk-rings {
-    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-    padding: 16px 16px 20px;
   }
 
   .sk-ring-svg {
@@ -591,10 +522,6 @@
   .sk-kpi {
     padding: 16px;
   }
-
-  .sk-progress {
-    margin-left: 0;
-  }
 }
 
 /* --- Sidan: filter, block, Att göra ----------------------------------------- */
@@ -605,25 +532,11 @@
   gap: 20px;
 }
 
-/* Filterraden är ett glaskort som de andra: samma hörn, kant, tänd överkant
-   och ton. Den står kvar överst när man rullar och är glas även då. */
 .sk-filterbar {
-  position: sticky;
-  top: 8px;
-  z-index: 5;
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-end;
-  gap: 12px 16px;
-  padding: 14px 16px;
   border-radius: var(--r-lg);
-  /* tät: rubrikerna under ska inte synas igenom när raden följer med */
-  background: var(--surface) var(--liquid-sheen);
   box-shadow: var(--liquid-edge), var(--liquid-depth);
-}
-
-.sk-filter-toggle {
-  display: none;
 }
 
 .sk-filters {
@@ -663,80 +576,15 @@
 
 /* Exportknappen hör till raden: samma höjd och hörn som filtren, men i
    glas (samma glas som rutorna) i stället för vitt papper. */
-.sk-filters .sk-export.btn {
-  min-height: 36px;
-  border-radius: var(--r-md);
-  box-shadow: var(--rim);
-}
-
-.sk-filters .sk-export.btn:hover:not(:disabled) {
-  background: var(--glass-hi);
-  box-shadow: var(--rim);
-}
-
-.sk-filters .sk-export.btn:disabled {
-  box-shadow: var(--rim);
-}
-
 .sk-period {
   margin: -8px 0 0;
 }
 
-.sk-period summary {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  list-style: none;
-}
-
-.sk-period summary::-webkit-details-marker {
-  display: none;
-}
-
 /* liten "Detaljer" med en pil som vänder sig när raden fälls ut */
-.sk-period-more {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 2px 8px;
-  border-radius: var(--r-pill);
-  background: color-mix(in srgb, var(--ink) 6%, transparent);
-  font: 600 11px/1.4 var(--font);
-  letter-spacing: 0;
-  color: var(--muted);
-  transition: background-color 140ms var(--ease);
-}
-
-.sk-period-more::after {
-  content: '';
-  width: 5px;
-  height: 5px;
-  border-right: 1.5px solid currentColor;
-  border-bottom: 1.5px solid currentColor;
-  rotate: 45deg;
-  translate: 0 -1px;
-  transition: rotate 180ms var(--ease);
-}
-
-.sk-period[open] .sk-period-more::after {
-  rotate: -135deg;
-  translate: 0 1px;
-}
-
 @media (hover: hover) {
   .sk-period summary:hover .sk-period-more {
     background: color-mix(in srgb, var(--ink) 11%, transparent);
   }
-}
-
-.sk-period summary:focus-visible {
-  outline: 2px solid var(--accent-ink);
-  outline-offset: 3px;
-  border-radius: var(--r-md);
-}
-
-.sk-period p {
-  margin: 6px 0 0;
 }
 
 .sk-note {
@@ -762,37 +610,12 @@
   scroll-margin-top: 80px;
 }
 
-.sk-block-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 8px 20px;
-}
-
 .sk-block-title {
   margin: 8px 0 0;
   font: 800 13px/1.2 var(--mono);
   letter-spacing: 0.1em;
   text-transform: uppercase;
   color: var(--muted);
-}
-
-.sk-anchors {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 14px;
-}
-
-.sk-anchors a {
-  font: 600 13px/1.4 var(--font);
-  color: var(--accent-ink);
-  text-decoration: none;
-}
-
-.sk-anchors a:hover {
-  text-decoration: underline;
-  text-underline-offset: 3px;
 }
 
 .sk-section-title {
@@ -806,23 +629,6 @@
 
 .sk-charts > .sk-wide {
   grid-column: 1 / -1;
-}
-
-.sk-tip {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin: auto 0 0;
-  padding-top: 10px;
-  border-top: 1px dashed var(--border);
-}
-
-.sk-tip-label {
-  margin-right: 4px;
-  font: 700 10.5px/1 var(--mono);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--accent-ink);
 }
 
 .sk-todo {
@@ -856,12 +662,6 @@
   margin: 0 0 10px;
   font-size: 14px;
   line-height: 1.5;
-  color: var(--muted);
-}
-
-.sk-todo-none {
-  margin: 0;
-  padding: 18px 20px;
   color: var(--muted);
 }
 
@@ -967,64 +767,6 @@
 }
 
 @media (max-width: 760px) {
-  .sk-filterbar {
-    align-items: center;
-  }
-
-  .sk-chips {
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    width: 100%;
-    padding-bottom: 2px;
-    scrollbar-width: none;
-  }
-
-  .sk-chip {
-    flex: none;
-  }
-
-  .sk-filter-toggle {
-    display: inline-flex;
-    align-items: center;
-    min-height: 36px;
-    padding: 0 14px;
-    border: 0;
-    border-radius: var(--r-md);
-    background: var(--glass-surface);
-    box-shadow: inset 0 0 0 1px transparent;
-    font: 600 13.5px/1 var(--font);
-    color: var(--ink);
-  }
-
-  .sk-filter-toggle[aria-expanded='true'] {
-    background: var(--accent);
-    color: var(--on-accent);
-    box-shadow: inset 0 0 0 1.5px transparent;
-  }
-
-  .sk-filters {
-    display: none;
-    width: 100%;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  }
-
-  .sk-filters.is-open {
-    display: grid;
-  }
-
-  .sk-dates {
-    grid-column: 1 / -1;
-  }
-
-  .sk-dates .sk-field {
-    flex: 1;
-  }
-
-  .sk-export,
-  .sk-field.sk-wide {
-    grid-column: 1 / -1;
-  }
-
   .sk-section-title {
     font-size: 19px;
   }
@@ -1116,26 +858,6 @@
 
 /* --- Översikten överst och Fördjupning (2026-11-13) ----------------------------- */
 
-.sk-kpis--four {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-}
-
-@media (max-width: 1100px) {
-  .sk-kpis--four {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-.sk-overview .sk-charts {
-  margin-top: 20px;
-}
-
-.sk-block-sub {
-  margin-left: 8px;
-  color: var(--muted);
-  font-weight: 500;
-}
-
 /* Title and its (i) on one line; the explanation opens leftwards inside the card. */
 .sk-card-head {
   display: flex;
@@ -1197,24 +919,6 @@
   height: 20px;
 }
 
-.sk-deep-head {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-top: 36px;
-}
-
-.sk-deep-lead {
-  margin: 4px 0 14px;
-  color: var(--muted);
-  font-size: 14px;
-}
-
-.sk-sub-title {
-  margin: 24px 0 12px;
-  font-size: 16px;
-}
-
 .sk-scroll {
   overflow-x: auto;
 }
@@ -1237,22 +941,6 @@
 
 .sk-filterbar .sk-chips[data-glide='track']::before {
   border-radius: calc(var(--r-lg) - 3px);
-}
-
-@media (max-width: 760px) {
-  /* chips on two or three rows: the bar no longer follows the scroll on a phone */
-  .sk-filterbar {
-    position: static;
-  }
-
-  .sk-chips {
-    flex-wrap: wrap;
-    overflow-x: visible;
-  }
-
-  .sk-chip {
-    flex: 1 0 auto;
-  }
 }
 
 /* Nyckeltalen: siffran står kvar i rutan även för stora belopp. */
@@ -1462,32 +1150,8 @@
 
 /* Pekskärm (iPad): kontrollerna här går att träffa med fingret, 44 px. */
 @media (pointer: coarse) {
-  .sk-filterbar .sk-chips > .sk-chip,
-  .sk-filter-toggle,
-  .sk-field .b-select,
-  .sk-field input,
-  .sk-filters .sk-export.btn {
+  .sk-field input {
     min-height: 44px;
-  }
-
-  .sk-anchors {
-    gap: 0 4px;
-    margin-inline: -6px;
-  }
-
-  .sk-anchors a {
-    display: inline-flex;
-    align-items: center;
-    min-height: 44px;
-    padding-inline: 6px;
-  }
-
-  .sk-period summary {
-    min-height: 44px;
-  }
-
-  .sk-filterbar .sk-chips > .sk-chip {
-    min-width: 44px;
   }
 
   /* (i) och textlänkarna: samma 44 px yta som på telefon (tapTargets.css),
@@ -1505,14 +1169,6 @@
     display: inline-flex;
     align-items: center;
     min-height: 44px;
-  }
-
-  /* keeps the disclosure triangle: taller by padding, not by display */
-  .sk-table summary {
-    box-sizing: border-box;
-    min-height: 44px;
-    padding-block: 13px;
-    margin-block: -8px;
   }
 }
 
@@ -1564,23 +1220,6 @@
   stroke-linejoin: round;
 }
 
-.sk-line--dense {
-  stroke-width: 1;
-  opacity: 0.75;
-}
-
-/* Filterraden som följer med: helt tät, så att inget syns igenom, och bara där
-   skärmen är stor nog (iPad har den stilla överst, som telefonen). */
-.sk-filterbar {
-  --glass-text-bg: var(--surface);
-}
-
-@media (max-width: 1024px), (max-height: 860px) {
-  .sk-filterbar {
-    position: static;
-  }
-}
-
 /* Statistikens nyckeltal är samma kvitton som på de andra sidorna (brand.css
    .stat-tile): vitt papper och svart tryck i båda lägena. */
 .admin-card.sk-kpi,
@@ -1593,4 +1232,255 @@
   background: var(--bq-paper, #fbf8f3);
   color: var(--ink);
   color-scheme: light;
+}
+
+/* --- Svaret först: periodraden, staplarna, tabellen ------------------------ */
+
+:root {
+  --sk-bar: #a07a58;
+}
+
+:root[data-theme='dark'] {
+  --sk-bar: #8f7257;
+}
+
+/* En tät rad som står kvar under sidhuvudet: inga rubriker syns igenom. */
+.sk-filterbar,
+.sk-periodbar {
+  position: sticky;
+  z-index: 8;
+  background: var(--bq-surface);
+}
+
+.sk-filterbar {
+  align-items: center;
+  gap: 10px 12px;
+  padding: 10px 12px;
+}
+
+.sk-bar-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.sk-filterbar > .sk-filters {
+  flex-basis: 100%;
+}
+
+.sk-filterbar .sk-chips {
+  align-items: center;
+}
+
+.sk-filterbar .sk-chip,
+.sk-tools .sk-chip {
+  min-height: 44px;
+  padding: 0 12px;
+}
+
+.sk-filter-toggle,
+.sk-tools .sk-filter-toggle,
+.sk-filterbar .sk-filter-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.sk-filter-toggle[aria-expanded='true'] {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.sk-chips .b-select,
+.sk-bar-tools .b-select,
+.sk-tools .b-select,
+.sk-periodbar .b-select,
+.sk-filters .sk-field .b-select {
+  min-height: 44px;
+  width: auto;
+  border-radius: var(--r-md);
+}
+
+.sk-chips .b-select.is-on {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.sk-periodbar {
+  padding: 6px;
+  border-radius: var(--r-lg);
+  box-shadow: var(--liquid-edge), var(--liquid-depth);
+}
+
+.sk-periodbar .b-select {
+  width: 100%;
+}
+
+.sk-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.sk-tools > .b-select {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.sk-tools > .sk-filter-toggle {
+  flex: 1 0 auto;
+}
+
+.sk-tools > .sk-filters {
+  flex-basis: 100%;
+  padding: 14px;
+  border-radius: var(--r-lg);
+  background: var(--bq-surface);
+}
+
+.sk-clear {
+  min-height: 44px;
+}
+
+.sk-clear:disabled {
+  opacity: 0.5;
+}
+
+.sk-dates {
+  flex-wrap: wrap;
+}
+
+.sk-period {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: -8px 0 0;
+}
+
+.sk-results {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  transition: opacity 140ms var(--ease);
+}
+
+.sk-results.is-stale {
+  opacity: 0.55;
+}
+
+.sk-charts .sk-card-head .sk-table-toggle {
+  margin-left: auto;
+}
+
+.sk-table-toggle {
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 6px;
+  border: 0;
+  background: none;
+  font: 600 13px/1 var(--font);
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.sk-table-toggle[aria-pressed='true'] {
+  font-weight: 800;
+  text-decoration-thickness: 2px;
+}
+
+.sk-bar {
+  fill: var(--sk-bar);
+}
+
+.sk-bar--peak {
+  fill: var(--ink);
+}
+
+.sk-swatch--bar {
+  background: var(--sk-bar);
+}
+
+.sk-line {
+  stroke: var(--ink);
+  stroke-width: 1.5;
+  stroke-dasharray: 5 4;
+}
+
+/* Streckad markering som bakgrund: appen nollar alla kantlinjer. */
+.sk-swatch--line {
+  width: 18px;
+  height: 2px;
+  border-radius: 0;
+  background: repeating-linear-gradient(90deg, var(--ink) 0 5px, transparent 5px 8px);
+}
+
+.sk-ring-seg--danger {
+  stroke: var(--danger);
+}
+
+.sk-swatch--danger {
+  background: var(--danger);
+}
+
+.sk-ring-seg--muted,
+:root[data-theme='dark'] .sk-ring-seg--muted {
+  stroke: color-mix(in srgb, var(--ink) 22%, var(--bq-surface));
+}
+
+.sk-swatch--muted,
+:root[data-theme='dark'] .sk-swatch--muted {
+  background: color-mix(in srgb, var(--ink) 22%, var(--bq-surface));
+}
+
+.sk-todo-link {
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .sk-line--draw {
+    stroke-dasharray: 5 4;
+    stroke-dashoffset: 0;
+    opacity: 0;
+    animation: sk-in 300ms var(--ease) 200ms forwards;
+  }
+}
+
+@media (max-width: 1024px) {
+  .sk-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 600px) {
+  /* Tipset står ovanför diagrammet, så att fingret och staplarna inte täcker det. */
+  .sk-columns .chart-tip {
+    top: auto !important;
+    bottom: calc(100% + 4px);
+  }
+
+  /* Här ligger det över rubriken: täckande, så att texten inte lyser igenom. */
+  .sk-columns .chart-tip[data-glass][data-glass] {
+    background: var(--bq-surface);
+  }
+}
+
+/* Jämförelsens datum är långa: rutan får växa med dem och raden bryta. */
+.sk-columns .chart-tip {
+  width: max-content;
+  max-width: 100%;
+}
+
+.sk-columns .chart-tip-row {
+  flex-wrap: wrap;
+}
+
+/* Tipsets markering för förra perioden: streckad som linjen i diagrammet. */
+.sk-columns .chart-tip-swatch--line {
+  background: repeating-linear-gradient(90deg, var(--ink) 0 5px, transparent 5px 8px);
 }

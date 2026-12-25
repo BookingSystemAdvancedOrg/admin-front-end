@@ -1,13 +1,14 @@
-import { useState } from 'react'
-import type { FormEvent } from 'react'
+import { useRef, useState } from 'react'
 import { SlotTablePicker } from './SlotTablePicker'
 import { ChannelPicker } from './ChannelPicker'
 import type { StaffChannel } from './ChannelPicker'
 import type { SlotValue } from './SlotTablePicker'
-import { lastBookableDate, partySizeOk } from './bookingsApi'
+import { EMAIL_INVALID, lastBookableDate, PARTY_INVALID, partySizeOk } from './bookingsApi'
 import type { Reservation } from './bookingsApi'
 import { PartySizeField, StaffBookingError, StaffGuestFields, useStaffBookingForm } from './StaffBookingFields'
 import { useModalFocus } from '../../shared/useModalFocus'
+import { PHONE_INVALID } from '../../shared/phone'
+import { useFormCheck } from '../../shared/useFormCheck'
 import ModalOverlay from '../../shared/ModalOverlay'
 import { useUnsavedGuard } from '../../shared/unsaved'
 
@@ -78,12 +79,27 @@ export function NewReservationModal({
     setSlot((s) => ({ date: value === 'walk_in' ? today : s.date, startTime: '', tableIds: [] }))
   }
 
-  async function book(waive = false) {
-    if (!valid || busy) return
+  const waive = useRef(false)
+  const check = useFormCheck({
+    size: { name: 'antalet', value: partySize, required: false, fault: !sizeOk && PARTY_INVALID },
+    time: { name: 'tiden', value: slot.startTime, required: false, fault: !slot.startTime && 'Välj en tid.' },
+    table: { name: 'bordet', value: slot.tableIds.join(), required: false, fault: Boolean(slot.startTime) && slot.tableIds.length === 0 && 'Välj ett bord.' },
+    name: { name: 'namnet', value: name, required: false, fault: !name.trim() && 'Skriv gästens namn.' },
+    phone: {
+      name: 'telefonnumret',
+      value: phone,
+      required: false,
+      fault: phone.trim() ? !form.staff.ok && PHONE_INVALID : source === 'phone' && 'Skriv ett telefonnummer.',
+    },
+    email: { name: 'e-posten', value: email, required: false, fault: !form.emailOk && EMAIL_INVALID },
+  })
+
+  async function book(noCardChoice: boolean) {
+    if (busy) return
     await form.book(
       { date: slot.date, startTime: slot.startTime, tableIds: slot.tableIds, partySize: size },
       {
-        waive,
+        waive: noCardChoice,
         locationId,
         onCreated,
         // Tiden eller bordet gick inte längre: hämta om listan och välj om.
@@ -95,13 +111,13 @@ export function NewReservationModal({
     )
   }
 
-  function submit(e: FormEvent) {
-    e.preventDefault()
-    void book()
-  }
-
   const formBody = (
-        <form onSubmit={submit} className="booking-form">
+        <form {...check.form(() => {
+          // Bara Boka utan kort ger ett kortfritt försök; Enter och Boka gör det aldrig.
+          const noCardChoice = waive.current
+          waive.current = false
+          void book(noCardChoice)
+        })} className="booking-form">
           <ChannelPicker value={source} onChange={chooseSource} />
 
           <PartySizeField
@@ -123,25 +139,34 @@ export function NewReservationModal({
             timezone={timezone}
             walkIn={source === 'walk_in'}
             refreshKey={refreshKey}
+            check={check}
             onChange={(next) => {
               setSlot(next)
               clearAttempt()
             }}
           />
 
-          <StaffGuestFields form={form} />
+          <StaffGuestFields form={form} check={check} />
           <StaffBookingError form={form} valid={Boolean(valid)} retry={(waive) => void book(waive)} />
           <div className={`modal-actions${inline ? '' : ' modal-actions--pinned'}${noCard ? ' has-no-card' : ''}`}>
             <button type="button" className="btn outline square" onClick={onCancel}>
               Avbryt
             </button>
             {noCard && (
-              <button type="button" className="btn outline square no-card-btn" disabled={!valid || busy} onClick={() => void book(true)}>
+              <button
+                type="button"
+                className="btn outline square no-card-btn"
+                disabled={busy}
+                onClick={(e) => {
+                  waive.current = true
+                  e.currentTarget.form?.requestSubmit()
+                }}
+              >
                 Boka utan kort
               </button>
             )}
-            <button type="submit" className="btn primary square" disabled={!valid || busy}>
-              {busy ? 'Bokar…' : 'Boka'}
+            <button type="submit" className="btn primary square" disabled={busy} >
+              {busy ? 'Bokar…' : inline ? 'Boka bordet' : 'Boka'}
             </button>
           </div>
         </form>

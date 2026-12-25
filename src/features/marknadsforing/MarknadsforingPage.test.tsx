@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -78,6 +78,12 @@ const draftCampaign: Campaign = {
   stats: { sent: 0 },
 }
 
+/** Radens åtgärd ligger i "…"-menyn, som ritas utanför raden. */
+async function rowAction(row: HTMLElement, name: string) {
+  await userEvent.click(within(row).getByRole('button', { name: 'Åtgärder' }))
+  await userEvent.click(screen.getByRole('button', { name }))
+}
+
 function renderAt(path = '/marknadsforing') {
   return render(
     <MemoryRouter initialEntries={[path]}>
@@ -122,7 +128,7 @@ describe('MarknadsforingPage', () => {
   it('shows no booking or order figures the plan does not have', async () => {
     renderAt()
     expect(await screen.findByText('120')).toBeInTheDocument()
-    expect(screen.queryByText('Bokningar via webbplatsen')).toBeNull()
+    expect(screen.queryByText('Webbokningar')).toBeNull()
     expect(screen.queryByText('Beställningar')).toBeNull()
     expect(screen.queryByRole('columnheader', { name: 'Bokningar' })).toBeNull()
     expect(screen.queryByText('Dag med bokning via webbplatsen')).toBeNull()
@@ -137,7 +143,7 @@ describe('MarknadsforingPage', () => {
     expect(screen.getByText('Instagram')).toBeInTheDocument()
     expect(screen.getByText('varmeny')).toBeInTheDocument()
     expect(screen.getByText('42')).toBeInTheDocument()
-    expect(screen.getByText('Bokningar via webbplatsen')).toBeInTheDocument()
+    expect(screen.getByText('Webbokningar')).toBeInTheDocument()
     expect(screen.getByText('Beställningar')).toBeInTheDocument()
     expect(screen.getAllByRole('columnheader', { name: 'Bokningar' })).toHaveLength(2)
   })
@@ -169,12 +175,16 @@ describe('MarknadsforingPage', () => {
     api.sendCampaign.mockResolvedValue({ ...draftCampaign, status: 'scheduled', scheduledAt: '2026-10-19T10:00:00Z', audienceSize: 42 })
     renderAt('/marknadsforing?flik=kampanjer')
     const row = (await screen.findByText('Vårutskick')).closest('tr') as HTMLElement
-    await userEvent.click(within(row).getByRole('button', { name: 'Testa' }))
+    await rowAction(row, 'Testa')
     expect(await screen.findByText('Ett testmejl är skickat till agare@roma.se.')).toBeInTheDocument()
     await userEvent.click(within(row).getByRole('button', { name: 'Skicka' }))
-    const dialog = await screen.findByRole('dialog', { name: 'Skicka kampanjen' })
-    expect(await within(dialog).findByText(/42 mottagare/)).toBeInTheDocument()
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Skicka nu' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Skicka Vårutskick' })
+    expect(await within(dialog).findByText('42 mottagare')).toBeInTheDocument()
+    expect(await within(dialog).findByTitle('Förhandsvisning av mejlet')).toHaveAttribute('sandbox', '')
+    expect(within(dialog).getByText('Nytt hos Roma')).toBeInTheDocument()
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Skicka test till mig' }))
+    expect(await within(dialog).findByText('Ett testmejl är skickat till agare@roma.se.')).toBeInTheDocument()
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Skicka till 42 gäster' }))
     expect(api.sendCampaign).toHaveBeenCalledWith(draftCampaign.campaignId, null)
     expect(await screen.findByText(/skickas nu till 42 mottagare/)).toBeInTheDocument()
   })
@@ -228,11 +238,12 @@ describe('MarknadsforingPage', () => {
     const row = (await screen.findByText('Vårutskick')).closest('tr') as HTMLElement
     expect(within(row).getByText('Målgrupp')).toBeInTheDocument()
     await userEvent.click(within(row).getByRole('button', { name: 'Skicka' }))
-    const dialog = await screen.findByRole('dialog', { name: 'Skicka kampanjen' })
-    expect(await within(dialog).findByText('42 mottagare (målgrupp).')).toBeInTheDocument()
+    const dialog = await screen.findByRole('dialog', { name: 'Skicka Vårutskick' })
+    expect(await within(dialog).findByText('42 mottagare')).toBeInTheDocument()
+    expect(within(dialog).getByText('Målgrupp')).toBeInTheDocument()
     expect(api.audienceSize).toHaveBeenCalledWith({ type: 'segment', exportId: 'exp-1' })
     await userEvent.click(within(dialog).getByRole('button', { name: 'Avbryt' }))
-    await userEvent.click(within(row).getByRole('button', { name: 'Redigera' }))
+    await rowAction(row, 'Redigera')
     // Spara följer ändringarna: ett namnbyte, målgruppen följer med orörd.
     expect(await screen.findByRole('button', { name: 'Spara utkast' })).toBeDisabled()
     await userEvent.type(screen.getByLabelText(/^Namn/), '!')
@@ -242,12 +253,32 @@ describe('MarknadsforingPage', () => {
     })))
   })
 
+  it('saves and goes on to the send dialog, also when the preview fails', async () => {
+    api.createCampaign.mockResolvedValue(draftCampaign)
+    api.previewTemplate.mockRejectedValue(new ApiError(500, 'internal_error'))
+    renderAt('/marknadsforing?flik=kampanjer')
+    await userEvent.click(await screen.findByRole('button', { name: 'Ny kampanj' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Fortsätt till utskick' }))
+    expect(screen.getByText('Fyll i namnet.')).toBeInTheDocument()
+    expect(api.createCampaign).not.toHaveBeenCalled()
+    await userEvent.type(screen.getByLabelText(/^Namn/), 'Vårutskick')
+    await userEvent.click(screen.getByRole('button', { name: 'Fortsätt till utskick' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Skicka Vårutskick' })
+    expect(api.createCampaign).toHaveBeenCalledTimes(1)
+    expect(await within(dialog).findByText('Förhandsvisningen kunde inte visas.')).toBeInTheDocument()
+    expect(await within(dialog).findByRole('button', { name: 'Skicka till 42 gäster' })).toBeEnabled()
+    // Stängd ruta: tangentbordet hamnar på kampanjens rad, inte ingenstans.
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Avbryt' }))
+    const row = screen.getByText('Vårutskick').closest('tr') as HTMLElement
+    await waitFor(() => expect(row.contains(document.activeElement)).toBe(true))
+  })
+
   it('shows a count failure in the send dialog instead of counting forever', async () => {
     api.audienceSize.mockRejectedValue(new ApiError(400, 'invalid_request'))
     renderAt('/marknadsforing?flik=kampanjer')
     const row = (await screen.findByText('Vårutskick')).closest('tr') as HTMLElement
     await userEvent.click(within(row).getByRole('button', { name: 'Skicka' }))
-    const dialog = await screen.findByRole('dialog', { name: 'Skicka kampanjen' })
+    const dialog = await screen.findByRole('dialog', { name: 'Skicka Vårutskick' })
     expect(await within(dialog).findByText('Mottagarna kunde inte räknas.')).toBeInTheDocument()
   })
 
@@ -257,16 +288,16 @@ describe('MarknadsforingPage', () => {
     api.cancelCampaign.mockResolvedValue({ status: 'cancelled' })
     renderAt('/marknadsforing?flik=kampanjer')
     const row = (await screen.findByText('Helgen')).closest('tr') as HTMLElement
-    await userEvent.click(within(row).getByRole('button', { name: 'Stoppa utskicket' }))
+    await rowAction(row, 'Stoppa utskicket')
     const ask = await screen.findByRole('alertdialog', { name: 'Stoppa Helgen?' })
     await userEvent.click(within(ask).getByRole('button', { name: 'Behåll' }))
     expect(api.cancelCampaign).not.toHaveBeenCalled()
-    await userEvent.click(within(row).getByRole('button', { name: 'Stoppa utskicket' }))
+    await rowAction(row, 'Stoppa utskicket')
     await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Stoppa utskicket' }))
     await waitFor(() => expect(api.cancelCampaign).toHaveBeenCalledWith(scheduled.campaignId))
 
     const draftRow = screen.getByText('Vårutskick').closest('tr') as HTMLElement
-    await userEvent.click(within(draftRow).getByRole('button', { name: 'Ta bort' }))
+    await rowAction(draftRow, 'Ta bort')
     await userEvent.click(within(await screen.findByRole('alertdialog', { name: 'Ta bort Vårutskick?' })).getByRole('button', { name: 'Behåll' }))
     expect(api.deleteCampaign).not.toHaveBeenCalled()
   })
@@ -277,7 +308,7 @@ describe('MarknadsforingPage', () => {
     api.cancelCampaign.mockRejectedValueOnce(new ApiError(500, 'internal_error')).mockResolvedValue({ status: 'cancelled' })
     renderAt('/marknadsforing?flik=kampanjer')
     const row = (await screen.findByText('Helgen')).closest('tr') as HTMLElement
-    await userEvent.click(within(row).getByRole('button', { name: 'Stoppa utskicket' }))
+    await rowAction(row, 'Stoppa utskicket')
     await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Stoppa utskicket' }))
     await userEvent.click(await screen.findByRole('button', { name: 'Försök igen' }))
     await waitFor(() => expect(api.cancelCampaign).toHaveBeenCalledTimes(2))
@@ -290,7 +321,7 @@ describe('MarknadsforingPage', () => {
     api.updateCampaign.mockResolvedValue(segmentCampaign)
     renderAt('/marknadsforing?flik=kampanjer')
     const row = (await screen.findByText('Vårutskick')).closest('tr') as HTMLElement
-    await userEvent.click(within(row).getByRole('button', { name: 'Redigera' }))
+    await rowAction(row, 'Redigera')
     await screen.findByRole('dialog', { name: 'Kampanj' })
     const aud = screen.getByRole('combobox', { name: 'Vilka får utskicket' })
     expect(aud).toHaveTextContent('Sparad målgrupp')
@@ -323,6 +354,16 @@ describe('MarknadsforingPage', () => {
     expect((await screen.findAllByText('b@example.se')).length).toBeGreaterThan(0)
     expect(screen.getAllByText('a@example.se').length).toBeGreaterThan(0)
     expect(api.listSubscribers).toHaveBeenLastCalledWith('subscribed', 'c1')
+  })
+
+  it('shows the CSV export to the owner only, not to staff with Marknadsföring', async () => {
+    renderAt('/marknadsforing?flik=mottagare')
+    expect(await screen.findByRole('button', { name: 'Ladda ned CSV' })).toBeInTheDocument()
+    cleanup()
+    tenant = { ...tenant, role: 'staff_user', access: { areas: ['marknadsforing'] } }
+    renderAt('/marknadsforing?flik=mottagare')
+    expect(await screen.findByRole('heading', { name: 'Mottagare' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Ladda ned CSV' })).not.toBeInTheDocument()
   })
 
   it('builds a tracked link with a QR code', async () => {

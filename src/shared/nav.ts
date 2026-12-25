@@ -5,7 +5,7 @@ import { canOpen } from './access'
 import type { Area } from './access'
 import type { Tenant } from './tenant'
 import { showDownloadNav } from './desktopDownloads'
-import { showPhoneInstallNav } from './pwa'
+import { installOffered } from '../features/appinstall/install'
 import { supportAllowsPath, supportOf } from './support'
 
 // Sidomenyns länkar, i korta grupper i den ordning man behöver dem: överblicken,
@@ -101,6 +101,16 @@ export const NAV_FOOTER: NavItem[] = [
   { to: '/installningar#skrivbordsappen', label: 'Installera appen', icon: 'phone', tour: 'nav-installera-appen', phoneOnly: true },
 ]
 
+/** Antalet som väntar per sida i menyn (0 = inget visas). */
+export function waitingByPath(counts: { orders: number; catering: number }, callbacks: number): Record<string, number> {
+  return { '/bestallningar': counts.orders, '/catering': counts.catering, '/telefon': callbacks }
+}
+
+/** Länkens namn när något väntar: "Beställningar, 2 nya". */
+export function waitingLabel(item: Pick<NavItem, 'label'>, count: number): string {
+  return `${item.label}, ${count} ${count === 1 ? 'ny' : 'nya'}`
+}
+
 /** Får användaren se länken (plan, behörighet)? */
 export function navVisible(item: NavItem, tenant: Tenant | null): boolean {
   return (
@@ -108,7 +118,7 @@ export function navVisible(item: NavItem, tenant: Tenant | null): boolean {
     (!item.feature || hasFeature(tenant, item.feature)) &&
     (!item.area || canOpen(tenant, item.area)) &&
     (!item.browserOnly || showDownloadNav()) &&
-    (!item.phoneOnly || showPhoneInstallNav())
+    (!item.phoneOnly || installOffered())
   )
 }
 

@@ -221,6 +221,20 @@ export const WHATS_NEW: WhatsNewEntry[] = [
   { n: 215, text: 'Beställningar betalda för sent' },
   { n: 216, text: 'Layout under sparning' },
   { n: 217, text: 'Informationsrutor' },
+  { n: 218, text: 'Översikt att hantera' },
+  { n: 219, text: 'Bokningar i mobilen' },
+  { n: 220, text: 'Ny bokning drop-in' },
+  { n: 221, text: 'Köksskärm i helskärm' },
+  { n: 222, text: 'Bordsbeställning från menyn' },
+  { n: 223, text: 'Meny i gästordning' },
+  { n: 224, text: 'Catering avtalad beställning' },
+  { n: 225, text: 'Marknadsföring i telefonen' },
+  { n: 226, text: 'Evenemang biljettskanning' },
+  { n: 227, text: 'Statistik nya perioder' },
+  { n: 228, text: 'Inställningar spara-raden' },
+  { n: 229, text: 'Gästsök överallt' },
+  { n: 230, text: 'Appen på hemskärmen' },
+  { n: 231, text: 'Telefon och Layout' },
 ]
 
 declare const __WHATS_NEW_N__: number | undefined

@@ -64,7 +64,7 @@ export function StaffAccessCard({ tenant }: { tenant: Tenant }) {
             }}
           />
           {error && <ErrorNote text={error} />}
-          <SaveBar
+          <SaveBar branch="behorighet"
             dirty={dirty}
             busy={busy}
             notice={notice}

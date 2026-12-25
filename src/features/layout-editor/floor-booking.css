@@ -1,58 +1,118 @@
 /* Boka från bordskartan (FloorBooking.tsx). */
 
-.floor-booking-controls,
+.nb-when,
 .floor-map-card,
-.floor-booking-panel {
+.nb-guest {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
   padding: 20px;
 }
 
-.floor-booking-controls {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
-
-.floor-booking-fields {
+/* Fälten till vänster i samtalets ordning, bordet till höger (dator). */
+.floor-booking-grid.booking-form {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
-  width: 100%;
-  max-width: 440px;
-  margin: 0 auto;
-}
-
-.floor-booking-controls > .field-hint,
-.floor-booking-controls > .form-error {
-  text-align: center;
-}
-
-.floor-booking-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(300px, 380px);
+  grid-template-columns: minmax(340px, 420px) minmax(0, 1fr);
+  grid-template-rows: auto 1fr;
   gap: 20px;
   align-items: start;
 }
 
-.floor-map-card {
+.floor-booking-grid > .floor-map-card {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  position: sticky;
+  top: 110px;
+}
+
+.floor-booking-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.floor-booking-head > div {
+  flex: 1;
+  min-width: 0;
+}
+
+.floor-booking-head .card-title {
+  margin: 4px 0 0;
+}
+
+.floor-booking-head .btn,
+.nb-guest .more-btn,
+.floor-map-card > .btn {
+  min-height: 48px;
+}
+
+/* Kartan står alltid framme från 601 px. */
+.nb-change,
+.nb-free {
+  display: none;
+}
+
+.nb-map {
   display: flex;
   flex-direction: column;
   gap: 12px;
   min-width: 0;
 }
 
-.floor-booking-panel {
-  position: sticky;
-  top: 110px;
-  min-width: 0;
+/* Antal: minus, siffran, plus. */
+.party-stepper {
+  display: flex;
+  gap: 8px;
 }
 
-.floor-booking-hint {
-  padding: 24px 8px;
+.party-stepper .btn {
+  flex: none;
+  width: 48px;
+  min-height: 48px;
+  padding: 0;
+  justify-content: center;
+}
+
+.form-field .party-stepper input {
+  width: 88px;
+  min-height: 48px;
   text-align: center;
+  font: 600 18px/1 var(--mono);
 }
 
-.floor-booking-head .card-title {
-  margin: 0;
+.time-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(76px, 1fr));
+  gap: 8px;
+}
+
+.party-buttons {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.party-buttons .table-chip,
+.time-grid .table-chip,
+.nb-free .table-chip {
+  min-height: 48px;
+  justify-content: center;
+}
+
+.party-buttons .table-chip {
+  padding: 0;
+  font: 600 16px/1 var(--mono);
+}
+
+.more-btn {
+  align-self: flex-start;
+}
+
+.more-btn[aria-expanded='true'] .icon,
+.more-btn[aria-expanded='true'] svg {
+  rotate: 180deg;
 }
 
 .time-chip {
@@ -72,15 +132,15 @@
   text-align: center;
 }
 
-/* Drop-in: datum, antal och den enda tiden på en rad. */
-.floor-booking-fields.has-time {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  max-width: 600px;
-}
-
 .floor-booking-time {
   font-family: var(--mono);
   font-weight: 600;
+}
+
+p.floor-booking-time {
+  margin: 0;
+  font-size: 20px;
+  text-align: center;
 }
 
 /* Våningsflikarna ovanför kartan. */
@@ -105,36 +165,55 @@
   color: var(--on-accent);
 }
 
-@media (max-width: 560px) {
-  .floor-booking-fields.has-time {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .floor-booking-fields.has-time > :last-child {
-    grid-column: 1 / -1;
-  }
-}
-
 @media (max-width: 900px) {
-  .floor-booking-grid {
+  .floor-booking-grid.booking-form {
     grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: none;
+    gap: 14px;
   }
 
-  .floor-booking-controls,
+  .floor-booking-grid > .floor-map-card {
+    grid-column: auto;
+    grid-row: auto;
+    position: static;
+  }
+
+  .nb-when,
   .floor-map-card,
-  .floor-booking-panel {
+  .nb-guest {
     padding: 16px;
   }
+}
 
-  .floor-booking-panel {
-    position: static;
-    scroll-margin-top: 80px;
+@media (max-width: 600px) {
+  .time-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .nb-change {
+    display: inline-flex;
+  }
+
+  .nb-guest .modal-actions .btn.primary {
+    flex: 1;
+    min-height: 48px;
+    justify-content: center;
+  }
+
+  .nb-free {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .floor-map-card:not(.is-open) .nb-map {
+    display: none;
   }
 }
 
-@media (max-width: 420px) {
-  .floor-booking-fields {
-    gap: 10px;
+@media (max-width: 380px) {
+  .party-buttons {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 }
 
@@ -150,17 +229,7 @@
   vertical-align: middle;
 }
 
-/* Nästa steg (bordet valt): formuläret ersätter tipset och reser sig 6 px
-   (240 ms, --e-out); tipset tonar in när man går tillbaka. */
-@media (prefers-reduced-motion: no-preference) {
-  .floor-booking-panel > .booking-form,
-  .floor-booking-panel > .floor-booking-hint {
-    animation: fb-step 240ms var(--e-out) both;
-  }
-}
-@keyframes fb-step {
-  from {
-    opacity: 0;
-    translate: 0 6px;
-  }
+/* Alla fel under fälten är lika stora (14 px), också telefonens och e-postens. */
+.booking-form .field-hint.error {
+  font-size: 14px;
 }

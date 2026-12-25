@@ -1,3 +1,4 @@
+import { formatOre } from '../../shared/money'
 import { NOT_YOUR_FAULT } from '../../shared/errors'
 import { apiFetch } from '../../shared/api'
 
@@ -8,6 +9,8 @@ export interface Settings { enabled: boolean; amountsSek: number[]; customMinSek
 export interface Card {
   cardId: string; last4: string; initialSek: number; balanceSek: number; balanceOre: number; status: CardStatus
   expiresAt: string; soldAtLocationId?: string; purchasedAt?: string; buyerEmail?: string; recipientName?: string
+  /** Stripe kunde inte betala tillbaka: pengarna är kvar hos restaurangen. */
+  refundFailed?: { refundId: string; amountOre: number; at: string }
 }
 export interface Tx { txId: string; kind: string; amountOre: number; balanceAfterOre: number; channel: string; at: string }
 export interface CardDetail extends Card {
@@ -37,10 +40,11 @@ export const listCards = (status?: CardStatus, cursor?: string | null, search?: 
 export const searchText = (raw: string) => raw.trim().replace(/\s+/g, ' ')
 
 export const getCard = (id: string) => apiFetch<CardDetail>(card(id))
-export const extendCard = (id: string, expiresAt: string, reason: string) =>
-  apiFetch<Card>(`${card(id)}/adjust`, { method: 'POST', body: JSON.stringify({ txId: newTxId(), expiresAt, reason }) })
-export const refundCard = (id: string, reason: string) =>
-  apiFetch<Card>(`${card(id)}/refund`, { method: 'POST', body: JSON.stringify({ txId: newTxId(), reason }) })
+/** Samma txId vid ett nytt försök: servern utför det bara en gång. */
+export const extendCard = (id: string, expiresAt: string, reason: string, txId = newTxId()) =>
+  apiFetch<Card>(`${card(id)}/adjust`, { method: 'POST', body: JSON.stringify({ txId, expiresAt, reason }) })
+export const refundCard = (id: string, reason: string, txId = newTxId()) =>
+  apiFetch<Card>(`${card(id)}/refund`, { method: 'POST', body: JSON.stringify({ txId, reason }) })
 export const resendCode = (id: string, to: 'buyer' | 'recipient') =>
   apiFetch<{ last4: string }>(`${card(id)}/resend`, { method: 'POST', body: JSON.stringify({ to }) })
 
@@ -49,7 +53,7 @@ export function newTxId(): string {
 }
 
 export function kr(ore: number): string {
-  return `${(ore / 100).toLocaleString('sv-SE', { maximumFractionDigits: 2 })} kr`
+  return formatOre(ore)
 }
 
 export const STATUS_LABEL: Record<CardStatus, string> = { active: 'Aktivt', used: 'Förbrukat', expired: 'Utgånget', void: 'Makulerat' }

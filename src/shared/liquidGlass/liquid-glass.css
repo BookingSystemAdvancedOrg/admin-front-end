@@ -46,7 +46,7 @@
   --lg-veil-rim: 0.08;
   --lg-base: rgb(255 240 225 / 0.02);
   --lg-flat: rgb(26 18 14 / 0.9);
-  --lg-solid: #241915;
+  --lg-solid: #2a1d16;
   --lg-rim:
     inset 0 0 0 1px rgb(255 240 225 / 0.2),
     inset 0 1.5px 0 0 rgb(255 240 225 / 0.5),
@@ -245,9 +245,10 @@ html[data-lg='off'] [data-glass][data-glass] { background: var(--lg-solid); }
 .lg-scrim { background: var(--lg-scrim); }
 [data-glass-on='scrim'] { --lg-wall-tint: var(--lg-scrim); }
 
-/* Keyboard focus stays visible on glass (the glass rule owns box-shadow). */
+/* Keyboard focus stays visible on glass: the app's own ring. */
 :root [data-glass][data-glass]:focus-visible {
-  box-shadow: var(--lg-rim), 0 0 0 3px var(--focus), var(--lg-shadow);
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
 }
 
 /* Pops float over text, and without blur 10 % of a dark line behind still
@@ -258,9 +259,9 @@ html[data-lg='off'] [data-glass][data-glass] { background: var(--lg-solid); }
 :root[data-theme='dark'] [data-glass='pop'][data-glass-on='scrim'] { --lg-veil-center: 0.96; --lg-veil-rim: 0.46; }
 .palette[data-glass-on='scrim'] { --lg-wall-tint: var(--dim); }
 
-/* Glass over scrolling content (dock, save bar, order bars, filters, menus):
+/* Glass over scrolling content (filters, editor toolbar, notices):
    a dense centre so rows under never show through the text, and a dense rim
-   too. A short bar (the dock is ~63 px with a ~24 px bezel) is mostly rim,
+   too. A short bar is mostly rim,
    and a clear rim showed the page text under it, stretched and fringed. The
    rim still bends what is behind; it just reads as glass, not as text. */
 [data-glass='bar'][data-glass-over='content'] { --lg-veil-center: 0.95; --lg-veil-rim: 0.9; --lg-flat: rgb(253 250 246 / 0.95); }

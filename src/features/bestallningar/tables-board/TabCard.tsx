@@ -10,6 +10,10 @@ import {
   courseProgress,
   elapsed,
   fireReady,
+  nextHeldCourse,
+  readyCourses,
+  readyLabel,
+  readyTickets,
   tabTitle,
   undispatched,
 } from './tabState'
@@ -33,6 +37,7 @@ export function TabCard({
   onOpen,
   onAdd,
   onFire,
+  onServe,
   onClose,
 }: {
   tab: Tab
@@ -45,6 +50,7 @@ export function TabCard({
   onOpen: (tab: Tab) => void
   onAdd: (tab: Tab) => void
   onFire: (tab: Tab, course: Course) => void
+  onServe?: (tab: Tab, course: Course) => void
   onClose: (tab: Tab) => void
 }) {
   const support = useSupport() !== null
@@ -60,6 +66,8 @@ export function TabCard({
   const showAdd = next.kind !== 'add' && !tab.parkedAt
   const showNext = !(support && next.kind === 'pay')
   const stuck = undispatched(tab).length > 0
+  const food = readyCourses(tab)
+  const servable = readyTickets(tab).some((t) => t.sourceId)
   const title = tabTitle(tab)
   return (
     <article
@@ -89,7 +97,7 @@ export function TabCard({
           {tab.guestName && <span className="tab-card-name">{tab.guestName}</span>}
           {tab.covers ? (
             <span className="tab-card-covers">
-              <Icon name="users" size={14} /> <Num>{String(tab.covers)}</Num>
+              <Icon name="users" size={14} /> <Num pace="service">{String(tab.covers)}</Num>
             </span>
           ) : null}
           {tab.floorName && <span className="cell-muted">{tab.floorName}</span>}
@@ -106,10 +114,21 @@ export function TabCard({
         {stuck && <span className="tab-card-stuck">Inte skickad</span>}
         {!support && (
           <span className="tab-card-total">
-            <span className="cell-muted">Att slå in</span> <Num>{kronor(tab.referenceTotal)}</Num>
+            <span className="cell-muted">Att slå in</span> <Num pace="service">{kronor(tab.referenceTotal)}</Num>
           </span>
         )}
       </button>
+      {food.map((course) => (
+        <div key={course} className="tab-ready">
+          <span className="tab-ready-text"><Icon name="check" size={16} /> {readyLabel(course)}</span>
+          {servable && onServe && (
+            <button type="button" className={`btn ${nextHeldCourse(tab) || course !== food[0] ? 'outline' : 'primary'} square`} disabled={busy}
+              aria-label={`${readyLabel(course).replace(' klar', '')} serverad`} onClick={() => onServe(tab, course)}>
+              Serverad
+            </button>
+          )}
+        </div>
+      ))}
       <div className="tab-card-actions">
         {showAdd && (
           <button type="button" className="btn outline square" disabled={busy} onClick={() => onAdd(tab)}>

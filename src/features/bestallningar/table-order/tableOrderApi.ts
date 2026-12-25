@@ -1,4 +1,4 @@
-import { ApiError, apiFetch, DATA_CHANGED_EVENT, isApiConfigured } from '../../../shared/api'
+import { ApiError, apiFetch, DATA_CHANGED_EVENT, isApiConfigured, POLL_TIMEOUT_MS } from '../../../shared/api'
 import { describeError, rememberError } from '../../../shared/errors'
 import { withBusy } from '../../../shared/motion/busy'
 import { tablesFromLayout, tableTitle } from '../../../shared/tables'
@@ -20,6 +20,7 @@ import {
   mockRedispatch,
   mockReopen,
   mockSend,
+  mockServe,
   mockVoid,
 } from './tableOrderMock'
 import { noteServerTime } from './serverClock'
@@ -41,10 +42,10 @@ export const TAB_POLL_MS = 5000
 
 /**
  * Klar on Köksskärm lives with the tickets and does not move the list's
- * version, so while any open tab waits on the kitchen or bar the poll loads
- * the whole list (no version) about this often.
+ * version, so while any open tab waits on the kitchen or bar every poll loads
+ * the whole list (no version): just under TAB_POLL_MS.
  */
-export const TICKET_POLL_MS = 15000
+export const TICKET_POLL_MS = 4000
 
 /** True while a sent ticket is not yet Klar (or cancelled). */
 export function waitsOnTickets(tabs: Tab[] | undefined): boolean {
@@ -106,7 +107,7 @@ export function listTabs(
   if (!isApiConfigured()) return mockList(sinceVersion)
   const q = sinceVersion !== undefined ? `?version=${sinceVersion}` : ''
   const sentAt = Date.now()
-  return apiFetch<TabsResponse | { unchanged: true; version: number }>(`${base(locationId)}${q}`).then((res) => {
+  return apiFetch<TabsResponse | { unchanged: true; version: number }>(`${base(locationId)}${q}`, { timeoutMs: POLL_TIMEOUT_MS }).then((res) => {
     if (!('unchanged' in res)) noteServerTime(res.serverTime, sentAt)
     return res
   })
@@ -196,6 +197,13 @@ export function setGuestLeft(locationId: string, reservationId: string, left: bo
 export function reopenTab(locationId: string, tabId: string, body: { requestId: string }): Promise<Tab> {
   if (!isApiConfigured()) return mockWrite(tabPath(locationId, tabId), () => mockReopen(tabId, body))
   return post<{ tab: Tab }>(tabPath(locationId, tabId, '/reopen'), body).then((r) => r.tab)
+}
+
+/** Serverad: a ready table ticket leaves the pass. */
+export function serveTicket(locationId: string, sourceId: string, stationId: string): Promise<unknown> {
+  const path = `/locations/${encodeURIComponent(locationId)}/print/tickets/${encodeURIComponent(sourceId)}/${encodeURIComponent(stationId)}`
+  if (!isApiConfigured()) return mockWrite(path, () => mockServe(sourceId, stationId))
+  return apiFetch(path, { method: 'PUT', body: JSON.stringify({ status: 'served' }) })
 }
 
 export function redispatchRound(locationId: string, tabId: string, round: number): Promise<SendResult> {

@@ -195,7 +195,7 @@ export function observeKind<T>(
   locationId: string,
   items: readonly T[],
   options: ObserveOptions = {},
-): { state: AlertState<T>; added: T[] } {
+): { state: AlertState<T>; added: T[]; forgot?: string[] } {
   if (state.locationId !== locationId) {
     return {
       state: { locationId, seen: cap(items.map(kind.id)), open: [], restore: [] },
@@ -223,6 +223,12 @@ export function observeKind<T>(
     .map((id) => byId.get(id))
     .filter((o): o is T => o !== undefined && !inBox.has(kind.id(o)) && stillAlerting(kind, kind.id(o), latest.get(keyOf(kind, o)), complete))
   const fresh = added.filter((o) => !inBox.has(kind.id(o))).sort(kind.order)
+  // Borttagen av en komplett lista: svaret kan vara lite gammalt, så id:t glöms
+  // och förfrågan larmar igen om nästa lista visar att den fortfarande väntar.
+  const restoredIds = new Set(restored.map(kind.id))
+  const forgot = complete
+    ? [...state.open.map(kind.id).filter((id) => !inBox.has(id)), ...state.restore.filter((id) => !inBox.has(id) && !restoredIds.has(id))]
+    : []
   if (
     !fresh.length && !restored.length && !state.restore.length && nextSeen.length === state.seen.length &&
     kept.length === state.open.length
@@ -232,11 +238,12 @@ export function observeKind<T>(
   return {
     state: {
       locationId,
-      seen: cap(nextSeen),
+      seen: cap(forgot.length ? nextSeen.filter((id) => !forgot.includes(id)) : nextSeen),
       open: newestPerGroup(kind, [...fresh, ...kept, ...restored.sort(kind.order)]),
       restore: [],
     },
     added: fresh,
+    ...(forgot.length ? { forgot } : {}),
   }
 }
 

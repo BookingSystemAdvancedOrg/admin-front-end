@@ -334,7 +334,7 @@ export function TableRulesCard({
             <ErrorNote text={error} />
           )}
           {isOwner && (
-            <SaveBar
+            <SaveBar branch="bord"
               dirty={dirty}
               busy={busy}
               label="Spara bordsregler"

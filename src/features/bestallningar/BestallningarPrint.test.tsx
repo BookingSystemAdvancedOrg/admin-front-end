@@ -1,7 +1,9 @@
+import { MemoryRouter } from 'react-router-dom'
 import { render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import BestallningarPage from './BestallningarPage'
-import { printBannerText } from './printApi'
+import { printFault } from './printApi'
 import type { Order } from './ordersApi'
 import type { PrintStatus } from './printApi'
 
@@ -41,12 +43,24 @@ beforeEach(() => {
 })
 
 describe('BestallningarPage printing', () => {
-  it('builds the banner text', () => {
-    expect(printBannerText(null)).toBeNull()
-    expect(printBannerText({ ...STATUS, printerConfigured: false })).toBeNull()
-    expect(printBannerText({ ...STATUS, online: true, unprinted: 0 })).toBeNull()
-    expect(printBannerText({ ...STATUS, failed: 2 })).toBe(
-      'Skrivaren svarar inte · 1 outskrivna · 2 kunde inte skrivas ut')
+  it('raises the printer fault only when the kitchen is not getting tickets', () => {
+    expect(printFault(null)).toBeNull()
+    expect(printFault({ ...STATUS, printerConfigured: false })).toBeNull()
+    // Vanlig kö hos en skrivare som svarar.
+    expect(printFault({ ...STATUS, online: true, unprinted: 3 })).toBeNull()
+    expect(printFault({ ...STATUS, unprinted: 0 })?.text).toBe('Skrivaren svarar inte')
+    expect(printFault({ ...STATUS, unprinted: 3 })?.text).toBe('Köket skriver inte ut · 3 bongar väntar')
+    expect(printFault({ ...STATUS, online: true, unprinted: 5, failed: 1 })?.text).toBe('Köket skriver inte ut · 1 bong väntar')
+    expect(printFault({ ...STATUS, online: true, offline: ['Bar'], unprinted: 0 })?.offline).toEqual(['Bar'])
+  })
+
+  it('shows the fault row once, with a way to the tickets', async () => {
+    render(<MemoryRouter><BestallningarPage /></MemoryRouter>)
+    expect(await screen.findByRole('group', { name: 'Skrivarfel' })).toHaveTextContent('Köket skriver inte ut · 1 bong väntar')
+    await userEvent.click(screen.getByRole('button', { name: 'Visa bongar' }))
+    // På köksskärmen syns bongarna redan: larmet står kvar utan en knapp som inte gör något.
+    expect(screen.getByRole('group', { name: 'Skrivarfel' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Visa bongar' })).toBeNull()
   })
 
   it('has no reprint button on an order', async () => {

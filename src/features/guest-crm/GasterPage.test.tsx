@@ -48,7 +48,7 @@ describe('GasterPage', () => {
 
   it('lists guests newest first with new/returning and opens the profile with history and consent', async () => {
     tenant = { role: 'owner_user', entitlements: { maxLocations: null, features: { guestCrm: true } }, locations: [{ locationId: 'loc-1', name: 'Bistro' }] }
-    render(<GasterPage />)
+    render(<GasterPage />, { wrapper: MemoryRouter })
     const row = await screen.findByRole('button', { name: 'Anna Andersson' })
     expect(within(row.closest('tr')!).getByText('Återkommande')).toBeInTheDocument()
     fireEvent.click(row)
@@ -67,7 +67,7 @@ describe('GasterPage', () => {
   it('is open to staff without edit or rebuild', async () => {
     tenant = { role: 'staff_user', entitlements: { maxLocations: null, features: { guestCrm: true } }, locations: [] }
     vi.mocked(api.getGuest).mockResolvedValue({ ...detail, spendSek: undefined } as unknown as api.GuestDetail)
-    render(<GasterPage />)
+    render(<GasterPage />, { wrapper: MemoryRouter })
     fireEvent.click(await screen.findByRole('button', { name: 'Anna Andersson' }))
     await screen.findByText('Historik')
     expect(screen.queryByRole('button', { name: 'Spara' })).not.toBeInTheDocument()
@@ -78,7 +78,7 @@ describe('GasterPage', () => {
   it('searches by email in the body', async () => {
     tenant = { role: 'owner_user', entitlements: { maxLocations: null, features: { guestCrm: true } }, locations: [] }
     vi.mocked(api.searchGuests).mockResolvedValue({ guests: [] })
-    render(<GasterPage />)
+    render(<GasterPage />, { wrapper: MemoryRouter })
     await screen.findByRole('button', { name: 'Anna Andersson' })
     chooseOption(screen.getByLabelText('Sök på'), 'email')
     fireEvent.change(screen.getByLabelText('E-postadress'), { target: { value: 'b@x.se' } })
@@ -90,13 +90,27 @@ describe('GasterPage', () => {
 describe('GasterPage loading', () => {
   const owner = () => ({ role: 'owner_user', entitlements: { maxLocations: null, features: { guestCrm: true } }, locations: [] })
 
+  it('searches a phone number sent from the palette as a phone number', async () => {
+    tenant = owner()
+    vi.mocked(api.listGuests).mockClear()
+    vi.mocked(api.searchGuests).mockResolvedValue({ guests: [anna] })
+    render(
+      <MemoryRouter initialEntries={[{ pathname: '/kunder', state: { search: '070 123' } }]}>
+        <GasterPage />
+      </MemoryRouter>,
+    )
+    await waitFor(() => expect(api.searchGuests).toHaveBeenCalledWith({ phone: '070 123' }, undefined))
+    expect(api.searchGuests).toHaveBeenCalledTimes(1)
+    expect(api.listGuests).not.toHaveBeenCalled()
+  })
+
   it('Försök igen after a failed first load fetches the list again', async () => {
     tenant = owner()
     vi.mocked(api.listGuests).mockReset()
     vi.mocked(api.listGuests)
       .mockRejectedValueOnce(new ApiError(500, 'internal_error'))
       .mockResolvedValue({ guests: [anna], cursor: null })
-    render(<GasterPage />)
+    render(<GasterPage />, { wrapper: MemoryRouter })
     fireEvent.click(await screen.findByRole('button', { name: 'Försök igen' }))
     expect(await screen.findByRole('button', { name: 'Anna Andersson' })).toBeInTheDocument()
     expect(api.listGuests).toHaveBeenCalledTimes(2)
@@ -110,7 +124,7 @@ describe('GasterPage loading', () => {
     vi.mocked(api.listGuests)
       .mockResolvedValueOnce({ guests: [anna], cursor: 'c1' })
       .mockImplementationOnce(() => new Promise((r) => { release = r }))
-    render(<GasterPage />)
+    render(<GasterPage />, { wrapper: MemoryRouter })
     const more = await screen.findByRole('button', { name: 'Visa fler' })
     fireEvent.click(more)
     fireEvent.click(more)
@@ -129,7 +143,7 @@ describe('GasterPage loading', () => {
       .mockResolvedValueOnce({ guests: [anna], cursor: 'c1' })
       .mockImplementationOnce(() => new Promise((r) => { release = r }))
     vi.mocked(api.searchGuests).mockResolvedValue({ guests: [cilla] })
-    render(<GasterPage />)
+    render(<GasterPage />, { wrapper: MemoryRouter })
     fireEvent.click(await screen.findByRole('button', { name: 'Visa fler' }))
     fireEvent.change(screen.getByLabelText('Namn'), { target: { value: 'Cilla' } })
     fireEvent.click(screen.getByRole('button', { name: 'Sök' }))
@@ -142,7 +156,7 @@ describe('GasterPage loading', () => {
   it('keeps the Restaurang filter during a search, sends it and searches again when it changes', async () => {
     tenant = { ...owner(), locations: [{ locationId: 'loc-1', name: 'Bistro' }, { locationId: 'loc-2', name: 'Söder' }] }
     vi.mocked(api.searchGuests).mockResolvedValue({ guests: [anna] })
-    render(<GasterPage />)
+    render(<GasterPage />, { wrapper: MemoryRouter })
     await screen.findByRole('button', { name: 'Anna Andersson' })
     fireEvent.change(screen.getByLabelText('Namn'), { target: { value: 'Anna' } })
     fireEvent.click(screen.getByRole('button', { name: 'Sök' }))
@@ -184,7 +198,7 @@ describe('segment rules', () => {
 describe('GasterPage guest drawer, closing with edits', () => {
   const open = async () => {
     tenant = { role: 'owner_user', entitlements: { maxLocations: null, features: { guestCrm: true } }, locations: [] }
-    render(<GasterPage />)
+    render(<GasterPage />, { wrapper: MemoryRouter })
     fireEvent.click(await screen.findByRole('button', { name: 'Anna Andersson' }))
     await screen.findByText('Historik')
     return document.querySelector('dialog.bq-modal') as HTMLElement

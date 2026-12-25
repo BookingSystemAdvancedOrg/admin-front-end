@@ -90,15 +90,10 @@ hr {
 }
 .bq-field--error .bq-input,
 .bq-field--error .bq-select,
+.bq-field--error textarea,
+.evenemang-text[aria-invalid='true'],
 .bq-input[aria-invalid='true'],
 .bq-select[aria-invalid='true'] {
   box-shadow: none !important;
   background: color-mix(in srgb, var(--bq-danger) 12%, var(--bq-surface)) !important;
-}
-
-/* Fält i märkespaketets dialoger (presentkort, kundkortet): fältet hade
-   samma färg som dialogen och utan kant syntes det inte alls. En svag
-   fyllnad visar var man skriver, i ljust och mörkt läge. */
-.bq-modal :is(.bq-input, .bq-select, textarea) {
-  background: var(--neutral-fill);
 }

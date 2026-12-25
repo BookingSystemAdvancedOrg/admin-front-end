@@ -1,4 +1,5 @@
 import { BOOQY_FAULT, errorText as commonError } from '../../shared/errors'
+import { shrink } from '../../shared/shrinkImage'
 import { apiFetch, ApiError } from '../../shared/api'
 import { withBusy } from '../../shared/motion/busy'
 import { ALLERGENS } from './data'
@@ -45,6 +46,8 @@ export interface MenuItem {
   imageKey: string | null
   active: boolean
   allergens?: Allergen[]
+  /** true = svarat "inga av de 14"; saknas på obesvarade och i äldre API. */
+  allergensNone?: boolean | null
   options?: OptionGroup[]
   /** Innehåller alkohol (backend: 25 % moms, inte till avhämtning). Saknas = false. */
   alcohol?: boolean
@@ -77,6 +80,8 @@ export interface MenuItemCreate {
   active: boolean
   /** null eller tom rensar. */
   allergens?: Allergen[] | null
+  /** Skickas bara när svaret är eller var "inga". */
+  allergensNone?: boolean | null
   options?: OptionGroup[] | null
   alcohol?: boolean
   /** null rensar gränsen. */
@@ -147,6 +152,7 @@ export function toDish(item: MenuItem): Dish {
     components: item.components ?? [],
     allergens: (item.allergens ?? []).filter((a): a is Allergen => (ALLERGENS as readonly string[]).includes(a)),
     options: item.options ?? [],
+    ...(item.allergensNone === true ? { allergensNone: true } : {}),
     ...(item.updatedAt ? { updatedAt: item.updatedAt } : {}),
   }
 }
@@ -160,6 +166,7 @@ export function dishAsCreate(d: Dish): MenuItemCreate {
     serving: d.serving ?? null,
     station: d.station ?? null, components: d.components ?? [], allergens: d.allergens ?? [], options: d.options ?? [],
     ...(d.imageFocus ? { imageFocus: d.imageFocus } : {}),
+    ...(d.allergensNone ? { allergensNone: true } : {}),
   }
 }
 
@@ -207,6 +214,7 @@ export function dishChanges(original: Dish, next: MenuItemCreate): MenuItemUpdat
   if (next.allergens !== undefined && JSON.stringify(next.allergens ?? []) !== JSON.stringify(original.allergens ?? [])) {
     updates.allergens = next.allergens?.length ? next.allergens : null
   }
+  if (Boolean(next.allergensNone) !== Boolean(original.allergensNone)) updates.allergensNone = next.allergensNone ? true : null
   if (next.options !== undefined && JSON.stringify(next.options ?? []) !== JSON.stringify(original.options ?? [])) {
     updates.options = next.options?.length ? next.options : null
   }
@@ -441,6 +449,33 @@ export function createMenuImageUploadUrl(
   )
 }
 
+/** Menybilder behöver inte vara större än så här. */
+const PHOTO_MAX_SIDE = 1600
+const PHOTO_KEEP_BYTES = 400 * 1024
+
+/**
+ * Fotot förminskat och rättvänt före uppladdningen: WebP, eller JPEG på vitt
+ * där webbläsaren inte kan skriva WebP (Safari). Originalet går upp när det
+ * redan är litet, när resultatet blir större eller bilden inte går att läsa.
+ */
+async function menuPhoto(file: File): Promise<Blob> {
+  try {
+    const bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' })
+    try {
+      if (Math.max(bitmap.width, bitmap.height) <= PHOTO_MAX_SIDE && file.size <= PHOTO_KEEP_BYTES) return file
+      let { blob } = await shrink(bitmap, { maxSide: PHOTO_MAX_SIDE, type: 'image/webp', quality: 0.82 })
+      if (blob.type !== 'image/webp') {
+        ({ blob } = await shrink(bitmap, { maxSide: PHOTO_MAX_SIDE, type: 'image/jpeg', quality: 0.85, background: '#fff' }))
+      }
+      return blob.size < file.size ? blob : file
+    } finally {
+      bitmap.close?.()
+    }
+  } catch {
+    return file
+  }
+}
+
 /**
  * Laddar upp en bildfil: hämtar en femminuters presigned S3-URL och PUT:ar
  * filen dit med exakt den Content-Type servern kräver. Returnerar imageKey
@@ -451,15 +486,15 @@ export async function uploadMenuImage(
   locationId: string,
   file: File,
 ): Promise<string> {
-  const contentType = file.type as MenuImageContentType
   const problem = menuImageFileError(file)
   if (problem) throw new Error(problem)
-  const grant = await createMenuImageUploadUrl(locationId, contentType, file.size)
+  const photo = await menuPhoto(file)
+  const grant = await createMenuImageUploadUrl(locationId, photo.type as MenuImageContentType, photo.size)
   // Själva uppladdningen går till S3, inte via apiFetch: visa den som pågående själv.
   await withBusy(async () => {
     const res = await fetch(grant.uploadUrl, {
       method: 'PUT',
-      body: file,
+      body: photo,
       headers: { 'Content-Type': grant.requiredHeaders['Content-Type'] },
     })
     if (!res.ok) {

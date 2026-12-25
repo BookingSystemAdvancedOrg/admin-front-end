@@ -196,7 +196,7 @@ export function NotificationsCard({ tenant, isOwner }: { tenant: Tenant; isOwner
           <ErrorNote text={error} />
         )}
         {isOwner && (
-          <SaveBar
+          <SaveBar branch="notiser"
             dirty={dirty}
             busy={busy}
             label="Spara notiser"

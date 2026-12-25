@@ -71,6 +71,29 @@ describe('Num', () => {
     expect(el.textContent).toBe('150 kr')
   })
 
+  it.each([
+    [undefined, 450],
+    ['service' as const, 300],
+  ])('lands within its time (pace %s: %i ms)', async (pace, ms) => {
+    allowMotion()
+    vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => {
+      setTimeout(() => cb(now), 0)
+      return 1
+    })
+    const at = async (t: number) => {
+      now = t
+      await act(() => new Promise((r) => setTimeout(r, 5)))
+    }
+    // I "service" börjar alla tal samtidigt, även med en plats i raden.
+    const { container } = render(<Num pace={pace} delayMs={pace ? 120 : 0}>1 250 kr</Num>)
+    const el = container.firstChild as HTMLElement
+    await at(ms - 60)
+    expect(el.style.getPropertyValue('--count')).not.toBe('')
+    await at(ms)
+    expect(el.textContent).toBe('1 250 kr')
+    expect(el.style.getPropertyValue('--count')).toBe('')
+  })
+
   it('stands still when it first appears long after the page was shown', () => {
     allowMotion()
     render(<Num>1 kr</Num>)

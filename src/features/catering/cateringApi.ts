@@ -1,6 +1,7 @@
 import { BOOQY_FAULT, NOT_YOUR_FAULT, errorText as commonError } from '../../shared/errors'
 import { ApiError, NetworkError, apiFetch, isApiConfigured } from '../../shared/api'
 import { withBusy } from '../../shared/motion/busy'
+import { formatDayTime, formatWeekday } from '../../shared/dates'
 import type { PaidWith, RefundFailure } from '../../shared/paidWith'
 import type { ImageFocus } from '../meny/imageFocus'
 import { isSupportNow, without } from '../../shared/support'
@@ -181,6 +182,22 @@ export const NEEDS_OWNER: CateringStatus[] = ['requested', 'change_requested', '
 
 export type SignOrder = 'customer_first'
 
+const DAY_MS = 86_400_000
+
+/** Nästa datum att passa: vem som ska göra vad och till när. `soon`: under ett dygn kvar. */
+export function deadline(r: RequestSummary, now = Date.now()): { label: string; when: string; at: number; soon: boolean } | null {
+  const [label, value, day] =
+    r.status === 'requested' || r.status === 'change_requested' ? ['Svara senast', r.expiresAt, false]
+      : r.status === 'customer_signed' ? ['Signera senast', r.countersignBy, true]
+        : r.status === 'offer_sent' && (customerFirst(r) || r.sentToCustomerAt) ? ['Kunden signerar senast', r.validUntil, true]
+          : ['', undefined, false]
+  if (!value) return null
+  // Ett datum utan tid gäller hela dagen.
+  const at = new Date(day ? `${value}T23:59:59` : value).getTime()
+  if (Number.isNaN(at)) return null
+  return { label: String(label), when: day ? formatWeekday(value) : formatDayTime(value), at, soon: at - now < DAY_MS }
+}
+
 /** Kunden signerar först (signOrder customer_first); utan = den gamla ordningen. */
 export function customerFirst(r: { signOrder?: SignOrder | string }): boolean {
   return r.signOrder === 'customer_first'
@@ -315,6 +332,10 @@ export interface RequestSummary {
   countersignBy?: string
   /** Fakturan ska vara betald senast (företag). */
   invoiceDueDate?: string
+  /** Sista dag kunden kan signera. */
+  validUntil?: string
+  /** En obesvarad förfrågan: svara senast. */
+  expiresAt?: string
 }
 
 export interface CateringRequest extends RequestSummary {
@@ -346,7 +367,6 @@ export interface CateringRequest extends RequestSummary {
   draft?: Omit<Offer, 'version'>
   offer?: Offer
   offers: Offer[]
-  validUntil?: string
   changeMessage?: string
   declineReason?: string
   rejectReason?: string
@@ -584,7 +604,8 @@ export const MOCK_CHANGE_ARRIVES_MS = 50_000
 let mockFirstListAt = 0
 const mockBase = (id: string, extra: Partial<RequestSummary>): RequestSummary => ({
   requestId: id, status: 'requested', customerType: 'private', customerName: 'Maria Lind', deliveryDate: '2026-12-12',
-  deliveryTime: '17:00', fulfilment: 'delivery', createdAt: new Date().toISOString(), guests: 40, ...extra,
+  deliveryTime: '17:00', fulfilment: 'delivery', createdAt: new Date().toISOString(), guests: 40,
+  expiresAt: new Date(Date.now() + 20 * 3_600_000).toISOString(), ...extra,
 })
 function mockRequests(): RequestSummary[] {
   const now = Date.now()
@@ -592,7 +613,7 @@ function mockRequests(): RequestSummary[] {
   const old = mockBase('mock-req-1', {
     status: 'offer_sent', customerType: 'company', customerName: 'Erik Berg', companyName: 'Berg & Co', guests: 25,
     deliveryDate: '2026-12-05', createdAt: new Date(mockFirstListAt - 86_400_000).toISOString(), reviewedAt: new Date(mockFirstListAt - 80_000_000).toISOString(),
-    currentOfferVersion: 1, total: 437500,
+    currentOfferVersion: 1, total: 437500, validUntil: '2026-12-03', restaurantSignedAt: new Date(mockFirstListAt - 80_000_000).toISOString(), sentToCustomerAt: new Date(mockFirstListAt - 80_000_000).toISOString(),
     ...(now - mockFirstListAt >= MOCK_CHANGE_ARRIVES_MS
       ? { status: 'change_requested' as const, updatedAt: new Date(mockFirstListAt + MOCK_CHANGE_ARRIVES_MS).toISOString() }
       : {}),
@@ -601,7 +622,7 @@ function mockRequests(): RequestSummary[] {
     status: 'customer_signed', customerType: 'company', customerName: 'Karin Holm', companyName: 'Nordljus AB', guests: 60,
     deliveryDate: '2026-12-18', deliveryTime: '11:30', createdAt: new Date(mockFirstListAt - 3 * 86_400_000).toISOString(),
     reviewedAt: new Date(mockFirstListAt - 2.9 * 86_400_000).toISOString(), currentOfferVersion: 1, signOrder: 'customer_first',
-    customerSignedAt: new Date(mockFirstListAt - 3_600_000).toISOString(), countersignBy: '2026-12-17', invoiceDueDate: '2027-01-17',
+    customerSignedAt: new Date(mockFirstListAt - 3_600_000).toISOString(), countersignBy: '2026-12-17', invoiceDueDate: '2027-01-17', validUntil: '2026-12-06',
     equipmentReturn: 'not_cleaned', total: 1093500,
   })
   const arrived = now - mockFirstListAt >= MOCK_REQUEST_ARRIVES_MS
@@ -970,7 +991,8 @@ export function cleaningFeeOre(offer: Pick<OfferInput, 'equipmentReturn' | 'clea
 /** Samma räkning som servern (shared/catering.py totals), i öre. perTrayKr: pris per bleck (kr). */
 export function offerTotals(offer: OfferInput, deliveryDate: string, perTrayKr = DEFAULT_TRAY_FEE): Totals {
   const rate = vatRateFor(offer.serviceIncluded, offer.deliveryDate || deliveryDate)
-  const subtotal = offer.lines.reduce((sum, l) => sum + Math.round(l.unitPrice * 100) * l.quantity, 0)
+  // Ett tomt pris (NaN) räknas som 0 tills det är skrivet.
+  const subtotal = offer.lines.reduce((sum, l) => sum + (Math.round(l.unitPrice * 100) || 0) * l.quantity, 0)
   const discount = Math.round((subtotal * offer.discountPercent) / 100)
   const cleaningFee = cleaningFeeOre(offer, perTrayKr)
   const total = subtotal - discount + Math.round(offer.deliveryFee * 100) + cleaningFee
@@ -1083,10 +1105,7 @@ const CATERING_FIELDS: Record<string, string> = {
 }
 
 export function formatDate(day: string): string {
-  const d = new Date(`${day}T12:00:00`)
-  return Number.isNaN(d.getTime())
-    ? day
-    : new Intl.DateTimeFormat('sv-SE', { weekday: 'short', day: 'numeric', month: 'short' }).format(d)
+  return formatWeekday(day) || day
 }
 
 export function statusClass(status: CateringStatus): string {

@@ -1,5 +1,6 @@
-import { useEffect, useRef } from 'react'
+import { useCallback, useEffect, useRef } from 'react'
 import { useUnsavedGuard } from './unsaved'
+import { goToError } from './useFormCheck'
 import './saveBar.css'
 
 /**
@@ -30,6 +31,8 @@ export function SaveBar({
   title,
   className = '',
   guard = true,
+  tour,
+  branch,
 }: {
   dirty: boolean
   busy?: boolean
@@ -47,21 +50,30 @@ export function SaveBar({
   className?: string
   /** false: räknas inte som osparat (t.ex. ett nytt tomt formulär). */
   guard?: boolean
+  /** Guidens märke (data-tour) på själva raden: en låda runt den hindrar den från att följa med. */
+  tour?: string
+  /** Grenen i Inställningar som raden sparar (unsaved.ts, useBranchDirty). */
+  branch?: string
 }) {
-  useUnsavedGuard(guard && dirty)
+  useUnsavedGuard(guard && dirty, branch)
   const ref = useRef<HTMLDivElement>(null)
 
   // Ett fel: till fältet som är markerat, annars till felrutan.
+  const showError = useCallback(() => {
+    goToError((form && document.getElementById(form)) || ref.current?.closest('form, section, .modal') || document)
+  }, [form])
   useEffect(() => {
-    if (!failed) return
-    const scope: ParentNode = (form && document.getElementById(form)) || ref.current?.closest('form, section, .modal') || document
-    const field = scope.querySelector<HTMLElement>('[aria-invalid="true"]')
-    const note = scope.querySelector<HTMLElement>('.error-note, .form-error, [role="alert"]')
-    const target = field ?? note
-    if (!target) return
-    target.scrollIntoView?.({ block: 'center', behavior: 'smooth' })
-    if (field) field.focus({ preventScroll: true })
-  }, [failed, form])
+    if (failed && !busy) showError()
+  }, [failed, busy, showError])
+  // Samma fel en gång till ändrar inget läge: gå dit igen när sparningen svarat direkt.
+  const latest = useRef({ failed, busy })
+  useEffect(() => {
+    latest.current = { failed, busy }
+  })
+  const save = () => {
+    onSave?.()
+    if (failed) setTimeout(() => latest.current.failed && !latest.current.busy && showError())
+  }
 
   const off = disabled || busy || !dirty
   return (
@@ -69,6 +81,7 @@ export function SaveBar({
       ref={ref}
       className={`save-bar${dirty ? ' save-bar--dirty' : ''} ${className}`.trim()}
       data-testid="save-bar"
+      data-tour={tour}
     >
       <span className="save-bar-status" role="status" aria-live="polite">
         {dirty && !busy ? (
@@ -91,7 +104,7 @@ export function SaveBar({
         className="btn primary square"
         disabled={off}
         title={title}
-        onClick={onSave}
+        onClick={save}
       >
         {busy ? 'Sparar…' : failed && dirty ? 'Spara igen' : label}
       </button>

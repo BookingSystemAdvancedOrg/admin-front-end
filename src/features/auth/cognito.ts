@@ -232,6 +232,7 @@ function toSignInResult(response: AuthResponse, fallbackUsername: string): SignI
     // En ny inloggning ersätter cookien: en utloggning som inte nådde
     // servern ska inte längre göras klart (den skulle logga ut den nya).
     signInGeneration += 1
+    disabled = false
     setLogoutPending(false)
     current = session
     setUnreachable(false)
@@ -412,31 +413,24 @@ const wait = (ms: number) =>
 async function refreshOnce(): Promise<StoredSession | null> {
   const controller = typeof AbortController === 'function' ? new AbortController() : null
   const timer = controller ? setTimeout(() => controller.abort(), REFRESH_TIMEOUT_MS) : null
-  let res: Response
+  let response: AuthResponse
   try {
-    res = await fetch(`${API_BASE_URL}/auth/refresh`, {
+    const res = await fetch(`${API_BASE_URL}/auth/refresh`, {
       method: 'POST',
       headers: SESSION_HEADERS,
       credentials: 'same-origin',
       body: '{}',
       signal: controller?.signal,
     })
+    if (SIGNED_OUT_STATUSES.has(res.status)) return null
+    if (!res.ok) throw new Error(`HTTP ${res.status}`)
+    // Tidsgränsen gäller tills svaret är läst: alla API-anrop väntar på den här förnyelsen.
+    response = (await res.json()) as AuthResponse
   } catch (err) {
-    console.warn('[Auth] Ingen kontakt vid förnyelse', err)
+    console.warn('[Auth] Förnyelsen gick inte fram; försöker igen.', err)
     throw new AuthUnavailableError()
   } finally {
     if (timer) clearTimeout(timer)
-  }
-  if (SIGNED_OUT_STATUSES.has(res.status)) return null
-  if (!res.ok) {
-    console.warn(`[Auth] Förnyelsen svarade ${res.status}; försöker igen.`)
-    throw new AuthUnavailableError()
-  }
-  let response: AuthResponse
-  try {
-    response = (await res.json()) as AuthResponse
-  } catch {
-    throw new AuthUnavailableError()
   }
   if (response.status !== 'authenticated') return null
   return toStoredSession(response.authenticationResult)
@@ -645,6 +639,24 @@ export async function getIdToken(): Promise<string | null> {
 export async function getAccessToken(): Promise<string | null> {
   const session = await getCurrentSession()
   return session?.accessToken || null
+}
+
+let disabled = false
+
+/** true efter att servern sagt att kontot är avstängt (eller har fått en annan roll eller plats), tills någon loggar in igen. */
+export function accountDisabled(): boolean {
+  return disabled
+}
+
+/**
+ * Ett avstängt konto: logga ut här och i andra flikar, utan att försöka förnya.
+ * `usedToken` = anropets token: ett sent svar till den förra inloggningen loggar inte ut den nya.
+ */
+export function signOutDisabled(usedToken?: string): void {
+  if (disabled || (usedToken && current && current.accessToken !== usedToken)) return
+  disabled = true
+  void signOut()
+  signedOutListeners.forEach((listener) => listener())
 }
 
 export function clearSession(): void {

@@ -1,11 +1,11 @@
 import { useState } from 'react'
 import type { InputHTMLAttributes } from 'react'
 
-/** "89,50" eller "89.5" -> 89.5; tomt -> 0. Högst två decimaler. */
+/** "89,50" eller "89.5" -> 89.5; tomt -> 0 (med `allowEmpty`: NaN). Högst två decimaler. */
 const KRONOR = /^\d*(?:[.,]\d{0,2})?$/
 
 function show(value: number): string {
-  return String(value).replace('.', ',')
+  return Number.isNaN(value) ? '' : String(value).replace('.', ',')
 }
 
 /**
@@ -16,14 +16,15 @@ function show(value: number): string {
 export function KronorInput({
   value,
   onValue,
+  allowEmpty = false,
   ...rest
-}: { value: number; onValue: (value: number) => void } & Omit<
+}: { value: number; onValue: (value: number) => void; allowEmpty?: boolean } & Omit<
   InputHTMLAttributes<HTMLInputElement>,
   'value' | 'onChange' | 'inputMode'
 >) {
   const [text, setText] = useState(() => show(value))
   const [seen, setSeen] = useState(value)
-  if (value !== seen) {
+  if (!Object.is(value, seen)) {
     setSeen(value)
     setText(show(value))
   }
@@ -35,7 +36,7 @@ export function KronorInput({
       onChange={(e) => {
         const raw = e.target.value.replace(/\s/g, '')
         if (!KRONOR.test(raw)) return
-        const next = Number(raw.replace(',', '.')) || 0
+        const next = allowEmpty && !/\d/.test(raw) ? NaN : Number(raw.replace(',', '.')) || 0
         setText(raw)
         setSeen(next)
         onValue(next)

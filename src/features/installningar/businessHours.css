@@ -1,0 +1,102 @@
+/* Öppettiderna: dagen, tiderna och raden med Kopiera och Lägg till tid.
+   I telefonen dagen till vänster, knapparna till höger och tiderna under. */
+.settings-branch .hours-editor .hours-editor-row {
+  display: grid;
+  grid-template-columns: 6.5em minmax(0, 1fr) auto;
+  grid-template-areas:
+    'day times actions'
+    'copy copy copy';
+  align-items: center;
+  column-gap: 12px;
+}
+
+.hours-editor .hours-editor-day {
+  grid-area: day;
+}
+
+.hours-editor .hours-editor-intervals {
+  grid-area: times;
+  min-width: 0;
+}
+
+.hours-editor-actions {
+  grid-area: actions;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  white-space: nowrap;
+}
+
+.hours-editor-actions .link-action {
+  min-height: 44px;
+}
+
+.hours-editor-error {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+.hours-copy {
+  grid-area: copy;
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  margin: 8px 0 0;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+}
+
+.hours-copy-days,
+.hours-copy-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+
+.hours-copy-actions {
+  gap: 8px;
+}
+
+.hours-copy-day {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  min-width: 44px;
+}
+
+@media (max-width: 767px) {
+  .settings-branch .hours-editor .hours-editor-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      'day actions'
+      'times times'
+      'copy copy';
+  }
+}
+
+/* 320 px: dagen och knapparna på en rad, från-till på en rad. */
+@media (max-width: 359px) {
+  .settings-branch .hours-editor {
+    padding: 0 8px;
+  }
+
+  .settings-branch .hours-editor .hours-editor-row {
+    column-gap: 4px;
+  }
+
+  .settings-branch .hours-editor-actions {
+    gap: 0;
+  }
+
+  .settings-branch .hours-editor-actions .link-action {
+    padding-inline: 4px;
+  }
+
+  .settings-branch .hours-editor-interval .time-input {
+    width: 4.8em;
+    padding-inline: 8px;
+  }
+}

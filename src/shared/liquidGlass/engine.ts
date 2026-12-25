@@ -44,6 +44,8 @@
  * 14. Theme/token change rebuilds the lens; flat/off items keep their state.
  */
 
+import { GLASS_LEVEL_KEY } from '../storageRegistry'
+
 const SVGNS = 'http://www.w3.org/2000/svg'
 // 0 for B = 0, 1 for B >= 1/255.
 const STEP_TABLE = '0' + new Array(256).join(' 1')
@@ -526,9 +528,11 @@ function attach(el: HTMLElement): void {
   const isVoid = /^(INPUT|TEXTAREA|SELECT|IMG|VIDEO|CANVAS|IFRAME)$/.test(el.tagName)
   const cfg = readConfig(el)
   if (st.mode === 'off') item.kind = 'off'
+  else if (gov.level >= ALL_FLAT || (gov.level >= 2 && over === 'content')) item.kind = 'flat'
   // A lens inside a scroll container scrolls away with the content: flat in
   // WebKit; Chromium puts the filter on the element itself (never sliced).
   else if (st.mode === 'mirror') item.kind = over === 'content' || isVoid || cfg.scroller ? 'flat' : 'mirror'
+  item.sidesFlat = gov.level >= 1
   item.scroller = cfg.scroller
   item.isVoid = isVoid
   item.over = over
@@ -748,7 +752,40 @@ function onScroll(): void {
 // After that, a third of the lenses per step become flat glass (glass over
 // content first, then the largest). Opt out for measurements with
 // <html data-lg-governor="off">. No work while idle.
-const gov = { frames: [] as number[], last: 0, until: 0, raf: 0 }
+// The level is kept per device, so a slow computer does not stutter through
+// the same steps on every page load. A new app version or 7 days starts over.
+// Glass that appears later follows it: level 1 no side strips, level 2 flat
+// over content, level 4 (three rounds of a third) all flat.
+const gov = { frames: [] as number[], last: 0, until: 0, raf: 0, level: 0 }
+const ALL_FLAT = 4
+const LEVEL_TTL_MS = 7 * 24 * 60 * 60 * 1000
+/** The bundle's own address: hashed, so it changes with every build. */
+const BUILD = import.meta.url
+
+export function savedGlassLevel(build = BUILD, now = Date.now()): number {
+  try {
+    const raw = localStorage.getItem(GLASS_LEVEL_KEY)
+    if (!raw) return 0
+    const saved = JSON.parse(raw) as { level?: unknown; build?: unknown; at?: unknown }
+    const fresh = saved.build === build && typeof saved.at === 'number' && now - saved.at < LEVEL_TTL_MS
+    if (fresh && typeof saved.level === 'number') return saved.level
+    localStorage.removeItem(GLASS_LEVEL_KEY)
+  } catch {
+    // No storage or a broken value: start with the full glass.
+  }
+  return 0
+}
+
+export function saveGlassLevel(level: number, build = BUILD, now = Date.now()): void {
+  try {
+    // The first save decides the 7 days: more steps do not extend them.
+    const at = savedGlassLevel(build, now) ? (JSON.parse(localStorage.getItem(GLASS_LEVEL_KEY)!) as { at: number }).at : now
+    localStorage.setItem(GLASS_LEVEL_KEY, JSON.stringify({ level, build, at }))
+  } catch {
+    // No storage: the level lasts for this page load.
+  }
+}
+
 function onScrollSample(): void {
   if (document.documentElement.getAttribute('data-lg-governor') === 'off') return
   gov.until = performance.now() + 300
@@ -793,8 +830,9 @@ function degrade(): void {
       st.ro.unobserve(it.el)
     }
   }
-  const html = document.documentElement
-  html.setAttribute('data-lg-degraded', String((Number(html.getAttribute('data-lg-degraded')) || 0) + 1))
+  gov.level++
+  document.documentElement.setAttribute('data-lg-degraded', String(gov.level))
+  saveGlassLevel(gov.level)
 }
 
 function align(): void {
@@ -958,6 +996,8 @@ export function installLiquidGlass(opts: LiquidGlassOptions = {}): LiquidGlass {
   const html = document.documentElement
   const mode = detectMode()
   html.setAttribute('data-lg', mode)
+  gov.level = html.getAttribute('data-lg-governor') === 'off' ? 0 : savedGlassLevel()
+  if (gov.level) html.setAttribute('data-lg-degraded', String(gov.level))
 
   const probe = document.createElement('div')
   probe.setAttribute('aria-hidden', 'true')

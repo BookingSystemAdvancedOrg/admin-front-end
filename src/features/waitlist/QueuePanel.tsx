@@ -129,6 +129,7 @@ export default function QueuePanel({ locationId, date }: { locationId: string; d
       )}
       {picking ? (
         <TablePickModal locationId={locationId} date={date} entry={picking.entry} mode={picking.mode}
+          suggested={picking.mode === 'offer' ? queue.suggestions.find((s) => s.entryId === picking.entry.entryId)?.startTime : undefined}
           onClose={() => setPicking(null)}
           onPicked={(v) => {
             const { entry, mode } = picking
@@ -143,11 +144,14 @@ export default function QueuePanel({ locationId, date }: { locationId: string; d
   )
 }
 
-function TablePickModal({ locationId, date, entry, mode, onClose, onPicked }: {
+function TablePickModal({ locationId, date, entry, mode, suggested, onClose, onPicked }: {
   locationId: string; date: string; entry: Entry; mode: 'offer' | 'seat'
+  /** Förslagets drop-in-tid: servern tar den tiden, inte en egen påhittad. */
+  suggested?: string
   onClose: () => void; onPicked: (v: SlotValue) => void
 }) {
-  const [value, setValue] = useState<SlotValue>({ date, startTime: '', tableIds: [] })
+  const [own] = useState(() => (suggested ? { date, startTime: suggested, tableIds: [] } : undefined))
+  const [value, setValue] = useState<SlotValue>({ date, startTime: suggested ?? '', tableIds: [] })
   return (
     <Modal open title={mode === 'offer' ? `Erbjud bord till ${entry.name}` : `Placera ${entry.name}`} onClose={onClose}
       footer={
@@ -159,7 +163,8 @@ function TablePickModal({ locationId, date, entry, mode, onClose, onPicked }: {
         </Bar>
       }>
       <SlotTablePicker locationId={locationId} date={date} today={date} startTime={value.startTime}
-        tableIds={value.tableIds} partySize={entry.partySize} walkIn={mode === 'seat' ? true : 'running'} onChange={setValue} />
+        tableIds={value.tableIds} partySize={entry.partySize} walkIn={mode === 'seat' ? true : 'running'}
+        keep={own} seated={Boolean(own)} onChange={setValue} />
     </Modal>
   )
 }

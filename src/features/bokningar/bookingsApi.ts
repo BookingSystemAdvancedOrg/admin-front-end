@@ -1,5 +1,6 @@
 import { BOOQY_FAULT, errorText } from '../../shared/errors'
 import { apiFetch, ApiError, isApiConfigured } from '../../shared/api'
+import { formatOre } from '../../shared/money'
 import { isSupportNow, without } from '../../shared/support'
 import { getLocation } from '../installningar/locationApi'
 import { MAX_PARTY, bookedText, timesText } from '../installningar/bookingRules'
@@ -229,6 +230,8 @@ export interface ManualReservationInput {
   notifyGuest?: boolean
   /** Telefon: sms skickar kortlänken när bordet kräver kort; waived bokar utan kort. */
   guarantee?: 'sms' | 'waived'
+  /** 32 hex, ett per ifyllt formulär: samma post igen ger samma bokning. */
+  requestId?: string
 }
 
 export interface ReservationEdit {
@@ -317,11 +320,7 @@ export function isCancelled(status: ReservationStatus): boolean {
 
 /** "250 kr" / "1 234,50 kr" från öre. */
 export function formatKr(ore: number | undefined | null): string {
-  const kr = (ore ?? 0) / 100
-  return `${kr.toLocaleString('sv-SE', {
-    minimumFractionDigits: Number.isInteger(kr) ? 0 : 2,
-    maximumFractionDigits: 2,
-  })} kr`
+  return formatOre(ore ?? 0)
 }
 
 /** Vad bokningens avgift gäller just nu (för listan), eller null. */
@@ -939,10 +938,11 @@ function mockCreate(locationId: string, input: ManualReservationInput): Reservat
   })
 }
 
-export async function listReservations(locationId: string, date: string): Promise<Reservation[]> {
+export async function listReservations(locationId: string, date: string, timeoutMs?: number): Promise<Reservation[]> {
   if (!isApiConfigured()) return mockDayReservations(date).map((r) => ({ ...r, locationId }))
   const res = await apiFetch<{ items?: Reservation[] }>(
     `${base(locationId)}/reservations?date=${encodeURIComponent(date)}`,
+    ...(timeoutMs ? [{ timeoutMs }] : []),
   )
   return res.items ?? []
 }

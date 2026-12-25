@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError } from '../../shared/api'
 import { describeError } from '../../shared/errors'
 import * as api from '../../shared/api'
@@ -309,5 +309,91 @@ describe('stale saves', () => {
     })
     expect(isStaleDish(err)).toBe(true)
     expect((err as Error).message).toMatch(/Någon annan ändrade rätten/)
+  })
+})
+
+describe('uploadMenuImage shrinks photos', () => {
+  const KB = 1024
+  const photo = (bytes: number, type = 'image/jpeg') => new File([new Uint8Array(bytes)], 'foto', { type })
+  let encoded: (type: string, quality?: number) => Blob
+  let draws: { width: number; height: number; fill?: string; type: string; quality?: number }[]
+  let signed: URLSearchParams
+  let put: { body: Blob; type: string }
+
+  function decodesTo(width: number, height: number) {
+    const decode = vi.fn().mockResolvedValue({ width, height, close: vi.fn() })
+    vi.stubGlobal('createImageBitmap', decode)
+    return decode
+  }
+
+  beforeEach(() => {
+    draws = []
+    encoded = (type) => new Blob([new Uint8Array(200 * KB)], { type })
+    let fill: string | undefined
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(function () {
+      fill = undefined
+      const ctx = { fillStyle: '', fillRect: () => { fill = ctx.fillStyle }, drawImage: () => {} }
+      return ctx as unknown as CanvasRenderingContext2D
+    } as never)
+    vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation(function (this: HTMLCanvasElement, done, type = 'image/png', quality) {
+      draws.push({ width: this.width, height: this.height, fill, type, quality })
+      done(encoded(type, quality))
+    })
+    mockedApiFetch.mockReset().mockImplementation(async (path: string) => {
+      signed = new URLSearchParams(path.split('?')[1])
+      return { uploadUrl: 'https://s3.example/upload', imageKey: 'k', expiresIn: 300, requiredHeaders: { 'Content-Type': signed.get('contentType') } }
+    })
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (_url, init) => {
+      put = { body: init!.body as Blob, type: (init!.headers as Record<string, string>)['Content-Type']! }
+      return new Response(null, { status: 200 })
+    })
+  })
+  afterEach(() => {
+    vi.restoreAllMocks()
+    vi.unstubAllGlobals()
+  })
+
+  const sent = () => [signed.get('contentType'), Number(signed.get('size')), put.type, put.body.size]
+
+  it('makes a large photo 1600 px WebP, turned the right way, and signs the new type and size', async () => {
+    const decode = decodesTo(4000, 3000)
+    await uploadMenuImage('loc-1', photo(3000 * KB))
+    expect(decode).toHaveBeenCalledWith(expect.any(File), { imageOrientation: 'from-image' })
+    expect(draws).toEqual([{ width: 1600, height: 1200, type: 'image/webp', quality: 0.82 }])
+    expect(sent()).toEqual(['image/webp', 200 * KB, 'image/webp', 200 * KB])
+  })
+
+  it('re-encodes a heavy photo that is already small in pixels', async () => {
+    decodesTo(1200, 900)
+    await uploadMenuImage('loc-1', photo(2000 * KB))
+    expect(sent()).toEqual(['image/webp', 200 * KB, 'image/webp', 200 * KB])
+  })
+
+  it('leaves a small light photo as it is', async () => {
+    decodesTo(1600, 900)
+    await uploadMenuImage('loc-1', photo(300 * KB))
+    expect(draws).toEqual([])
+    expect(sent()).toEqual(['image/jpeg', 300 * KB, 'image/jpeg', 300 * KB])
+  })
+
+  it('keeps the original when the result would be larger', async () => {
+    decodesTo(4000, 3000)
+    encoded = (type) => new Blob([new Uint8Array(900 * KB)], { type })
+    await uploadMenuImage('loc-1', photo(500 * KB, 'image/avif'))
+    expect(sent()).toEqual(['image/avif', 500 * KB, 'image/avif', 500 * KB])
+  })
+
+  it('keeps the original when it cannot be decoded', async () => {
+    vi.stubGlobal('createImageBitmap', vi.fn().mockRejectedValue(new Error('broken')))
+    await uploadMenuImage('loc-1', photo(3000 * KB, 'image/png'))
+    expect(sent()).toEqual(['image/png', 3000 * KB, 'image/png', 3000 * KB])
+  })
+
+  it('makes a JPEG on white where the browser cannot write WebP (Safari)', async () => {
+    decodesTo(3000, 4000)
+    encoded = (type) => new Blob([new Uint8Array(250 * KB)], { type: type === 'image/webp' ? 'image/png' : type })
+    await uploadMenuImage('loc-1', photo(3000 * KB, 'image/png'))
+    expect(draws.at(-1)).toEqual({ width: 1200, height: 1600, fill: '#fff', type: 'image/jpeg', quality: 0.85 })
+    expect(sent()).toEqual(['image/jpeg', 250 * KB, 'image/jpeg', 250 * KB])
   })
 })

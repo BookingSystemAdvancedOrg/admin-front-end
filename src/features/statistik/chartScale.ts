@@ -4,7 +4,7 @@ export function niceMax(max: number): number {
   if (max <= 0) return 1
   const pow = 10 ** Math.floor(Math.log10(max))
   const n = max / pow
-  const step = n <= 1 ? 1 : n <= 2 ? 2 : n <= 2.5 ? 2.5 : n <= 5 ? 5 : 10
+  const step = [1, 1.5, 2, 3, 4, 5, 6, 8].find((s) => n <= s) ?? 10
   return step * pow
 }
 

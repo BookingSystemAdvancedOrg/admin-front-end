@@ -1,0 +1,41 @@
+import { useEffect, useState } from 'react'
+import { clock } from './ordersApi'
+
+/** Nu, omräknat var 30:e sekund (ålder och "om 9 min" på lapparna). */
+export function useNow(): number {
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    const t = window.setInterval(() => setNow(Date.now()), 30_000)
+    return () => window.clearInterval(t)
+  }, [])
+  return now
+}
+
+/** "Hämtas 10:17" med "om 9 min" under: gul vid 5 min eller mindre, röd efter utsatt tid. */
+export function PromisedTime({ at, now }: { at: string; now: number }) {
+  const left = Date.parse(at) - now
+  const tone = left < 0 ? ' is-late' : left <= 5 * 60_000 ? ' is-soon' : ''
+  return (
+    <span className={`ticket-time${tone}`}>
+      <span className="ticket-time-main">Hämtas {clock(at)}</span>
+      <span className="ticket-time-sub">{left < 0 ? `Sen ${Math.ceil(-left / 60_000)} min` : `om ${Math.ceil(left / 60_000)} min`}</span>
+    </span>
+  )
+}
+
+/** Minuter sedan beställningen kom, klockan under: gul från 15, röd från 25. */
+export function TicketAge({ at, now }: { at: string; now: number }) {
+  const min = Math.max(Math.floor((now - Date.parse(at)) / 60_000), 0)
+  const tone = min >= 25 ? ' is-late' : min >= 15 ? ' is-soon' : ''
+  return (
+    <span className={`ticket-time${tone}`}>
+      <span className="ticket-time-main">{min >= 25 ? `Sen ${min} min` : `${min} min`}</span>
+      <span className="ticket-time-sub">{clock(at)}</span>
+    </span>
+  )
+}
+
+/** Utsatt tid, annars när den kom: äldst lovad överst. */
+export function byDue(a: string | undefined, b: string | undefined): number {
+  return (Date.parse(a ?? '') || Infinity) - (Date.parse(b ?? '') || Infinity) || 0
+}

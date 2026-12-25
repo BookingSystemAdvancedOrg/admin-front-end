@@ -157,12 +157,14 @@ export const getCall = (locationId: string, callId: string) => (isApiConfigured(
   ? apiFetch<CallDetail>(`${loc(locationId)}/calls/${encodeURIComponent(callId)}`) : mock.call(callId))
 export const deleteRecording = (locationId: string, callId: string) =>
   apiFetch<void>(`${loc(locationId)}/calls/${encodeURIComponent(callId)}/recording`, { method: 'DELETE' })
-export const listCallbacks = (locationId: string, status: 'open' | 'closed' | 'all' = 'open') =>
-  apiFetch<{ callbacks: Callback[] }>(`${loc(locationId)}/callbacks?status=${status}`).then((r) => r.callbacks)
-export const closeCallback = (locationId: string, cb: Callback, note?: string) =>
-  apiFetch<Callback>(`${loc(locationId)}/callbacks/${encodeURIComponent(cb.callbackId)}/close`, {
-    method: 'POST', body: JSON.stringify({ version: cb.version, ...(note ? { note } : {}) }),
-  })
+export const listCallbacks = (locationId: string, status: 'open' | 'closed' | 'all' = 'open') => (isApiConfigured()
+  ? apiFetch<{ callbacks: Callback[] }>(`${loc(locationId)}/callbacks?status=${status}`).then((r) => r.callbacks)
+  : mock.callbacks())
+export const closeCallback = (locationId: string, cb: Callback, note?: string) => (!isApiConfigured()
+  ? mock.closeCallback(cb) : apiFetch<Callback>(`${loc(locationId)}/callbacks/${encodeURIComponent(cb.callbackId)}/close`, {
+    // keepalive: "Klar" skickas även när sidan stängs inom ångertiden.
+    method: 'POST', keepalive: true, body: JSON.stringify({ version: cb.version, ...(note ? { note } : {}) }),
+  }))
 
 export function newId(): string {
   return crypto.randomUUID().replace(/-/g, '')
@@ -297,7 +299,7 @@ const MOCK_HOURS: BusinessHours = {
   wednesday: [{ opensAt: '11:00', closesAt: '22:00' }], thursday: [{ opensAt: '11:00', closesAt: '22:00' }],
   friday: [{ opensAt: '11:00', closesAt: '23:00' }], saturday: [{ opensAt: '12:00', closesAt: '23:00' }], sunday: [],
 }
-interface MockState { config: Config; loc: LocationConfig; calls: CallRow[]; details: Record<string, CallDetail>; deTranslatedAt: number; place: { businessHours: BusinessHours | null; phoneNumber: string | null } }
+interface MockState { config: Config; loc: LocationConfig; calls: CallRow[]; details: Record<string, CallDetail>; closed: string[]; deTranslatedAt: number; place: { businessHours: BusinessHours | null; phoneNumber: string | null } }
 let mockState: MockState = freshMock()
 function freshMock(): MockState {
   return {
@@ -306,7 +308,7 @@ function freshMock(): MockState {
   }
 }
 /** Två påhittade samtal: ett på arabiska och ett på tyska, båda börjar på svenska. */
-function mockCalls(): { calls: CallRow[]; details: Record<string, CallDetail> } {
+function mockCalls(): { calls: CallRow[]; details: Record<string, CallDetail>; closed: string[] } {
   const ago = (min: number, sec = 0) => new Date(Date.now() - min * 60_000 + sec * 1000).toISOString()
   const greet = (sec: number, start: number): Turn => ({
     role: 'agent', lang: 'sv', at: ago(start, sec), translation: 'done',
@@ -354,11 +356,22 @@ function mockCalls(): { calls: CallRow[]; details: Record<string, CallDetail> } 
     ],
   }
   const row = ({ billedMinutes: _b, disclosure: _d, turns: _t, recordingUrl: _r, ...r }: CallDetail): CallRow => r
-  return { calls: [row(de), row(ar)], details: { [ar.callId]: ar, [de.callId]: de } }
+  return { calls: [row(de), row(ar)], closed: [], details: { [ar.callId]: ar, [de.callId]: de } }
 }
 /** Bara lokal utveckling och tester: börja om, eventuellt från ett givet läge. */
 export function resetPhoneMock(over: Partial<MockState> = {}): void {
   mockState = { ...freshMock(), ...over }
+}
+
+function mockCallbacks(): Callback[] {
+  const one = (id: string, min: number, callId: string, name: string, phone: string, topic: string, preferredTime: string | null): Callback => ({
+    callbackId: id, callId, name, phone, topic, preferredTime, status: 'open', note: '', version: 1, closedAt: null,
+    createdAt: new Date(Date.now() - min * 60_000).toISOString(),
+  })
+  return [
+    one('mock-cb-1', 95, 'mock-call-ar', 'Amira Haddad', '+46701234567', 'Allergier vid bordsbokning', 'efter 15'),
+    one('mock-cb-2', 3, 'mock-call-de', 'Jonas Weber', '+4915112345678', 'Större sällskap på lördag', null),
+  ]
 }
 
 function mockCodes(l: LocationConfig): LocationConfig['forwarding'] {
@@ -422,6 +435,11 @@ const mock = {
     toolCalls: [], state: {}, disclosure: true,
   }),
   calls: () => later({ calls: mockState.calls, cursor: null }),
+  callbacks: () => later(mockCallbacks().filter((c) => !mockState.closed.includes(c.callbackId))),
+  closeCallback: (cb: Callback) => {
+    mockState.closed = [...mockState.closed, cb.callbackId]
+    return later<Callback>({ ...cb, status: 'closed' })
+  },
   call: (callId: string) => {
     const call = mockState.details[callId]
     if (!call) return Promise.reject(new ApiError(404, 'not_found', { code: 'not_found', fromServer: true }))

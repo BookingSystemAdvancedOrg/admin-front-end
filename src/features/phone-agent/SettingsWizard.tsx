@@ -290,6 +290,8 @@ function Wizard({ locationId, data, start, onConfig, onLoc, onExit }: {
         : SETUP.LEADS[n - 1]
 
   return (
+    // Guiden har hela skärmen på telefonen: menyn i nederkant täcker annars knapparna.
+    <div data-dock-hide="">
     <Card className="telefon-wizard">
       <p className="telefon-steps">{SETUP.progress(n)}</p>
       <Bar variant="progress" value={n / 5} label={SETUP.progress(n)} className="telefon-stepline" />
@@ -373,6 +375,7 @@ function Wizard({ locationId, data, start, onConfig, onLoc, onExit }: {
       </form>
       <button type="button" className="telefon-link telefon-tolist" onClick={onExit}>{SETUP.buttons.toList}</button>
     </Card>
+    </div>
   )
 }
 

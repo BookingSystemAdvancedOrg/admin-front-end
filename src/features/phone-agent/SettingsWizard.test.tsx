@@ -186,6 +186,25 @@ describe('checklist', () => {
   })
 })
 
+describe('before there is a Booqy number', () => {
+  it('forwarding and the test call point to the number step and hide the phone menu', async () => {
+    renderWizard()
+    const row = await screen.findByRole('button', { name: /Vidarekoppling, inte klart/ })
+    expect(row).toHaveTextContent('Efter Booqy-nummer')
+    expect(document.querySelector('[data-dock-hide]')).toBeNull()
+    fireEvent.click(row)
+    await step(3)
+    expect(document.querySelector('[data-dock-hide]')).not.toBeNull()
+  })
+
+  it('a link to the test call shows Skaffa Booqy-nummer and waits for nothing', async () => {
+    render(<MemoryRouter><SettingsWizard locationId="loc-1" onSaved={() => {}} startAt="prova" /></MemoryRouter>)
+    fireEvent.click(await screen.findByRole('button', { name: 'Skaffa Booqy-nummer' }))
+    await step(3)
+    expect(sent('GET', '/locations/loc-1/phone-agent/calls')).toHaveLength(0)
+  })
+})
+
 describe('wizard', () => {
   async function open() {
     renderWizard()

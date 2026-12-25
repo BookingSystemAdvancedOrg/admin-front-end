@@ -24,7 +24,6 @@ const GROUPS: [string, 'track' | 'bare', 'always'?][] = [
   ['.floor-tabs', 'track'],
   ['.view-toggle', 'track'],
   ['.shape-toggle', 'track'],
-  ['.floor-list', 'track'],
 ]
 
 const ACTIVE = ".active, .on, [aria-pressed='true'], [aria-selected='true'], [aria-checked='true']"

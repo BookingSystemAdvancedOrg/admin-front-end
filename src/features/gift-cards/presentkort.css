@@ -209,9 +209,16 @@
   margin-bottom: var(--bq-space-4);
 }
 .presentkort-settings > .ds-acc-head {
+  position: relative;
   flex-wrap: wrap;
-  /* i linje med korten ovanför */
-  padding-inline: var(--bq-space-5);
+  row-gap: 0;
+  /* i linje med korten ovanför; pilen har sin egen plats till höger och hamnar aldrig på en egen rad */
+  padding-inline: var(--bq-space-5) calc(var(--bq-space-5) + 30px);
+}
+.presentkort-settings > .ds-acc-head .ds-acc-chevron {
+  position: absolute;
+  right: var(--bq-space-5);
+  top: calc(50% - 9px);
 }
 .presentkort-change {
   text-decoration: underline;

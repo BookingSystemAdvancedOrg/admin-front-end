@@ -1,6 +1,7 @@
 import { act, render, screen, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { lazy } from 'react'
 import { AdminLayout } from './AdminLayout'
 import { PLAN_CHANGED_EVENT } from './api'
 
@@ -200,5 +201,26 @@ describe('AdminLayout role gate', () => {
       window.dispatchEvent(new CustomEvent(PLAN_CHANGED_EVENT, { detail: { path: '/locations/l1/reservations' } }))
     })
     expect(loadTenant).toHaveBeenCalledWith('u1', { force: true })
+  })
+})
+
+describe('AdminLayout när en sida inte går att hämta', () => {
+  it('visar rutan i sidans ställe och behåller sidomenyn', async () => {
+    owner({})
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+    const Broken = lazy(() => Promise.reject(new TypeError('Failed to fetch dynamically imported module')))
+    render(
+      <MemoryRouter>
+        <Routes>
+          <Route element={<AdminLayout />}>
+            <Route index element={<Broken />} />
+          </Route>
+        </Routes>
+      </MemoryRouter>,
+    )
+    expect(await screen.findByText('Sidan kunde inte hämtas')).toBeInTheDocument()
+    expect(navLabels()).toContain('Meny')
+    vi.restoreAllMocks()
   })
 })

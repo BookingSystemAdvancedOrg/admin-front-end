@@ -58,6 +58,8 @@ export const LEGACY_SAMPLE_DATA_KEY = 'booqy-sample-data'
 export const FLOOR_VIEW_KEY = 'booqy-floor-view'
 export const STATISTIK_OPEN_KEY_PREFIX = 'booqy-statistik-open:'
 export const UPDATED_FLAG_KEY = 'booqy-updated'
+/** Bygget som redan har laddats om en gång för att en sida inte gick att hämta (shared/PageBoundary). */
+export const PAGE_RELOAD_KEY = 'booqy-sida-omladdad'
 export const CALL_TEXT_VIEW_KEY_PREFIX = 'booqy-samtal-sprak:'
 /** Bordsbeställningens osända rätter och vyn Karta/Lista, per plats och person. */
 /** Bordsvyn i Beställningar (Karta eller Kort), per plats på den här enheten. */
@@ -261,6 +263,14 @@ export const STORAGE_REGISTRY: readonly StorageEntry[] = [
     setBy: 'Booqy',
     purpose: 'Sätts en kort stund när du laddar om för en ny version, så att den nya sidan kan visa "Uppdaterad" en gång. Tas bort direkt efter. Inga personuppgifter.',
     lifetime: 'Tills sidan laddats om',
+    category: 'nödvändig',
+  },
+  {
+    name: PAGE_RELOAD_KEY,
+    kind: 'sessionStorage',
+    setBy: 'Booqy',
+    purpose: 'Att appen har laddat om sig själv en gång för att en sida inte gick att hämta, så att det inte sker om och om igen. Inga personuppgifter.',
+    lifetime: 'Tills fliken stängs',
     category: 'nödvändig',
   },
 ]

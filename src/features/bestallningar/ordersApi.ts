@@ -1,5 +1,5 @@
 import { errorText as commonError } from '../../shared/errors'
-import { ApiError, apiFetch, isApiConfigured } from '../../shared/api'
+import { ApiError, apiFetch, isApiConfigured, POLL_TIMEOUT_MS } from '../../shared/api'
 import { withBusy } from '../../shared/motion/busy'
 import type { PaidWith, RefundFailure } from '../../shared/paidWith'
 
@@ -73,7 +73,8 @@ export interface Order {
   /** Vad ägaren fortfarande kan återbetala av kortdelen (öre). */
   refundable?: number
   /** Presentkortets del; den kommer bara tillbaka om beställningen avbryts. */
-  giftCard?: { last4?: string; debitedOre?: number; refundedOre?: number }
+  /** unreturnedOre: kortet var makulerat, så delen kom aldrig tillbaka; restaurangen betalar den själv. */
+  giftCard?: { last4?: string; debitedOre?: number; refundedOre?: number; unreturnedOre?: number }
   /** Hur resten (utöver presentkortet) betalades: kort, Apple Pay, Swish ... */
   paidWith?: PaidWith
   /** Betald efter beställningens dag: tillagas aldrig, restaurangen betalar tillbaka. Saknas annars. */
@@ -148,7 +149,7 @@ export function mockOrders(): OrderList {
 export function listOrders(locationId: string, date?: string): Promise<OrderList> {
   if (!isApiConfigured()) return Promise.resolve(date ? { ...mockOrders(), orders: [] } : mockOrders())
   const query = date ? `?date=${encodeURIComponent(date)}` : ''
-  return apiFetch<OrderList>(`${base(locationId)}${query}`)
+  return apiFetch<OrderList>(`${base(locationId)}${query}`, { timeoutMs: POLL_TIMEOUT_MS })
 }
 
 export function moveOrder(

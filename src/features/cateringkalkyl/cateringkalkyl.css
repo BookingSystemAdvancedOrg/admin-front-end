@@ -576,3 +576,7 @@
 .cm-dish-modal > form {
   display: contents;
 }
+
+.cat-visible-row {
+  margin-bottom: 14px;
+}

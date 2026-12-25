@@ -422,7 +422,7 @@ export default function CateringkalkylPage() {
         <section className="admin-card table-card">
           <TitleInfo title="Beställning" info="Förfrågningar med färre gäster än minsta antal går inte att skicka. Rabatt och förberedelsetid räknas på antal gäster." />
           <div style={{ height: 16 }} />
-          <div className="toggle-row">
+          <div className="toggle-row cat-visible-row">
             <span className="toggle-row-label" id="cat-visible-label">Catering på webbplatsen</span>
             <button type="button" role="switch" aria-checked={orderRules.visibleToCustomers}
               aria-label="Visa kalkylen för kunder på webbplatsen" className="switch"

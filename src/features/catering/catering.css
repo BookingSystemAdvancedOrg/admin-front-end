@@ -1146,7 +1146,7 @@
     font-weight: 600;
   }
 
-  .catering-list .catering-list-table tr.catering-row > td.catering-amount::before,
+  .catering-list .catering-list-table tr.catering-row > td::before,
   .catering-list .catering-list-table tr.catering-row > td.catering-guests {
     display: none;
   }
@@ -1166,6 +1166,9 @@
 
   .catering-list .catering-list-table tr.catering-row > td.catering-state {
     grid-area: state;
+    justify-content: flex-start;
+    text-align: left;
+    font-size: 13px;
     display: flex;
     flex-wrap: wrap;
     align-items: center;

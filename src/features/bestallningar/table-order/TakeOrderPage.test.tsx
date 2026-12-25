@@ -193,6 +193,39 @@ describe('TakeOrderPage', () => {
     expect(openTab).toHaveBeenCalledTimes(1)
   })
 
+  it('dishes tapped while the send is on its way stay in the cart, unsent', async () => {
+    const user = userEvent.setup()
+    let answer!: () => void
+    const held = new Promise<void>((done) => { answer = done })
+    openTab.mockImplementation(async (...a: Parameters<typeof h.real.openTab>) => {
+      await held
+      return h.real.openTab(...a)
+    })
+    renderAt('/bestallningar/bord/ny?bord=mock-t4&bokning=mockres8')
+    await user.click(await screen.findByRole('button', { name: /^Cola, / }))
+    await user.click(within(summary()).getByRole('button', { name: /^Skicka/ }))
+    // one more of what is on its way, and a new dish
+    await user.click(within(screen.getByRole('group', { name: 'Cola, antal' })).getByRole('button', { name: 'Lägg till en' }))
+    await user.click(tile('Pilsner'))
+    answer()
+
+    expect(await screen.findByText(/inte skickade\. Tryck Skicka/)).toBeInTheDocument()
+    expect(within(summary()).getByText('Cola')).toBeInTheDocument()
+    expect(within(summary()).getByText('Pilsner')).toBeInTheDocument()
+    // the sent cola has left the cart, the extra one has not
+    expect(within(screen.getByRole('group', { name: 'Cola, antal' })).getByText('1')).toBeInTheDocument()
+    const saved = Object.entries(localStorage).map(([, v]) => String(v)).find((v) => v.includes('Pilsner'))
+    expect(saved).toBeDefined()
+    expect(saved).not.toContain(openTab.mock.calls[0][1].requestId)
+    expect(screen.getByTestId('where').textContent).toMatch(/lagg-till$/)
+    await user.click(within(summary()).getByRole('button', { name: /^Skicka/ }))
+    await waitFor(() => expect(addItems).toHaveBeenCalledTimes(1))
+    expect(addItems.mock.calls[0][2].items).toEqual([
+      expect.objectContaining({ menuItemId: 'm-cola', quantity: 1 }),
+      expect.objectContaining({ quantity: 1 }),
+    ])
+  })
+
   it('a table another waiter just opened switches to add mode and keeps the cart', async () => {
     const user = userEvent.setup()
     renderAt('/bestallningar/bord/ny?bord=mock-t4&bokning=mockres8')

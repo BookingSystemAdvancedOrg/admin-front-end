@@ -163,6 +163,15 @@ export default function TakeOrderPage() {
   const [changingTable, setChangingTable] = useState(false)
   /** Whose the unsent dishes are. */
   const [bound, setBound] = useState<Party | null>(null)
+  /** The newest cart, for a send that answers later: dishes tapped meanwhile are not in its closure. */
+  const linesRef = useRef(lines)
+  const boundRef = useRef(bound)
+  useLayoutEffect(() => {
+    linesRef.current = lines
+    boundRef.current = bound
+  }, [lines, bound])
+  /** Counts up when the cart is thrown away: a send from before it leaves the next cart alone. */
+  const cartGen = useRef(0)
   /** The confirm card for a party picked in the table picker. */
   const [seat, setSeat] = useState<Party | null>(null)
   /** Changing customer while ordering: asks first, naming both. */
@@ -243,6 +252,7 @@ export default function TakeOrderPage() {
       // (the old location's saved draft keeps its own unanswered send).
       dirty.current = false
       inflight.current = null
+      cartGen.current += 1
       setRetry(false)
       setLines([])
       setBound(null)
@@ -421,6 +431,7 @@ export default function TakeOrderPage() {
   function drop() {
     if (locationId) clearDraft(draftAt(locationId))
     inflight.current = null
+    cartGen.current += 1
     setRetry(false)
     dirty.current = false
     setDraft(null)
@@ -629,6 +640,7 @@ export default function TakeOrderPage() {
     }
     // Saved before it goes out: the app can be closed or reload mid-send.
     saveDraftJob(draftAt(locationId), storedJob(job))
+    const gen = cartGen.current
     sendingRef.current = true
     setSending(true)
     setError(null)
@@ -650,13 +662,34 @@ export default function TakeOrderPage() {
       // The ticket flies to where it went (the "Skickas till" chips), before they leave the screen.
       const from = sendButton.current
       if (from) for (const st of result.round?.stations ?? []) flyToPrinter(from, st.stationId)
-      const rest = covered(lines, sent)
-      setLines(rest)
-      setBound((b) => (b && rest.length > 0 ? { ...b, tabId: result.tab.tabId } : null))
-      setHoldOverride({})
-      if (rest.length === 0) {
-        clearDraft(draftAt(locationId))
-        dirty.current = false
+      // The cart as it is now: dishes added while the send was on its way stay, unsent.
+      const sameCart = cartGen.current === gen
+      const rest = sameCart ? covered(linesRef.current, sent) : []
+      const owner = boundRef.current
+      // Moved to another table meanwhile: the rest is that party's, not this order's.
+      const elsewhere = !sameCart || Boolean(rest.length > 0 && owner && owner.tableId !== job.tableId)
+      if (sameCart) {
+        setLines(rest)
+        if (rest.length === 0) {
+          setBound(null)
+          setHoldOverride({})
+          clearDraft(draftAt(locationId))
+          dirty.current = false
+        } else {
+          const next = owner && !elsewhere ? { ...owner, tabId: result.tab.tabId } : owner
+          setBound(next)
+          // Saved here too: the page may be closed by now, and the saved cart still holds what was sent.
+          saveDraft(draftAt(locationId), {
+            tableId: next?.tableId ?? null,
+            tabId: next?.tabId ?? null,
+            ...(next ? { reservationId: next.reservationId, who: next.name, tableLabel: next.tableLabel } : {}),
+            covers,
+            guestName,
+            lines: rest,
+            holds: holdOverride,
+          })
+          setNotice('Rätterna som lades till under tiden är inte skickade. Tryck Skicka.')
+        }
       }
       setSheetOpen(false)
       const held = coursesFor(result.tab)
@@ -666,7 +699,7 @@ export default function TakeOrderPage() {
         held,
       })
       mergeTab(result.tab)
-      if (routeTabId !== result.tab.tabId && job.kind === 'open') {
+      if (!elsewhere && routeTabId !== result.tab.tabId && job.kind === 'open') {
         navigate(addToTabPath(result.tab.tabId), { replace: true })
       }
       void refresh()

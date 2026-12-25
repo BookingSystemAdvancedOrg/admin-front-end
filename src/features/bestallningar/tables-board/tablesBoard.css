@@ -1007,3 +1007,15 @@
 .tab-detail-sheet .tab-detail {
   background: var(--bq-surface);
 }
+
+:root .tab-card .tab-card-actions .btn.outline {
+  background: #f1e9e2;
+  color: #3b2418;
+}
+@media (max-width: 500px) {
+  .tables-board .tables-toolbar .to-map-floors button,
+  .tables-board .tables-toolbar .to-map-mode button {
+    min-width: 44px;
+    padding-inline: 8px;
+  }
+}

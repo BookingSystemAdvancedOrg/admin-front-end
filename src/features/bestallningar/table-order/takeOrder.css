@@ -2685,3 +2685,17 @@ body:has(.to-root) .help-launcher {
 .to-map--flat .to-map-stage .to-map-table {
   transform-style: flat;
 }
+
+/* The allergy row stands under the dish, not under the next tile. */
+.to-root--phone .to-tile.has-notes .to-tile-main {
+  height: auto;
+}
+.to-banner--phone .to-banner-meta {
+  display: inline;
+}
+.to-banner.to-banner--phone .to-banner-who {
+  font-size: 15px;
+}
+.to-banner.to-banner--phone .to-banner-change {
+  padding-inline: 12px;
+}

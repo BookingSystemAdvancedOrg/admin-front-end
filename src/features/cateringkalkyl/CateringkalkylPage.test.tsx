@@ -260,7 +260,7 @@ describe('CateringkalkylPage', () => {
     let finish: (v: unknown) => void = () => {}
     getLocation.mockReturnValueOnce(new Promise((r) => { finish = r }))
     loc.id = 'loc-2'
-    rerender(<CateringkalkylPage />, { wrapper: MemoryRouter })
+    rerender(<CateringkalkylPage />)
     expect(await screen.findByRole('status', { name: 'Hämtar cateringinställningarna' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Spara inställningar' })).not.toBeInTheDocument()
     finish({ cateringSettings: { minGuests: 40 } })
@@ -272,7 +272,7 @@ describe('CateringkalkylPage', () => {
     const { rerender } = render(<CateringkalkylPage />, { wrapper: MemoryRouter })
     await screen.findByRole('button', { name: /Försök igen/ })
     loc.id = 'loc-2'
-    rerender(<CateringkalkylPage />, { wrapper: MemoryRouter })
+    rerender(<CateringkalkylPage />)
     expect(await screen.findByText('Nivå 1')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /Försök igen/ })).not.toBeInTheDocument()
   })

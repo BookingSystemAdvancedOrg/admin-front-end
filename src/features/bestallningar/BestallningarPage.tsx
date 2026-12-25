@@ -2,7 +2,7 @@ import { SERVICE_MAX_BACKOFF_MS, useLiveRefresh } from '../../shared/live'
 import { feedOrders, onOrderFocus, takeOrderFocus } from '../../shared/orderAlert/store'
 import { reducedMotion } from '../../shared/motion/countUp'
 import { errorText } from '../../shared/errors'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { StatTile } from '../../shared/motion/StatTile'
 import { Num } from '../../shared/motion/Num'
 import { clockIn, revenueToday, revenueUntil } from '../oversikt/overview'
@@ -13,7 +13,6 @@ import { useLocationId } from '../../shared/location'
 import { useAuth } from '../auth/useAuth'
 import {
   clock,
-  closedText,
   kronor,
   listOrders,
   moveErrorText,
@@ -29,9 +28,11 @@ import { getPrintStatus, printBannerText, TICKET_TEXT } from './printApi'
 import type { JobState, PrintStatus } from './printApi'
 import { KitchenDisplay } from './KitchenDisplay'
 import './bestallningar.css'
-import { SkelBlock, SkelBox, SkelPage, SkelTiles } from '../../shared/Skeleton'
+import { SkelBlock, SkelBox, SkelPage } from '../../shared/Skeleton'
 import { ErrorNote } from '../../shared/ErrorNote'
 import { Select } from '../../shared/Select'
+import { CountPill } from '../../shared/CountPill'
+import { OrderStatusLine } from './OrderStatusLine'
 import { longDate } from '../layout-editor/versionTimeline'
 import { NoLocation } from '../../shared/NoLocation'
 import { useSupport } from '../../shared/support'
@@ -49,7 +50,6 @@ import { NEW_ORDER_PATH } from './tables-board/tabState'
 
 /** Hur ofta listan hämtas om (köksskärmen står öppen hela kvällen). */
 export const POLL_MS = 10_000
-const PAUSE_CHOICES = [15, 30, 60, 120]
 /**
  * En beställning som betalades för sent ligger på sin egen dag, inte på dagens
  * lista. Obetalda beställningar sparas i fyra dygn, så en vecka bakåt täcker alla.
@@ -357,7 +357,6 @@ export default function BestallningarPage() {
   const shown = (orders ?? []).filter((o) => placeValue === ALL || placeKey(o) === placeValue)
   const active = shown.filter((o) => ['confirmed', 'preparing', 'ready'].includes(o.status) && !o.paidLate)
   const done = shown.filter((o) => o.status === 'completed' || o.status === 'cancelled')
-  const paused = ordering?.reason === 'paused'
   const revenue = support ? null : revenueToday(orders)
   const lastWeekOrders = lastWeek?.key === `${locationId}|${listDate}` ? lastWeek.orders : null
   // Restaurangerna ligger i Europe/Stockholm (clockIn faller tillbaka dit).
@@ -376,47 +375,6 @@ export default function BestallningarPage() {
         date={dateOf(order)} className={className} iconSize={iconSize} />
     )
   }
-  const count = (status: string) => active.filter((o) => o.status === status).length
-  const tiles = [
-    { label: 'Nya', value: String(count('confirmed')), tone: count('confirmed') ? ('attention' as const) : undefined },
-    { label: 'Tillagas', value: String(count('preparing')) },
-    { label: 'Klara', value: String(count('ready')) },
-    ...(support
-      ? []
-      : [{
-          label: 'Omsättning idag',
-          value: revenue ? kronor(revenue.amount) : '-',
-          trend: revenue ? trendOf(revenue.amount, revenueBefore, 'revenue', 'samma tid förra veckan') : undefined,
-        }]),
-  ]
-
-  const pauseControls = (
-    <div className="orders-pause" data-tour="orders-pause">
-      {paused ? (
-        <button type="button" className="btn outline square" onClick={() => void pause(0)}>
-          Ta emot beställningar igen
-        </button>
-      ) : (
-        <>
-          <label htmlFor="orders-pause">Pausa beställningar</label>
-          <Select
-            id="orders-pause"
-            value=""
-            disabled={!ordering?.open}
-            onChange={(e) => e.target.value && void pause(Number(e.target.value))}
-          >
-            <option value="">Välj…</option>
-            {PAUSE_CHOICES.map((m) => (
-              <option key={m} value={m}>
-                {m} min
-              </option>
-            ))}
-          </Select>
-        </>
-      )}
-    </div>
-  )
-
   function card(order: Order) {
     const st = staggerItem(stagger, cardIndex++)
     const isBusy = busy === order.orderId
@@ -537,19 +495,13 @@ export default function BestallningarPage() {
     <>
       <AdminTopbar
         title="Beställningar"
-        actions={ordering || tableOrders ? (
-          <>
-            {ordering && !bord ? pauseControls : null}
-            {tableOrders && inRouter && <NewTableOrderButton />}
-          </>
-        ) : undefined}
+        actions={tableOrders && inRouter ? <NewTableOrderButton /> : undefined}
       />
       <div className="admin-main">
         {inRouter && <FollowAddress onSearch={setParams} />}
         {!locationId ? (
           resolving ? (
             <SkelPage label="Hämtar platsen">
-              <SkelTiles />
               <OrdersBoardSkeleton />
             </SkelPage>
           ) : (
@@ -557,18 +509,26 @@ export default function BestallningarPage() {
           )
         ) : (
           <>
-            {!bord && ordering && !ordering.open && (
-              <p className={paused ? 'orders-banner paused' : 'orders-banner'} role="status">
-                {closedText(ordering)}
-              </p>
-            )}
-            {!bord && ordering?.open && (
-              <p className="orders-banner open" role="status">
-                Tar emot beställningar
-                {ordering.lastOrderAt ? ` · sista beställning ${ordering.lastOrderAt}` : ''}
-                {ordering.prepMinutes ? ` · ca ${ordering.prepMinutes} min` : ''}
-              </p>
-            )}
+            <Segmented
+              className="orders-views"
+              label="Vy"
+              value={bord ? 'bord' : kds ? 'kok' : 'lista'}
+              onChange={(v) => view({ vy: v === 'bord' ? 'bord' : v === 'kok' ? 'kok' : ordersVy })}
+              options={[
+                ...(tableOrders ? [{ value: 'bord' as const, label: 'Bord' }] : []),
+                {
+                  value: 'lista' as const,
+                  label: (
+                    <>
+                      Beställningar
+                      {tableOrders && <CountPill count={newCount} label={`${newCount} nya`} />}
+                    </>
+                  ),
+                },
+                { value: 'kok' as const, label: 'Köksskärm' },
+              ]}
+            />
+            {ordering && <OrderStatusLine ordering={ordering} onPause={(m) => void pause(m)} />}
             {!bord && printBannerText(print) && (
               <p className={print?.online ? 'orders-banner' : 'orders-banner paused'} role="status">
                 {printBannerText(print)}
@@ -580,11 +540,6 @@ export default function BestallningarPage() {
             {loadError && (
               <ErrorNote text={loadError} />
             )}
-            {!bord && <section className="stats-row orders-stats" aria-label="Dagens siffror">
-              {tiles.map((t, i) => (
-                <StatTile key={t.label} {...t} loading={orders === null} index={i} />
-              ))}
-            </section>}
             {!kds && lateOrders.length > 0 && (
               <section className="orders-late" aria-label="Betalda för sent">
                 <h2 className="orders-column-title">
@@ -605,25 +560,6 @@ export default function BestallningarPage() {
               </div>
             )}
             <p className="sr-only" aria-live="polite">{announce}</p>
-            <Segmented
-              className="orders-views"
-              label="Vy"
-              value={bord ? 'bord' : kds ? 'kok' : 'lista'}
-              onChange={(v) => view({ vy: v === 'bord' ? 'bord' : v === 'kok' ? 'kok' : ordersVy })}
-              options={[
-                ...(tableOrders ? [{ value: 'bord' as const, label: 'Bord' }] : []),
-                {
-                  value: 'lista' as const,
-                  label: (
-                    <>
-                      Beställningar
-                      {tableOrders && newCount > 0 && <span className="orders-tab-count" aria-label={`${newCount} nya`}>{newCount}</span>}
-                    </>
-                  ),
-                },
-                { value: 'kok' as const, label: 'Köksskärm' },
-              ]}
-            />
             {bord ? (
               <TablesBoard key={locationId} locationId={locationId} isOwner={isOwner}
                 arrivals={!tenant?.entitlements || hasFeature(tenant, 'reservations')}
@@ -701,6 +637,12 @@ export default function BestallningarPage() {
                 </ul>
               </details>
             )}
+            {!support && (
+              <section className="orders-revenue" aria-label="Dagens siffror">
+                <StatTile label="Omsättning idag" value={revenue ? kronor(revenue.amount) : '-'} loading={orders === null}
+                  trend={revenue ? trendOf(revenue.amount, revenueBefore, 'revenue', 'samma tid förra veckan') : undefined} />
+              </section>
+            )}
             </>}
           </>
         )}
@@ -771,10 +713,19 @@ function FollowAddress({ onSearch }: { onSearch: (params: URLSearchParams) => vo
 /** Toppfältets huvudknapp: personalen tar en beställning vid bordet. */
 function NewTableOrderButton() {
   const navigate = useNavigate()
+  const phone = useSyncExternalStore(onPhoneChange, isPhoneWidth)
   return (
-    <CtaButton className="orders-new-table" label="Ny bordsbeställning" icon="plus" win="Kör!"
-      onClick={() => navigate(NEW_ORDER_PATH)} />
+    <CtaButton className="orders-new-table" label={phone ? 'Ny order' : 'Ny bordsbeställning'} icon="plus" win="Kör!"
+      aria-label={phone ? 'Ny order vid bord' : undefined} onClick={() => navigate(NEW_ORDER_PATH)} />
   )
+}
+
+const PHONE_WIDTH = '(max-width: 599px)'
+const isPhoneWidth = () => window.matchMedia?.(PHONE_WIDTH).matches ?? false
+function onPhoneChange(changed: () => void) {
+  const query = window.matchMedia?.(PHONE_WIDTH)
+  query?.addEventListener?.('change', changed)
+  return () => query?.removeEventListener?.('change', changed)
 }
 
 /** Medan beställningarna hämtas: tavlans tre kolumner med tomma glaslappar. */

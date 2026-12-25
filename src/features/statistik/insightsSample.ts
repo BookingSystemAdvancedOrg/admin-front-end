@@ -320,6 +320,14 @@ function yearBack(iso: string): string {
   return m === '02' && d === '29' ? `${Number(y) - 1}-02-28` : `${Number(y) - 1}-${m}-${d}`
 }
 
+/** Som servern (functions/insights): veckodag mot veckodag, hela veckor bakåt. */
+function compareRange(from: string, to: string, n: number, mode: Filters['compare']) {
+  if (mode === 'none') return null
+  if (mode === 'year' && n > 14) return { from: yearBack(from), to: yearBack(to) }
+  const back = mode === 'year' ? 364 : Math.ceil(n / 7) * 7
+  return { from: addDays(from, -back), to: addDays(to, -back) }
+}
+
 export function sampleInsights(
   f: Filters & { ahead?: number },
   today: string,
@@ -327,12 +335,7 @@ export function sampleInsights(
   locationName = 'Exempelrestaurangen',
 ): InsightsResponse {
   const n = daysBetween(f.from, f.to)
-  const compare =
-    f.compare === 'none'
-      ? null
-      : f.compare === 'year'
-        ? { from: yearBack(f.from), to: yearBack(f.to) }
-        : { from: addDays(f.from, -n), to: addDays(f.from, -1) }
+  const compare = compareRange(f.from, f.to, n, f.compare)
   const current = sampleSummary(f.from, f.to, today, f)
   const previous = compare ? sampleSummary(compare.from, compare.to, today, f) : null
   if (previous) {

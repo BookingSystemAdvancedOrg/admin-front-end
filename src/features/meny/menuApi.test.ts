@@ -8,6 +8,7 @@ import {
   menuImageUrl,
   dishChanges,
   toDish,
+  dishAsCreate,
   updateMenuItem,
   uploadMenuImage,
   validateDishPrice,
@@ -395,5 +396,20 @@ describe('uploadMenuImage shrinks photos', () => {
     await uploadMenuImage('loc-1', photo(3000 * KB, 'image/png'))
     expect(draws.at(-1)).toEqual({ width: 1200, height: 1600, fill: '#fff', type: 'image/jpeg', quality: 0.85 })
     expect(sent()).toEqual(['image/jpeg', 250 * KB, 'image/jpeg', 250 * KB])
+  })
+})
+
+describe('allergensNone', () => {
+  const base = toDish({
+    menuItemId: 'm', name: 'A', description: '', price: 1, category: 'mains', imageKey: null, active: true,
+    createdBy: 'u', createdAt: '', updatedBy: 'u', updatedAt: '',
+  })
+
+  it('tells unanswered apart from none, and sends it only when it changes', () => {
+    expect(base.allergensNone).toBeUndefined()
+    expect(dishChanges(base, dishAsCreate(base))).toEqual({})
+    expect(dishChanges(base, { ...dishAsCreate(base), allergensNone: true })).toEqual({ allergensNone: true })
+    const none = { ...base, allergensNone: true }
+    expect(dishChanges(none, { ...dishAsCreate(none), allergens: ['fish'], allergensNone: null })).toEqual({ allergens: ['fish'], allergensNone: null })
   })
 })

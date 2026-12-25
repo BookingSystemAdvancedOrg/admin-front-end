@@ -5,8 +5,9 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { buildCorpus } from '../../../scripts/help-corpus.mjs'
 import { setCorpus } from './corpus'
 import { takePageAction } from '../../shared/nav'
-import { openHelpChat } from './chatState'
+import { closeHelpChat, openHelpChat } from './chatState'
 import { HelpChat } from './HelpChat'
+import { TopbarTools } from '../../shared/AdminTopbar'
 import { OWNER_TEXT } from './retrieve'
 import { stopSpotlight } from './spotlight'
 
@@ -38,6 +39,7 @@ function Where() {
 function renderChat() {
   return render(
     <MemoryRouter initialEntries={['/']}>
+      <TopbarTools />
       <HelpChat />
       <Routes>
         <Route path="*" element={<Where />} />
@@ -63,6 +65,22 @@ describe('HelpChat', () => {
     await user.click(await screen.findByRole('button', { name: 'Visa Bakgrund' }))
     expect(screen.getByTestId('where')).toHaveTextContent('/installningar#utseende')
     await waitFor(() => expect(document.querySelector('[data-help="utseende:bakgrund"]')).toHaveClass('help-spotlight'))
+  })
+
+  it('closes the full screen phone panel when the order alert opens a page, not the desktop panel', async () => {
+    const user = userEvent.setup()
+    renderChat()
+    await openPanel(user)
+    act(() => closeHelpChat())
+    expect(screen.getByRole('dialog', { name: 'Hjälpassistenten' })).toBeInTheDocument()
+    const real = window.matchMedia
+    window.matchMedia = ((q: string) => ({ matches: q === '(max-width: 600px)', media: q, addEventListener() {}, removeEventListener() {} })) as unknown as typeof window.matchMedia
+    try {
+      act(() => closeHelpChat())
+      expect(screen.queryByRole('dialog', { name: 'Hjälpassistenten' })).toBeNull()
+    } finally {
+      window.matchMedia = real
+    }
   })
 
   it('answers with the live number and shows it on Statistik, lit up', async () => {

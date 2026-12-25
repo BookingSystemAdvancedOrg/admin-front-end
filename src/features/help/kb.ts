@@ -115,6 +115,7 @@ export const ROUTE_PATTERNS = [
   '/bokningar',
   '/bokningar/ny',
   '/bestallningar',
+  '/bestallningar/kok',
   '/bestallningar/bord/ny',
   '/bestallningar/bord/:tabId/lagg-till',
   '/meny',

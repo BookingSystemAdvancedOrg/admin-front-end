@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import type { FormEvent, KeyboardEvent as ReactKeyboardEvent } from 'react'
+import { createPortal } from 'react-dom'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { Icon } from '../../shared/Icon'
 import { Loading } from '../../shared/Loading'
@@ -11,14 +12,11 @@ import { BOOQY_FAULT } from '../../shared/errors'
 import type { ErrorInfo } from '../../shared/errors'
 import { METRICS, resolveLive } from './live'
 import { spotlight } from './spotlight'
-import { useDodge, useHideOnScroll } from './dodge'
-import { usePhoneNav } from '../../shared/dock'
 import type { HelpTurn } from './helpApi'
-import { OPEN_EVENT, helpChatEnabled, setHelpChatEnabled, withContext } from './chatState'
+import { CLOSE_EVENT, OPEN_EVENT, helpChatEnabled, setHelpChatEnabled, withContext } from './chatState'
 import type { HelpContext } from './chatState'
 import { KB, actionAllowed, actionHref, entryVisible, viewOf } from './kb'
 import type { HelpAction, HelpAnswer } from './kb'
-import { useGuide } from '../guide/Guide'
 import './helpChat.css'
 
 /**
@@ -28,7 +26,7 @@ import './helpChat.css'
  * Knapparna kontrolleras här (kb.ts actionAllowed), oavsett vad servern
  * skickar. Samtalet finns bara i fliken och försvinner vid utloggning.
  *
- * Öppnas med knappen nere till höger eller från ⌘K ("Fråga Booqy").
+ * Öppnas med Fråga Booqy i sidhuvudet, från Hjälp, Mer eller ⌘K.
  * Från ? vid ett steg i Kom igång öppnas den med steget som sammanhang:
  * stegets frågor föreslås och stegets namn följer med varje fråga.
  */
@@ -53,13 +51,8 @@ export function HelpChat() {
   const [context, setContext] = useState<HelpContext | null>(null)
   const [contextAsked, setContextAsked] = useState(false)
   const inputRef = useRef<HTMLTextAreaElement>(null)
-  const launcherRef = useRef<HTMLButtonElement>(null)
-  // Telefon: ingen flytande knapp, Fråga Booqy ligger under Mer i menyn längst ner.
-  const phone = usePhoneNav()
-  // Under introduktionsguiden döljs knappen, den ska inte täcka det upplysta målet.
-  const guideActive = useGuide().active
-  useDodge(launcherRef, enabled && status === 'ready' && !open && !phone)
-  useHideOnScroll(launcherRef, enabled && status === 'ready' && !open && !phone)
+  // En fråga som kom med öppningen (fältet på Hjälp).
+  const [pending, setPending] = useState<string | null>(null)
   const logRef = useRef<HTMLOListElement>(null)
   const returnTo = useRef<HTMLElement | null>(null)
   const titleId = useId()
@@ -82,9 +75,12 @@ export function HelpChat() {
 
   const show = useCallback((e?: Event) => {
     if (!helpChatEnabled()) return
-    const next = e instanceof CustomEvent ? (e.detail as HelpContext | string | undefined) : undefined
-    if (typeof next === 'string') setDraft(next)
-    else if (next) {
+    const detail = e instanceof CustomEvent ? (e.detail as HelpContext | { ask: string } | string | undefined) : undefined
+    // Text: ett utkast att skriva klart. { ask }: frågan ställs direkt. Annars platsen hjälpen öppnades från.
+    if (typeof detail === 'string') setDraft(detail)
+    const next = detail && typeof detail === 'object' && 'key' in detail ? detail : undefined
+    if (detail && typeof detail === 'object' && 'ask' in detail && detail.ask) setPending(detail.ask)
+    if (next) {
       setContext(next)
       setContextAsked(false)
     }
@@ -95,14 +91,14 @@ export function HelpChat() {
   }, [])
   const close = useCallback(() => {
     setOpen(false)
-    // Tillbaka dit man var; knappen nere till höger ritas om när panelen stängs.
-    // På telefonen öppnades den från arket bakom Mer: tillbaka till Mer.
+    // Tillbaka dit man var. Öppnad från arket bakom Mer: tillbaka till Mer.
     // Raden längst ner visas igen först en bild senare (den var gömd under
     // panelen och går inte att fokusera förrän då): två bildrutor.
     requestAnimationFrame(() =>
       requestAnimationFrame(() => {
-        const more = document.querySelector<HTMLElement>('.bq-dock__more')
-        const back = returnTo.current?.isConnected ? returnTo.current : launcherRef.current ?? more
+        const back = returnTo.current?.isConnected
+          ? returnTo.current
+          : document.querySelector<HTMLElement>('.bq-dock__more') ?? document.querySelector<HTMLElement>('.topbar-help')
         back?.focus?.()
       }),
     )
@@ -112,6 +108,15 @@ export function HelpChat() {
     window.addEventListener(OPEN_EVENT, show)
     return () => window.removeEventListener(OPEN_EVENT, show)
   }, [show])
+
+  useEffect(() => {
+    const hide = () => {
+      // Bara helskärmen döljer sidan; på större skärmar står panelen kvar.
+      if (window.matchMedia?.('(max-width: 600px)').matches) setOpen(false)
+    }
+    window.addEventListener(CLOSE_EVENT, hide)
+    return () => window.removeEventListener(CLOSE_EVENT, hide)
+  }, [])
 
   useEffect(() => {
     if (open) inputRef.current?.focus()
@@ -164,6 +169,26 @@ export function HelpChat() {
       inputRef.current?.focus()
     }
   }
+
+  useEffect(() => {
+    if (!open || !pending || waiting) return
+    setPending(null)
+    void ask(pending)
+    // ask ritas om varje gång; frågan ställs en gång
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, pending, waiting])
+
+  // Telefon: panelen tar hela skärmen, så resten går inte att nå.
+  const full = open && Boolean(window.matchMedia?.('(max-width: 600px)').matches)
+  useEffect(() => {
+    if (!full) return
+    const rest = Array.from(document.body.children).filter(
+      (el): el is HTMLElement => el instanceof HTMLElement && !el.inert && !el.contains(panelRef.current),
+    )
+    rest.forEach((el) => (el.inert = true))
+    inputRef.current?.focus()
+    return () => rest.forEach((el) => (el.inert = false))
+  }, [full])
 
   const restart = () => {
     setMessages([])
@@ -239,160 +264,155 @@ export function HelpChat() {
   const contextQuestions = context && !contextAsked ? context.questions.slice(0, 3) : []
   const lastAssistant = [...messages].reverse().find((m) => m.role === 'assistant')?.id
 
-  return (
-    <>
-      {!open && !phone && (
-        <button
-          ref={launcherRef}
-          type="button"
-          className={`help-launcher${guideActive ? ' help-launcher--guide' : ''}`}
-          aria-label="Fråga Booqy"
-          aria-expanded={false}
-          aria-controls={panelId}
-          onClick={() => show()}
-        >
-          <Icon name="help" size={18} />
-          <span className="help-launcher-text" aria-hidden="true">Fråga Booqy</span>
-        </button>
-      )}
-      {open && (
-        <section
-          id={panelId}
-          ref={panelRef}
-          className="help-panel"
-          role="dialog"
-          aria-modal="false"
-          aria-labelledby={titleId}
-          onKeyDown={(e) => {
-            if (e.key === 'Escape') {
-              e.preventDefault()
-              close()
-            }
-          }}
-        >
-          <header className="help-head">
-            <div>
-              <h2 className="help-title" id={titleId}>
-                Hjälpassistenten
-              </h2>
-              <p className="help-sub">Svarar utifrån Booqys hjälptexter</p>
-            </div>
-            <div className="help-head-actions">
-              {messages.length > 0 && (
-                <button type="button" className="help-icon-btn" onClick={restart} aria-label="Börja om">
-                  <Icon name="undo" size={16} />
-                </button>
-              )}
-              <button type="button" className="help-icon-btn" onClick={close} aria-label="Stäng Fråga Booqy">
-                <Icon name="close" size={16} />
-              </button>
-            </div>
-          </header>
+  if (!open) return null
 
-          {context && (
-            <div className="help-context">
-              <span className="help-context__pill" data-help-context={context.key}>
-                <span className="help-context__label">{context.label}</span>
-                <button
-                  type="button"
-                  className="help-context__clear"
-                  onClick={() => setContext(null)}
-                  aria-label={`Sluta fråga om ${context.label}`}
-                >
-                  <Icon name="close" size={12} />
-                </button>
-              </span>
-            </div>
-          )}
-
-          <ol className="help-log" ref={logRef} aria-live="polite" aria-label="Samtal">
-            {messages.length === 0 && !context && (
-              <li className="help-empty">
-                <p>Fråga hur något fungerar.</p>
-                {suggestions.length > 0 && (
-                  <div className="help-suggestions">
-                    {suggestions.map((s) => (
-                      <button key={s} type="button" className="help-chip" onClick={() => void ask(s)}>
-                        {s}
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </li>
-            )}
-            {messages.map((m) =>
-              m.role === 'user' ? (
-                <li key={m.id} className="help-msg help-msg--user">
-                  <span className="sr-only">Du: </span>
-                  {m.text}
-                </li>
-              ) : m.role === 'notice' ? (
-                <li key={m.id} className={`help-msg help-msg--notice${m.info ? ' help-msg--fault' : ''}`}>
-                  <span role="status">{m.text}</span>
-                  {m.info && (
-                    <ErrorActions text={m.text} info={m.info} onRetry={m.retry ? () => void ask(m.retry!) : undefined} />
-                  )}
-                </li>
-              ) : (
-                <li key={m.id} className="help-msg help-msg--bot">
-                  <span className="sr-only">Assistenten: </span>
-                  <p className="help-answer">{m.answer.text}</p>
-                  {m.answer.steps.length > 0 && (
-                    <ol className="help-steps">
-                      {m.answer.steps.map((s, i) => (
-                        <li key={i}>{s}</li>
-                      ))}
-                    </ol>
-                  )}
-                  <Actions
-                    actions={m.answer.actions.filter((a) => actionAllowed(a, tenant))}
-                    primary={m.id === lastAssistant}
-                    onGo={go}
-                  />
-                </li>
-              ),
-            )}
-            {contextQuestions.length > 0 && (
-              <li className="help-empty help-context-ask">
-                <div className="help-suggestions">
-                  {contextQuestions.map((s) => (
-                    <button key={s} type="button" className="help-chip" onClick={() => void ask(s)}>
-                      {s}
-                    </button>
-                  ))}
-                </div>
-              </li>
-            )}
-            {waiting && (
-              <li className="help-msg help-msg--bot help-msg--waiting">
-                <Loading variant="inline" label="Letar i hjälpen" />
-              </li>
-            )}
-          </ol>
-
-          <form className="help-compose" onSubmit={onSubmit}>
-            <label className="sr-only" htmlFor={`${panelId}-q`}>
-              Din fråga
-            </label>
-            <textarea
-              id={`${panelId}-q`}
-              ref={inputRef}
-              className="help-input"
-              rows={1}
-              maxLength={500}
-              placeholder="Till exempel: Hur lägger jag till en rätt?"
-              value={draft}
-              onChange={(e) => setDraft(e.target.value)}
-              onKeyDown={onInputKey}
-            />
-            <button type="submit" className="help-send" disabled={!draft.trim() || waiting} aria-label="Skicka frågan">
-              <Icon name="send" size={18} />
+  const panel = (
+    <section
+      id={panelId}
+      ref={panelRef}
+      className="help-panel"
+      role="dialog"
+      aria-modal={full}
+      aria-labelledby={titleId}
+      onKeyDown={(e) => {
+        if (e.key === 'Escape') {
+          e.preventDefault()
+          close()
+        }
+      }}
+    >
+      <header className="help-head">
+        <div>
+          <h2 className="help-title" id={titleId}>
+            Hjälpassistenten
+          </h2>
+          <p className="help-sub">Svarar utifrån Booqys hjälptexter</p>
+        </div>
+        <div className="help-head-actions">
+          {messages.length > 0 && (
+            <button type="button" className="help-icon-btn" onClick={restart} aria-label="Börja om">
+              <Icon name="undo" size={16} />
             </button>
-          </form>
-        </section>
+          )}
+          <button type="button" className="help-icon-btn" onClick={close} aria-label="Stäng Fråga Booqy">
+            <Icon name="close" size={16} />
+          </button>
+        </div>
+      </header>
+
+      {context && (
+        <div className="help-context">
+          <span className="help-context__pill" data-help-context={context.key}>
+            <span className="help-context__label">{context.label}</span>
+            <button
+              type="button"
+              className="help-context__clear"
+              onClick={() => setContext(null)}
+              aria-label={`Sluta fråga om ${context.label}`}
+            >
+              <Icon name="close" size={12} />
+            </button>
+          </span>
+        </div>
       )}
-    </>
+
+      <ol className="help-log" ref={logRef} aria-live="polite" aria-label="Samtal">
+        {messages.length === 0 && !context && (
+          <li className="help-empty">
+            <p>Fråga hur något fungerar.</p>
+            {suggestions.length > 0 && (
+              <div className="help-suggestions">
+                {suggestions.map((s) => (
+                  <button key={s} type="button" className="help-chip" onClick={() => void ask(s)}>
+                    {s}
+                  </button>
+                ))}
+              </div>
+            )}
+          </li>
+        )}
+        {messages.map((m) =>
+          m.role === 'user' ? (
+            <li key={m.id} className="help-msg help-msg--user">
+              <span className="sr-only">Du: </span>
+              {m.text}
+            </li>
+          ) : m.role === 'notice' ? (
+            <li key={m.id} className={`help-msg help-msg--notice${m.info ? ' help-msg--fault' : ''}`}>
+              <span role="status">{m.text}</span>
+              {m.info && (
+                <ErrorActions text={m.text} info={m.info} onRetry={m.retry ? () => void ask(m.retry!) : undefined} />
+              )}
+            </li>
+          ) : (
+            <li key={m.id} className="help-msg help-msg--bot">
+              <span className="sr-only">Assistenten: </span>
+              <p className="help-answer">{m.answer.text}</p>
+              {m.answer.steps.length > 0 && (
+                <ol className="help-steps">
+                  {m.answer.steps.map((s, i) => (
+                    <li key={i}>{s}</li>
+                  ))}
+                </ol>
+              )}
+              <Actions
+                actions={m.answer.actions.filter((a) => actionAllowed(a, tenant))}
+                primary={m.id === lastAssistant}
+                onGo={go}
+              />
+            </li>
+          ),
+        )}
+        {contextQuestions.length > 0 && (
+          <li className="help-empty help-context-ask">
+            <div className="help-suggestions">
+              {contextQuestions.map((s) => (
+                <button key={s} type="button" className="help-chip" onClick={() => void ask(s)}>
+                  {s}
+                </button>
+              ))}
+            </div>
+          </li>
+        )}
+        {waiting && (
+          <li className="help-msg help-msg--bot help-msg--waiting">
+            <Loading variant="inline" label="Letar i hjälpen" />
+          </li>
+        )}
+      </ol>
+
+      <form className="help-compose" onSubmit={onSubmit}>
+        <label className="sr-only" htmlFor={`${panelId}-q`}>
+          Din fråga
+        </label>
+        <textarea
+          id={`${panelId}-q`}
+          ref={inputRef}
+          className="help-input"
+          rows={1}
+          maxLength={500}
+          placeholder="Till exempel: Hur lägger jag till en rätt?"
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+          onKeyDown={onInputKey}
+        />
+        <button type="submit" className="help-send" disabled={!draft.trim() || waiting} aria-label="Skicka frågan">
+          <Icon name="send" size={18} />
+        </button>
+      </form>
+      <button
+        type="button"
+        className="help-all"
+        onClick={() => {
+          close()
+          navigate('/hjalp')
+        }}
+      >
+        Alla guider
+      </button>
+    </section>
   )
+  return full ? createPortal(panel, document.body) : panel
 }
 
 function Actions({ actions, primary, onGo }: { actions: HelpAction[]; primary: boolean; onGo: (a: HelpAction) => void }) {

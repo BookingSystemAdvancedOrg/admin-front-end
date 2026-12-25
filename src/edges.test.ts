@@ -159,8 +159,9 @@ describe('no edges', () => {
   })
 
   it('gives the door fields a fill, since the card has the same colour', () => {
-    expect(stripComments(read('features/events-tickets/evenemang.css')))
-      .toMatch(/\.bq-input\.evenemang-door-input\s*\{[^}]*background:\s*var\(--field-bg\)/)
-    expect(read('features/events-tickets/InslappPage.tsx').match(/<Input className="evenemang-door-input"/g)).toHaveLength(2)
+    // Fältens fyllning kommer från den gemensamma regeln, inte från en egen klass på sidan.
+    expect(stripComments(read('shared/ds.css'))).toMatch(/\.bq-input[^{}]*\{[^}]*background-color:\s*var\(--field-bg\)/)
+    expect(read('features/events-tickets/evenemang.css')).not.toMatch(/evenemang-door-input/)
+    expect(read('features/events-tickets/InslappPage.tsx')).not.toMatch(/evenemang-door-input/)
   })
 })

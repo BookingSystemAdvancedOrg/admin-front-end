@@ -461,7 +461,7 @@ export function FloorBooking({
   return (
     <>
       <AdminTopbar title={title} actions={actions} />
-      <div className="admin-main floor-booking" data-dock-hide="">
+      <main className="admin-main floor-booking" data-dock-hide="">
         {notice}
         {planState === 'loading' && <Loading label="Hämtar bordskartan" />}
         {planState === 'error' && (
@@ -594,7 +594,7 @@ export function FloorBooking({
                   </div>
                   {pinned.length > 0 && !walkIn && (
                     <button type="button" className="btn outline square" onClick={unpin}>
-                      Alla bord
+                      Visa alla bord
                     </button>
                   )}
                   {at && !full && !combine && (
@@ -681,7 +681,7 @@ export function FloorBooking({
             </form>
           </>
         )}
-      </div>
+      </main>
       {queueing && locationId && (
         <WalkInModal
           locationId={locationId}

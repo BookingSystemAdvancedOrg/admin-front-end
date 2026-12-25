@@ -68,7 +68,7 @@ export default function AvtalPage() {
   return (
     <>
       <AdminTopbar title="Avtal" subtitle={DPA_TITLE} />
-      <div className="admin-main">
+      <main className="admin-main">
         <section className="admin-card table-card dpa-status" aria-live="polite">
           {upToDate && dpa?.acceptedAt ? (
             <>
@@ -140,7 +140,7 @@ export default function AvtalPage() {
         )}
 
         <TermsSection />
-      </div>
+      </main>
     </>
   )
 }

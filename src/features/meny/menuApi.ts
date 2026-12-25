@@ -46,6 +46,8 @@ export interface MenuItem {
   imageKey: string | null
   active: boolean
   allergens?: Allergen[]
+  /** true = svarat "inga av de 14"; saknas på obesvarade och i äldre API. */
+  allergensNone?: boolean | null
   options?: OptionGroup[]
   /** Innehåller alkohol (backend: 25 % moms, inte till avhämtning). Saknas = false. */
   alcohol?: boolean
@@ -78,6 +80,8 @@ export interface MenuItemCreate {
   active: boolean
   /** null eller tom rensar. */
   allergens?: Allergen[] | null
+  /** Skickas bara när svaret är eller var "inga". */
+  allergensNone?: boolean | null
   options?: OptionGroup[] | null
   alcohol?: boolean
   /** null rensar gränsen. */
@@ -148,6 +152,7 @@ export function toDish(item: MenuItem): Dish {
     components: item.components ?? [],
     allergens: (item.allergens ?? []).filter((a): a is Allergen => (ALLERGENS as readonly string[]).includes(a)),
     options: item.options ?? [],
+    ...(item.allergensNone === true ? { allergensNone: true } : {}),
     ...(item.updatedAt ? { updatedAt: item.updatedAt } : {}),
   }
 }
@@ -161,6 +166,7 @@ export function dishAsCreate(d: Dish): MenuItemCreate {
     serving: d.serving ?? null,
     station: d.station ?? null, components: d.components ?? [], allergens: d.allergens ?? [], options: d.options ?? [],
     ...(d.imageFocus ? { imageFocus: d.imageFocus } : {}),
+    ...(d.allergensNone ? { allergensNone: true } : {}),
   }
 }
 
@@ -208,6 +214,7 @@ export function dishChanges(original: Dish, next: MenuItemCreate): MenuItemUpdat
   if (next.allergens !== undefined && JSON.stringify(next.allergens ?? []) !== JSON.stringify(original.allergens ?? [])) {
     updates.allergens = next.allergens?.length ? next.allergens : null
   }
+  if (Boolean(next.allergensNone) !== Boolean(original.allergensNone)) updates.allergensNone = next.allergensNone ? true : null
   if (next.options !== undefined && JSON.stringify(next.options ?? []) !== JSON.stringify(original.options ?? [])) {
     updates.options = next.options?.length ? next.options : null
   }

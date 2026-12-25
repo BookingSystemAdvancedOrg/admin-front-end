@@ -22,6 +22,12 @@ vi.mock('../../bokningar/bookingsApi', async (orig) => {
   return { ...mod, getReservation: (...a: Parameters<typeof mod.getReservation>) => getReservation(...a) }
 })
 
+const printStatus = vi.hoisted(() => vi.fn())
+vi.mock('../printApi', async (orig) => ({
+  ...(await orig<typeof import('../printApi')>()),
+  getPrintStatus: (locationId: string) => printStatus(locationId),
+}))
+
 vi.mock('./tableOrderApi', async (orig) => {
   const mod = await orig<typeof Api>()
   h.real = mod
@@ -85,12 +91,20 @@ beforeEach(() => {
   openTab.mockReset()
   addItems.mockReset()
   listTabsSpy.mockReset()
+  printStatus.mockReset()
+  printStatus.mockResolvedValue({ printerConfigured: false })
   listTabsSpy.mockImplementation((...a: Parameters<typeof h.real.listTabs>) => h.real.listTabs(...a))
   openTab.mockImplementation((...a: Parameters<typeof h.real.openTab>) => h.real.openTab(...a))
   addItems.mockImplementation((...a: Parameters<typeof h.real.addItems>) => h.real.addItems(...a))
 })
 
 describe('TakeOrderPage', () => {
+  it('says at the top when the kitchen is not printing', async () => {
+    printStatus.mockResolvedValue({ printerConfigured: true, online: false, failed: 0, unprinted: 2 })
+    renderAt('/bestallningar/bord/ny')
+    expect(await screen.findByRole('group', { name: 'Skrivarfel' })).toHaveTextContent('2 bongar väntar')
+  })
+
   it('picks a table, adds dishes, holds mains behind the starters and sends', async () => {
     const user = userEvent.setup()
     renderAt('/bestallningar/bord/ny')
@@ -436,6 +450,59 @@ describe('TakeOrderPage', () => {
     await user.click(within(summary()).getByRole('button', { name: /^Skicka/ }))
     expect(openTab.mock.calls[0][1]).toMatchObject({ tableId: 'mock-t1' })
     expect(openTab.mock.calls[0][1].reservationId).toBeUndefined()
+  })
+})
+
+describe('phone', () => {
+  const open = async () => {
+    h.phone = true
+    const user = userEvent.setup()
+    renderAt('/bestallningar/bord/ny?bord=mock-t4&bokning=mockres8')
+    await screen.findByRole('button', { name: /^Cola, / })
+    return user
+  }
+
+  it('sends two colas from the menu in three presses', async () => {
+    const user = await open()
+    expect(screen.queryByRole('region', { name: 'Beställning' })).toBeNull()
+    await user.click(screen.getByRole('button', { name: /^Cola, / }))
+    await user.click(screen.getByRole('button', { name: 'Lägg till en' }))
+    const bar = screen.getByRole('region', { name: 'Beställning' })
+    expect(bar).toHaveTextContent('2 rätter')
+    expect(bar).toHaveTextContent('Dryck 2')
+    await user.click(within(bar).getByRole('button', { name: /^Skicka/ }))
+    expect(openTab.mock.calls[0][1].items).toEqual([expect.objectContaining({ menuItemId: 'm-cola', quantity: 2 })])
+  })
+
+  it('adds an allergy to the line that is there, without adding one', async () => {
+    const user = await open()
+    await user.click(screen.getByRole('button', { name: /^Cola, / }))
+    await user.click(screen.getByRole('button', { name: 'Allergi / notering, Cola' }))
+    const field = screen.getByRole('textbox', { name: 'Vilken allergi?' })
+    await waitFor(() => expect(field).toHaveFocus())
+    await user.type(field, 'nötter')
+    await user.click(screen.getByRole('button', { name: 'Spara' }))
+    expect(await screen.findByRole('button', { name: 'Allergi: nötter, Cola' })).toBeInTheDocument()
+    expect(screen.getByRole('region', { name: 'Beställning' })).toHaveTextContent('1 rätt')
+  })
+
+  it('keeps the way to what was already sent, without Skicka', async () => {
+    h.phone = true
+    const user = userEvent.setup()
+    renderAt('/bestallningar/bord/ny?bord=mock-t3')
+    await user.click(within(await screen.findByRole('dialog', { name: 'Åsa Öberg' })).getByRole('button', { name: 'Lägg till' }))
+    const bar = await screen.findByRole('region', { name: 'Beställning' })
+    expect(within(bar).queryByRole('button', { name: /^Skicka/ })).toBeNull()
+    await user.click(within(bar).getByRole('button', { name: /Redan skickat/ }))
+    expect(within(screen.getByRole('dialog', { name: 'Beställning' })).getByText(/Redan skickat/)).toBeInTheDocument()
+  })
+
+  it('leaves the kitchen note only the room the allergy does not take', async () => {
+    const user = await open()
+    await user.click(screen.getByRole('button', { name: /^Cola, / }))
+    await user.click(screen.getByRole('button', { name: 'Allergi / notering, Cola' }))
+    await user.type(screen.getByRole('textbox', { name: 'Vilken allergi?' }), 'nötter')
+    expect(screen.getByRole('textbox', { name: 'Notering till köket' })).toHaveAttribute('maxlength', '132')
   })
 })
 

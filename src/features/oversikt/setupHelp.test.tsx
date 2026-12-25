@@ -7,6 +7,7 @@ import { FEATURE_KEYS } from '../../shared/contracts'
 import { setCorpus } from '../help/corpus'
 import { withContext } from '../help/chatState'
 import { HelpChat } from '../help/HelpChat'
+import { TopbarTools } from '../../shared/AdminTopbar'
 import { KB } from '../help/kb'
 import type { HelpView } from '../help/kb'
 import { answerLocally } from '../help/retrieve'
@@ -118,6 +119,7 @@ describe('Fråga Booqy from a Kom igång step', () => {
   function renderList(askOn = true) {
     return render(
       <MemoryRouter>
+        <TopbarTools />
         <HelpChat />
         {everything.map((s) => <SetupStepItem key={s.id} step={s} askOn={askOn} />)}
       </MemoryRouter>,

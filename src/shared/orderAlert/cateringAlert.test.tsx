@@ -97,7 +97,7 @@ describe('catering alert in the shell', () => {
     expect(slip).toHaveTextContent('Catering')
     expect(within(dialog).getByText(/^Senaste|Berg & Co, Gäst 2/, { selector: '.sr-only' })).toBeInTheDocument()
 
-    fireEvent.click(within(dialog).getByRole('button', { name: 'OK' }))
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Stäng' }))
     await tick()
     await tick()
     expect(screen.queryByRole('alertdialog')).toBeNull()
@@ -303,7 +303,7 @@ describe('opening one row keeps the other kind', () => {
 
   it('OK still clears both', async () => {
     await mixedBox()
-    fireEvent.click(screen.getByRole('button', { name: 'OK' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Stäng' }))
     expect(screen.queryByRole('alertdialog')).toBeNull()
   })
 })

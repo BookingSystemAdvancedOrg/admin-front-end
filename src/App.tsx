@@ -11,6 +11,7 @@ const OversiktPage = lazy(pages.oversikt)
 const BokningarPage = lazy(pages.bokningar)
 const NewBookingPage = lazy(pages.nyBokning)
 const BestallningarPage = lazy(pages.bestallningar)
+const KitchenFullscreenPage = lazy(pages.koksskarm)
 const MenyPage = lazy(pages.meny)
 const CateringkalkylPage = lazy(pages.cateringkalkyl)
 const CateringPage = lazy(pages.catering)
@@ -57,6 +58,19 @@ function App() {
             <PageBoundary resetKey="kiosk" screen>
               <Suspense fallback={<Loading variant="screen" label="Hämtar" />}>
                 <PersonalliggareKioskPage />
+              </Suspense>
+            </PageBoundary>
+          </RoleGate>
+        )}
+      />
+      {/* Köksskärmen i helskärm: inget skal, samma plan och behörighet som Beställningar. */}
+      <Route
+        path="bestallningar/kok"
+        element={(
+          <RoleGate>
+            <PageBoundary resetKey="kok" screen>
+              <Suspense fallback={<Loading variant="screen" label="Hämtar" />}>
+                <KitchenFullscreenPage />
               </Suspense>
             </PageBoundary>
           </RoleGate>

@@ -55,7 +55,7 @@ function App() {
         path="personalliggare/kiosk"
         element={(
           <RoleGate>
-            <PageBoundary resetKey="kiosk">
+            <PageBoundary resetKey="kiosk" screen>
               <Suspense fallback={<Loading variant="screen" label="Hämtar" />}>
                 <PersonalliggareKioskPage />
               </Suspense>

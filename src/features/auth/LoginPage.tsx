@@ -25,7 +25,8 @@ export default function LoginPage() {
   const [busy, setBusy] = useState(false)
   const passwordRef = useRef<HTMLInputElement>(null)
 
-  const notice = accountDisabled() ? 'Ditt konto är avstängt. Ägaren till restaurangen kan öppna det igen.' : null
+  // Servern svarar likadant när kontot är avstängt och när ägaren har bytt roll eller plats: då räcker en ny inloggning.
+  const notice = accountDisabled() ? 'Ditt konto har ändrats eller stängts av. Logga in igen. Går det inte kan ägaren öppna kontot.' : null
 
   // Sidan användaren försökte nå innan RequireAuth skickade hit dem.
   const from = state?.from?.pathname ? state.from.pathname + (state.from.search ?? '') : '/'

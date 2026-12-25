@@ -48,7 +48,7 @@ function Telefon() {
   // Från Kom igång på Översikt: /telefon?flik=installningar&steg=koppla öppnar guiden på steget.
   const [params, setParams] = useSearchParams()
   const linkedStep = STEPS.find((s) => s === params.get('steg')) ?? null
-  const [tab, setTab] = useState<Tab>(owner && params.get('flik') === 'installningar' ? 'installningar' : 'samtal')
+  const [tab, setTab] = useState<Tab>(params.get('flik') === 'uppringningar' ? 'uppringningar' : owner && params.get('flik') === 'installningar' ? 'installningar' : 'samtal')
   const [startAt] = useState<Step | null>(linkedStep)
   const [config, setConfig] = useState<LocationConfig | null>(null)
   const [busy, setBusy] = useState(false)

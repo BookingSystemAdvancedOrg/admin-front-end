@@ -6,7 +6,11 @@ import { ErrorNote } from '../../shared/ErrorNote'
 import { SkelRows } from '../../shared/Skeleton'
 import { errorText } from '../../shared/errors'
 import { isRowOpenKey, shouldOpenRow } from '../meny/rowClick'
-import { COUNTER_LABEL, ERRORS, OUTCOME_LABEL, REFUSED_LABEL, daysAgo, listCalls, today, when, type CallRow } from './api'
+import { COUNTER_LABEL, ERRORS, OUTCOME_LABEL, REFUSED_LABEL, daysAgo, listCalls, today, when, type CallRow, type Outcome } from './api'
+import { Icon } from '../../shared/Icon'
+import { callLength, callTime } from './callTime'
+
+const TONE: Partial<Record<Outcome, string>> = { callback: 'warning', error: 'danger', booked: 'success', moved: 'success' }
 
 /** Telefon > Samtal: veckans samtal, senaste först, med utfall och om assistenten erbjöd något annat. */
 export default function CallsTab({ locationId, owner }: { locationId: string; owner: boolean }) {
@@ -57,8 +61,8 @@ export default function CallsTab({ locationId, owner }: { locationId: string; ow
           <table className="data-table keep-table telefon-calls">
             <thead>
               <tr>
-                <th scope="col">När</th>{owner ? <th scope="col">Från</th> : null}<th scope="col">Utfall</th>
-                <th scope="col">Sammanfattning</th><th scope="col">Längd</th>
+                <th scope="col">När</th><th scope="col">Sammanfattning</th><th scope="col">Utfall</th>
+                {owner ? <th scope="col">Från</th> : null}<th scope="col">Längd</th>
               </tr>
             </thead>
             <tbody>
@@ -72,15 +76,18 @@ export default function CallsTab({ locationId, owner }: { locationId: string; ow
                   onClick={(e) => { if (shouldOpenRow(e.target, e.currentTarget)) navigate(`/telefon/samtal/${encodeURIComponent(c.callId)}`) }}
                   onKeyDown={(e) => { if (isRowOpenKey(e)) { e.preventDefault(); navigate(`/telefon/samtal/${encodeURIComponent(c.callId)}`) } }}
                 >
-                  <td className="telefon-calls__when">{when(c.startedAt)}</td>
-                  {owner ? <td className="telefon-calls__from telefon-mono" data-label="Från">{c.from ?? '-'}</td> : null}
-                  <td className="telefon-calls__outcome" data-label="Utfall">
-                    <span className="status-badge">{c.outcome ? OUTCOME_LABEL[c.outcome] : 'Pågår'}</span>
-                    {c.counterOffer !== 'none' ? <span className="cell-muted"> {COUNTER_LABEL[c.counterOffer]}</span> : null}
-                    {c.outcome === 'refused' && c.refusedReason ? <span className="cell-muted"> ({REFUSED_LABEL[c.refusedReason] ?? c.refusedReason})</span> : null}
+                  <td className="telefon-calls__when">{callTime(c.startedAt)}</td>
+                  <td className="telefon-calls__summary" lang="sv">
+                    <span>{c.summary || 'Samtal utan sammanfattning'}</span>
+                    <Icon name="chevron-right" size={18} className="telefon-calls__chevron" />
                   </td>
-                  <td className="telefon-calls__summary" data-label="Sammanfattning" lang="sv">{c.summary ?? ''}</td>
-                  <td className="telefon-calls__len" data-label="Längd">{Math.max(0, Math.round(c.durationSec / 60))} min</td>
+                  <td className="telefon-calls__outcome">
+                    <span className={`status-badge telefon-tone telefon-tone--${(c.outcome && TONE[c.outcome]) || 'neutral'}`}>{c.outcome ? OUTCOME_LABEL[c.outcome] : 'Pågår'}</span>
+                    {c.counterOffer !== 'none' ? <span className="cell-muted">{COUNTER_LABEL[c.counterOffer]}</span> : null}
+                    {c.outcome === 'refused' && c.refusedReason ? <span className="cell-muted">({REFUSED_LABEL[c.refusedReason] ?? c.refusedReason})</span> : null}
+                  </td>
+                  {owner ? <td className={`telefon-calls__from telefon-mono${c.from ? '' : ' is-unknown'}`}>{c.from ?? '-'}</td> : null}
+                  <td className="telefon-calls__len">{callLength(c.durationSec)}</td>
                 </tr>
               ))}
             </tbody>

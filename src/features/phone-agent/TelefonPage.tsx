@@ -2,6 +2,7 @@ import { useLiveRefresh } from '../../shared/live'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useParams, useSearchParams } from 'react-router-dom'
 import { Bar, Button, toast } from '@booqy/brand'
+import { CountPill } from '../../shared/CountPill'
 import { AdminTopbar } from '../../shared/AdminTopbar'
 import { errorText } from '../../shared/errors'
 import { currentLocation, useTenant } from '../../shared/tenant'
@@ -13,7 +14,7 @@ import CallDetail from './CallDetail'
 import CallbacksTab from './CallbacksTab'
 import CallsTab from './CallsTab'
 import SettingsWizard from './SettingsWizard'
-import { ERRORS, MODE_LABEL, getLocation, setKillSwitch, type LocationConfig } from './api'
+import { ERRORS, MODE_LABEL, getLocation, listCallbacks, setKillSwitch, type LocationConfig } from './api'
 import { STEPS, type Step } from './setup'
 import './telefon.css'
 
@@ -48,7 +49,12 @@ function Telefon() {
   // Från Kom igång på Översikt: /telefon?flik=installningar&steg=koppla öppnar guiden på steget.
   const [params, setParams] = useSearchParams()
   const linkedStep = STEPS.find((s) => s === params.get('steg')) ?? null
-  const [tab, setTab] = useState<Tab>(params.get('flik') === 'uppringningar' ? 'uppringningar' : owner && params.get('flik') === 'installningar' ? 'installningar' : 'samtal')
+  const [tab, setTab] = useState<Tab>(() => {
+    const flik = params.get('flik')
+    if (flik === 'uppringningar') return 'uppringningar'
+    return owner && flik === 'installningar' ? 'installningar' : 'samtal'
+  })
+  const [waiting, setWaiting] = useState(0)
   const [startAt] = useState<Step | null>(linkedStep)
   const [config, setConfig] = useState<LocationConfig | null>(null)
   const [busy, setBusy] = useState(false)
@@ -85,6 +91,16 @@ function Telefon() {
     if (locationId) setConfig(await getLocation(locationId))
   }, { enabled: Boolean(locationId) })
 
+  // Siffran på fliken. Är fliken öppen räknar listan själv. Ett fel visas där, inte här.
+  const counting = Boolean(locationId) && tab !== 'uppringningar' && !callId
+  useEffect(() => {
+    if (!locationId) return
+    listCallbacks(locationId).then((list) => setWaiting(list.length), () => {})
+  }, [locationId])
+  useLiveRefresh(async () => {
+    if (locationId) setWaiting((await listCallbacks(locationId)).length)
+  }, { enabled: counting })
+
   // Restaurangen är hämtad men har ingen (eller en borttagen) plats: inget att vänta på.
   if (!locationId) return state.tenant ? <NoLocation /> : <Loading label="Hämtar" />
 
@@ -107,7 +123,7 @@ function Telefon() {
 
   const items = [
     { key: 'samtal', label: 'Samtal' },
-    { key: 'uppringningar', label: 'Återuppringningar' },
+    { key: 'uppringningar', label: <>Återuppringningar <CountPill count={waiting} label={`${waiting} väntar`} /></> },
     ...(owner ? [{ key: 'installningar', label: 'Inställningar' }] : []),
   ]
   return (
@@ -122,8 +138,8 @@ function Telefon() {
           {config.killSwitch ? 'Assistenten är avstängd. Samtalen går som vanligt till er.'
             : `Assistenten svarar ${MODE_LABEL[config.mode].toLowerCase()}.`}
         </Bar>
-      ) : (
-        <Bar variant="banner" tone="info" action={owner && !support && tab !== 'installningar'
+      ) : owner && !support && tab === 'installningar' ? null : (
+        <Bar variant="banner" tone="info" action={owner && !support
           ? <Button size="sm" variant="primary" onClick={() => setTab('installningar')}>Kom igång</Button> : undefined}>
           {owner ? (config?.enabled ? 'Assistenten är inte klar än.' : 'Assistenten är inte på än.') : 'Assistenten är inte på för den här platsen.'}
         </Bar>
@@ -134,7 +150,7 @@ function Telefon() {
       </div>
       <div id={`telefon-panel-${tab}`} role="tabpanel">
         {tab === 'samtal' ? <CallsTab locationId={locationId} owner={owner} /> : null}
-        {tab === 'uppringningar' ? <CallbacksTab locationId={locationId} /> : null}
+        {tab === 'uppringningar' ? <CallbacksTab locationId={locationId} onCount={setWaiting} /> : null}
         {tab === 'installningar' && owner ? <SettingsWizard locationId={locationId} startAt={startAt} onSaved={(c) => setConfig(c)} /> : null}
       </div>
     </>

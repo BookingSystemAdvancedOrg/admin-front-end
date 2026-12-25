@@ -437,3 +437,58 @@ describe('LayoutEditorPage, medan utkastet sparas', () => {
     expect(drawnTables()).toBe(3)
   })
 })
+
+describe('LayoutEditorPage, vyn och våningen', () => {
+  beforeEach(() => localStorage.clear())
+  const world = () => document.querySelector<HTMLElement>('.floor-world')!
+  const spin = () => world().style.getPropertyValue('--spin')
+
+  it('starts straight in 3D; 2D has no rotate buttons, is always straight and is remembered', () => {
+    const view = open()
+    expect(spin()).toBe('0deg')
+    expect(button('3D')).toHaveClass('active')
+    fireEvent.click(button('Rotera medurs'))
+    expect(spin()).toBe('45deg')
+    fireEvent.click(button('2D'))
+    expect(spin()).toBe('0deg')
+    expect(screen.queryByRole('button', { name: /^Rotera/ })).not.toBeInTheDocument()
+    view.unmount()
+    open()
+    expect(button('2D')).toHaveClass('active')
+  })
+
+  it('locks the empty canvas under Försök igen when the layout could not load', async () => {
+    listFails = true
+    open()
+    const retry = await screen.findByRole('button', { name: 'Försök igen' })
+    expect(retry.closest('.floor-scene')).not.toBeNull()
+    expect(document.querySelector('.layout-prep')).toHaveClass('is-done')
+    expect(screen.getAllByRole('button', { name: /^Fyrkant/ })[0]).toBeDisabled()
+  })
+
+  it('keeps a floor\'s own name when another floor is removed', async () => {
+    server.push(element({ elementId: 'floor-2', type: 'floor', name: 'Uteservering', level: 1 }))
+    open()
+    await waitFor(() => expect(button('Publicera layout')).toBeEnabled())
+    fireEvent.click(button('Mer för Våning 1'))
+    fireEvent.click(button('Ta bort Våning 1'))
+    fireEvent.click(await screen.findByRole('button', { name: 'Ta bort' }))
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Våning 1' })).not.toBeInTheDocument())
+    expect(screen.getByRole('button', { name: 'Uteservering' })).toHaveClass('active')
+  })
+
+  it('removes a floor from the menu only after asking with the number of tables', async () => {
+    server.push(element({ elementId: 'floor-2', type: 'floor', name: 'Våning 2', level: 1 }))
+    open()
+    await waitFor(() => expect(button('Publicera layout')).toBeEnabled())
+    fireEvent.click(button('Mer för Våning 1'))
+    fireEvent.click(button('Ta bort Våning 1'))
+    expect(await screen.findByRole('alertdialog', { name: 'Ta bort Våning 1 och 1 bord?' })).toBeInTheDocument()
+    fireEvent.click(button('Avbryt'))
+    expect(screen.getByRole('button', { name: 'Våning 2' })).toBeInTheDocument()
+    fireEvent.click(button('Mer för Våning 1'))
+    fireEvent.click(button('Ta bort Våning 1'))
+    fireEvent.click(await screen.findByRole('button', { name: 'Ta bort' }))
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Våning 2' })).not.toBeInTheDocument())
+  })
+})

@@ -6,6 +6,7 @@ import { PHONE_NAV_QUERY } from './dock'
 import { roleAllows } from './nav'
 import type { Tenant } from './tenant'
 import { chooseOption } from '../test/select'
+import { useUnsavedGuard } from './unsaved'
 
 // Every test draws the whole shell and searches it by role. On a loaded machine
 // that takes longer than the default limits (1 s per wait, 5 s per test).
@@ -247,6 +248,22 @@ describe('BottomNav on phones', () => {
     chooseOption(within(s).getByRole('combobox'), 'l2')
     expect(selectLocation).toHaveBeenCalledWith('l2')
     await waitFor(() => expect(sheet()).toBeNull())
+  })
+
+  it('asks before a location switch drops what is typed on the page', async () => {
+    setTenant({}, { locations: TWO })
+    function Typed() {
+      useUnsavedGuard(true)
+      return null
+    }
+    render(<MemoryRouter><Routes><Route element={<AdminLayout />}><Route path="*" element={<Typed />} /></Route></Routes></MemoryRouter>)
+    chooseOption(within(openSheet()).getByRole('combobox'), 'l2')
+    fireEvent.click(await screen.findByRole('button', { name: 'Stanna kvar' }))
+    expect(selectLocation).not.toHaveBeenCalled()
+    await waitFor(() => expect(sheet()).toBeNull())
+    chooseOption(within(openSheet()).getByRole('combobox'), 'l2')
+    fireEvent.click(await screen.findByRole('button', { name: 'Lämna utan att spara' }))
+    expect(selectLocation).toHaveBeenCalledWith('l2')
   })
 
   it('has no location picker with one location', () => {

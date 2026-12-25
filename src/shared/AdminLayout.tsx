@@ -50,6 +50,7 @@ import { BottomNav } from './BottomNav'
 import { MobilebarTools } from './AdminTopbar'
 import { asksContact, ContactBooqy } from './contactBooqy'
 import { LeaveGuard, useGuardedNavigate } from './LeaveGuard'
+import { requestLeave } from './unsaved'
 import { usePhoneNav } from './dock'
 import { OrderAlert } from './orderAlert/OrderAlert'
 import { useWaitingCounts } from './orderAlert/store'
@@ -432,7 +433,11 @@ export function AdminLayout() {
             <Select
               id="admin-location"
               value={locationId ?? ''}
-              onChange={(e) => selectLocation(e.target.value)}
+              onChange={(e) => {
+                // Sidan byggs om för den nya platsen: osparat skulle försvinna.
+                const id = e.target.value
+                requestLeave(() => selectLocation(id))
+              }}
             >
               {locations.map((l) => (
                 <option key={l.locationId} value={l.locationId}>

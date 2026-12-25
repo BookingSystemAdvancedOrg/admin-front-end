@@ -1,7 +1,7 @@
 import { sameData, useLiveRefresh } from '../../shared/live'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { Bar, Button, Card, Field, Input, Modal, Printing, StatTile, toast } from '@booqy/brand'
+import { Bar, Button, Card, Field, Input, Modal, Printing, toast } from '@booqy/brand'
 import { AdminTopbar } from '../../shared/AdminTopbar'
 import { RefundFailedNote } from '../../shared/RefundDialog'
 import { ApiError } from '../../shared/api'
@@ -25,6 +25,10 @@ import { BackButton } from '../../shared/BackButton'
 import { fetchAll } from '../../shared/fetchAll'
 import { RowActions } from '../../shared/RowActions'
 import { useDeleteEvent } from './DeleteEvent'
+import { Icon } from '../../shared/Icon'
+import { formatDay, formatDayTime } from '../../shared/dates'
+import { StatTile } from '../../shared/motion/StatTile'
+import { DialogResult, type Outcome } from '../../shared/DialogResult'
 
 /**
  * Evenemang (planfunktionen "events", ägare och personal). /evenemang listar,
@@ -39,10 +43,14 @@ export default function EvenemangPage() {
   const isOwner = tenant?.role === 'owner_user'
   // Booqy-support: ingen försäljning, inga köp, återbetalningar eller intäkt (servern vägrar dem).
   const support = Boolean(tenant?.support)
+  const [creating, setCreating] = useState(false)
+  const inList = enabled && Boolean(locationId) && !eventId
 
   return (
     <>
-      <AdminTopbar title="Evenemang" />
+      <AdminTopbar title="Evenemang" actions={inList && isOwner && !creating ? (
+        <Button variant="primary" onClick={() => setCreating(true)}><Icon name="plus" size={16} /> Nytt evenemang</Button>
+      ) : undefined} />
       <main className="admin-main">
         {!enabled ? (
           <PlanLocked />
@@ -53,7 +61,7 @@ export default function EvenemangPage() {
         ) : eventId ? (
           <EventView locationId={locationId} eventId={eventId} isOwner={isOwner} support={support} primaryDomain={tenant?.primaryDomain} />
         ) : (
-          <EventList locationId={locationId} isOwner={isOwner} support={support} />
+          <EventList locationId={locationId} isOwner={isOwner} support={support} creating={creating} setCreating={setCreating} />
         )}
       </main>
     </>
@@ -67,12 +75,34 @@ const BIG_LIST_MS = 60_000
 const allEvents = (loc: string) => fetchAll((c) => listEvents(loc, c), (r) => r.events)
 const allOrders = (loc: string, id: string) => fetchAll((c) => listOrders(loc, id, c), (r) => r.orders)
 
-function EventList({ locationId, isOwner, support }: { locationId: string; isOwner: boolean; support: boolean }) {
+const isToday = (iso: string) => formatDay(iso) === formatDay(new Date())
+/** "I dag 18:00", annars "fre 18 dec 18:00". */
+const shortWhen = (iso: string) => (isToday(iso) ? `I dag ${formatDayTime(iso).slice(-5)}` : formatDayTime(iso))
+const startOfToday = () => new Date(new Date().setHours(0, 0, 0, 0)).getTime()
+
+/** Kommande (närmaste först), sedan utkast, sedan det som varit. */
+function grouped(events: EventSummary[]) {
+  const next = (e: EventSummary) => (e.nextOccurrence ? Date.parse(e.nextOccurrence) : 0)
+  const byNext = (a: EventSummary, b: EventSummary) => (next(a) || Infinity) - (next(b) || Infinity)
+  const past = (e: EventSummary) => e.status === 'cancelled' || (e.status === 'published' && next(e) < startOfToday())
+  return {
+    current: [
+      ...events.filter((e) => e.status === 'published' && !past(e)).sort(byNext),
+      ...events.filter((e) => e.status === 'draft').sort(byNext),
+    ],
+    past: events.filter(past).sort((a, b) => next(b) - next(a)),
+  }
+}
+
+function EventList({ locationId, isOwner, support, creating, setCreating }: {
+  locationId: string; isOwner: boolean; support: boolean; creating: boolean; setCreating: (on: boolean) => void
+}) {
   const [list, setList] = useState<{ items: EventSummary[]; capped: boolean } | null>(null)
   const events = list?.items ?? null
-  const [creating, setCreating] = useState(false)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [attempt, setAttempt] = useState(0)
+  // Lämnas listan stängs formuläret: det ska inte stå kvar nästa gång.
+  useEffect(() => () => setCreating(false), [setCreating])
   const navigate = useNavigate()
   const [deleteEl, askDelete] = useDeleteEvent(locationId, {
     onDeleted: () => setAttempt((n) => n + 1),
@@ -95,8 +125,31 @@ function EventList({ locationId, isOwner, support }: { locationId: string; isOwn
     return <EventEditor locationId={locationId} support={support} onCancel={() => setCreating(false)}
       onSaved={(e) => navigate(`/evenemang/${encodeURIComponent(e.eventId)}`)} />
   }
+  const groups = grouped(events ?? [])
+  const row = (e: EventSummary) => (
+    <tr
+      key={e.eventId}
+      className="person-row"
+      tabIndex={0}
+      aria-label={`${e.title}, öppna`}
+      onClick={(ev) => { if (shouldOpenRow(ev.target, ev.currentTarget)) navigate(`/evenemang/${encodeURIComponent(e.eventId)}`) }}
+      onKeyDown={(ev) => { if (isRowOpenKey(ev)) { ev.preventDefault(); navigate(`/evenemang/${encodeURIComponent(e.eventId)}`) } }}
+    >
+      <td className="cell-strong">{e.title}</td>
+      <td data-label="Nästa tillfälle">{e.nextOccurrence ? shortWhen(e.nextOccurrence) : '-'}</td>
+      <td data-label="Sålda">{e.sold} av {e.capacity}</td>
+      <td data-label="Status"><span className="status-badge">{STATUS_LABEL[e.status]}</span></td>
+      {isOwner ? (
+        <td className="evenemang-row-actions">
+          <RowActions label={`Åtgärder för ${e.title}`}>
+            <button type="button" className="row-action danger" onClick={() => { void askDelete(e.eventId, e.title, e.sold) }}>Radera</button>
+          </RowActions>
+        </td>
+      ) : null}
+    </tr>
+  )
   return (
-    <Card title="Evenemang" actions={isOwner ? <Button variant="primary" onClick={() => setCreating(true)}>Nytt evenemang</Button> : undefined}>
+    <Card>
       {!events ? (loadError
         ? <ErrorNote text={loadError} onRetry={() => setAttempt((n) => n + 1)} />
         : <Printing label="Hämtar evenemangen" />) : null}
@@ -105,32 +158,15 @@ function EventList({ locationId, isOwner, support }: { locationId: string; isOwn
       ) : null}
       {events?.length ? (
         <div className="table-scroll" tabIndex={0}>
-          <table className="data-table evenemang-table">
+          <table className="data-table keep-table evenemang-table evenemang-events">
             <thead><tr><th scope="col">Evenemang</th><th scope="col">Nästa tillfälle</th><th scope="col">Sålda</th><th scope="col">Status</th>{isOwner ? <th scope="col"><span className="sr-only">Åtgärder</span></th> : null}</tr></thead>
-            <tbody>
-              {events.map((e) => (
-                <tr
-                  key={e.eventId}
-                  className="person-row"
-                  tabIndex={0}
-                  aria-label={`${e.title}, öppna`}
-                  onClick={(ev) => { if (shouldOpenRow(ev.target, ev.currentTarget)) navigate(`/evenemang/${encodeURIComponent(e.eventId)}`) }}
-                  onKeyDown={(ev) => { if (isRowOpenKey(ev)) { ev.preventDefault(); navigate(`/evenemang/${encodeURIComponent(e.eventId)}`) } }}
-                >
-                  <td className="cell-strong">{e.title}</td>
-                  <td data-label="Nästa tillfälle">{e.nextOccurrence ? when(e.nextOccurrence) : '-'}</td>
-                  <td data-label="Sålda">{e.sold} av {e.capacity}</td>
-                  <td data-label="Status"><span className="status-badge">{STATUS_LABEL[e.status]}</span></td>
-                  {isOwner ? (
-                    <td className="evenemang-row-actions">
-                      <RowActions label={`Åtgärder för ${e.title}`}>
-                        <button type="button" className="row-action danger" onClick={() => { void askDelete(e.eventId, e.title, e.sold) }}>Radera</button>
-                      </RowActions>
-                    </td>
-                  ) : null}
-                </tr>
-              ))}
-            </tbody>
+            {groups.current.length ? <tbody>{groups.current.map(row)}</tbody> : null}
+            {groups.past.length ? (
+              <tbody>
+                <tr className="evenemang-past"><th colSpan={isOwner ? 5 : 4} scope="colgroup">Tidigare</th></tr>
+                {groups.past.map(row)}
+              </tbody>
+            ) : null}
           </table>
         </div>
       ) : null}
@@ -146,6 +182,7 @@ function EventView({ locationId, eventId, isOwner, support, primaryDomain }: { l
   const [loadError, setLoadError] = useState<string | null>(null)
   /** Evenemanget som det såg ut när ändringen började (formuläret utgår från det). */
   const [editing, setEditing] = useState<EventDetail | null>(null)
+  const [copying, setCopying] = useState<EventDetail | null>(null)
   const [busy, setBusy] = useState(false)
   const [cancelling, setCancelling] = useState<Occurrence | null>(null)
   const [editingType, setEditingType] = useState<TicketType | null>(null)
@@ -199,6 +236,10 @@ function EventView({ locationId, eventId, isOwner, support, primaryDomain }: { l
       onCancel={() => setEditing(null)}
       onSaved={(e) => { setEvent(e); setEditing(null) }} />
   }
+  if (copying) {
+    return <EventEditor locationId={locationId} support={support} copy={copying} onCancel={() => setCopying(null)}
+      onSaved={(e) => { setEvent(e); setCopying(null); navigate(`/evenemang/${encodeURIComponent(e.eventId)}`) }} />
+  }
 
   async function publish() {
     if (!event) return
@@ -227,24 +268,72 @@ function EventView({ locationId, eventId, isOwner, support, primaryDomain }: { l
       {event.status === 'draft' ? <Button variant="primary" busy={busy} onClick={() => { void publish() }}>Publicera</Button> : null}
       {event.status !== 'cancelled' ? <Button variant="secondary" onClick={() => setEditing(event)}>Ändra</Button> : null}
       {event.status === 'published' ? <Button variant="ghost" onClick={() => { void poster() }}>Skriv ut affisch</Button> : null}
-      <Button variant="danger" busy={deleting}
-        onClick={() => { void askDelete(event.eventId, event.title, event.occurrences.reduce((n, o) => n + o.sold, 0)) }}>Radera</Button>
+      <RowActions label="Fler åtgärder" menu="always">
+        <button type="button" className="row-action" onClick={() => setCopying(event)}>Kopiera</button>
+        <button type="button" className="row-action danger" disabled={deleting}
+          onClick={() => { void askDelete(event.eventId, event.title, event.occurrences.reduce((n, o) => n + o.sold, 0)) }}>Radera</button>
+      </RowActions>
     </div>
   ) : undefined
+
+  // Kvällens och kommande först, det som varit sist.
+  const ended = (o: Occurrence) => Date.parse(o.endAt) < startOfToday()
+  const occurrences = [...event.occurrences].sort((a, b) =>
+    Number(ended(a)) - Number(ended(b)) || (ended(a) ? -1 : 1) * (Date.parse(a.startAt) - Date.parse(b.startAt)))
+  const admits = (o: Occurrence) => o.status === 'scheduled' && event.status === 'published'
+  // En fylld knapp per vy: dagens första insläpp.
+  const tonight = occurrences.find((o) => admits(o) && isToday(o.startAt))?.occurrenceId
+
+  /** Fokus tillbaka till "…" på raden när dialogen stängs. */
+  const openOccurrence = (id: string) => { opener.current = document.getElementById(`occ-${id}`)?.querySelector<HTMLElement>('.row-menu-toggle') ?? null }
 
   return (
     <>
       <div className="back-row"><BackButton to="/evenemang">Tillbaka till evenemangen</BackButton></div>
       <Card title={event.title} actions={actions}>
         <p className="cell-muted"><span className="status-badge">{STATUS_LABEL[event.status]}</span></p>
-        {event.description ? <p className="evenemang-description">{event.description}</p> : null}
-        <p className="cell-muted">
-          {event.settings.transferAllowed ? 'Gästen får ge bort sin biljett. ' : 'Biljetter kan inte ges bort. '}
-          {support ? null : event.settings.resaleAllowed
-            ? 'Vidareförsäljning till samma pris är på: biljetter som gäster lägger ut syns på er webbplats.'
-            : 'Vidareförsäljning är av.'}
-        </p>
-        <h3 className="evenemang-sub">Biljettyper</h3>
+      </Card>
+      <div id="evenemang-tillfallen"><Card title="Tillfällen">
+        <div className="evenemang-occs">
+        <ul className="evenemang-list">
+          {occurrences.map((o) => {
+            const change = isOwner && event.status !== 'cancelled' && occurrenceOpen(o)
+            const cancel = isOwner && !support && admits(o)
+            return (
+              <li key={o.occurrenceId} id={`occ-${o.occurrenceId}`} className="evenemang-occ">
+                <div>
+                  <strong>{shortWhen(o.startAt)}</strong>
+                  {o.status === 'cancelled' ? <span className="status-badge">Inställt</span> : null}
+                  <Bar variant="meter" value={o.sold} max={o.capacity} label={`Sålda ${shortWhen(o.startAt)}`}
+                    valueText={`${o.sold} sålda av ${o.capacity}, ${o.checkedIn} insläppta`} />
+                  {isOwner && !support && o.revenueOre !== undefined ? <span className="cell-muted">Intäkt {kr(o.revenueOre)}</span> : null}
+                  {!support && o.resaleListed ? (
+                    <span className="cell-muted">{o.resaleListed === 1 ? '1 biljett till salu i andra hand' : `${o.resaleListed} biljetter till salu i andra hand`}</span>
+                  ) : null}
+                </div>
+                <div className="evenemang-actions">
+                  {admits(o) ? (
+                    <Link className={`bq-btn bq-btn--md ${o.occurrenceId === tonight ? 'bq-btn--primary' : 'bq-btn--secondary'} evenemang-admit`}
+                      to={`/evenemang/${encodeURIComponent(event.eventId)}/inslapp/${encodeURIComponent(o.occurrenceId)}`}>Insläpp</Link>
+                  ) : null}
+                  {change || cancel ? (
+                    <RowActions label={`Åtgärder för ${shortWhen(o.startAt)}`} menu="always">
+                      {change ? (
+                        <button type="button" className="row-action" onClick={() => { openOccurrence(o.occurrenceId); setEditingOcc(o) }}>Ändra platser</button>
+                      ) : null}
+                      {cancel ? <button type="button" className="row-action danger" onClick={() => setCancelling(o)}>Ställ in</button> : null}
+                    </RowActions>
+                  ) : null}
+                </div>
+              </li>
+            )
+          })}
+        </ul>
+        </div>
+      </Card></div>
+      {deleteEl}
+      {isOwner && !support && event.status !== 'draft' ? <Orders locationId={locationId} eventId={event.eventId} onChanged={() => void load()} /> : null}
+      <Card title="Biljettyper">
         <ul className="evenemang-list">
           {event.ticketTypes.map((t) => (
             <li key={t.typeId}>
@@ -265,40 +354,15 @@ function EventView({ locationId, eventId, isOwner, support, primaryDomain }: { l
           ))}
         </ul>
       </Card>
-      <div id="evenemang-tillfallen"><Card title="Tillfällen">
-        <div className="evenemang-occs">
-        <ul className="evenemang-list">
-          {event.occurrences.map((o) => (
-            <li key={o.occurrenceId} className="evenemang-occ">
-              <div>
-                <strong>{when(o.startAt)}</strong>
-                {o.status === 'cancelled' ? <span className="status-badge">Inställt</span> : null}
-                <Bar variant="meter" value={o.sold} max={o.capacity} label={`Sålda ${when(o.startAt)}`}
-                  valueText={`${o.sold} sålda av ${o.capacity}, ${o.checkedIn} insläppta`} />
-                {isOwner && !support && o.revenueOre !== undefined ? <span className="cell-muted">Intäkt {kr(o.revenueOre)}</span> : null}
-                {!support && o.resaleListed ? (
-                  <span className="cell-muted">{o.resaleListed === 1 ? '1 biljett till salu i andra hand' : `${o.resaleListed} biljetter till salu i andra hand`}</span>
-                ) : null}
-              </div>
-              <div className="evenemang-actions">
-                {o.status === 'scheduled' && event.status === 'published' ? (
-                  <Link className="card-link" to={`/evenemang/${encodeURIComponent(event.eventId)}/inslapp/${encodeURIComponent(o.occurrenceId)}`}>Insläpp</Link>
-                ) : null}
-                {isOwner && event.status !== 'cancelled' && occurrenceOpen(o) ? (
-                  <Button size="sm" variant="secondary" aria-label={`Ändra platser ${when(o.startAt)}`}
-                    onClick={(e) => { opener.current = e.currentTarget; setEditingOcc(o) }}>Ändra platser</Button>
-                ) : null}
-                {isOwner && !support && o.status === 'scheduled' && event.status === 'published' ? (
-                  <Button size="sm" variant="danger" onClick={() => setCancelling(o)}>Ställ in</Button>
-                ) : null}
-              </div>
-            </li>
-          ))}
-        </ul>
-        </div>
-      </Card></div>
-      {deleteEl}
-      {isOwner && !support && event.status !== 'draft' ? <Orders locationId={locationId} eventId={event.eventId} onChanged={() => void load()} /> : null}
+      <Card title="Om evenemanget">
+        {event.description ? <p className="evenemang-description">{event.description}</p> : null}
+        <p className="cell-muted">
+          {event.settings.transferAllowed ? 'Gästen får ge bort sin biljett. ' : 'Biljetter kan inte ges bort. '}
+          {support ? null : event.settings.resaleAllowed
+            ? 'Vidareförsäljning till samma pris är på: biljetter som gäster lägger ut syns på er webbplats.'
+            : 'Vidareförsäljning är av.'}
+        </p>
+      </Card>
       {editingType ? (
         <TypeEditModal locationId={locationId} eventId={event.eventId} type={editingType}
           latest={event.ticketTypes.find((t) => t.typeId === editingType.typeId) ?? null}
@@ -344,6 +408,7 @@ function CancelModal({ locationId, event, occurrence, onClose }: { locationId: s
   const [busy, setBusy] = useState(false)
   const [progress, setProgress] = useState<{ done: boolean; refunded: number; toRefund: number; failed: number } | null>(null)
   const [pollFailed, setPollFailed] = useState(false)
+  const [error, setError] = useState<string | null>(null)
   const alive = useRef(true)
   // Set true again on mount: StrictMode runs mount, cleanup, mount and keeps refs.
   useEffect(() => {
@@ -369,6 +434,7 @@ function CancelModal({ locationId, event, occurrence, onClose }: { locationId: s
   }
 
   async function confirm() {
+    setError(null)
     setBusy(true)
     try {
       let toRefund = occurrence.sold
@@ -383,7 +449,7 @@ function CancelModal({ locationId, event, occurrence, onClose }: { locationId: s
       setProgress({ done: false, refunded: 0, toRefund, failed: 0 })
       await poll(toRefund)
     } catch (err) {
-      toast(errorText(err, 'Tillfället ställdes inte in.', ERRORS), { tone: 'danger' })
+      setError(errorText(err, 'Tillfället ställdes inte in.', ERRORS))
     } finally {
       setBusy(false)
     }
@@ -420,6 +486,7 @@ function CancelModal({ locationId, event, occurrence, onClose }: { locationId: s
           <Field label="Meddelande till gästerna (valfritt)">
             <Input value={message} maxLength={500} onChange={(e) => setMessage(e.target.value)} />
           </Field>
+          <DialogResult result={error ? { error, retry: () => { void confirm() } } : null} />
         </>
       )}
     </Modal>
@@ -432,19 +499,24 @@ function Orders({ locationId, eventId, onChanged }: { locationId: string; eventI
   const [refunding, setRefunding] = useState<Ticket | null>(null)
   const [reason, setReason] = useState('')
   const [busy, setBusy] = useState(false)
+  const [result, setResult] = useState<Outcome | null>(null)
+  const sending = useRef(false)
   const [loadError, setLoadError] = useState<string | null>(null)
   const shown = useRef(false)
   shown.current = orders !== null
 
   const load = useCallback(async () => {
     try {
-      setAll(await allOrders(locationId, eventId))
+      const next = await allOrders(locationId, eventId)
+      setAll(next)
       setLoadError(null)
+      return next.items
     } catch (err) {
       const text = errorText(err, 'Köpen kunde inte visas.', ERRORS)
       // Redan visade köp står kvar; bara en första hämtning som misslyckas visas i kortet.
       if (shown.current) toast(text, { tone: 'danger' })
       else setLoadError(text)
+      return null
     }
   }, [eventId, locationId])
 
@@ -455,19 +527,30 @@ function Orders({ locationId, eventId, onChanged }: { locationId: string; eventI
 
   const totals = orderTotals(orders ?? [])
 
-  async function refund() {
-    if (!refunding) return
+  const open = (t: Ticket | null) => { setRefunding(t); setResult(null) }
+  const canRefund = (t: Ticket) => t.status === 'valid' || t.status === 'checked_in'
+  // Biljetten som den ser ut nu: efter ett fel kan den redan vara återbetald.
+  const current = refunding && (orders?.flatMap((o) => o.tickets).find((t) => t.ticketId === refunding.ticketId) ?? refunding)
+
+  async function refund(ticket: Ticket) {
+    if (sending.current) return
+    sending.current = true
     setBusy(true)
+    setResult(null)
     try {
-      await refundTicket(locationId, refunding.ticketId, reason.trim())
+      await refundTicket(locationId, ticket.ticketId, reason.trim())
       toast('Biljetten är återbetald.', { tone: 'success' })
       setRefunding(null)
       setReason('')
       await load()
       onChanged()
     } catch (err) {
-      toast(errorText(err, 'Pengarna betalades inte tillbaka.', ERRORS), { tone: 'danger' })
+      const error = errorText(err, 'Pengarna betalades inte tillbaka.', ERRORS)
+      // Läs om först: försök igen erbjuds bara om biljetten fortfarande går att återbetala.
+      const fresh = (await load())?.flatMap((o) => o.tickets).find((t) => t.ticketId === ticket.ticketId)
+      setResult({ error, retry: fresh && canRefund(fresh) ? () => { void refund(ticket) } : undefined })
     } finally {
+      sending.current = false
       setBusy(false)
     }
   }
@@ -481,8 +564,8 @@ function Orders({ locationId, eventId, onChanged }: { locationId: string; eventI
       {orders?.length ? (
         <>
           <div className="evenemang-tiles evenemang-order-tiles">
-            <StatTile label="Sålda biljetter" value={String(totals.tickets)} index={0} />
-            <StatTile label="Intäkt" value={kr(totals.revenueOre)} index={1} />
+            <StatTile label="Sålda biljetter" value={String(totals.tickets)} index={0} pace="service" />
+            <StatTile label="Intäkt" value={kr(totals.revenueOre)} index={1} pace="service" />
           </div>
           {all?.capped ? (
             <p className="cell-muted">Visar de {orders.length.toLocaleString('sv-SE')} senaste köpen. Summorna räknar bara dem.</p>
@@ -515,7 +598,7 @@ function Orders({ locationId, eventId, onChanged }: { locationId: string; eventI
                     {refundable.map((t, i) => (
                       <Button key={t.ticketId} size="sm" variant="ghost"
                         aria-label={`Återbetala ${t.typeName}, ${t.holderName || `biljett ${i + 1}`}`}
-                        onClick={() => setRefunding(t)}>
+                        onClick={() => open(t)}>
                         {refundable.length > 1 ? `Återbetala ${t.holderName || `biljett ${i + 1}`}` : 'Återbetala'}
                       </Button>
                     ))}
@@ -527,15 +610,18 @@ function Orders({ locationId, eventId, onChanged }: { locationId: string; eventI
         </>
       ) : null}
       {refunding ? (
-        <Modal open title="Återbetala biljetten" onClose={() => setRefunding(null)} closeLabel="Stäng"
+        <Modal open title="Återbetala biljetten" onClose={() => open(null)} closeLabel="Stäng"
           footer={<>
-            <Button variant="ghost" onClick={() => setRefunding(null)}>Avbryt</Button>
-            <Button variant="danger" busy={busy} disabled={!reason.trim()} onClick={() => { void refund() }}>Återbetala</Button>
+            <Button variant="ghost" onClick={() => open(null)}>{result ? 'Stäng' : 'Avbryt'}</Button>
+            {current && canRefund(current)
+              ? <Button variant="danger" busy={busy} disabled={!reason.trim()} onClick={() => { void refund(current) }}>Återbetala</Button>
+              : null}
           </>}>
           <p>{refunding.typeName} till {refunding.holderName || 'gästen'}. Pengarna går tillbaka till kortet och biljetten slutar gälla.</p>
           <Field label="Anledning" required>
             <Input value={reason} maxLength={200} onChange={(e) => setReason(e.target.value)} />
           </Field>
+          <DialogResult result={result} />
         </Modal>
       ) : null}
     </Card>

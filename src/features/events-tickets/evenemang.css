@@ -460,3 +460,66 @@
   text-align: right;
   white-space: nowrap;
 }
+/* Insläpp på datumraden: minst 44 px, också med mus. */
+.evenemang-admit {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  min-width: 7rem;
+  text-decoration: none;
+}
+.evenemang-table .evenemang-past th {
+  padding-top: var(--bq-space-5);
+  text-align: left;
+  font-size: var(--bq-text-sm);
+  color: var(--bq-muted);
+}
+/* Nytt evenemang: två fält i bredd redan på telefonen. */
+.evenemang-row.evenemang-when {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
+}
+.evenemang-new-type {
+  display: grid;
+  gap: var(--bq-space-2);
+}
+.evenemang-new-type > .bq-btn {
+  justify-self: start;
+}
+.evenemang-more > .ds-acc-head {
+  padding-inline: 0;
+}
+.evenemang-date {
+  grid-column: 1 / -1;
+}
+/* Smalt kort: namnet, sedan "I dag 18:00 · 12 av 40 sålda · Publicerat". */
+@container (max-width: 560px) {
+  .evenemang-table.evenemang-events tr {
+    display: grid;
+    grid-template-columns: auto auto minmax(0, 1fr) auto;
+    align-items: baseline;
+    column-gap: 6px;
+    min-height: 44px;
+  }
+  .evenemang-table.evenemang-events td:first-child {
+    grid-area: 1 / 1 / 2 / 4;
+  }
+  .evenemang-table.evenemang-events td[data-label]::before {
+    content: none;
+  }
+  .evenemang-table.evenemang-events td:nth-child(3)::before,
+  .evenemang-table.evenemang-events td:nth-child(4)::before {
+    content: '· ';
+    display: inline;
+  }
+  .evenemang-table.evenemang-events td:nth-child(3)::after {
+    content: ' sålda';
+  }
+  .evenemang-table.evenemang-events td:nth-child(5) {
+    grid-area: 1 / 4 / 3 / 5;
+    align-self: center;
+  }
+  .evenemang-table.evenemang-events tr.evenemang-past {
+    display: block;
+  }
+}

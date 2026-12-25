@@ -267,6 +267,8 @@ export default function InslappPage({ locationId, eventId, occurrenceId }: { loc
       if (!video || stopped) return
       video.srcObject = s
       await video.play().catch(() => undefined)
+      // Svaret står över bilden: hela rutan ska synas.
+      video.scrollIntoView?.({ block: 'center' })
       const tick = async () => {
         if (stopped) return
         try {

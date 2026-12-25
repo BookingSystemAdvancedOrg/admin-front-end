@@ -31,6 +31,7 @@ import type { NavItem } from './nav'
 import { Icon } from './Icon'
 import { BRANCHES, BRANCH_LABEL, LEAVES, branchVisible, leafVisible, treeOf } from '../features/installningar/settingsTree'
 import { RoleGate } from './RoleGate'
+import { PageBoundary } from './PageBoundary'
 import { CommandPalette } from './CommandPalette'
 import type { PaletteItem } from './CommandPalette'
 import './ds.css'
@@ -508,11 +509,13 @@ export function AdminLayout() {
           <MotionScope>
             {!support && <DpaBanner />}
             {/* Sidans kod hämtas när den öppnas (App.tsx); under tiden samma skelett som när restaurangen hämtas. */}
-            <Suspense fallback={<div className="admin-main"><SkelPage label="Hämtar sidan"><SkelTiles /><SkelCard rows={5} /></SkelPage></div>}>
-              <RoleGate>
-                <Outlet key={locationId ?? 'no-location'} />
-              </RoleGate>
-            </Suspense>
+            <PageBoundary resetKey={pathname}>
+              <Suspense fallback={<div className="admin-main"><SkelPage label="Hämtar sidan"><SkelTiles /><SkelCard rows={5} /></SkelPage></div>}>
+                <RoleGate>
+                  <Outlet key={locationId ?? 'no-location'} />
+                </RoleGate>
+              </Suspense>
+            </PageBoundary>
           </MotionScope>
         ) : (
           <div className="admin-main">

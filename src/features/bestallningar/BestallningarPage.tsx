@@ -452,7 +452,7 @@ export default function BestallningarPage() {
         {order.notes && <p className="order-notes">”{order.notes}”</p>}
         <p className="order-meta cell-muted">
           {order.customerName}
-          {order.customerPhone ? <> · <span className="order-meta-phone">{order.customerPhone}</span></> : ''} {support ? null : <> · <Num>{kronor(order.totalAmount)}</Num></>}
+          {order.customerPhone ? <> · <span className="order-meta-phone">{order.customerPhone}</span></> : ''} {support ? null : <> · <Num pace="service">{kronor(order.totalAmount)}</Num></>}
           {!support && <PaidWith order={order} />}
           {!support && refundLabel(order) ? <span className="order-refunded"> · {refundLabel(order)}</span> : null}
           {!support && order.discount ? ` (rabatt ${order.discount.percent} %, kod ${order.discount.code})` : ''}
@@ -553,7 +553,7 @@ export default function BestallningarPage() {
             {!kds && lateOrders.length > 0 && (
               <section className="orders-late" aria-label="Betalda för sent">
                 <h2 className="orders-column-title">
-                  Betalda för sent <span className="cell-muted"><Num>{lateOrders.length}</Num></span>
+                  Betalda för sent <span className="cell-muted"><Num pace="service">{lateOrders.length}</Num></span>
                 </h2>
                 <div className="orders-late-list">{lateOrders.map(card)}</div>
               </section>
@@ -625,7 +625,7 @@ export default function BestallningarPage() {
                   return (
                     <section key={column.status} className="orders-column" aria-label={column.title}>
                       <h2 className="orders-column-title">
-                        {column.title} <span className="cell-muted"><Num>{items.length}</Num></span>
+                        {column.title} <span className="cell-muted"><Num pace="service">{items.length}</Num></span>
                       </h2>
                       {items.length ? items.map(card) : <p className="cell-muted">{column.empty}</p>}
                     </section>
@@ -643,7 +643,7 @@ export default function BestallningarPage() {
                   {done.map((o) => (
                     <li key={o.orderId}>
                       <span>
-                        {o.number != null ? `#${o.number} · ` : ''}{tableChip(o, 'orders-done-place')} · {o.customerName}{support ? null : <> · <Num>{kronor(o.totalAmount)}</Num></>}
+                        {o.number != null ? `#${o.number} · ` : ''}{tableChip(o, 'orders-done-place')} · {o.customerName}{support ? null : <> · <Num pace="service">{kronor(o.totalAmount)}</Num></>}
                         {!support && <PaidWith order={o} />} ·{' '}
                         {o.status === 'cancelled'
                           ? (support || o.refundFailed?.length || unreturned(o) ? 'Avbruten' : 'Avbruten, återbetald')
@@ -664,7 +664,7 @@ export default function BestallningarPage() {
             )}
             {!support && (
               <section className="orders-revenue" aria-label="Dagens siffror">
-                <StatTile label="Omsättning idag" value={revenue ? kronor(revenue.amount) : '-'} loading={orders === null}
+                <StatTile label="Omsättning idag" value={revenue ? kronor(revenue.amount) : '-'} loading={orders === null} pace="service"
                   trend={revenue ? trendOf(revenue.amount, revenueBefore, 'revenue', 'samma tid förra veckan') : undefined} />
               </section>
             )}

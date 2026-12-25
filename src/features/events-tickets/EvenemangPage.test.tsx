@@ -623,6 +623,15 @@ describe('editing ticket types and occurrences after sales', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
   })
 
+  it('returns focus to the row menu when Ställ in is not carried out', async () => {
+    tenant = OWNER
+    at('/evenemang/EVENT1AAAAAAAA')
+    await screen.findByRole('heading', { name: 'Vinmiddag' })
+    choose('Ställ in')
+    fireEvent.click(await screen.findByRole('button', { name: 'Avbryt' }))
+    await waitFor(() => expect(toggle()).toHaveFocus())
+  })
+
   it('keeps an event that runs past midnight on top, and its Insläpp filled', async () => {
     tenant = STAFF
     vi.setSystemTime(new Date('2026-12-05T00:30:00Z'))

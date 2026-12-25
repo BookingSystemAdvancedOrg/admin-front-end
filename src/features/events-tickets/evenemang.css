@@ -117,6 +117,7 @@ html .evenemang-scanbtn.bq-btn {
 }
 @media (min-width: 1280px) {
   .evenemang-scanbtn {
+    align-self: start;
     width: auto;
     min-width: 16rem;
   }

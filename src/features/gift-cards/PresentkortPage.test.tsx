@@ -176,6 +176,8 @@ describe('PresentkortPage results in the dialog', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Skicka ny kod' }))
     fireEvent.click(screen.getByRole('button', { name: 'Ja, skicka ny kod' }))
     expect(await screen.findByText(/En ny kod är skickad/)).toHaveAttribute('role', 'status')
+    fireEvent.click(screen.getByRole('button', { name: 'Stäng' }))
+    await waitFor(() => expect(screen.getByRole('button', { name: '****QRST' })).toHaveFocus())
   })
 
   it('shows "-" on the tiles when the list cannot be read, and says when nothing is sold', async () => {

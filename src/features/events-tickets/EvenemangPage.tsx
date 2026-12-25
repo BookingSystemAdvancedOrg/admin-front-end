@@ -325,7 +325,7 @@ function EventView({ locationId, eventId, isOwner, support, primaryDomain }: { l
                       {change ? (
                         <button type="button" className="row-action" onClick={() => { openOccurrence(o.occurrenceId); setEditingOcc(o) }}>Ändra platser</button>
                       ) : null}
-                      {cancel ? <button type="button" className="row-action danger" onClick={() => setCancelling(o)}>Ställ in</button> : null}
+                      {cancel ? <button type="button" className="row-action danger" onClick={() => { openOccurrence(o.occurrenceId); setCancelling(o) }}>Ställ in</button> : null}
                     </RowActions>
                   ) : null}
                 </div>
@@ -391,7 +391,7 @@ function EventView({ locationId, eventId, isOwner, support, primaryDomain }: { l
       ) : null}
       {cancelling ? (
         <CancelModal locationId={locationId} event={event} occurrence={cancelling}
-          onClose={() => { setCancelling(null); void load() }} />
+          onClose={() => { setCancelling(null); refocus(); void load() }} />
       ) : null}
     </>
   )
@@ -531,7 +531,14 @@ function Orders({ locationId, eventId, onChanged }: { locationId: string; eventI
 
   const totals = orderTotals(orders ?? [])
 
-  const open = (t: Ticket | null) => { setRefunding(t); setResult(null) }
+  // Stängs dialogen går fokus tillbaka till knappen som öppnade den.
+  const opener = useRef<Element | null>(null)
+  const open = (t: Ticket | null) => {
+    if (t) opener.current = document.activeElement
+    else window.setTimeout(() => (opener.current as HTMLElement | null)?.focus(), 0)
+    setRefunding(t)
+    setResult(null)
+  }
   const canRefund = (t: Ticket) => t.status === 'valid' || t.status === 'checked_in'
   // Biljetten som den ser ut nu: efter ett fel kan den redan vara återbetald.
   const current = refunding && (orders?.flatMap((o) => o.tickets).find((t) => t.ticketId === refunding.ticketId) ?? refunding)
@@ -552,7 +559,7 @@ function Orders({ locationId, eventId, onChanged }: { locationId: string; eventI
     try {
       await refundTicket(locationId, ticket.ticketId, reason.trim())
       toast('Biljetten är återbetald.', { tone: 'success' })
-      setRefunding(null)
+      open(null)
       setReason('')
       await load()
       onChanged()

@@ -83,6 +83,10 @@ function GiftCards({ owner }: { owner: boolean }) {
   const [search, setSearch] = useState('')
   const [openId, setOpenId] = useState<string | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
+  // Stängs kortet går fokus tillbaka till raden det öppnades från.
+  const opener = useRef<HTMLElement | null>(null)
+  const openCard = (id: string) => { opener.current = document.getElementById(`gc-${id}`); setOpenId(id) }
+  const closeCard = () => { setOpenId(null); window.setTimeout(() => opener.current?.focus(), 0) }
 
   const load = useCallback(async () => {
     try {
@@ -144,8 +148,8 @@ function GiftCards({ owner }: { owner: boolean }) {
             <thead><tr><th scope="col">Kort</th><th scope="col">Mottagare</th><th scope="col">Köpare</th><th scope="col">Saldo</th><th scope="col">Status</th><th scope="col">Gäller till</th></tr></thead>
             <tbody>
               {cards.map((c) => (
-                <tr key={c.cardId} className="presentkort-row" onClick={(e) => { if (shouldOpenRow(e.target, e.currentTarget)) setOpenId(c.cardId) }}>
-                  <td><button type="button" className="card-link presentkort-open" onClick={() => setOpenId(c.cardId)}>****{c.last4}</button></td>
+                <tr key={c.cardId} className="presentkort-row" onClick={(e) => { if (shouldOpenRow(e.target, e.currentTarget)) openCard(c.cardId) }}>
+                  <td><button type="button" id={`gc-${c.cardId}`} className="card-link presentkort-open" onClick={() => openCard(c.cardId)}>****{c.last4}</button></td>
                   <td data-label="Mottagare" className="presentkort-who" data-buyer={c.recipientName ? undefined : c.buyerEmail}>{c.recipientName || <span className="presentkort-nobody">-</span>}</td>
                   <td data-label="Köpare" className="presentkort-buyer">{c.buyerEmail || '-'}</td>
                   <td data-label="Saldo" className="presentkort-balance-cell"><span className="presentkort-amount">{c.balanceSek.toLocaleString('sv-SE')}</span><span className="presentkort-initial"> av <span className="presentkort-amount">{c.initialSek.toLocaleString('sv-SE')}</span></span> <span className="presentkort-amount">kr</span></td>
@@ -171,7 +175,7 @@ function GiftCards({ owner }: { owner: boolean }) {
           loading={!listing && !failed} failed={failed} pace="service" index={1} />
       </div>
       {selling ? [list, settings] : [settings, list]}
-      {openId ? <CardModal cardId={openId} owner={owner} onClose={() => setOpenId(null)} onChanged={() => void load()} /> : null}
+      {openId ? <CardModal cardId={openId} owner={owner} onClose={closeCard} onChanged={() => void load()} /> : null}
     </>
   )
 }

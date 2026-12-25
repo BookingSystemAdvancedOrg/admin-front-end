@@ -23,6 +23,8 @@ import { DATA_CHANGED_EVENT } from './api'
 
 export const LIVE_INTERVAL_MS = 15_000
 export const LIVE_MAX_BACKOFF_MS = 5 * 60_000
+/** Skärmarna som används under service (order, bongar, bord) försöker igen minst så här ofta. */
+export const SERVICE_MAX_BACKOFF_MS = 15_000
 
 export type LiveReason = 'interval' | 'focus' | 'online' | 'saved'
 type Listener = (reason: LiveReason) => void
@@ -107,9 +109,9 @@ export function refreshNow(): void {
 }
 
 /** Väntetid efter `failures` misslyckade hämtningar i rad. */
-export function backoffMs(failures: number): number {
+export function backoffMs(failures: number, max: number = LIVE_MAX_BACKOFF_MS): number {
   if (failures <= 0) return 0
-  return Math.min(LIVE_MAX_BACKOFF_MS, LIVE_INTERVAL_MS * 2 ** failures)
+  return Math.min(max, LIVE_INTERVAL_MS * 2 ** failures)
 }
 
 /**
@@ -123,7 +125,7 @@ export function backoffMs(failures: number): number {
  */
 export function useLiveRefresh(
   refetch: () => unknown,
-  opts: { enabled?: boolean; everyMs?: number } = {},
+  opts: { enabled?: boolean; everyMs?: number; maxBackoffMs?: number } = {},
 ): void {
   const latest = useRef(refetch)
   useEffect(() => {
@@ -131,6 +133,7 @@ export function useLiveRefresh(
   })
   const enabled = opts.enabled ?? true
   const everyMs = opts.everyMs && opts.everyMs > 0 ? opts.everyMs : null
+  const maxBackoffMs = opts.maxBackoffMs ?? LIVE_MAX_BACKOFF_MS
   useEffect(() => {
     if (!enabled) return
     let running = false
@@ -156,7 +159,7 @@ export function useLiveRefresh(
         notBefore = 0
       } catch {
         failures += 1
-        notBefore = Date.now() + backoffMs(failures)
+        notBefore = Date.now() + backoffMs(failures, maxBackoffMs)
       } finally {
         running = false
       }
@@ -173,7 +176,7 @@ export function useLiveRefresh(
       unsubscribe()
       if (own !== null) clearInterval(own)
     }
-  }, [enabled, everyMs])
+  }, [enabled, everyMs, maxBackoffMs])
 }
 
 /** Samma värde (djupt, som JSON)? Då behålls det gamla objektet och inget ritas om. */

@@ -33,8 +33,6 @@ function setup(over: Partial<Parameters<typeof DishRow>[0]> = {}) {
     onToggle: vi.fn(),
     onDelete: vi.fn(),
     onPreview: vi.fn(),
-    categoryLabel: 'Förrätter',
-    categoryTone: 0,
     ...over,
   }
   render(

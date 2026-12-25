@@ -36,15 +36,12 @@ export function DishRow({
   onPause,
   onDelete,
   onPreview,
-  categoryLabel,
-  categoryTone = -1,
   categoryServing,
+  added = false,
 }: {
   dish: Dish
-  /** Kategorins namn (platsens egna kategorier). */
-  categoryLabel: string
-  /** Kategorins plats i listan, för färgen; -1 = neutral. */
-  categoryTone?: number
+  /** Nyss tillagd: raden lyser en kort stund. */
+  added?: boolean
   /** Kategorins serveringstider: gäller när rätten saknar egna. */
   categoryServing?: ServingPeriod[] | null
   index: number
@@ -66,7 +63,8 @@ export function DishRow({
   const hours = servingLabel(serving)
   return (
     <tr
-      className={canEdit ? 'dish-row' : undefined}
+      className={[canEdit && 'dish-row', added && 'is-new'].filter(Boolean).join(' ') || undefined}
+      data-dish={dish.id}
       tabIndex={canEdit ? 0 : undefined}
       aria-label={canEdit ? `${dish.name}, öppna för att redigera` : undefined}
       data-help={index === 0 ? 'meny:rad' : undefined}
@@ -88,13 +86,10 @@ export function DishRow({
         {dish.description && <div className="cell-muted">{dish.description}</div>}
         {hours && <div className="dish-hours">{hours}</div>}
       </td>
-      <td>
-        <span className={`status-badge${categoryTone >= 0 ? ` cat-tone-${categoryTone % 4}` : ''}`}>{categoryLabel}</span>
-      </td>
       <td className="cell-price">
         <Num>{`${dish.price} kr`}</Num>
       </td>
-      <td>
+      <td className="dish-cell-status">
         <span className="dish-status">
           <button
             type="button"

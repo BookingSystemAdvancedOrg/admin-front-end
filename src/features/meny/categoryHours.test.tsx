@@ -149,7 +149,7 @@ describe('dish following its category', () => {
     const row = (serving: Dish['serving']) => (
       <table><tbody>
         <DishRow dish={{ ...DISH, serving }} index={0} now={new Date('2026-12-07T16:00:00Z')} timeZone={ZONE} canEdit busy={false}
-          locationId={null} onOpen={noop} onToggle={noop} onDelete={noop} onPreview={noop} categoryLabel="Lunch" categoryServing={[LUNCH]} />
+          locationId={null} onOpen={noop} onToggle={noop} onDelete={noop} onPreview={noop} categoryServing={[LUNCH]} />
       </tbody></table>
     )
     const { rerender } = render(row(null))

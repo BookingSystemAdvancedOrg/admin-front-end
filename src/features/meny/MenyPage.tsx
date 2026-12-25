@@ -119,6 +119,14 @@ export default function MenyPage() {
   const [filterStatus, setFilterStatus] = useState<StatusFilter>('alla')
   const [filterPriceMin, setFilterPriceMin] = useState('')
   const [filterPriceMax, setFilterPriceMax] = useState('')
+  /** En nyss tillagd rätt: rullas fram och lyser i 1,5 s. */
+  const [addedId, setAddedId] = useState<string | null>(null)
+  useEffect(() => {
+    if (!addedId) return
+    document.querySelector(`[data-dish="${CSS.escape(addedId)}"]`)?.scrollIntoView?.({ block: 'center' })
+    const id = window.setTimeout(() => setAddedId(null), 1500)
+    return () => window.clearTimeout(id)
+  }, [addedId])
 
   useEffect(() => {
     if (!locationId) return
@@ -203,8 +211,6 @@ export default function MenyPage() {
     acc[d.category] = (acc[d.category] ?? 0) + 1
     return acc
   }, {})
-  const toneOf = (id: string) => categories.findIndex((c) => c.categoryId === id)
-
   async function saveCategories(rows: MenuCategoryInput[], version: number) {
     if (!locationId) return
     const saved = await putMenuCategories(locationId, rows, version)
@@ -232,7 +238,7 @@ export default function MenyPage() {
     filterStatus !== 'alla' ||
     priceMin !== null ||
     priceMax !== null
-  const filteredDishes = dishes.filter((d) => {
+  function passes(d: Dish) {
     if (
       filterName.trim() &&
       !d.name.toLowerCase().includes(filterName.trim().toLowerCase())
@@ -248,7 +254,17 @@ export default function MenyPage() {
       return false
     }
     return true
-  })
+  }
+  const filteredDishes = dishes.filter(passes)
+
+  // Samma ordning som gästen ser: kategorierna i sin ordning, rätterna efter namn; okända sist.
+  const byName = (list: Dish[]) => [...list].sort((a, b) => a.name.localeCompare(b.name, 'sv'))
+  const known = new Set(categories.map((c) => c.categoryId))
+  const groups = [
+    ...categories.map((c, tone) => ({ id: c.categoryId, name: c.name, tone, dishes: byName(filteredDishes.filter((d) => d.category === c.categoryId)) })),
+    { id: 'ovrigt', name: 'Övrigt', tone: -1, dishes: byName(filteredDishes.filter((d) => !known.has(d.category))) },
+  ].filter((g) => g.dishes.length > 0)
+  const firstId = groups[0]?.dishes[0]?.id
 
   function clearFilters() {
     setFilterName('')
@@ -386,7 +402,11 @@ export default function MenyPage() {
       const { imageKey: key, ...rest } = desired
       const created = await createMenuItem(locationId, key ? desired : (rest as MenuItemCreate))
       edits.current += 1
-      setDishes((prev) => [...prev, toDish(created)])
+      const added = toDish(created)
+      setDishes((prev) => [...prev, added])
+      // Den nya rätten ska synas: ett filter som döljer den tas bort.
+      if (!passes(added)) clearFilters()
+      setAddedId(added.id)
     }
     setModal(null)
   }
@@ -497,35 +517,45 @@ export default function MenyPage() {
                 <tr>
                   <th aria-label="Bild" />
                   <th>Rätt</th>
-                  <th>Kategori</th>
                   <th>Pris</th>
                   <th>Status</th>
-                  <th className="right">Åtgärder</th>
+                  <th className="right"><span className="sr-only">Åtgärder</span></th>
                 </tr>
               </thead>
-              <tbody>
-                {fetching && <SkelTableRows n={5} cols={6} />}
-                {!fetching && filteredDishes.map((d, index) => (
-                  <DishRow
-                    key={d.id}
-                    dish={d}
-                    index={index}
-                    now={now}
-                    timeZone={timeZone}
-                    canEdit={canEdit}
-                    busy={busyIds.has(d.id)}
-                    locationId={locationId}
-                    onOpen={(dish) => setModal({ mode: 'edit', id: dish.id, base: dish, updatedAt: dish.updatedAt })}
-                    onToggle={toggleActive}
-                    onPause={(dish) => setPause({ id: dish.id, edit: true })}
-                    onDelete={removeDish}
-                    onPreview={setPreview}
-                    categoryLabel={categoryName(categories, d.category)}
-                    categoryTone={toneOf(d.category)}
-                    categoryServing={categoryServing(d.category)}
-                  />
-                ))}
-              </tbody>
+              {fetching ? (
+                <tbody>
+                  <SkelTableRows n={5} cols={5} />
+                </tbody>
+              ) : (
+                groups.map((g) => (
+                  <tbody key={g.id}>
+                    <tr className="meny-group">
+                      <th colSpan={5} scope="colgroup">
+                        {g.name} <span className="meny-group-count">{g.dishes.length}</span>
+                      </th>
+                    </tr>
+                    {g.dishes.map((d) => (
+                      <DishRow
+                        key={d.id}
+                        dish={d}
+                        index={d.id === firstId ? 0 : 1}
+                        added={d.id === addedId}
+                        now={now}
+                        timeZone={timeZone}
+                        canEdit={canEdit}
+                        busy={busyIds.has(d.id)}
+                        locationId={locationId}
+                        onOpen={(dish) => setModal({ mode: 'edit', id: dish.id, base: dish, updatedAt: dish.updatedAt })}
+                        onToggle={toggleActive}
+                        onPause={(dish) => setPause({ id: dish.id, edit: true })}
+                        onDelete={removeDish}
+                        onPreview={setPreview}
+                        categoryServing={categoryServing(d.category)}
+                      />
+                    ))}
+                  </tbody>
+                ))
+              )}
             </table>
           </div>
           )}

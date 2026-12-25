@@ -257,8 +257,14 @@
     border-top: 1px solid var(--border);
   }
 
-  .meny-table tbody tr:first-child {
+  .meny-table tbody .meny-group + tr {
     border-top: 0;
+  }
+
+  .meny-table tr.meny-group {
+    display: block;
+    padding: 0;
+    border: 0;
   }
 
   .meny-table td {
@@ -299,16 +305,11 @@
     margin-left: 0;
   }
 
-  .meny-scroll .data-table.meny-table td:nth-child(3) {
-    order: 3;
-    min-width: 0;
-  }
-
   .meny-scroll .data-table.meny-table td.cell-price {
     order: 4;
   }
 
-  .meny-scroll .data-table.meny-table td:nth-child(5) {
+  .meny-scroll .data-table.meny-table td.dish-cell-status {
     order: 5;
     margin-left: auto;
   }
@@ -656,4 +657,46 @@
   text-decoration: underline;
   text-underline-offset: 3px;
   text-decoration-thickness: 1px;
+}
+
+/* Kategorins rubrikrad: solid, och kvar överst medan dess rätter rullar (telefon och surfplatta). */
+.meny-table .meny-group th {
+  box-sizing: border-box;
+  height: 40px;
+  padding: 0 10px;
+  background: var(--bq-surface);
+  color: var(--ink);
+  font: 700 14px/40px var(--sans);
+  text-align: left;
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+.meny-group-count {
+  margin-left: 4px;
+  font-weight: 500;
+  color: var(--muted);
+}
+
+@media (max-width: 1194px) {
+  .meny-table .meny-group th {
+    position: sticky;
+    top: var(--meny-top, 0px);
+    z-index: 5;
+  }
+}
+
+@media (max-width: 600px) {
+  .meny-table .meny-group th {
+    display: block;
+  }
+}
+
+.meny-table tr[data-dish] {
+  scroll-margin-block: 120px;
+}
+
+.meny-table tr.is-new,
+.meny-table tr.is-new td {
+  background: var(--tint-orange);
 }

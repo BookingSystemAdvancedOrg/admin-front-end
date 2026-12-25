@@ -45,6 +45,23 @@ beforeEach(() => {
   api.configured = false
 })
 
+describe('MenyPage order', () => {
+  it('lists the dishes as the guest sees them: category order, then name in Swedish, unknown last', async () => {
+    api.items = [
+      item({ menuItemId: 'a', name: 'Öl', category: 'x-gone' }),
+      item({ menuItemId: 'b', name: 'Östronsoppa' }),
+      item({ menuItemId: 'c', name: 'Anka' , active: false }),
+      item({ menuItemId: 'd', name: 'Ärtsoppa' }),
+    ]
+    render(<MenyPage />)
+    await screen.findByText('Anka')
+    expect(screen.getAllByRole('row').slice(1).map((r) => r.querySelector('.cell-strong')?.firstChild?.textContent ?? r.textContent)).toEqual([
+      'Förrätter 3', 'Anka', 'Ärtsoppa', 'Östronsoppa', 'Övrigt 1', 'Öl',
+    ])
+    expect(screen.queryByRole('columnheader', { name: 'Kategori' })).toBeNull()
+  })
+})
+
 describe('MenyPage empty and mock states', () => {
   it('an empty menu is a receipt with one action, and no bare table header', async () => {
     render(<MenyPage />)

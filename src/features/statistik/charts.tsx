@@ -95,6 +95,8 @@ export interface ColumnPoint {
   value: number
   /** Samma mått i förra perioden (ritas som en stålgrå linje). */
   previous?: number
+  /** Vilka dagar det förra värdet gäller, i verktygstipset (annars hela jämförelsens datum). */
+  previousHeading?: string
   /** Hela meningen, för skärmläsare. */
   title: string
   /** Extra rad i verktygstipset, t.ex. "i 12 bokningar". */
@@ -159,7 +161,7 @@ export function ColumnChart({
         heading: ap.heading ?? ap.label,
         rows: [
           { label: seriesLabel, value: format(ap.value), tone: 'ink' },
-          ...(hasPrev && ap.previous !== undefined ? [{ label: previousLabel ?? 'Förra perioden', value: format(ap.previous), tone: 'line' as const }] : []),
+          ...(hasPrev && ap.previous !== undefined ? [{ label: ap.previousHeading ?? previousLabel ?? 'Förra perioden', value: format(ap.previous), tone: 'line' as const }] : []),
         ],
         note: ap.detail,
       }

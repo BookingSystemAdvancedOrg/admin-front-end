@@ -471,7 +471,7 @@ export function signals(
 /* --- CSV ---------------------------------------------------------------------- */
 
 const csvNumber = (v: number | null | undefined, digits = 0) =>
-  v == null || !Number.isFinite(v) ? '' : v.toLocaleString('sv-SE', { maximumFractionDigits: digits, useGrouping: false })
+  v == null || !Number.isFinite(v) ? '' : v.toLocaleString('sv-SE', { maximumFractionDigits: digits, useGrouping: false }).replace('\u2212', '-')
 
 /**
  * En rad per dag med de filter som är valda. Semikolon och decimalkomma,
@@ -493,7 +493,7 @@ export function toCsv(r: InsightsResponse): string {
 
 function csvText(rows: string[][]): string {
   // En rätt kan heta vad som helst: börjar fältet som en formel får det en apostrof framför.
-  const safe = (c: string) => (/^[=+@\t\r]/.test(c) ? `'${c}` : c)
+  const safe = (c: string) => (/^([=+@\t\r]|-(?!\d+(,\d+)?$))/.test(c) ? `'${c}` : c)
   const escape = (c: string) => (/[;"\n]/.test(c) ? `"${c.replace(/"/g, '""')}"` : c)
   return '\ufeff' + rows.map((row) => row.map((c) => escape(safe(c))).join(';')).join('\r\n') + '\r\n'
 }

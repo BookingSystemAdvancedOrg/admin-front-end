@@ -130,6 +130,8 @@ export default function StatistikPage() {
   const setFilters = (next: Partial<Filters>) => {
     const merged = { ...f, ...next }
     if (next.preset && next.preset !== 'custom') Object.assign(merged, presetRange(next.preset, today))
+    // Ett nytt val hämtar på nytt: ett gammalt fel för samma val ska inte blinka förbi.
+    setErrorKey(null)
     setParams(filtersToParams(merged, defaultLocation), { replace: true })
   }
   const [loaded, setLoaded] = useState<Loaded | null>(null)
@@ -279,7 +281,9 @@ export default function StatistikPage() {
   const heatDays = s ? [...new Set(s.heat.map((c) => c.weekday))].sort((a, b) => a - b) : []
   // Lika stora nämns och märks båda.
   const most = Math.max(0, ...(s?.byHour.map((h) => h.bookings) ?? []))
-  const peakHours = most > 0 ? (s?.byHour.filter((h) => h.bookings === most).map((h) => h.hour) ?? []) : []
+  // Lika på fler än tre säger inget: då nämns och märks ingen.
+  const named = <T,>(tied: T[]) => (tied.length <= 3 ? tied : [])
+  const peakHours = most > 0 ? named(s?.byHour.filter((h) => h.bookings === most).map((h) => h.hour) ?? []) : []
   const andList = (xs: string[]) => (xs.length > 1 ? `${xs.slice(0, -1).join(', ')} och ${xs[xs.length - 1]}` : (xs[0] ?? ''))
   // Veckodagar: bara de som finns i perioden, i snitt per dag (en veckodag
   // som förekommer en gång till ska inte se tyngre ut för det).
@@ -287,7 +291,9 @@ export default function StatistikPage() {
   const openWeekdays = weekdays.filter((d) => d.occupancy !== null)
   const peakDay = weekdays.reduce<(typeof weekdays)[number] | null>((best, d) => (!best || d.avgGuests > best.avgGuests ? d : best), null)
   const low = Math.min(...openWeekdays.map((d) => d.occupancy ?? 0))
-  const lowDays = openWeekdays.length > 1 ? openWeekdays.filter((d) => d.occupancy === low) : []
+  const lowest = openWeekdays.filter((d) => d.occupancy === low)
+  // Alla lika: ingen är lägst.
+  const lowDays = lowest.length < openWeekdays.length ? named(lowest) : []
   const leadSoon = s ? leadSoonPct(s) : null
   const unmarked = s ? Math.max(0, s.bookings - s.arrived - s.noShows) : 0
   const sourced = s ? s.sources.online + s.sources.phone + s.sources.onsite : 0
@@ -296,7 +302,8 @@ export default function StatistikPage() {
   const partial = unit !== 'day' && groups.some((g) => g.partial)
   const sizeRows = s?.bySize ?? []
   const lowFill = Math.min(...sizeRows.flatMap((r) => (r.occupancy === null ? [] : [r.occupancy])))
-  const lowSizes = sizeRows.filter((r) => r.occupancy === lowFill)
+  const smallest = sizeRows.filter((r) => r.occupancy === lowFill)
+  const lowSizes = smallest.length < sizeRows.length ? named(smallest) : []
   const topDishes = s?.dishes.slice(0, 10) ?? []
   const bottomDishes = s && s.dishes.length > 12 ? [...s.dishes].slice(-5).reverse() : []
 
@@ -402,6 +409,7 @@ export default function StatistikPage() {
       heading: g.heading,
       value: g.sums[of],
       previous: g.previous?.[of],
+      previousHeading: g.previousFrom && g.previousTo ? dates(g.previousFrom, g.previousTo) : undefined,
       detail: of === 'revenue' ? `${fmtInt(g.sums.orders)} beställningar` : `${fmtInt(g.sums.bookings)} bokningar`,
       title: `${g.heading}: ${format(g.sums[of])} ${word}${g.previous ? `, ${cmp} ${format(g.previous[of])}` : ''}`,
     }))
@@ -688,7 +696,7 @@ export default function StatistikPage() {
                 {hasMoneyChart && guestsCard}
                 {overview.data && <WeeklyCards data={overview.data} today={today} />}
 
-                <Card title={peakHours.length ? `Flest bokningar klockan ${andList(peakHours.map((h) => hourLabel(h).slice(0, 2)))}` : 'När gästerna kommer'} label="Bokningar per timme" info="Bokningar som inte avbokats, efter klockslaget de börjar. Bemanna efter topparna och ha köket redo en halvtimme före. Svaga timmar passar för en tidig sittning eller ett happy hour. Bemanna efter topparna och ha köket redo en halvtimme före. Svaga timmar passar för en tidig sittning eller ett happy hour." table>
+                <Card title={peakHours.length ? `Flest bokningar klockan ${andList(peakHours.map((h) => hourLabel(h).slice(0, 2)))}` : 'När gästerna kommer'} label="Bokningar per timme" info="Bokningar som inte avbokats, efter klockslaget de börjar. Bemanna efter topparna och ha köket redo en halvtimme före. Svaga timmar passar för en tidig sittning eller ett happy hour." table>
                   <BarChart
                     format={fmtInt}
                     seriesLabel="Bokningar"
@@ -697,7 +705,7 @@ export default function StatistikPage() {
                       key: String(h.hour),
                       label: hourLabel(h.hour),
                       value: h.bookings,
-                      highlight: h.bookings === most,
+                      highlight: peakHours.includes(h.hour),
                       detail: `${fmtInt(h.guests)} gäster`,
                       title: `${hourLabel(h.hour)}: ${fmtInt(h.bookings)} bokningar, ${fmtInt(h.guests)} gäster`,
                     }))}
@@ -827,7 +835,7 @@ export default function StatistikPage() {
                       key: r.size,
                       label: SIZE_LABELS[r.size] ?? r.size,
                       value: r.occupancy ?? 0,
-                      highlight: r.occupancy === lowFill,
+                      highlight: lowSizes.includes(r),
                       title: `${SIZE_LABELS[r.size] ?? r.size}: ${fmtPct(r.occupancy)} bokat`,
                     }))}
                     tableHead={['Bord', 'Beläggning']}
@@ -1059,7 +1067,7 @@ export default function StatistikPage() {
                 <>
                   <Disclosure id="hemsidan" title="Hemsidan" className="sk-acc" defaultOpen={open.includes('hemsidan')} onToggle={toggle('hemsidan')}>
                     <div className="sk-charts">
-                    <Card title={s.web.conversionPct !== null && (showBookings || showOrders) ? `${fmtPct(s.web.conversionPct)} av besöken blev ${webGoal}` : 'Besök på hemsidan'} label="Hemsidan" info={`${webInfo} ${webDone ? `En kanal med många besök men få $${webDone}: se till att länken går direkt till ${showBookings && showOrders ? 'bokningen eller beställningen' : showBookings ? 'bokningen' : 'beställningen'}. ` : ''}Mät nya kampanjer med en egen länk under Marknadsföring.`} wide>
+                    <Card title={s.web.conversionPct !== null && (showBookings || showOrders) ? `${fmtPct(s.web.conversionPct)} av besöken blev ${webGoal}` : 'Besök på hemsidan'} label="Hemsidan" info={`${webInfo} ${webDone ? `En kanal med många besök men få ${webDone}: se till att länken går direkt till ${showBookings && showOrders ? 'bokningen eller beställningen' : showBookings ? 'bokningen' : 'beställningen'}. ` : ''}Mät nya kampanjer med en egen länk under Marknadsföring.`} wide>
                       <dl className="sk-facts sk-facts--row">
                         <div>
                           <dt>Besök</dt>

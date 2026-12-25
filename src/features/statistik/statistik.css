@@ -1479,3 +1479,8 @@
 .sk-columns .chart-tip-row {
   flex-wrap: wrap;
 }
+
+/* Tipsets markering för förra perioden: streckad som linjen i diagrammet. */
+.sk-columns .chart-tip-swatch--line {
+  background: repeating-linear-gradient(90deg, var(--ink) 0 5px, transparent 5px 8px);
+}

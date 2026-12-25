@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -282,5 +282,57 @@ describe('StatistikPage', () => {
     expect(screen.getByRole('combobox', { name: 'Ladda ner' })).toBeDisabled()
     act(() => answer())
     await waitFor(() => expect(document.querySelector('[aria-busy="true"]')).toBeNull())
+  })
+
+  it('says each tip once and writes no stray signs in the (i)', async () => {
+    const user = userEvent.setup()
+    renderAt()
+    await loadedPage()
+    await user.click(screen.getByRole('button', { name: 'Förklaring: Bokningar per timme' }))
+    expect(document.body.textContent?.match(/Bemanna efter topparna/g)).toHaveLength(1)
+    await user.click(screen.getByRole('button', { name: 'Förklaring: Hemsidan' }))
+    expect(document.body.textContent).toContain('få bokningar och beställningar')
+    expect(document.body.textContent).not.toContain('få $')
+  })
+
+  it('names nothing as highest or lowest when everything is equal', async () => {
+    fetchInsights.mockImplementation(async (f: Filters) => {
+      const r = sampleInsights(f, '2026-10-22', true)
+      const byHour = [11, 12, 13, 18, 19].map((hour) => ({ hour, bookings: 2, guests: 4 }))
+      const byWeekday = r.current.byWeekday.map((d) => ({ ...d, occupancy: 20 }))
+      const bySize = r.current.bySize.map((x) => ({ ...x, occupancy: 20 }))
+      return { ...r, current: { ...r.current, byHour, byWeekday, bySize } }
+    })
+    renderAt()
+    await loadedPage()
+    expect(screen.getByText('När gästerna kommer')).toBeInTheDocument()
+    expect(screen.getByText('Beläggning per veckodag', { selector: 'h3' })).toBeInTheDocument()
+    expect(screen.getByText('Beläggning per bordsstorlek', { selector: 'h3' })).toBeInTheDocument()
+    expect(section('Beläggning').querySelectorAll('.sk-bar--peak')).toHaveLength(0)
+  })
+
+  it('does not flash an old error when going back to a period that failed before', async () => {
+    const user = userEvent.setup()
+    renderAt()
+    await loadedPage()
+    fetchInsights.mockRejectedValue(new Error('nope'))
+    await user.click(screen.getByRole('button', { name: 'Förra veckan' }))
+    expect(await screen.findByRole('alert')).toBeInTheDocument()
+    fetchInsights.mockImplementation(async (f: Filters) => sampleInsights(f, '2026-10-22', true))
+    await user.click(screen.getByRole('button', { name: '30 dagar' }))
+    await loadedPage()
+    fetchInsights.mockImplementation(() => new Promise(() => {}))
+    await user.click(screen.getByRole('button', { name: 'Förra veckan' }))
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('names the one day a bar is compared with in its tip, not the whole period', async () => {
+    renderAt()
+    await loadedPage()
+    const card = await screen.findByRole('region', { name: 'Omsättning per dag' })
+    // 30 dagar till 22 okt: första stapeln (23 sep) jämförs med 19 aug, fem veckor tidigare.
+    fireEvent.pointerDown(card.querySelector('.chart-hit')!)
+    const rows = [...card.querySelectorAll('.chart-tip-label')].map((e) => e.textContent)
+    expect(rows).toEqual(['Omsättning', '19 aug'])
   })
 })

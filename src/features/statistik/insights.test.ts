@@ -208,3 +208,12 @@ describe('weeks', () => {
     expect(leadSoonPct(s)).toBeCloseTo(((s.lead[0].bookings + s.lead[1].bookings) / total) * 100)
   })
 })
+
+describe('CSV: rätter som ser ut som formler', () => {
+  it('quotes a leading formula sign but keeps a negative amount', () => {
+    const r = { money: true, current: { dishes: [{ name: '-2+3', quantity: 1, revenue: -500 }, { name: '=A1', quantity: 1, revenue: 0 }] } }
+    const csv = dishesCsv(r as unknown as Parameters<typeof dishesCsv>[0])
+    expect(csv).toContain("'-2+3;1;-5")
+    expect(csv).toContain("'=A1")
+  })
+})

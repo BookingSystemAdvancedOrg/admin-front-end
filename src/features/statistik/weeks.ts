@@ -70,6 +70,9 @@ export interface DayGroup {
   sums: Sums
   /** Förra periodens dagar på samma plats i ordningen. */
   previous?: Sums
+  /** Vilka dagar previous är, för verktygstipset. */
+  previousFrom?: string
+  previousTo?: string
 }
 
 const zero = (): Sums => ({ bookings: 0, guests: 0, orders: 0, noShows: 0, cancelled: 0, revenue: 0, cateringRevenue: 0 })
@@ -96,7 +99,11 @@ export function groupDays(days: DayPoint[], previous: DayPoint[] | undefined, to
     g.n++
     add(g.sums, d)
     const before = previous?.[i]
-    if (before) add((g.previous ??= zero()), before)
+    if (before) {
+      add((g.previous ??= zero()), before)
+      g.previousFrom ??= before.date
+      g.previousTo = before.date
+    }
   })
   return out.map(({ n, ...g }) => {
     const s = parseDay(g.key)

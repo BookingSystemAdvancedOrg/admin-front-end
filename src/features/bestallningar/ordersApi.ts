@@ -111,12 +111,12 @@ function base(locationId: string): string {
   return `/locations/${encodeURIComponent(locationId)}/orders`
 }
 
-/** Utan API: en avhämtning med burgarmeny, dryck och allergi (köks- och barbong), en Swish-återbetalning som inte kom fram och en avslutad med presentkort. */
 /** Beställd till senare i dag: köket börjar inte än. */
 export function isLater(order: Pick<Order, 'status' | 'paidLate' | 'kitchenAt'>, now: number): boolean {
   return order.status === 'confirmed' && !order.paidLate && Date.parse(order.kitchenAt ?? '') > now
 }
 
+/** Utan API: en avhämtning med burgarmeny, dryck och allergi (köks- och barbong), en Swish-återbetalning som inte kom fram och en avslutad med presentkort. */
 export function mockOrders(): OrderList {
   const now = Date.now()
   const at = (min: number) => new Date(now - min * 60_000).toISOString()

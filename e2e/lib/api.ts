@@ -1,4 +1,5 @@
 import type { Page, APIResponse } from '@playwright/test'
+import { noteBooking } from './cleanup'
 
 /**
  * Direct API calls as the signed-in user, for adversarial checks (races,
@@ -39,8 +40,10 @@ export class Api {
   get(p: string): Promise<APIResponse> {
     return this.page.request.get(this.loc(p), { headers: this.h() })
   }
-  post(p: string, data: unknown): Promise<APIResponse> {
-    return this.page.request.post(this.loc(p), { headers: this.h(), data })
+  async post(p: string, data: unknown): Promise<APIResponse> {
+    const res = await this.page.request.post(this.loc(p), { headers: this.h(), data })
+    noteBooking(res)
+    return res
   }
   put(p: string, data: unknown): Promise<APIResponse> {
     return this.page.request.put(this.loc(p), { headers: this.h(), data })

@@ -102,7 +102,8 @@
 }
 
 .booking-row.muted td {
-  opacity: 0.6;
+  /* 4,5:1 även för den grå texten i raden. */
+  opacity: 0.8;
 }
 
 /* Namn, Ny gäst / Återkommande och ikonerna med luft emellan; på smala
@@ -987,11 +988,58 @@
   display: none;
 }
 
+.bookings-stats {
+  --bk-cols: 1fr 1fr 1fr 1.2fr; /* Kommer, Här nu, Gäster, Avbokade */
+}
+
+.bookings-stats--day {
+  --bk-cols: 1.3fr 1fr 1.1fr 1.2fr; /* Bokningar, Gäster, Anlända, Avbokade */
+}
+
+/* Surfplattan på höjden: sidomenyn tar plats. --bk-cols: längre
+   ord får bredare lapp, så att alla ryms. */
+@media (min-width: 601px) and (max-width: 899px) {
+  .stats-row.bookings-stats {
+    grid-template-columns: var(--bk-cols);
+    gap: 8px;
+  }
+
+  .bookings-stats .stat-tile {
+    padding: 16px 8px;
+    text-align: center;
+  }
+
+  .bookings-stats .stat-tile-label,
+  .stats-row.bookings-stats .stat-tile-value {
+    grid-column: 1 / -1;
+  }
+
+  .bookings-stats .stat-tile-label {
+    letter-spacing: 0.02em;
+  }
+}
+
+/* Smalast bredvid sidomenyn (delad skärm): samma rad, tätare. */
+@media (min-width: 601px) and (max-width: 680px) {
+  .stats-row.bookings-stats {
+    gap: 4px;
+  }
+
+  .bookings-stats .stat-tile {
+    padding-inline: 3px;
+  }
+
+  .stats-row.bookings-stats .stat-tile-label {
+    font-size: 10px;
+    letter-spacing: 0;
+  }
+}
+
 /* --- Telefonen ------------------------------------------------------------- */
 @media (max-width: 600px) {
   /* Fyra lappar i en remsa. */
   .stats-row.bookings-stats {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: var(--bk-cols);
     grid-auto-rows: 64px;
     gap: 6px;
   }
@@ -1005,6 +1053,7 @@
   .bookings-stats .stat-tile-label {
     grid-column: 1 / -1;
     font-size: 11px;
+    letter-spacing: 0.02em;
   }
 
   .stats-row.bookings-stats .stat-tile-value {
@@ -1075,13 +1124,14 @@
     display: none;
   }
 
-  /* En bokning: tiden, gästen och nästa steg. */
+  /* En bokning: tiden, gästen och nästa steg. Bordet får hela bredden under
+     knappen, så att "Bord 1 + 2" aldrig hamnar bakom den. */
   .data-table.bookings-table:not(.keep-table) tr.booking-row {
     display: grid !important;
     grid-template-columns: 64px max-content minmax(0, 1fr) auto;
     grid-template-areas:
       'time guest guest action'
-      'time pers tables action'
+      'time pers tables tables'
       'time status status status';
     gap: 0 8px;
     align-items: center;
@@ -1212,7 +1262,7 @@
 }
 
 /* Remsan är en rad även på en smal yta bredvid menyn. */
-@media (min-width: 601px) {
+@media (min-width: 900px) {
   .stats-row.bookings-stats {
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }

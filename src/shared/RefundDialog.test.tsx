@@ -44,6 +44,7 @@ describe('RefundDialog', () => {
     await user.type(amount, '601')
     expect(screen.getByRole('button', { name: 'Återbetala' })).toBeDisabled()
     expect(amount).toHaveAttribute('aria-invalid', 'true')
+    expect(screen.getByText(/^Ange ett belopp på högst 600\skr\.$/)).toBeInTheDocument()
     expect(onRefund).not.toHaveBeenCalled()
   })
 

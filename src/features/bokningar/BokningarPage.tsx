@@ -535,7 +535,7 @@ export default function BokningarPage() {
           )
         ) : (
           <>
-            <section className="stats-row bookings-stats" aria-label="Dagens siffror">
+            <section className={`stats-row bookings-stats${staged ? '' : ' bookings-stats--day'}`} aria-label="Dagens siffror">
               {tiles.map((t, i) => (
                 <StatTile key={t.label} {...t} value={unknown ? '-' : t.value} loading={loading} index={i} pace="service" />
               ))}

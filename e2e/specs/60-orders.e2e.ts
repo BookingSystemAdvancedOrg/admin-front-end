@@ -1,7 +1,7 @@
 import { test, expect, type Page, type Browser, type Locator } from '@playwright/test'
 import { readFileSync, writeFileSync, existsSync, unlinkSync } from 'node:fs'
 import { watch } from '../lib/watch'
-import { openOrderList, ready, rowAction } from '../lib/ui'
+import { ready, rowAction } from '../lib/ui'
 import { pick } from '../lib/select'
 import { optEnv } from '../lib/env'
 import { Api } from '../lib/api'
@@ -202,7 +202,12 @@ test('setup printers in the UI: simulated Kök, Dryck and Annat, any kind, no ol
   }
 })
 
-test('guest pickup order with allergy, paid with test card, appears on the board', async ({ page, browser }, info) => {
+test('guest pickup order with allergy, paid with test card, alerts the staff and appears on the board', async ({ page, browser }, info) => {
+  // Staff have another page open when the guest pays. The first list is only the baseline and never alerts, so wait for it.
+  const baseline = page.waitForResponse((r) => /\/orders(\?|$)/.test(r.url()) && r.request().method() === 'GET' && r.ok())
+  await page.goto('/bokningar')
+  await baseline
+  await ready(page, 'Bokningar')
   const guest = await guestPage(browser)
   const w = watch(guest)
   await guest.goto(`${GUEST}/bestall?restaurang=${SLUG}`)
@@ -218,7 +223,17 @@ test('guest pickup order with allergy, paid with test card, appears on the board
   await guest.screenshot({ path: info.outputPath('guest-status.png') })
   await w.attach(info)
 
-  await openOrderList(page)
+  const alert = page.getByRole('alertdialog', { name: /^Ny beställning/ })
+  await expect(alert, 'the new order alerts on any page').toBeVisible({ timeout: 60000 })
+  await expect(alert).toContainText(`E2E Gäst ${RUN}`)
+  await expect(alert).toContainText('Allergi')
+  await page.screenshot({ path: info.outputPath('alert.png') })
+  await expect(async () => {
+    // A press within 0.6 s of the alert opening is ignored on purpose, so press again then.
+    if (await alert.isVisible()) await alert.getByRole('button', { name: 'Visa beställningen' }).click({ timeout: 3000 })
+    await expect(alert).toBeHidden({ timeout: 2000 })
+  }).toPass({ timeout: 20000 })
+  await expect(page.locator('.orders-board'), 'the alert opens the order list').toBeVisible({ timeout: 20000 })
   const card = page.locator('.order-card').filter({ hasText: `E2E Gäst ${RUN}` })
   await expect(card, 'the paid order is on the board, once').toHaveCount(1, { timeout: 60000 })
   await expect(card).toBeVisible()

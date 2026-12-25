@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test'
 import { watch } from '../lib/watch'
 import { ready } from '../lib/ui'
+import { cancelBookings, watchBookings } from '../lib/cleanup'
 import { bookedBack, openNewBooking } from '../lib/booking'
 import { Api, stockholmDate } from '../lib/api'
 import { mail, PHONE } from '../lib/data'
@@ -25,6 +26,9 @@ async function giveTableBack(api: Api, id: string) {
 }
 
 test.describe('Admin: Bokningar', () => {
+  test.beforeEach(({ page }) => watchBookings(page))
+  test.afterEach(({ page }) => cancelBookings(page))
+
   test('phone booking through the form @webkit', async ({ page }, info) => {
     const w = watch(page)
     await page.goto('/bokningar')

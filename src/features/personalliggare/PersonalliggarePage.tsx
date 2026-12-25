@@ -108,9 +108,10 @@ function Ledger() {
         </div>
       ) : null}
       <div id={`pl-panel-${tab}`} role={owner ? 'tabpanel' : undefined}>
-        {tab === 'idag' ? <Today locationId={location.locationId} zone={location.timezone} owner={owner} persons={persons} /> : null}
+        {/* En annan plats börjar om: rader och påbörjade rättelser hör aldrig till två platser. */}
+        {tab === 'idag' ? <Today key={location.locationId} locationId={location.locationId} zone={location.timezone} owner={owner} persons={persons} /> : null}
         {tab === 'personer' ? <Persons persons={persons} onSaved={loadPersons} /> : null}
-        {tab === 'rattelser' ? <Corrections locationId={location.locationId} zone={location.timezone} persons={persons} /> : null}
+        {tab === 'rattelser' ? <Corrections key={location.locationId} locationId={location.locationId} zone={location.timezone} persons={persons} /> : null}
         {tab === 'exportera' ? <Export locationId={location.locationId} /> : null}
       </div>
     </>
@@ -119,9 +120,10 @@ function Ledger() {
 
 /** Dagens datum, som går vidare med klockan (skärmen står ofta på över midnatt). */
 function useToday(zone?: string | null): string {
-  const [, setSeen] = useState(() => today(zone))
+  const [seen, setSeen] = useState(() => today(zone))
+  // Byts bara på pulsen, aldrig mitt i ett tryck: raden man rättar hör till dagen som syntes.
   useLiveRefresh(async () => setSeen(today(zone)))
-  return today(zone)
+  return seen
 }
 
 // --- Idag -------------------------------------------------------------------------------------

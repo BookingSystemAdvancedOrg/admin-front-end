@@ -418,4 +418,30 @@ describe('the day follows the clock in the restaurant time zone', () => {
     // Saved, the form is clean again and the day catches up.
     await waitFor(() => expect(dayField()).toHaveValue('06/11/2026'))
   })
+
+  it('a row pressed just after midnight, before the next tick, is corrected on the day it was shown under', async () => {
+    render(<MemoryRouter><PersonalliggarePage /></MemoryRouter>)
+    fireEvent.click(await screen.findByRole('tab', { name: 'Rättelser' }))
+    const fix = await screen.findByRole('button', { name: 'Rätta' })
+    at(AFTER)
+    fireEvent.click(fix)
+    expect(dayField()).toHaveValue('05/11/2026')
+    await tick(AFTER)
+    expect(dayField()).toHaveValue('05/11/2026')
+  })
+
+  it('another location never shows the first one\'s rows, also when its answer comes last', async () => {
+    let late!: (d: api.Day) => void
+    vi.mocked(api.getDay).mockImplementation((loc) => loc === 'loc-1'
+      ? new Promise((resolve) => { late = resolve })
+      : Promise.resolve(day({ records: [{ ...ROW, name: 'Hugo' }] })))
+    const view = render(<MemoryRouter><PersonalliggarePage /></MemoryRouter>)
+    await waitFor(() => expect(api.getDay).toHaveBeenCalledWith('loc-1', '2026-11-05'))
+    place = { ...BISTRO, locationId: 'loc-2' }
+    view.rerender(<MemoryRouter><PersonalliggarePage /></MemoryRouter>)
+    expect((await screen.findAllByText(/Hugo/)).length).toBeGreaterThan(0)
+    await act(async () => late(day({ records: [ROW] })))
+    expect(screen.queryByText(/Sara/, { selector: 'td, td *' })).not.toBeInTheDocument()
+    expect(screen.getAllByText(/Hugo/).length).toBeGreaterThan(0)
+  })
 })

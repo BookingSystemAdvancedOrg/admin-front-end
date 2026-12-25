@@ -211,3 +211,27 @@ describe('PresentkortPage refunds and pages', () => {
     expect(screen.getByText('20+')).toBeInTheDocument()
   })
 })
+
+describe('a refund that failed', () => {
+  const owner = { role: 'owner_user', entitlements: { maxLocations: null, features: { giftCards: true } } }
+  const failed = { refundId: 're_1', amountOre: 38000, at: '2026-11-05T12:00:00Z' }
+
+  it('is labelled on the card row and in the card, with what to do', async () => {
+    tenant = owner
+    const voided: api.Card = { ...card, status: 'void', refundFailed: failed }
+    vi.mocked(api.listCards).mockResolvedValue({ cards: [voided], liabilitySek: 0, liabilityOre: 0, cursor: null })
+    vi.mocked(api.getCard).mockResolvedValue({ ...voided, transactions: [] })
+    render(<PresentkortPage />)
+    expect(await screen.findByText('Återbetalning misslyckades')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Förklaring: Återbetalning misslyckades' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: '****QRST' }))
+    await waitFor(() => expect(screen.getAllByText('Återbetalning misslyckades')).toHaveLength(2))
+  })
+
+  it('is not labelled without it', async () => {
+    tenant = owner
+    render(<PresentkortPage />)
+    await screen.findByRole('button', { name: '****QRST' })
+    expect(screen.queryByText('Återbetalning misslyckades')).not.toBeInTheDocument()
+  })
+})

@@ -242,27 +242,38 @@ button.stat-tile {
   font: inherit;
 }
 
-/* Trenden står till höger på rubrikraden även när rubriken bryts på två
-   rader (som float hamnade den under en lång rubrik). */
-.stat-tile-label {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
+/* Trenden står till höger på rubrikraden. I en smal ruta får den en egen rad
+   under siffran, så att procenttecknet aldrig klipps; rutor utan trend i
+   samma rad lämnar plats för raden, så att siffrorna står i linje. */
+.stat-tile > :is(.stat-tile-value, .skel-block) {
+  grid-column: 1 / -1;
 }
-
-.stat-tile-label .stat-tile-delta {
-  flex: none;
-  margin-left: auto;
-  text-transform: none;
-  letter-spacing: 0;
+.stat-tile > .stat-tile-delta {
+  grid-area: 1 / 2;
+  align-self: start;
+  margin-left: 8px;
   /* Inte högre än rubrikraden: rutor med och utan trend blir lika höga. */
   font-size: 11px;
   line-height: 1;
 }
-
-.stat-tile-label .stat-tile-delta .icon {
+.stat-tile > .stat-tile-delta .icon {
   width: 12px;
   height: 12px;
+}
+@container (max-width: 199.98px) {
+  .stat-tile > .stat-tile-label {
+    grid-column: 1 / -1;
+  }
+  .stat-tile > .stat-tile-delta {
+    grid-area: 3 / 1 / 4 / -1;
+    justify-self: start;
+    margin-left: 0;
+    height: 16px;
+    font-size: 12px;
+  }
+  .stats-row:has(.stat-tile-delta) .stat-tile:not(:has(.stat-tile-delta)) .stat-tile-value {
+    margin-bottom: 24px;
+  }
 }
 
 .stat-tile--attention {

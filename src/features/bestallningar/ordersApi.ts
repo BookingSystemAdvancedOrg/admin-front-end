@@ -73,7 +73,8 @@ export interface Order {
   /** Vad ägaren fortfarande kan återbetala av kortdelen (öre). */
   refundable?: number
   /** Presentkortets del; den kommer bara tillbaka om beställningen avbryts. */
-  giftCard?: { last4?: string; debitedOre?: number; refundedOre?: number }
+  /** unreturnedOre: kortet var makulerat, så delen kom aldrig tillbaka; restaurangen betalar den själv. */
+  giftCard?: { last4?: string; debitedOre?: number; refundedOre?: number; unreturnedOre?: number }
   /** Hur resten (utöver presentkortet) betalades: kort, Apple Pay, Swish ... */
   paidWith?: PaidWith
   /** Betald efter beställningens dag: tillagas aldrig, restaurangen betalar tillbaka. Saknas annars. */

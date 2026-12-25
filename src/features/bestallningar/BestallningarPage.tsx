@@ -674,7 +674,7 @@ export default function BestallningarPage() {
             )}
             {done.length > 0 && (
               // En återbetalning som inte kom fram syns direkt: listan står då öppen.
-              <details className="admin-card orders-done" open={done.some((o) => o.refundFailed?.length) || undefined}>
+              <details className="admin-card orders-done" open={done.some((o) => o.refundFailed?.length || unreturned(o)) || undefined}>
                 <summary>
                   Avslutade idag ({done.length})
                 </summary>
@@ -685,7 +685,7 @@ export default function BestallningarPage() {
                         {o.number != null ? `#${o.number} · ` : ''}{tableChip(o, 'orders-done-place')} · {o.customerName}{support ? null : <> · <Num>{kronor(o.totalAmount)}</Num></>}
                         {!support && <PaidWith order={o} />} ·{' '}
                         {o.status === 'cancelled'
-                          ? (support || o.refundFailed?.length ? 'Avbruten' : 'Avbruten, återbetald')
+                          ? (support || o.refundFailed?.length || unreturned(o) ? 'Avbruten' : 'Avbruten, återbetald')
                           : `Klar ${clock(o.completedAt)}`}
                         {!support && refundLabel(o) ? <span className="order-refunded"> · {refundLabel(o)}</span> : null}
                       </span>
@@ -739,11 +739,21 @@ function PaidWith({ order }: { order: Order }) {
   )
 }
 
-/** En återbetalning som inte kom fram (Swish): restaurangen betalar tillbaka själv. */
+/** En återbetalning som inte kom fram (Swish, eller ett makulerat presentkort): restaurangen betalar tillbaka själv. */
 function RefundFailedNote({ order, className = '' }: { order: Order; className?: string }) {
-  const text = refundFailedText(order.refundFailed, kronor)
-  if (!text) return null
-  return <p className={`form-error order-refund-failed ${className}`.trim()}>{text}</p>
+  const failed = refundFailedText(order.refundFailed, kronor)
+  const gift = unreturned(order)
+  return (
+    <>
+      {failed ? <p className={`form-error order-refund-failed ${className}`.trim()}>{failed}</p> : null}
+      {gift ? <p className={`form-error order-refund-failed ${className}`.trim()}>Betala tillbaka {kronor(gift)}</p> : null}
+    </>
+  )
+}
+
+/** Presentkortets del av en avbokad beställning som inte gick att lägga tillbaka på kortet (öre). */
+function unreturned(order: Order): number {
+  return order.status === 'cancelled' ? order.giftCard?.unreturnedOre ?? 0 : 0
 }
 
 /** En länk till sidan medan den redan visas (menyn, en notis) byter vy. */
@@ -808,7 +818,7 @@ export function cancelRefund(order: Order): { card: number; gift: number } {
 function lateUnsettled(order: Order): boolean {
   if (order.status === 'cancelled') {
     const cancelled = Date.parse(order.cancelledAt ?? '')
-    return Boolean(order.refundFailed?.some((f) => Date.parse(f.at ?? '') >= cancelled))
+    return unreturned(order) > 0 || Boolean(order.refundFailed?.some((f) => Date.parse(f.at ?? '') >= cancelled))
   }
   if (order.refundFailed?.length) return true
   const { card, gift } = cancelRefund(order)

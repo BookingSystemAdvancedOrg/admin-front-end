@@ -228,3 +228,8 @@ p.floor-booking-time {
   background: var(--accent-ink);
   vertical-align: middle;
 }
+
+/* Alla fel under fälten är lika stora (14 px), också telefonens och e-postens. */
+.booking-form .field-hint.error {
+  font-size: 14px;
+}

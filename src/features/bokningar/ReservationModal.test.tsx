@@ -496,6 +496,20 @@ describe('NewReservationModal', () => {
     expect(screen.queryByRole('button', { name: 'Boka utan kort' })).toBeNull()
   })
 
+  it('Enter after a failed sms sends the card link again, never a booking without the card', async () => {
+    const user = userEvent.setup()
+    createManualReservation
+      .mockRejectedValueOnce(new ApiError(502, 'sms_failed', { fromServer: true }))
+      .mockResolvedValueOnce({ customerName: 'Anna', startTime: '19:00', status: 'pending' })
+    await fillNewBooking(user)
+    await user.type(phoneField(), '+46701234567')
+    await user.click(screen.getByRole('button', { name: 'Boka' }))
+    await screen.findByRole('button', { name: 'Boka utan kort' })
+    await user.type(screen.getByLabelText('Namn'), '{Enter}')
+    await waitFor(() => expect(createManualReservation).toHaveBeenCalledTimes(2))
+    expect(createManualReservation.mock.calls[1][1]).toMatchObject({ guarantee: 'sms' })
+  })
+
   it('a failed sms keeps the form, is Booqys fault and offers Boka utan kort', async () => {
     const user = userEvent.setup()
     createManualReservation.mockRejectedValueOnce(new ApiError(502, 'sms_failed', { fromServer: true }))

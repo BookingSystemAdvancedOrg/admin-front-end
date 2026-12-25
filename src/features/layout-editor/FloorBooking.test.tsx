@@ -307,6 +307,19 @@ describe('FloorBooking', () => {
     expect(createManualReservation.mock.calls[1][1]).toMatchObject({ guarantee: 'sms' })
   })
 
+  it('Enter in a field never books without the card, also when Boka utan kort is on offer', async () => {
+    const user = userEvent.setup()
+    createManualReservation
+      .mockRejectedValueOnce(new ApiError(502, 'sms_failed', { fromServer: true }))
+      .mockResolvedValueOnce({ customerName: 'Bo', startTime: '18:00', status: 'reserved' })
+    await fillPhoneBooking(user)
+    await user.click(screen.getByRole('button', { name: 'Boka bordet' }))
+    await screen.findByRole('button', { name: 'Boka utan kort' })
+    await user.type(screen.getByLabelText('Namn'), '{Enter}')
+    await waitFor(() => expect(createManualReservation).toHaveBeenCalledTimes(2))
+    expect(createManualReservation.mock.calls[1][1]).toMatchObject({ guarantee: 'sms' })
+  })
+
   it('a failed Boka utan kort keeps the choice and Försök igen books without the card', async () => {
     const user = userEvent.setup()
     createManualReservation

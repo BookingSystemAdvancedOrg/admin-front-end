@@ -112,7 +112,12 @@ export function NewReservationModal({
   }
 
   const formBody = (
-        <form {...check.form(() => void book(waive.current))} className="booking-form">
+        <form {...check.form(() => {
+          // Bara Boka utan kort ger ett kortfritt försök; Enter och Boka gör det aldrig.
+          const noCardChoice = waive.current
+          waive.current = false
+          void book(noCardChoice)
+        })} className="booking-form">
           <ChannelPicker value={source} onChange={chooseSource} />
 
           <PartySizeField
@@ -148,12 +153,20 @@ export function NewReservationModal({
               Avbryt
             </button>
             {noCard && (
-              <button type="submit" className="btn outline square no-card-btn" disabled={busy} onClick={() => (waive.current = true)}>
+              <button
+                type="button"
+                className="btn outline square no-card-btn"
+                disabled={busy}
+                onClick={(e) => {
+                  waive.current = true
+                  e.currentTarget.form?.requestSubmit()
+                }}
+              >
                 Boka utan kort
               </button>
             )}
-            <button type="submit" className="btn primary square" disabled={busy} onClick={() => (waive.current = false)}>
-              {busy ? 'Bokar…' : 'Boka'}
+            <button type="submit" className="btn primary square" disabled={busy} >
+              {busy ? 'Bokar…' : inline ? 'Boka bordet' : 'Boka'}
             </button>
           </div>
         </form>

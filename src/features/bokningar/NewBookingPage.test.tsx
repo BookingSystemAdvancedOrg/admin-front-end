@@ -81,6 +81,6 @@ describe('NewBookingPage', () => {
     expect(await screen.findByRole('region', { name: 'Ny bokning' })).toBeInTheDocument()
     expect(screen.queryByText('Ingen bordskarta än')).not.toBeInTheDocument()
     // Knappen går att trycka från start och säger då vad som saknas.
-    expect(screen.getByRole('button', { name: 'Boka' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Boka bordet' })).toBeEnabled()
   })
 })

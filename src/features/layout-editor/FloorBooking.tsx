@@ -482,7 +482,12 @@ export function FloorBooking({
               </p>
             )}
 
-            <form className="floor-booking-grid booking-form" {...check.form(() => void book(waive.current))}>
+            <form className="floor-booking-grid booking-form" {...check.form(() => {
+          // Bara Boka utan kort ger ett kortfritt försök; Enter och Boka gör det aldrig.
+          const noCardChoice = waive.current
+          waive.current = false
+          void book(noCardChoice)
+        })}>
               <section className="admin-card nb-when" aria-label="Bokningens uppgifter">
                 <ChannelPicker value={channel} onChange={chooseChannel} />
                 {walkIn ? (
@@ -502,7 +507,7 @@ export function FloorBooking({
                               type="button"
                               role="radio"
                               aria-checked={on}
-                              tabIndex={radioTabIndex(on, true, i)}
+                              tabIndex={radioTabIndex(on, sizeOk, i)}
                               className={`table-chip${on ? ' selected' : ''}`}
                               onClick={() => !on && chooseSize(v === '7+' ? '7' : v)}
                             >
@@ -655,11 +660,19 @@ export function FloorBooking({
                   <StaffBookingError form={form} valid={Boolean(chosenTime && seatsOk && form.guestOk)} retry={(w) => void book(w)} />
                   <div className={`modal-actions${noCard ? ' has-no-card' : ''}`}>
                     {noCard && (
-                      <button type="submit" className="btn outline square no-card-btn" disabled={busy} onClick={() => (waive.current = true)}>
+                      <button
+                        type="button"
+                        className="btn outline square no-card-btn"
+                        disabled={busy}
+                        onClick={(e) => {
+                          waive.current = true
+                          e.currentTarget.form?.requestSubmit()
+                        }}
+                      >
                         Boka utan kort
                       </button>
                     )}
-                    <button type="submit" className="btn primary square" disabled={busy} onClick={() => (waive.current = false)}>
+                    <button type="submit" className="btn primary square" disabled={busy} >
                       {busy ? 'Bokar…' : !walkIn ? 'Boka bordet' : tableNamesText ? `Placera vid bord ${tableNamesText}` : 'Placera vid bord'}
                     </button>
                   </div>

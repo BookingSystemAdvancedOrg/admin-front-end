@@ -13,6 +13,7 @@ import { chooseOption } from '../../test/select'
 import { testPlan } from '../../test/layout'
 
 const changeStatus = vi.fn()
+const listReservations = vi.fn()
 const paymentAction = vi.fn()
 const getReservation = vi.fn()
 const updateReservation = vi.fn()
@@ -29,6 +30,7 @@ vi.mock('../bestallningar/table-order/tableOrderApi', async (orig) => ({
 vi.mock('./bookingsApi', async (orig) => ({
   ...(await orig<typeof import('./bookingsApi')>()),
   changeStatus: (...a: unknown[]) => changeStatus(...a),
+  listReservations: (...a: unknown[]) => listReservations(...a),
   paymentAction: (...a: unknown[]) => paymentAction(...a),
   getReservation: (...a: unknown[]) => getReservation(...a),
   updateReservation: (...a: unknown[]) => updateReservation(...a),
@@ -648,22 +650,57 @@ describe('time rules in the forms', () => {
     expect(getAvailability).toHaveBeenLastCalledWith('loc-1', '2026-10-12', { walkIn: false })
   })
 
-  it('an arrived party cannot outgrow its tables without undoing the arrival', async () => {
+  it('an arrived party that outgrows its table cannot be saved until it has a bigger one', async () => {
     const user = userEvent.setup()
-    render(
-      <ReservationModal
-        today={TODAY}
-        reservation={booking({ status: 'arrived', seats: 4 })}
-        isOwner
-        onChanged={() => {}}
-        onClose={() => {}}
-      />,
-    )
+    getAvailability.mockResolvedValue(avail([
+      { startTime: '19:00', endTime: '21:00', layoutVersion: 1, tables: [{ tableId: '4', seats: 4 }] },
+    ]))
+    render(<ReservationModal today={TODAY} reservation={booking({ status: 'arrived', seats: 4 })} isOwner onChanged={() => {}} onClose={() => {}} />)
     await user.click(screen.getByRole('button', { name: 'Ändra' }))
     await user.clear(screen.getByLabelText('Antal personer'))
     await user.type(screen.getByLabelText('Antal personer'), '5')
-    expect(screen.getByText(/Borden har bara 4 platser/)).toBeInTheDocument()
+    const bigger = await screen.findByRole('button', { name: /^Bord 4, 4 pl, ledigt/ })
     expect(screen.getByRole('button', { name: 'Spara' })).toBeDisabled()
+    await user.click(bigger)
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Spara' })).toBeEnabled())
+  })
+
+  it('an arrived online booking moves tables; date and time stay locked', async () => {
+    const user = userEvent.setup()
+    const seated = booking({ status: 'arrived', source: 'online', seats: 4 })
+    getAvailability.mockResolvedValue(avail([
+      { startTime: '19:00', endTime: '21:00', layoutVersion: 1, tables: [{ tableId: '4', seats: 4 }] },
+    ]))
+    updateReservation.mockResolvedValue({ ...seated, tableIds: ['4'] })
+    render(<ReservationModal today={TODAY} reservation={seated} isOwner={false} onChanged={() => {}} onClose={() => {}} />)
+    await user.click(screen.getByRole('button', { name: 'Ändra' }))
+    await user.click(await screen.findByRole('button', { name: /^Bord 4, 4 pl, ledigt/ }))
+    await user.click(screen.getByRole('button', { name: /^Bord 3, .*valt/ }))
+    expect(screen.getByLabelText('Datum')).toBeDisabled()
+    expect(document.getElementById('slot-time')).toBeDisabled()
+    expect(screen.queryByText('Drop-in bokas alltid idag.')).toBeNull()
+    await user.click(screen.getByRole('button', { name: 'Spara' }))
+    await waitFor(() => expect(updateReservation).toHaveBeenCalled())
+    expect(updateReservation.mock.calls[0][2]).toEqual({ tableIds: ['4'] })
+  })
+
+  it('a booking that has left cannot move', () => {
+    render(<ReservationModal today={TODAY} reservation={booking({ status: 'arrived', leftAt: '2026-10-12T18:00:00Z' })} isOwner onChanged={() => {}} onClose={() => {}} />)
+    expect(screen.queryByRole('button', { name: 'Ändra' })).toBeNull()
+  })
+
+  it('a table that is taken names when the next booking starts', async () => {
+    const user = userEvent.setup()
+    getAvailability.mockResolvedValue(avail([
+      { startTime: '19:00', endTime: '21:00', layoutVersion: 1, tables: [{ tableId: '4', seats: 4 }] },
+    ]))
+    updateReservation.mockRejectedValue(new ApiError(409, 'table_taken', { fromServer: true }))
+    listReservations.mockResolvedValue([booking({ reservationId: 'next', startTime: '20:30', endTime: '22:30', tableIds: ['4'] })])
+    render(<ReservationModal today={TODAY} reservation={booking({ status: 'arrived' })} isOwner onChanged={() => {}} onClose={() => {}} />)
+    await user.click(screen.getByRole('button', { name: 'Ändra' }))
+    await user.click(await screen.findByRole('button', { name: /^Bord 4, 4 pl, ledigt/ }))
+    await user.click(screen.getByRole('button', { name: 'Spara' }))
+    expect(await screen.findByText(/Bordet är upptaget från 20:30\./)).toBeInTheDocument()
   })
 
   it('a drop-in is booked today and the date cannot be changed', async () => {

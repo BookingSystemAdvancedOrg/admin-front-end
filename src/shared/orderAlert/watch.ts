@@ -1,7 +1,7 @@
 import { useEffect } from 'react'
 import { listOrders } from '../../features/bestallningar/ordersApi'
 import { listRequests } from '../../features/catering/cateringApi'
-import { LIVE_INTERVAL_MS, backoffMs, dedupe, subscribeLive } from '../live'
+import { LIVE_INTERVAL_MS, SERVICE_MAX_BACKOFF_MS, backoffMs, dedupe, subscribeLive } from '../live'
 import { cateringKey, feedCatering, feedOrders, ordersKey, pageFedAt, pageFedCateringAt } from './store'
 
 /** Hur ofta skalet frågar efter nya beställningar när fliken syns (som Beställningar). */
@@ -27,6 +27,7 @@ const ORDER_WATCH = {
   pollMs: ALERT_POLL_MS,
   hiddenMs: ALERT_HIDDEN_POLL_MS,
   graceMs: PAGE_GRACE_MS,
+  maxBackoffMs: SERVICE_MAX_BACKOFF_MS,
   pageFedAt,
   fetchAndFeed: async (locationId: string) => {
     // När hämtningen startade: ett svar som är äldre än ett larm tar inte bort dess rad.
@@ -64,6 +65,7 @@ function useWatch(
     pollMs: number
     hiddenMs: number
     graceMs: number
+    maxBackoffMs?: number
     pageFedAt: (locationId: string) => number
     fetchAndFeed: (locationId: string) => Promise<void>
   },
@@ -79,7 +81,7 @@ function useWatch(
       if (timer !== null) clearTimeout(timer)
       if (stopped) return
       const base = hidden() ? cfg.hiddenMs : cfg.pollMs
-      timer = setTimeout(() => void tick(), ms ?? Math.max(base, backoffMs(failures)))
+      timer = setTimeout(() => void tick(), ms ?? Math.max(base, backoffMs(failures, cfg.maxBackoffMs)))
     }
     const tick = async () => {
       if (stopped || running) return

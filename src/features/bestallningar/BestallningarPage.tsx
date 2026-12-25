@@ -1,4 +1,4 @@
-import { useLiveRefresh } from '../../shared/live'
+import { SERVICE_MAX_BACKOFF_MS, useLiveRefresh } from '../../shared/live'
 import { feedOrders, onOrderFocus, takeOrderFocus } from '../../shared/orderAlert/store'
 import { reducedMotion } from '../../shared/motion/countUp'
 import { errorText } from '../../shared/errors'
@@ -116,6 +116,9 @@ export default function BestallningarPage() {
   const stagger = useListStagger('bestallningar', orders !== null && orders.length > 0)
   let cardIndex = 0
   const seen = useRef<Set<string> | null>(null)
+  // Ett svar som hämtades före en ändring, eller före en nyare hämtning, skriver inte över den.
+  const edits = useRef(0)
+  const seq = useRef(0)
   const [print, setPrint] = useState<PrintStatus | null>(null)
   /** Listans datum (platsens dag) och samma veckodag förra veckan, för omsättningens jämförelse. */
   const [listDate, setListDate] = useState<string | null>(null)
@@ -162,9 +165,13 @@ export default function BestallningarPage() {
 
   const refresh = useCallback(async () => {
     if (!locationId) return
+    const mine = ++seq.current
+    const at = edits.current
+    const stale = () => mine !== seq.current || at !== edits.current
     try {
       const startedAt = Date.now()
       const list = await listOrders(locationId)
+      if (stale()) return
       // Larmet (ljud och rutan Ny beställning) matas med samma lista; skalet hämtar inget medan sidan gör det.
       feedOrders(locationId, list.orders, 'page', { startedAt })
       const ids = new Set(list.orders.map((o) => o.orderId))
@@ -181,6 +188,7 @@ export default function BestallningarPage() {
       setListDate(list.date)
       setLoadError(null)
     } catch (err) {
+      if (stale()) return
       setLoadError(errorText(err, 'Beställningarna kunde inte visas.'))
       return false
     }
@@ -193,7 +201,7 @@ export default function BestallningarPage() {
     void refresh()
   }, [locationId, refresh])
   // Levande: var tionde sekund medan fliken syns, direkt vid fokus och efter egna ändringar.
-  useLiveRefresh(refresh, { enabled: Boolean(locationId), everyMs: POLL_MS })
+  useLiveRefresh(refresh, { enabled: Boolean(locationId), everyMs: POLL_MS, maxBackoffMs: SERVICE_MAX_BACKOFF_MS })
 
   // Rutan Ny beställning: en rad öppnar tavlan (alla bord, ingen annan vy) med beställningen markerad.
   useEffect(() => {
@@ -271,6 +279,7 @@ export default function BestallningarPage() {
   ].filter(lateUnsettled)
   /** Svaret efter en ändring, i dagens lista eller bland de sent betalda. */
   function replace(updated: Order) {
+    edits.current += 1
     const swap = (list: Order[]) => list.map((o) => (o.orderId === updated.orderId ? updated : o))
     setOrders((prev) => swap(prev ?? []))
     setLate((prev) => prev && { ...prev, orders: swap(prev.orders) })
@@ -289,6 +298,7 @@ export default function BestallningarPage() {
     if (!locationId) return
     setBusy(order.orderId)
     setActionError(null)
+    edits.current += 1
     try {
       const updated = await moveOrder(locationId, order, status)
       if (updated.mode === 'table' && status === 'ready') setServeTo(updated)
@@ -311,6 +321,7 @@ export default function BestallningarPage() {
 
   async function refund(order: Order, input: { amount: number; reason?: string; notifyGuest: boolean }) {
     if (!locationId) return
+    edits.current += 1
     try {
       replace(await refundOrder(locationId, order, input))
     } catch (err) {
@@ -326,8 +337,10 @@ export default function BestallningarPage() {
   async function pause(minutes: number) {
     if (!locationId) return
     setActionError(null)
+    edits.current += 1
     try {
       const result = await pauseOrdering(locationId, minutes)
+      edits.current += 1
       setOrdering(result.ordering)
     } catch (err) {
       setActionError(errorText(err, 'Pausen ändrades inte.'))
@@ -661,7 +674,7 @@ export default function BestallningarPage() {
             )}
             {done.length > 0 && (
               // En återbetalning som inte kom fram syns direkt: listan står då öppen.
-              <details className="admin-card orders-done" open={done.some((o) => o.refundFailed?.length) || undefined}>
+              <details className="admin-card orders-done" open={done.some((o) => o.refundFailed?.length || unreturned(o)) || undefined}>
                 <summary>
                   Avslutade idag ({done.length})
                 </summary>
@@ -672,7 +685,7 @@ export default function BestallningarPage() {
                         {o.number != null ? `#${o.number} · ` : ''}{tableChip(o, 'orders-done-place')} · {o.customerName}{support ? null : <> · <Num>{kronor(o.totalAmount)}</Num></>}
                         {!support && <PaidWith order={o} />} ·{' '}
                         {o.status === 'cancelled'
-                          ? (support || o.refundFailed?.length ? 'Avbruten' : 'Avbruten, återbetald')
+                          ? (support || o.refundFailed?.length || unreturned(o) ? 'Avbruten' : 'Avbruten, återbetald')
                           : `Klar ${clock(o.completedAt)}`}
                         {!support && refundLabel(o) ? <span className="order-refunded"> · {refundLabel(o)}</span> : null}
                       </span>
@@ -726,11 +739,21 @@ function PaidWith({ order }: { order: Order }) {
   )
 }
 
-/** En återbetalning som inte kom fram (Swish): restaurangen betalar tillbaka själv. */
+/** En återbetalning som inte kom fram (Swish, eller ett makulerat presentkort): restaurangen betalar tillbaka själv. */
 function RefundFailedNote({ order, className = '' }: { order: Order; className?: string }) {
-  const text = refundFailedText(order.refundFailed, kronor)
-  if (!text) return null
-  return <p className={`form-error order-refund-failed ${className}`.trim()}>{text}</p>
+  const failed = refundFailedText(order.refundFailed, kronor)
+  const gift = unreturned(order)
+  return (
+    <>
+      {failed ? <p className={`form-error order-refund-failed ${className}`.trim()}>{failed}</p> : null}
+      {gift ? <p className={`form-error order-refund-failed ${className}`.trim()}>Betala tillbaka {kronor(gift)}</p> : null}
+    </>
+  )
+}
+
+/** Presentkortets del av en avbokad beställning som inte gick att lägga tillbaka på kortet (öre). */
+function unreturned(order: Order): number {
+  return order.status === 'cancelled' ? order.giftCard?.unreturnedOre ?? 0 : 0
 }
 
 /** En länk till sidan medan den redan visas (menyn, en notis) byter vy. */
@@ -795,7 +818,7 @@ export function cancelRefund(order: Order): { card: number; gift: number } {
 function lateUnsettled(order: Order): boolean {
   if (order.status === 'cancelled') {
     const cancelled = Date.parse(order.cancelledAt ?? '')
-    return Boolean(order.refundFailed?.some((f) => Date.parse(f.at ?? '') >= cancelled))
+    return unreturned(order) > 0 || Boolean(order.refundFailed?.some((f) => Date.parse(f.at ?? '') >= cancelled))
   }
   if (order.refundFailed?.length) return true
   const { card, gift } = cancelRefund(order)

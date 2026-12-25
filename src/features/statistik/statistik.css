@@ -1410,12 +1410,12 @@
   stroke-dasharray: 5 4;
 }
 
+/* Streckad markering som bakgrund: appen nollar alla kantlinjer. */
 .sk-swatch--line {
   width: 18px;
-  height: 0;
-  border-top: 2px dashed var(--ink);
+  height: 2px;
   border-radius: 0;
-  background: none;
+  background: repeating-linear-gradient(90deg, var(--ink) 0 5px, transparent 5px 8px);
 }
 
 .sk-ring-seg--danger {
@@ -1468,4 +1468,14 @@
   .sk-columns .chart-tip[data-glass][data-glass] {
     background: var(--bq-surface);
   }
+}
+
+/* Jämförelsens datum är långa: rutan får växa med dem och raden bryta. */
+.sk-columns .chart-tip {
+  width: max-content;
+  max-width: 100%;
+}
+
+.sk-columns .chart-tip-row {
+  flex-wrap: wrap;
 }

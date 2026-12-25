@@ -405,7 +405,7 @@ export default function StatistikPage() {
       detail: of === 'revenue' ? `${fmtInt(g.sums.orders)} beställningar` : `${fmtInt(g.sums.bookings)} bokningar`,
       title: `${g.heading}: ${format(g.sums[of])} ${word}${g.previous ? `, ${cmp} ${format(g.previous[of])}` : ''}`,
     }))
-  const partialNote = partial && <p className="sk-insight">Första och sista {UNIT_WORD[unit]}n kan vara ofullständig.</p>
+  const partialNote = partial && <p className="sk-insight">Första och sista {unit === 'month' ? 'månaden' : unit === 'week' ? 'veckan' : 'dagen'} kan vara ofullständig.</p>
   const revenueCard = s && (
     <Card
       title={insightTitle('Omsättningen', deltaPct(s.revenue, p?.revenue))}

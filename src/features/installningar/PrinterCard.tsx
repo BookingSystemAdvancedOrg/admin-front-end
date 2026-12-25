@@ -261,7 +261,7 @@ export function PrinterCard({ locationId, isOwner, canSetUp = isOwner }: {
             </div>
             <ErrorNote text={error} />
             {isOwner ? (
-              <SaveBar
+              <SaveBar branch="skrivare"
                 dirty={dirty}
                 busy={busy}
                 label="Spara skrivare"

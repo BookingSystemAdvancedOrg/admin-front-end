@@ -461,7 +461,7 @@ export function BokforingCard({
                 Återställ standardkonton
               </button>
             </span>
-            <SaveBar dirty={dirty} busy={saving} notice={notice} failed={failed} onDiscard={discard} />
+            <SaveBar branch="bokforing" dirty={dirty} busy={saving} notice={notice} failed={failed} onDiscard={discard} />
           </form>
         )}
       </section>

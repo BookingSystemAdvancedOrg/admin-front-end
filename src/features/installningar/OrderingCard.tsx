@@ -201,7 +201,7 @@ export function OrderingCard({
             <ErrorNote text={error} />
           )}
           {isOwner && (
-            <SaveBar
+            <SaveBar branch="bestallning"
               dirty={dirty}
               busy={busy}
               label="Spara beställning"

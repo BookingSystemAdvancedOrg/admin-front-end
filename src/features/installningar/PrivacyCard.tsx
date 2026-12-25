@@ -304,7 +304,7 @@ function NoticeEditor() {
               Återställ mallen
             </button>
           </span>
-          <SaveBar
+          <SaveBar branch="integritet"
             dirty={dirty}
             busy={busy}
             label="Spara text"

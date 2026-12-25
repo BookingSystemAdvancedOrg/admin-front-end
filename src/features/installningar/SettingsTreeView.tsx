@@ -3,6 +3,8 @@ import type { FocusEvent, KeyboardEvent, RefObject } from 'react'
 import { Icon } from '../../shared/Icon'
 import { staggerStyle } from '../../shared/motion/stagger'
 import { BRANCH_LABEL, fold, searchLeaves, treeOf } from './settingsTree'
+import type { PageLeaf } from './settingsTree'
+import { openHelpChat, useHelpChatEnabled } from '../help/chatState'
 import type { BranchId, Leaf, Tree, TreeId } from './settingsTree'
 import type { Apple } from './settingsApples'
 import './settingsTree.css'
@@ -69,6 +71,18 @@ export function useQuietCardTitle(branch: BranchId | null, body: RefObject<HTMLE
   }, [branch, body])
 }
 
+/** Pricken vid en gren med osparade ändringar. */
+function Unsaved() {
+  return (
+    <>
+      <span className="stree-dot" aria-hidden="true" />
+      <span className="sr-only">Osparade ändringar</span>
+    </>
+  )
+}
+
+const NONE: ReadonlySet<BranchId> = new Set()
+
 /** Trädet med bara de grenar den inloggade ser. */
 export interface VisibleTree extends Tree {
   /** Länk till /personal under Personal, när personalsidan syns. */
@@ -91,7 +105,9 @@ export function SettingsTreeNav({
   currentTree,
   onBranch,
   onPersonal,
+  unsaved = NONE,
 }: {
+  unsaved?: ReadonlySet<BranchId>
   trees: VisibleTree[]
   current: BranchId | null
   currentTree: TreeId | null
@@ -175,6 +191,7 @@ export function SettingsTreeNav({
           const treeItem = items.find((i) => i.key === tree.id) as NavItem
           const expanded = open.has(tree.id)
           const here = tree.id === currentTree
+          const hidden = !expanded && tree.branches.some((b) => unsaved.has(b))
           return (
             <li key={tree.id} role="none" className={here ? 'stree-tree here' : 'stree-tree'}>
               {/* Raden är trädets treeitem och äger gruppen (WAI:s navigationsträd), så namnet är bara trädets. */}
@@ -183,12 +200,13 @@ export function SettingsTreeNav({
                 role="treeitem"
                 aria-expanded={expanded}
                 aria-owns={`stree-group-${tree.id}`}
-                aria-label={tree.label}
+                aria-label={hidden ? `${tree.label}, osparade ändringar` : tree.label}
                 onClick={() => toggle(tree.id)}
                 {...props(treeItem)}
               >
                 <span className="stree-icon" aria-hidden="true"><Icon name={tree.icon} size={18} /></span>
                 <span className="stree-label">{tree.label}</span>
+                {hidden && <span className="stree-dot" aria-hidden="true" />}
                 <span className="stree-chevron" aria-hidden="true"><Icon name="chevron-down" size={16} /></span>
               </div>
               <div className="stree-fold" data-open={expanded}>
@@ -212,6 +230,7 @@ export function SettingsTreeNav({
                           {...props(item)}
                         >
                           <span className="settings-tab-title">{BRANCH_LABEL[t]}</span>
+                          {unsaved.has(t) && <Unsaved />}
                         </li>
                       )
                     })}
@@ -270,7 +289,14 @@ export function SettingsField({
   onLeaf,
   onPersonal,
   leafOk,
+  unsaved = NONE,
+  pages,
+  onPage,
 }: {
+  unsaved?: ReadonlySet<BranchId>
+  /** Träffar på andra sidor för sökningen (settingsTree.searchPages). */
+  pages?: (query: string) => PageLeaf[]
+  onPage?: (page: PageLeaf) => void
   trees: VisibleTree[]
   apples: Partial<Record<TreeId, Apple[]>>
   visible: (b: BranchId) => boolean
@@ -283,7 +309,7 @@ export function SettingsField({
 }) {
   return (
     <div className="stree-field">
-      <LeafSearch visible={visible} onLeaf={onLeaf} leafOk={leafOk} />
+      <LeafSearch visible={visible} onLeaf={onLeaf} leafOk={leafOk} pages={pages} onPage={onPage} />
       <div className="stree-grid">
         {trees.map((tree, i) => (
           <section key={tree.id} className="admin-card stree-card" style={staggerStyle(i)} aria-labelledby={`stree-${tree.id}`}>
@@ -300,6 +326,7 @@ export function SettingsField({
                 <li key={b}>
                   <button type="button" className="stree-card-branch" data-stree-from={b} onClick={() => onBranch(b)}>
                     {BRANCH_LABEL[b]}
+                    {unsaved.has(b) && <Unsaved />}
                   </button>
                 </li>
               ))}
@@ -325,7 +352,9 @@ export function SettingsTreePage({
   onField,
   onBranch,
   onPersonal,
+  unsaved = NONE,
 }: {
+  unsaved?: ReadonlySet<BranchId>
   tree: VisibleTree
   apples: Apple[]
   onField: () => void
@@ -335,7 +364,7 @@ export function SettingsTreePage({
   return (
     <div className="stree-view">
       <div className="stree-head">
-        <BackButton className="settings-back" onClick={onField}>Inställningar</BackButton>
+        <BackButton className="settings-back" onClick={onField}>Inställningar{unsaved.size > 0 && <Unsaved />}</BackButton>
         <nav className="stree-crumbs" aria-label="Du är här">
           <ol>
             <li><button type="button" onClick={onField}>Inställningar</button></li>
@@ -351,6 +380,7 @@ export function SettingsTreePage({
             <button type="button" className="settings-menu-item" data-stree-from={b} onClick={() => onBranch(b)}>
               <span className="settings-menu-text">
                 <span className="settings-menu-title">{BRANCH_LABEL[b]}</span>
+                {unsaved.has(b) && <Unsaved />}
               </span>
               <span className="settings-menu-arrow" aria-hidden="true"><Icon name="chevron-right" size={16} /></span>
             </button>
@@ -372,11 +402,11 @@ export function SettingsTreePage({
 }
 
 /** Överst i en gren: tillbaka (mindre skärmar), var man är och grenens namn. */
-export function BranchHead({ branch, onField, onTree }: { branch: BranchId; onField: () => void; onTree: (t: TreeId) => void }) {
+export function BranchHead({ branch, onField, onTree, unsaved = NONE }: { branch: BranchId; onField: () => void; onTree: (t: TreeId) => void; unsaved?: ReadonlySet<BranchId> }) {
   const tree = treeOf(branch)
   return (
     <div className="stree-head">
-      <BackButton className="settings-back" onClick={() => onTree(tree.id)}>{tree.label}</BackButton>
+      <BackButton className="settings-back" onClick={() => onTree(tree.id)}>{tree.label}{unsaved.size > 0 && <Unsaved />}</BackButton>
       <nav className="stree-crumbs" aria-label="Du är här">
         <ol>
           <li><button type="button" onClick={onField}>Inställningar</button></li>
@@ -416,11 +446,20 @@ export function BranchPager({ order, branch, onBranch }: { order: BranchId[]; br
 }
 
 /** Sökfältet på fältet: hittar en inställning och hoppar till dess gren. */
-function LeafSearch({ visible, onLeaf, leafOk }: { visible: (b: BranchId) => boolean; onLeaf: (leaf: Leaf) => void; leafOk?: (leaf: Leaf) => boolean }) {
+function LeafSearch({ visible, onLeaf, leafOk, pages, onPage }: {
+  visible: (b: BranchId) => boolean
+  onLeaf: (leaf: Leaf) => void
+  leafOk?: (leaf: Leaf) => boolean
+  pages?: (query: string) => PageLeaf[]
+  onPage?: (page: PageLeaf) => void
+}) {
   const id = useId()
   const [query, setQuery] = useState('')
   const [active, setActive] = useState(0)
-  const results = useMemo(() => searchLeaves(query, visible, leafOk), [query, visible, leafOk])
+  const leaves = useMemo(() => searchLeaves(query, visible, leafOk), [query, visible, leafOk])
+  const results: (Leaf | PageLeaf)[] = [...leaves, ...(pages?.(query) ?? [])]
+  const pick = (hit: Leaf | PageLeaf) => ('to' in hit ? onPage?.(hit) : onLeaf(hit))
+  const canAsk = useHelpChatEnabled()
   const current = Math.min(active, Math.max(results.length - 1, 0))
   const searching = query.trim().length > 0
   // Utan träffar ingen lista (en tom listbox är fel); raden nedan säger det.
@@ -429,7 +468,7 @@ function LeafSearch({ visible, onLeaf, leafOk }: { visible: (b: BranchId) => boo
   function onKeyDown(e: KeyboardEvent<HTMLInputElement>) {
     if (e.key === 'ArrowDown' && results.length) setActive((current + 1) % results.length)
     else if (e.key === 'ArrowUp' && results.length) setActive((current - 1 + results.length) % results.length)
-    else if (e.key === 'Enter' && results[current]) onLeaf(results[current])
+    else if (e.key === 'Enter' && results[current]) pick(results[current])
     else if (e.key === 'Escape' && query) setQuery('')
     else return
     e.preventDefault()
@@ -464,23 +503,28 @@ function LeafSearch({ visible, onLeaf, leafOk }: { visible: (b: BranchId) => boo
       {searching && !open && (
         <div className="stree-results">
           <p className="stree-empty">Inga träffar för ”{query.trim()}”.</p>
+          {canAsk && (
+            <button type="button" className="btn outline square stree-ask" onClick={() => openHelpChat(query.trim())}>
+              Fråga Booqy
+            </button>
+          )}
         </div>
       )}
       {open && (
         <div className="stree-results" id={`${id}-list`} role="listbox" aria-label="Inställningar">
           {results.map((leaf, i) => (
             <div
-              key={`${leaf.branch}:${leaf.label}`}
+              key={leaf.label}
               id={`${id}-o${i}`}
               role="option"
               aria-selected={i === current}
               className="stree-result"
               onMouseMove={() => i !== current && setActive(i)}
-              onClick={() => onLeaf(leaf)}
+              onClick={() => pick(leaf)}
             >
               <span className="stree-result-label">{leaf.label}</span>
               <span className="stree-result-path">
-                {treeOf(leaf.branch).label} › {BRANCH_LABEL[leaf.branch]}
+                {'to' in leaf ? leaf.path : `${treeOf(leaf.branch).label} › ${BRANCH_LABEL[leaf.branch]}`}
               </span>
             </div>
           ))}

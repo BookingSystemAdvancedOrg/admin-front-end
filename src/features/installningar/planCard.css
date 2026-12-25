@@ -125,8 +125,8 @@
   padding: 2px 8px;
   border-radius: 999px;
   font: 600 12px/1.6 var(--font);
-  color: var(--on-cta);
-  background: var(--cta);
+  color: var(--danger);
+  background: color-mix(in srgb, var(--danger) 12%, transparent);
 }
 
 .plan-card-sms {

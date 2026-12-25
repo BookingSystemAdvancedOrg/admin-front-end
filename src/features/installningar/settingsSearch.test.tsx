@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { PAGE_LEAVES, TREES, branchVisible, leafVisible, searchLeaves, searchPages } from './settingsTree'
 import { SettingsField } from './SettingsTreeView'
 import { OPEN_EVENT, setHelpChatEnabled } from '../help/chatState'
+import { supportAllowsPath } from '../../shared/support'
 import type { Tenant } from '../../shared/tenant'
 
 const all = () => true
@@ -35,6 +36,14 @@ describe('search words', () => {
     const staff = { ...owner, role: 'staff_user', access: { areas: [] } } as unknown as Tenant
     for (const page of PAGE_LEAVES) expect(searchPages(page.label, staff), page.label).toEqual([])
     expect(searchLeaves('moms', (b) => branchVisible(b, staff), (l) => leafVisible(l, staff))).toEqual([])
+  })
+
+  it('never leads a Booqy support pass to a page it cannot open', () => {
+    const support = { ...owner, support: { expiresAt: '2099-01-01T00:00:00Z' } } as unknown as Tenant
+    for (const page of PAGE_LEAVES.filter((p) => !supportAllowsPath(p.to))) {
+      expect(searchPages(page.label, support).map((p) => p.to), page.label).not.toContain(page.to)
+    }
+    expect(PAGE_LEAVES.some((p) => !supportAllowsPath(p.to))).toBe(true)
   })
 
   it('opens page hits, and offers Fråga Booqy with the text when nothing is found', async () => {

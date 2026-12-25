@@ -84,7 +84,13 @@ export function BusinessHoursEditor({
 
   function copy(from: Weekday, days: Weekday[]) {
     onChange({ ...value, ...Object.fromEntries(days.map((d) => [d, value[from].map((i) => ({ ...i }))])) })
+    closeCopy(from)
+  }
+
+  /** Stäng panelen och ge dagens Kopiera fokus igen (tangentbordet tappar annars sin plats). */
+  function closeCopy(day: Weekday) {
     setCopying(null)
+    document.getElementById(`hours-copy-${day}`)?.focus()
   }
 
   function updateDay(day: Weekday, intervals: BusinessHoursInterval[]) {
@@ -122,7 +128,13 @@ export function BusinessHoursEditor({
       {WEEKDAYS.map((day) => {
         const invalid = errors[day] ? { 'aria-invalid': true as const, 'aria-describedby': `hours-error-${day}` } : {}
         return (
-          <div key={day} className="hours-editor-row">
+          <div
+            key={day}
+            className="hours-editor-row"
+            onKeyDown={(e) => {
+              if (e.key === 'Escape' && copying === day) closeCopy(day)
+            }}
+          >
             <strong className="hours-editor-day">{DAY_LABEL[day]}</strong>
             <div className="hours-editor-intervals">
               {value[day].length === 0 && (
@@ -173,6 +185,7 @@ export function BusinessHoursEditor({
                 {value[day].length > 0 && (
                   <button
                     type="button"
+                    id={`hours-copy-${day}`}
                     className="link-action"
                     aria-label={`Kopiera ${DAY_LABEL[day].toLowerCase()}ens tider`}
                     aria-expanded={copying === day}

@@ -26,6 +26,17 @@ describe('Kopiera tider', () => {
     for (const d of ['monday', 'tuesday', 'wednesday', 'thursday', 'friday'] as const) expect(hours[d]).toEqual(lunch)
     expect(hours.saturday).toEqual([])
     expect(screen.queryByRole('checkbox')).toBeNull()
+    expect(screen.getByRole('button', { name: 'Kopiera tisdagens tider' })).toHaveFocus()
+  })
+
+  it('closes on Escape and gives the focus back', async () => {
+    const user = userEvent.setup()
+    render(<Form start={{ ...EMPTY_BUSINESS_HOURS, monday: lunch }} />)
+    await user.click(screen.getByRole('button', { name: 'Kopiera måndagens tider' }))
+    await user.click(screen.getByRole('checkbox', { name: 'Sön' }))
+    await user.keyboard('{Escape}')
+    expect(screen.queryByRole('checkbox')).toBeNull()
+    expect(screen.getByRole('button', { name: 'Kopiera måndagens tider' })).toHaveFocus()
   })
 
   it('copies to the ticked days, and hides Lägg till tid when the day is full', async () => {

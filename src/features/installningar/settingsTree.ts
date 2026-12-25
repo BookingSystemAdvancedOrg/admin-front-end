@@ -5,7 +5,7 @@ import { canOpen } from '../../shared/access'
 import type { Area } from '../../shared/access'
 import { slotVisible } from '../../shared/slots'
 import type { Tenant } from '../../shared/tenant'
-import { SUPPORT_HIDDEN_BRANCHES, supportOf } from '../../shared/support'
+import { SUPPORT_HIDDEN_BRANCHES, supportAllowsPath, supportOf } from '../../shared/support'
 import { isDesktopShell } from '../../shared/desktopDownloads'
 
 /**
@@ -214,6 +214,7 @@ export function searchPages(query: string, tenant: Tenant | null | undefined): P
   const words = fold(query).split(/\s+/).filter(Boolean)
   if (words.length === 0) return []
   return PAGE_LEAVES.filter((page) => {
+    if (supportOf(tenant) && !supportAllowsPath(page.to)) return false
     if (!canOpen(tenant, page.area) || !planAllows(page.to, tenant)) return false
     const hay = fold(`${page.label} ${page.path} ${page.keywords ?? ''}`)
     return words.every((w) => hay.includes(w))

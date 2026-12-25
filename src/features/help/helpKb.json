@@ -3129,6 +3129,38 @@
       ]
     },
     {
+      "id": "mitt-konto",
+      "route": "/konto",
+      "title": "Tvåstegsinloggning i Mitt konto",
+      "audience": "all",
+      "keywords": [
+        "tvåstegsinloggning",
+        "tvåstegsverifiering",
+        "tvåfaktor",
+        "2fa",
+        "autentiseringsapp",
+        "engångskod",
+        "mitt konto",
+        "tappat telefonen",
+        "säker inloggning"
+      ],
+      "answer": "Tvåstegsinloggning är valfritt. När det är på skriver du lösenordet och sedan en sexsiffrig kod från en autentiseringsapp på telefonen. Har du tappat bort telefonen kan Booqy stänga av koden åt dig.",
+      "steps": [
+        "Tryck på ditt namn längst ned i vänstermenyn. På telefonen: Mer, sedan Mitt konto.",
+        "Slå på Tvåstegsinloggning.",
+        "Skanna QR-koden med autentiseringsappen, eller tryck Öppna i appen på telefonen.",
+        "Skriv koden som syns i appen och tryck Slå på.",
+        "Stänga av: samma reglage, med lösenordet och en kod."
+      ],
+      "actions": [
+        {
+          "id": "mitt-konto-open",
+          "label": "Öppna Mitt konto",
+          "to": "/konto"
+        }
+      ]
+    },
+    {
       "id": "plats-byta",
       "route": null,
       "title": "Byta restaurang eller plats",

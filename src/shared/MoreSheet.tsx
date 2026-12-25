@@ -8,6 +8,7 @@ import { MyAvatarButton } from './ProfilePicture'
 import { Select } from './Select'
 import { SoundToggle } from './SoundToggle'
 import { ThemeToggle } from './ThemeToggle'
+import { useSupport } from './support'
 import type { SheetGroup } from './dock'
 import type { TenantLocation } from './tenant'
 
@@ -59,6 +60,7 @@ export function MoreSheet({
   guided: boolean
   returnFocus: RefObject<HTMLElement | null>
 }) {
+  const support = useSupport() !== null
   const sheetRef = useRef<HTMLDivElement>(null)
   const listRef = useRef<HTMLDivElement>(null)
 
@@ -269,6 +271,13 @@ export function MoreSheet({
             </span>
           </div>
 
+          {!support && (
+            <Link to="/konto" className="bq-more__row">
+              <Icon name="lock" size={24} className="bq-more__row-icon" />
+              <span className="bq-more__row-label">Mitt konto</span>
+              <Icon name="chevron-down" size={18} className="bq-more__chev" />
+            </Link>
+          )}
           <button type="button" className="bq-more__row bq-more__logout" aria-haspopup="dialog" onClick={onLogout}>
             <Icon name="logout" size={24} className="bq-more__row-icon" />
             <span className="bq-more__row-label">Logga ut</span>

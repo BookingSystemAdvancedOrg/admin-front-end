@@ -10,6 +10,7 @@ function auth(): AuthContextValue {
   return {
     status: 'signed-out', email: null, sub: null, groups: [], hasPendingNewPassword: true,
     login: vi.fn(), finishNewPassword: vi.fn().mockResolvedValue(undefined), logout: vi.fn(), getToken: vi.fn(), connectionLost: false,
+    hasPendingCode: false, finishCode: vi.fn(), cancelCode: vi.fn(),
   }
 }
 

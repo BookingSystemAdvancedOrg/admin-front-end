@@ -58,6 +58,7 @@ import './oversikt.css'
 import { useHelpChatEnabled } from '../help/chatState'
 import { useSupport } from '../../shared/support'
 import { SetupStepItem } from './SetupStepItem'
+import { TwoStepReminder } from './TwoStepReminder'
 import { setupProgress } from './setupProgress'
 import { SmsNotice, SmsUsageLine } from '../../shared/smsUsage'
 import { PeakMoment, PeakSuccess } from '../../shared/motion/PeakSuccess'
@@ -440,7 +441,7 @@ export default function OversiktPage() {
             )}
             {setupFailed
               ? <ErrorNote text={faultText(fetched.errors.setup, 'Kom igång kunde inte visas.')} onRetry={retryOverview} />
-              : pendingList}
+              : <>{pendingList}{!support && <TwoStepReminder />}</>}
             {skipError && <ErrorNote text={skipError} />}
           </section>
         )}
@@ -526,7 +527,7 @@ export default function OversiktPage() {
               <span>Kom igång: allt är klart</span>
               <span className="cell-muted setup-done-toggle">Visa stegen</span>
             </summary>
-            <div className="setup-done-list">{setupList}</div>
+            <div className="setup-done-list">{setupList}{!support && <TwoStepReminder />}</div>
           </details>
         )}
       </div>

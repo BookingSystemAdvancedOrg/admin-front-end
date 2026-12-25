@@ -57,6 +57,8 @@ describe('Booqy-support: menyn', () => {
     expect(supportAllowsTo('/presentkort')).toBe(false)
     expect(supportAllowsTo('/installningar#betalningar')).toBe(false)
     expect(supportAllowsTo('/installningar#profil')).toBe(true)
+    // Mitt konto (tvåstegsinloggning) är användarens eget; support loggar in med engångskonton.
+    expect(supportAllowsTo('/konto')).toBe(false)
   })
 })
 

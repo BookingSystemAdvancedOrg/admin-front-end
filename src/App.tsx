@@ -22,6 +22,7 @@ const HjalpPage = lazy(pages.hjalp)
 const MarknadsforingPage = lazy(pages.marknadsforing)
 const StatistikPage = lazy(pages.statistik)
 const AvtalPage = lazy(pages.avtal)
+const KontoPage = lazy(pages.konto)
 const PersonalPage = lazy(pages.personal)
 const PersonalliggarePage = lazy(pages.personalliggare)
 const PersonalliggareKioskPage = lazy(pages.personalliggareKiosk)
@@ -105,6 +106,7 @@ function App() {
         <Route path="hjalp" element={<HjalpPage />} />
         <Route path="ladda-ner" element={<DownloadRedirect />} />
         <Route path="avtal" element={<AvtalPage />} />
+        <Route path="konto" element={<KontoPage />} />
         <Route path="settings/payments" element={<StripeReturn />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>

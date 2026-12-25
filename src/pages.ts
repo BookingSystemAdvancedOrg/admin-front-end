@@ -20,6 +20,8 @@ export const pages = {
   marknadsforing: () => import('./features/marknadsforing/MarknadsforingPage'),
   statistik: () => import('./features/statistik/StatistikPage'),
   avtal: () => import('./features/dpa/AvtalPage'),
+  /** Mitt konto: den inloggades tvåstegsinloggning. */
+  konto: () => import('./features/konto/KontoPage'),
   personal: () => import('./features/personal/PersonalPage'),
   personalliggare: () => import('./features/personalliggare/PersonalliggarePage'),
   personalliggareKiosk: () => import('./features/personalliggare/KioskPage'),

@@ -1,6 +1,6 @@
 import { useLiveRefresh } from '../../shared/live'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Bar, Button, Card, Field, Input, Modal, StatTile, toast } from '@booqy/brand'
+import { Bar, Button, Card, Field, Input, Modal, toast } from '@booqy/brand'
 import { AdminTopbar } from '../../shared/AdminTopbar'
 import { RefundFailedNote } from '../../shared/RefundDialog'
 import { errorText, focusErrorField } from '../../shared/errors'
@@ -16,11 +16,11 @@ import {
   getSettings,
   kr,
   listCards,
+  newTxId,
   refundCard,
   resendCode,
   saveSettings,
   searchText,
-  stockholmDate,
   type CardDetail,
   type Card as GiftCard,
   type Listing,
@@ -35,6 +35,11 @@ import { SkelCard } from '../../shared/Skeleton'
 import { SaveBar } from '../../shared/SaveBar'
 import { useDirtyForm } from '../../shared/dirtyForm'
 import { fetchAll } from '../../shared/fetchAll'
+import { StatTile } from '../../shared/motion/StatTile'
+import { Disclosure } from '../../shared/Disclosure'
+import { DialogResult, type Outcome } from '../../shared/DialogResult'
+import { formatDay } from '../../shared/dates'
+import { shouldOpenRow } from '../meny/rowClick'
 import './presentkort.css'
 
 /**
@@ -114,51 +119,58 @@ function GiftCards({ owner }: { owner: boolean }) {
     if (latest.current) await runSearch(latest.current)
   }, { everyMs: (listing?.cards.length ?? 0) > BIG_LIST ? BIG_LIST_MS : undefined })
 
+  // Säljs det inte står inställningarna först.
+  const [selling, setSelling] = useState(true)
+
   const searching = term !== ''
   const searchDone = searching && found?.term === term
   const cards = searching ? (searchDone ? found.cards : []) : (listing?.cards ?? [])
+  const failed = Boolean(loadError && !listing)
+  const settings = owner ? <SettingsCard key="settings" onSelling={setSelling} /> : null
+  const list = (
+    <Card key="list" title="Sålda presentkort">
+      <Field label="Sök">
+        <Input value={search} placeholder="Kod, namn eller e-post" maxLength={80} inputMode="text" autoComplete="off" spellCheck={false}
+          onChange={(e) => setSearch(e.target.value)} />
+      </Field>
+      {!listing ? (loadError ? <ErrorNote text={loadError} onRetry={() => { setLoadError(null); void load() }} /> : <Loading variant="inline" label="Hämtar presentkorten" />) : null}
+      {searching && searchError ? <ErrorNote text={searchError} onRetry={() => void runSearch(term)} /> : null}
+      {searching && !searchDone && !searchError ? <Loading variant="inline" label="Söker" /> : null}
+      {searchDone && cards.length === 0 ? <p className="admin-empty">Inga presentkort matchar</p> : null}
+      {!searching && listing && cards.length === 0 ? <p className="admin-empty">Inga presentkort än.</p> : null}
+      {cards.length ? (
+        <div className="table-scroll" tabIndex={0}>
+          <table className="data-table keep-table presentkort-table">
+            <thead><tr><th scope="col">Kort</th><th scope="col">Mottagare</th><th scope="col">Köpare</th><th scope="col">Saldo</th><th scope="col">Status</th><th scope="col">Gäller till</th></tr></thead>
+            <tbody>
+              {cards.map((c) => (
+                <tr key={c.cardId} className="presentkort-row" onClick={(e) => { if (shouldOpenRow(e.target, e.currentTarget)) setOpenId(c.cardId) }}>
+                  <td><button type="button" className="card-link presentkort-open" onClick={() => setOpenId(c.cardId)}>****{c.last4}</button></td>
+                  <td data-label="Mottagare" className="presentkort-who" data-buyer={c.recipientName ? undefined : c.buyerEmail}>{c.recipientName || <span className="presentkort-nobody">-</span>}</td>
+                  <td data-label="Köpare" className="presentkort-buyer">{c.buyerEmail || '-'}</td>
+                  <td data-label="Saldo" className="presentkort-balance-cell"><span className="presentkort-amount">{c.balanceSek.toLocaleString('sv-SE')}</span><span className="presentkort-initial"> av <span className="presentkort-amount">{c.initialSek.toLocaleString('sv-SE')}</span></span> <span className="presentkort-amount">kr</span></td>
+                  <td data-label="Status" className="presentkort-state"><span className="status-badge">{STATUS_LABEL[c.status]}</span>{c.refundFailed ? <RefundFailedNote /> : null}</td>
+                  <td data-label="Gäller till" className="presentkort-date">{formatDay(c.expiresAt)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : null}
+      {(searching ? searchDone && found.capped : listing?.capped) ? (
+        <p className="cell-muted">Visar de {cards.length.toLocaleString('sv-SE')} senaste korten. Sök på kod, namn eller e-post för att hitta äldre.</p>
+      ) : null}
+    </Card>
+  )
   return (
     <>
       <div className="presentkort-tiles">
-        <StatTile label="Presentkortsskuld" value={listing ? kr(listing.liabilityOre) : '-'} loading={!listing}
-          index={0} />
+        <StatTile label="Presentkortsskuld" value={listing ? kr(listing.liabilityOre) : '-'} loading={!listing && !failed}
+          failed={failed} pace="service" index={0} />
         <StatTile label="Aktiva kort" value={listing ? `${listing.cards.filter((c) => c.status === 'active').length}${listing.capped ? '+' : ''}` : '-'}
-          loading={!listing} index={1} />
+          loading={!listing && !failed} failed={failed} pace="service" index={1} />
       </div>
-      {owner && <SettingsCard />}
-      <Card title="Sålda presentkort">
-        <Field label="Sök på kod, namn eller e-post">
-          <Input value={search} maxLength={80} inputMode="text" autoComplete="off" spellCheck={false}
-            onChange={(e) => setSearch(e.target.value)} />
-        </Field>
-        {!listing ? (loadError ? <ErrorNote text={loadError} onRetry={() => { setLoadError(null); void load() }} /> : <Loading variant="inline" label="Hämtar presentkorten" />) : null}
-        {searching && searchError ? <ErrorNote text={searchError} onRetry={() => void runSearch(term)} /> : null}
-        {searching && !searchDone && !searchError ? <Loading variant="inline" label="Söker" /> : null}
-        {searchDone && cards.length === 0 ? <p className="admin-empty">Inga presentkort matchar</p> : null}
-        {!searching && listing && cards.length === 0 ? <p className="admin-empty">Inga presentkort än.</p> : null}
-        {cards.length ? (
-          <div className="table-scroll" tabIndex={0}>
-            <table className="data-table presentkort-table">
-              <thead><tr><th scope="col">Kort</th><th scope="col">Mottagare</th><th scope="col">Köpare</th><th scope="col">Saldo</th><th scope="col">Status</th><th scope="col">Gäller till</th></tr></thead>
-              <tbody>
-                {cards.map((c) => (
-                  <tr key={c.cardId}>
-                    <td><button type="button" className="card-link presentkort-open" onClick={() => setOpenId(c.cardId)}>****{c.last4}</button></td>
-                    <td data-label="Mottagare" className="presentkort-who">{c.recipientName || '-'}</td>
-                    <td data-label="Köpare" className="presentkort-who">{c.buyerEmail || '-'}</td>
-                    <td data-label="Saldo"><span className="presentkort-amount">{c.balanceSek.toLocaleString('sv-SE')}</span> av <span className="presentkort-amount">{c.initialSek.toLocaleString('sv-SE')} kr</span></td>
-                    <td data-label="Status"><span className="status-badge">{STATUS_LABEL[c.status]}</span>{c.refundFailed ? <RefundFailedNote /> : null}</td>
-                    <td data-label="Gäller till" className="presentkort-date">{stockholmDate(c.expiresAt)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        ) : null}
-        {(searching ? searchDone && found.capped : listing?.capped) ? (
-          <p className="cell-muted">Visar de {cards.length.toLocaleString('sv-SE')} senaste korten. Sök på kod, namn eller e-post för att hitta äldre.</p>
-        ) : null}
-      </Card>
+      {selling ? [list, settings] : [settings, list]}
       {openId ? <CardModal cardId={openId} owner={owner} onClose={() => setOpenId(null)} onChanged={() => void load()} /> : null}
     </>
   )
@@ -169,35 +181,91 @@ function CardModal({ cardId, owner, onClose, onChanged }: { cardId: string; owne
   const [busy, setBusy] = useState<string | null>(null)
   const [extendTo, setExtendTo] = useState('')
   const [reason, setReason] = useState('')
-  const [confirmResend, setConfirmResend] = useState(false)
+  const [action, setAction] = useState<'extend' | 'resend' | 'refund' | null>(null)
+  const [result, setResult] = useState<Outcome | null>(null)
+  const sending = useRef(false)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [confirmEl, ask] = useConfirm()
 
   const load = useCallback(async () => {
     try {
-      setCard(await getCard(cardId))
+      const next = await getCard(cardId)
+      setCard(next)
       setLoadError(null)
+      return next
     } catch (err) {
       setLoadError(errorText(err, 'Presentkortet kunde inte visas.', ERRORS))
+      return null
     }
   }, [cardId])
 
   useEffect(() => { void load() }, [load])
   useLiveRefresh(async () => setCard(await getCard(cardId)))
 
-  async function run(name: string, fn: () => Promise<unknown>, ok: string) {
+  /**
+   * Svaret står kvar i dialogen. `again` = får försöka igen, prövat mot kortet
+   * som det ser ut efter felet. Samma txId vid varje försök, så inget sker två gånger.
+   */
+  async function run(name: string, fn: () => Promise<unknown>, ok: string, again: (fresh: CardDetail) => boolean = () => true) {
+    if (sending.current) return
+    sending.current = true
     setBusy(name)
+    setResult(null)
+    let error: string | null = null
     try {
       await fn()
-      toast(ok, { tone: 'success' })
+      setAction(null)
+      setReason('')
     } catch (err) {
-      toast(errorText(err, 'Ändringen av presentkortet gick inte.', ERRORS), { tone: 'danger' })
-    } finally {
-      // Även efter ett fel: kortet kan redan vara makulerat fast pengarna inte gick iväg.
-      await load()
-      onChanged()
-      setBusy(null)
+      error = errorText(err, 'Ändringen av presentkortet gick inte.', ERRORS)
     }
+    // Även efter ett fel: kortet kan redan vara makulerat fast pengarna inte gick iväg.
+    const fresh = await load()
+    onChanged()
+    sending.current = false
+    setBusy(null)
+    setResult(error
+      ? { error, retry: fresh && again(fresh) ? () => { void run(name, fn, ok, again) } : undefined }
+      : { ok })
+  }
+
+  const refundable = (c: CardDetail) => c.status === 'active' || Boolean(c.refundPending)
+  const open = (next: typeof action) => { setAction(next); setResult(null) }
+
+  function retryRefund(cardId: string) {
+    const txId = newTxId()
+    void run('retry', () => refundCard(cardId, 'Nytt försök att återbetala', txId), 'Återbetalningen är skickad till köparen.', refundable)
+  }
+
+  async function refund(c: CardDetail) {
+    // Äldre server utan fältet: hela saldot går tillbaka.
+    const amount = c.refundAmountOre ?? c.balanceOre
+    const earlier = c.partialRefundOre ? `${kr(c.partialRefundOre)} av köpet har redan återbetalats. ` : ''
+    const sure = await ask({
+      title: amount > 0 ? `Återbetala ${kr(amount)}?` : 'Makulera kortet?',
+      text: earlier + (amount > 0
+        ? `${kr(amount)} återbetalas till köparen och kortet slutar gälla. Det går inte att ångra.`
+        : 'Inget mer betalas tillbaka. Kortet slutar gälla och det går inte att ångra.'),
+      confirmLabel: amount > 0 ? 'Återbetala' : 'Makulera',
+      cancelLabel: 'Behåll kortet',
+      danger: true,
+    })
+    if (!sure) return
+    const txId = newTxId()
+    const why = reason.trim()
+    await run('refund', () => refundCard(c.cardId, why, txId),
+      amount > 0 ? 'Pengarna är återbetalda till köparen.' : 'Kortet är makulerat.', refundable)
+  }
+
+  function extend(c: CardDetail) {
+    const txId = newTxId()
+    const until = endOfStockholmDay(extendTo)
+    const why = reason.trim()
+    void run('extend', () => extendCard(c.cardId, until, why, txId), 'Giltigheten är förlängd.')
+  }
+
+  function resend(c: CardDetail) {
+    void run('resend', () => resendCode(c.cardId, c.recipientEmail ? 'recipient' : 'buyer'), 'En ny kod är skickad. Den gamla koden fungerar inte längre.')
   }
 
   return (
@@ -205,82 +273,67 @@ function CardModal({ cardId, owner, onClose, onChanged }: { cardId: string; owne
       {confirmEl}
       {!card ? (loadError ? <ErrorNote text={loadError} onRetry={() => { setLoadError(null); void load() }} /> : <Loading variant="inline" label="Hämtar kortet" />) : (
         <>
+          <p className="presentkort-balance"><strong>{kr(card.balanceOre)}</strong> <span>kvar av {card.initialSek.toLocaleString('sv-SE')} kr</span></p>
           <dl className="presentkort-facts">
-            <dt>Saldo</dt><dd>{kr(card.balanceOre)} av {card.initialSek.toLocaleString('sv-SE')} kr</dd>
             <dt>Status</dt><dd>{STATUS_LABEL[card.status]}{card.refundFailed ? <> <RefundFailedNote /></> : null}</dd>
-            <dt>Gäller till</dt><dd>{stockholmDate(card.expiresAt)}</dd>
+            <dt>Gäller till</dt><dd>{formatDay(card.expiresAt)}</dd>
             {card.recipientName ? <><dt>Till</dt><dd>{card.recipientName}</dd></> : null}
           </dl>
           <h3 className="presentkort-sub">Historik</h3>
           <ul className="presentkort-history">
             {card.transactions.map((t) => (
               <li key={t.txId}>
-                <span>{stockholmDate(t.at)} {KIND_LABEL[t.kind] ?? t.kind}</span>
+                <span>{formatDay(t.at)} {KIND_LABEL[t.kind] ?? t.kind}</span>
                 <span>{t.amountOre ? kr(t.amountOre) : ''}</span>
               </li>
             ))}
           </ul>
+          <DialogResult result={result} />
           {owner && card.status === 'void' && card.refundPending ? (
             <div className="presentkort-confirm">
               <p role="status">Kortet är makulerat, men pengarna har inte nått köparen.</p>
               <Bar variant="action" label="Återbetalningen">
-                <Button variant="primary" busy={busy === 'retry'}
-                  onClick={() => void run('retry', () => refundCard(card.cardId, 'Nytt försök att återbetala'), 'Återbetalningen är skickad till köparen.')}>
+                <Button variant="primary" busy={busy === 'retry'} onClick={() => retryRefund(card.cardId)}>
                   Försök återbetala igen
                 </Button>
               </Bar>
             </div>
           ) : null}
-          {card.status === 'active' ? (
+          {card.status === 'active' && !action ? (
+            <Bar variant="action" label="Presentkortet" className="presentkort-actions">
+              <Button variant="secondary" onClick={() => open('extend')}>Förläng</Button>
+              <Button variant="secondary" onClick={() => open('resend')}>Skicka ny kod</Button>
+              {owner && <button type="button" className="presentkort-refund" onClick={() => open('refund')}>Återbetala</button>}
+            </Bar>
+          ) : null}
+          {card.status === 'active' && (action === 'extend' || action === 'refund') ? (
             <div className="form-grid">
-              <Field label="Förläng till"><DateInput inputClassName="bq-input" value={extendTo} onChange={(e) => setExtendTo(e.target.value)} /></Field>
-              <Field label="Anledning" hint="Sparas i historiken." required><Input value={reason} maxLength={200} onChange={(e) => setReason(e.target.value)} /></Field>
-              <Bar variant="action" label="Presentkortet" className="presentkort-actions">
-                <Button variant="secondary" disabled={!extendTo || !reason.trim()} busy={busy === 'extend'}
-                  onClick={() => void run('extend', () => extendCard(card.cardId, endOfStockholmDay(extendTo), reason.trim()), 'Giltigheten är förlängd.')}>
-                  Förläng
-                </Button>
-                {confirmResend ? null : (
-                  <Button variant="secondary" onClick={() => setConfirmResend(true)}>
-                    Skicka ny kod
-                  </Button>
-                )}
-                {owner && <Button variant="danger" disabled={!reason.trim()} busy={busy === 'refund'}
-                  onClick={async () => {
-                    // Äldre server utan fältet: hela saldot går tillbaka.
-                    const amount = card.refundAmountOre ?? card.balanceOre
-                    const earlier = card.partialRefundOre
-                      ? `${kr(card.partialRefundOre)} av köpet har redan återbetalats. ` : ''
-                    const ok = await ask({
-                      title: amount > 0 ? `Återbetala ${kr(amount)}?` : 'Makulera kortet?',
-                      text: earlier + (amount > 0
-                        ? `${kr(amount)} återbetalas till köparen och kortet slutar gälla. Det går inte att ångra.`
-                        : 'Inget mer betalas tillbaka. Kortet slutar gälla och det går inte att ångra.'),
-                      confirmLabel: amount > 0 ? 'Återbetala' : 'Makulera',
-                      cancelLabel: 'Behåll kortet',
-                      danger: true,
-                    })
-                    if (ok) await run('refund', () => refundCard(card.cardId, reason.trim()),
-                      amount > 0 ? 'Pengarna är återbetalda till köparen.' : 'Kortet är makulerat.')
-                  }}>
-                  Återbetala
-                </Button>}
-              </Bar>
-              {confirmResend ? (
-                <div className="presentkort-confirm" role="alertdialog" aria-labelledby="presentkort-confirm-text">
-                  <p id="presentkort-confirm-text">
-                    En ny kod mejlas till {card.recipientEmail ? 'mottagaren' : 'köparen'}. Den gamla koden
-                    (****{card.last4}) slutar fungera direkt, även om den redan är utskriven eller vidareskickad.
-                  </p>
-                  <Bar variant="action" label="Skicka ny kod">
-                    <Button variant="ghost" onClick={() => setConfirmResend(false)}>Behåll koden</Button>
-                    <Button variant="danger" busy={busy === 'resend'} busyLabel="Skickar…"
-                      onClick={() => void run('resend', () => resendCode(card.cardId, card.recipientEmail ? 'recipient' : 'buyer'), 'En ny kod är skickad. Den gamla koden fungerar inte längre.').then(() => setConfirmResend(false))}>
-                      Ja, skicka ny kod
-                    </Button>
-                  </Bar>
-                </div>
+              {action === 'extend' ? (
+                <Field label="Förläng till" required><DateInput inputClassName="bq-input" value={extendTo} onChange={(e) => setExtendTo(e.target.value)} /></Field>
               ) : null}
+              <Field label="Anledning" hint="Sparas i historiken." required><Input value={reason} maxLength={200} onChange={(e) => setReason(e.target.value)} /></Field>
+              <Bar variant="action" label={action === 'extend' ? 'Förläng' : 'Återbetalningen'} className="presentkort-actions">
+                <Button variant="ghost" onClick={() => open(null)}>Avbryt</Button>
+                {action === 'extend' ? (
+                  <Button variant="primary" disabled={!extendTo || !reason.trim()} busy={busy === 'extend'} onClick={() => extend(card)}>Förläng</Button>
+                ) : (
+                  <Button variant="danger" disabled={!reason.trim()} busy={busy === 'refund'} onClick={() => { void refund(card) }}>Återbetala</Button>
+                )}
+              </Bar>
+            </div>
+          ) : null}
+          {card.status === 'active' && action === 'resend' ? (
+            <div className="presentkort-confirm" role="alertdialog" aria-labelledby="presentkort-confirm-text">
+              <p id="presentkort-confirm-text">
+                En ny kod mejlas till {card.recipientEmail ? 'mottagaren' : 'köparen'}. Den gamla koden
+                (****{card.last4}) slutar fungera direkt, även om den redan är utskriven eller vidareskickad.
+              </p>
+              <Bar variant="action" label="Skicka ny kod">
+                <Button variant="ghost" onClick={() => open(null)}>Behåll koden</Button>
+                <Button variant="danger" busy={busy === 'resend'} busyLabel="Skickar…" onClick={() => resend(card)}>
+                  Ja, skicka ny kod
+                </Button>
+              </Bar>
             </div>
           ) : null}
         </>
@@ -292,7 +345,7 @@ function CardModal({ cardId, owner, onClose, onChanged }: { cardId: string; owne
 /** Inställningarnas fält: API:ts namn till inputens id (fel går tillbaka hit). */
 const GC_FIELDS = { amountsSek: 'gc-amounts', customMinSek: 'gc-min', customMaxSek: 'gc-max', validityMonths: 'gc-validity' }
 
-function SettingsCard() {
+function SettingsCard({ onSelling }: { onSelling: (on: boolean) => void }) {
   const [draft, setDraft] = useState<Settings | null>(null)
   const [amounts, setAmounts] = useState('')
   const [saved, setSaved] = useState<Settings | null>(null)
@@ -308,6 +361,7 @@ function SettingsCard() {
   }, [])
 
   useEffect(() => { load() }, [load])
+  useEffect(() => { if (saved) onSelling(saved.enabled) }, [saved, onSelling])
   // Spara följer ändringarna (beloppen jämförs som tal: "250,500" = "250, 500").
   const dirty = useDirtyForm(
     draft && { ...draft, amountsSek: amounts.split(/[,\s]+/).filter(Boolean).map(Number) },
@@ -342,8 +396,12 @@ function SettingsCard() {
     }
   }
 
+  const summary = saved?.enabled
+    ? `Säljs på hemsidan · ${saved.amountsSek.map((n) => n.toLocaleString('sv-SE')).join(', ')} kr`
+    : 'Säljs inte på hemsidan'
   return (
-    <Card title="Inställningar">
+    <Disclosure title="Inställningar" className="admin-card presentkort-settings"
+      meta={<><span>{summary}</span> <span className="presentkort-change">{saved?.enabled ? 'Ändra' : 'Börja sälja'}</span></>}>
       <form className="form-grid" onSubmit={save} aria-label="Presentkortsinställningar">
         <label className="presentkort-check">
           <input type="checkbox" checked={draft.enabled} onChange={(e) => setDraft({ ...draft, enabled: e.target.checked })} />
@@ -364,6 +422,6 @@ function SettingsCard() {
         <SaveBar dirty={dirty} busy={saving} notice={notice} failed={failed}
           onDiscard={() => { if (saved) { setDraft(saved); setAmounts(saved.amountsSek.join(', ')) } setFailed(false) }} />
       </form>
-    </Card>
+    </Disclosure>
   )
 }

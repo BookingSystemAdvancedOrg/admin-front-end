@@ -40,10 +40,11 @@ export const listCards = (status?: CardStatus, cursor?: string | null, search?: 
 export const searchText = (raw: string) => raw.trim().replace(/\s+/g, ' ')
 
 export const getCard = (id: string) => apiFetch<CardDetail>(card(id))
-export const extendCard = (id: string, expiresAt: string, reason: string) =>
-  apiFetch<Card>(`${card(id)}/adjust`, { method: 'POST', body: JSON.stringify({ txId: newTxId(), expiresAt, reason }) })
-export const refundCard = (id: string, reason: string) =>
-  apiFetch<Card>(`${card(id)}/refund`, { method: 'POST', body: JSON.stringify({ txId: newTxId(), reason }) })
+/** Samma txId vid ett nytt försök: servern utför det bara en gång. */
+export const extendCard = (id: string, expiresAt: string, reason: string, txId = newTxId()) =>
+  apiFetch<Card>(`${card(id)}/adjust`, { method: 'POST', body: JSON.stringify({ txId, expiresAt, reason }) })
+export const refundCard = (id: string, reason: string, txId = newTxId()) =>
+  apiFetch<Card>(`${card(id)}/refund`, { method: 'POST', body: JSON.stringify({ txId, reason }) })
 export const resendCode = (id: string, to: 'buyer' | 'recipient') =>
   apiFetch<{ last4: string }>(`${card(id)}/resend`, { method: 'POST', body: JSON.stringify({ to }) })
 

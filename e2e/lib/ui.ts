@@ -22,9 +22,15 @@ export async function openOrderList(page: Page) {
   await expect(page.locator('.orders-board')).toBeVisible({ timeout: 20000 })
 }
 
-/** A row action: beside the row when there is room, else behind the row's menu button. */
+/**
+ * A row action: beside the row when there is room, else behind the row's menu
+ * button. That menu closes when the page scrolls, so it is opened again then.
+ */
 export async function rowAction(page: Page, row: Locator, name: string) {
   const inline = row.getByRole('button', { name, exact: true })
-  if (!(await inline.isVisible())) await row.locator('.row-menu-toggle').click()
-  await inline.or(page.locator('.row-menu-list').getByRole('button', { name, exact: true })).first().click()
+  const inMenu = page.locator('.row-menu-list').getByRole('button', { name, exact: true })
+  await expect(async () => {
+    if (!(await inline.or(inMenu).first().isVisible())) await row.locator('.row-menu-toggle').click({ timeout: 3000 })
+    await inline.or(inMenu).first().click({ timeout: 3000 })
+  }).toPass({ timeout: 20000 })
 }

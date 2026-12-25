@@ -18,17 +18,21 @@ async function openList(combobox: Locator): Promise<Locator> {
   return list
 }
 
-/** Choose an option by value, by { label } or by { index } (0-based, as selectOption). */
+/**
+ * Choose an option by value, by { label } or by { index } (0-based, as selectOption).
+ * The list closes by itself when the dialog behind it is still gliding, so it is opened again then.
+ */
 export async function pick(combobox: Locator, want: Want): Promise<void> {
-  const list = await openList(combobox)
-  const opts = list.getByRole('option')
-  const option =
-    typeof want === 'string'
-      ? list.locator(`[role=option][data-value="${want.replace(/"/g, '\\"')}"]`)
-      : 'label' in want
-        ? opts.filter({ hasText: want.label }).first()
-        : opts.nth(want.index)
-  await option.click()
+  await expect(async () => {
+    const opts = (await openList(combobox)).getByRole('option')
+    const option =
+      typeof want === 'string'
+        ? opts.and(combobox.page().locator(`[data-value="${want.replace(/"/g, '\\"')}"]`))
+        : 'label' in want
+          ? opts.filter({ hasText: want.label }).first()
+          : opts.nth(want.index)
+    await option.click({ timeout: 3000 })
+  }).toPass({ timeout: 20000 })
   await expect(combobox).toHaveAttribute('aria-expanded', 'false')
 }
 

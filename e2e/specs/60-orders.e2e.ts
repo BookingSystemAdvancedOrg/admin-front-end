@@ -1,4 +1,4 @@
-import { test, expect, type Page, type Browser } from '@playwright/test'
+import { test, expect, type Page, type Browser, type Locator } from '@playwright/test'
 import { readFileSync, writeFileSync, existsSync, unlinkSync } from 'node:fs'
 import { watch } from '../lib/watch'
 import { openOrderList, ready, rowAction } from '../lib/ui'
@@ -92,7 +92,13 @@ async function restoreHours(page: Page, r: { day: string; opens: string; closes:
   }
 }
 
-test('setup: open today, enable ordering, route drinks to the bar, E2E dishes', async ({ page }) => {
+/** Bong and Ingår i menyn are folded rows in the new dish dialog, open sections in the one before it. */
+async function unfold(dlg: Locator, row: RegExp) {
+  const toggle = dlg.locator('button[aria-expanded=false]').filter({ hasText: row })
+  if (await toggle.count()) await toggle.first().click()
+}
+
+test('setup: open today, enable ordering, route drinks to the bar, E2E dishes', async ({ page, baseURL }) => {
   // An earlier run that never finished its restore, on another weekday: put that day back first.
   const old = existsSync(RESTORE) ? JSON.parse(readFileSync(RESTORE, 'utf8')) : null
   if (old && old.day !== today) await restoreHours(page, old)
@@ -150,12 +156,15 @@ test('setup: open today, enable ordering, route drinks to the bar, E2E dishes', 
     }
     await page.getByRole('button', { name: 'Lägg till rätt' }).click()
     const dlg = page.getByRole('dialog', { name: 'Lägg till rätt' })
-    await dlg.locator('input[type=file]').setInputFiles('fixtures/dish.jpg')
+    // The image bucket takes uploads from the deployed admin only; the photo itself is tested in 30-meny.
+    if (!baseURL?.includes('//localhost')) await dlg.locator('input[type=file]').setInputFiles('fixtures/dish.jpg')
     await dlg.getByLabel('Namn').fill(d.name)
     await pick(dlg.getByLabel('Kategori'), { label: d.cat })
     await dlg.getByLabel('Pris (kr)').fill(d.price)
     if (d.alcohol) await dlg.getByRole('switch', { name: 'Innehåller alkohol' }).click()
+    if (d.station) await unfold(dlg, /^Bong/)
     if (d.station) await dlg.getByRole('radiogroup', { name: 'Skickas till' }).getByRole('radio', { name: d.station }).click()
+    if (d.parts) await unfold(dlg, /^Ingår i menyn/)
     for (const [i, [part, st]] of (d.parts ?? []).entries()) {
       await dlg.getByRole('button', { name: i === 0 ? 'Dela upp som meny/combo' : 'Lägg till del' }).click()
       await dlg.locator(`#dish-part-${i}`).fill(part)

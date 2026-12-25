@@ -176,7 +176,7 @@ describe('StatistikPage', () => {
     renderAt()
     await loadedPage()
     await openFilter()
-    expect(screen.getByLabelText('Bokningskanal')).toBeInTheDocument()
+    expect(screen.getByRole('combobox', { name: /Bokningskanal/ })).toBeInTheDocument()
     expect(section('Hemsidan').querySelector('dl')?.textContent).toContain('Bokningar')
   })
 

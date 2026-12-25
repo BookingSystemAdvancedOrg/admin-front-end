@@ -257,7 +257,6 @@ export default function StatistikPage() {
     const trend = prev == null ? null : trendOf(cur, prev, metric, cmp)
     return { trend: trend && range.from === today ? { ...trend, tone: 'neutral' as const } : trend }
   }
-  const days = daysBetween(f.from, f.to)
   const split = Number((ready?.locations.find((l) => l.locationId === f.locationId) ?? ready?.locations[0])?.lunchUntil?.slice(0, 2) ?? 15)
   // Bara det som ingår i planen visas, även om det finns gammal data (Booqy Console stänger av).
   const showBookings = Boolean(features.reservations)
@@ -689,7 +688,7 @@ export default function StatistikPage() {
                 {hasMoneyChart && guestsCard}
                 {overview.data && <WeeklyCards data={overview.data} today={today} />}
 
-                <Card table title={peakHours.length ? `Flest bokningar klockan ${andList(peakHours.map((h) => hourLabel(h).slice(0, 2)))}` : 'När gästerna kommer'} label="Bokningar per timme" info="Bokningar som inte avbokats, efter klockslaget de börjar. Bemanna efter topparna och ha köket redo en halvtimme före. Svaga timmar passar för en tidig sittning eller ett happy hour. Bemanna efter topparna och ha köket redo en halvtimme före. Svaga timmar passar för en tidig sittning eller ett happy hour." table>
+                <Card title={peakHours.length ? `Flest bokningar klockan ${andList(peakHours.map((h) => hourLabel(h).slice(0, 2)))}` : 'När gästerna kommer'} label="Bokningar per timme" info="Bokningar som inte avbokats, efter klockslaget de börjar. Bemanna efter topparna och ha köket redo en halvtimme före. Svaga timmar passar för en tidig sittning eller ett happy hour. Bemanna efter topparna och ha köket redo en halvtimme före. Svaga timmar passar för en tidig sittning eller ett happy hour." table>
                   <BarChart
                     format={fmtInt}
                     seriesLabel="Bokningar"
@@ -707,7 +706,7 @@ export default function StatistikPage() {
                   />
                 </Card>
 
-                <Card table title="Gäster per veckodag" label="Gäster per veckodag" info="Gäster i snitt per veckodag i perioden: alla gäster den veckodagen delat med hur många sådana dagar perioden har. Veckodagar som inte finns i perioden visas inte. Planera inköp och schema per veckodag, inte per vecka." table>
+                <Card title="Gäster per veckodag" label="Gäster per veckodag" info="Gäster i snitt per veckodag i perioden: alla gäster den veckodagen delat med hur många sådana dagar perioden har. Veckodagar som inte finns i perioden visas inte. Planera inköp och schema per veckodag, inte per vecka." table>
                   <BarChart
                     format={(v) => fmtDecimal(v, v < 10 ? 1 : 0)}
                     seriesLabel="Gäster per dag"
@@ -759,7 +758,7 @@ export default function StatistikPage() {
                   />
                 </Card>
 
-                <Card table title={leadSoon !== null ? `${fmtPct(leadSoon)} bokar samma dag eller dagen före` : 'Hur långt i förväg'} label="Framförhållning" info="Hur många dagar före besöket bokningen gjordes, för online- och telefonbokningar som inte avbokats. Drop-in räknas inte: de bokade aldrig i förväg. Skicka erbjudanden så långt i förväg som gästerna faktiskt bokar: sent bokande gäster nås dagen före, inte veckan innan." table>
+                <Card title={leadSoon !== null ? `${fmtPct(leadSoon)} bokar samma dag eller dagen före` : 'Hur långt i förväg'} label="Framförhållning" info="Hur många dagar före besöket bokningen gjordes, för online- och telefonbokningar som inte avbokats. Drop-in räknas inte: de bokade aldrig i förväg. Skicka erbjudanden så långt i förväg som gästerna faktiskt bokar: sent bokande gäster nås dagen före, inte veckan innan." table>
                   <BarChart
                     format={fmtInt}
                     seriesLabel="Bokningar"
@@ -776,7 +775,7 @@ export default function StatistikPage() {
                   />
                 </Card>
 
-                <Card table title={s.avgParty ? `${fmtDecimal(s.avgParty)} gäster per sällskap` : 'Sällskapens storlek'} label="Sällskapens storlek" info="Hur många bokningar som gällde 1, 2, 3 och så vidare personer, avbokade räknas inte. Mest par? Fler 2-bord, eller bord som går att dela, fyller salen bättre än stora bord." table>
+                <Card title={s.avgParty ? `${fmtDecimal(s.avgParty)} gäster per sällskap` : 'Sällskapens storlek'} label="Sällskapens storlek" info="Hur många bokningar som gällde 1, 2, 3 och så vidare personer, avbokade räknas inte. Mest par? Fler 2-bord, eller bord som går att dela, fyller salen bättre än stora bord." table>
                   <BarChart
                     format={fmtInt}
                     seriesLabel="Bokningar"
@@ -797,7 +796,7 @@ export default function StatistikPage() {
 
               <Disclosure id="belaggning" title="Beläggning" className="sk-acc" defaultOpen={open.includes('belaggning')} onToggle={toggle('belaggning')}>
                 <div className="sk-charts">
-                <Card table title="Beläggning per veckodag och timme" label="Beläggning per veckodag och timme" info="För varje veckodag och timme: hur stor del av alla bords tid som var bokad, för alla sådana dagar i perioden. Bara öppna timmar visas. 50 betyder att hälften av bordstiden var bokad. Ljusa rutor är tomma bord: rikta erbjudanden och evenemang dit. Mörka rutor som alltid är fulla tål en kortare bordstid eller en extra sittning." table wide>
+                <Card title="Beläggning per veckodag och timme" label="Beläggning per veckodag och timme" info="För varje veckodag och timme: hur stor del av alla bords tid som var bokad, för alla sådana dagar i perioden. Bara öppna timmar visas. 50 betyder att hälften av bordstiden var bokad. Ljusa rutor är tomma bord: rikta erbjudanden och evenemang dit. Mörka rutor som alltid är fulla tål en kortare bordstid eller en extra sittning." table wide>
                   <Heatmap
                     rows={heatDays.map((wd) => WEEKDAY_LABELS[wd])}
                     cols={heatHours.map((h) => hourLabel(h).slice(0, 2))}
@@ -819,7 +818,7 @@ export default function StatistikPage() {
                   />
                 </Card>
 
-                <Card table title={lowSizes.length ? `${andList(lowSizes.map((r) => SIZE_LABELS[r.size] ?? r.size))} används minst` : 'Beläggning per bordsstorlek'} label="Beläggning per bordsstorlek" info="Bord grupperade efter antal stolar (2-bord = 1-2 stolar, 4-bord = 3-4, 6-bord = 5-6). Visar hur stor del av öppettiden bord av varje storlek var bokade i hela perioden, inte bara idag. Står stora bord tomma medan små är fulla? Gör om ett 6-bord till ett 2- och ett 4-bord i Layout." table>
+                <Card title={lowSizes.length ? `${andList(lowSizes.map((r) => SIZE_LABELS[r.size] ?? r.size))} används minst` : 'Beläggning per bordsstorlek'} label="Beläggning per bordsstorlek" info="Bord grupperade efter antal stolar (2-bord = 1-2 stolar, 4-bord = 3-4, 6-bord = 5-6). Visar hur stor del av öppettiden bord av varje storlek var bokade i hela perioden, inte bara idag. Står stora bord tomma medan små är fulla? Gör om ett 6-bord till ett 2- och ett 4-bord i Layout." table>
                   <BarChart
                     format={(v) => fmtPct(v)}
                     seriesLabel="Beläggning"
@@ -836,7 +835,7 @@ export default function StatistikPage() {
                   />
                 </Card>
 
-                <Card table title={lowDays.length ? `${andList(lowDays.map((d) => WEEKDAY_LABELS[d.weekday]))} har lägst beläggning` : 'Beläggning per veckodag'} label="Beläggning per veckodag" info="Bokad bordstid delat med all bordstid under öppettiderna, per veckodag i perioden. Veckodagar som inte finns i perioden eller har stängt visas inte. Under 40 % en dag i veckan? Fundera på kortare öppettider den dagen, eller ett fast erbjudande." table>
+                <Card title={lowDays.length ? `${andList(lowDays.map((d) => WEEKDAY_LABELS[d.weekday]))} har lägst beläggning` : 'Beläggning per veckodag'} label="Beläggning per veckodag" info="Bokad bordstid delat med all bordstid under öppettiderna, per veckodag i perioden. Veckodagar som inte finns i perioden eller har stängt visas inte. Under 40 % en dag i veckan? Fundera på kortare öppettider den dagen, eller ett fast erbjudande." table>
                   <BarChart
                     format={(v) => fmtPct(v)}
                     seriesLabel="Beläggning"
@@ -1016,7 +1015,7 @@ export default function StatistikPage() {
                 <>
                   <Disclosure id="catering" title="Catering" className="sk-acc" defaultOpen={open.includes('catering')} onToggle={toggle('catering')}>
                     <div className="sk-charts">
-                    <Card table title={s.catering.conversionPct !== null ? `${fmtPct(s.catering.conversionPct)} av offerterna blev beställningar` : 'Från förfrågan till beställning'} label="Catering" info="Förfrågningar räknas dagen de kom in, offerter dagen de skickades, accepterade dagen de signerades och värdet på leveransdagen. Svara inom ett dygn: snabba offerter vinner oftare. Följ upp offerter som inte fått svar efter tre dagar." table>
+                    <Card title={s.catering.conversionPct !== null ? `${fmtPct(s.catering.conversionPct)} av offerterna blev beställningar` : 'Från förfrågan till beställning'} label="Catering" info="Förfrågningar räknas dagen de kom in, offerter dagen de skickades, accepterade dagen de signerades och värdet på leveransdagen. Svara inom ett dygn: snabba offerter vinner oftare. Följ upp offerter som inte fått svar efter tre dagar." table>
                       <BarChart
                         format={fmtInt}
                         seriesLabel="Antal"
@@ -1115,8 +1114,7 @@ export default function StatistikPage() {
                 </>
               )}
             </section>
-
-          </>
+          </div>
         )}
       </div>
     </>

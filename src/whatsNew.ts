@@ -243,6 +243,7 @@ export const WHATS_NEW: WhatsNewEntry[] = [
   { n: 237, text: 'Tvåstegsinloggning, Mitt konto' },
   { n: 238, text: 'Tydligare bordskarta, Layout' },
   { n: 239, text: 'Ljusare bakgrund' },
+  { n: 240, text: 'Hämttid i larmet, Beställningar' },
 ]
 
 declare const __WHATS_NEW_N__: number | undefined

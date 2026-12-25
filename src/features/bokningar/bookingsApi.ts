@@ -1400,10 +1400,11 @@ export function endMinuteOf(r: Pick<Reservation, 'startTime' | 'endTime'>): numb
 }
 const DAY_MINUTES = 24 * 60
 
-/** "22:00-00:00": sluttiden som den läses, inte 23:59. */
-export function timeSpan(r: Pick<Reservation, 'startTime' | 'endTime'>): string {
-  return `${r.startTime}-${r.endTime === '23:59' ? '00:00' : r.endTime}`
-}
+/** Sluttiden som den läses: midnatt är 00:00, inte 23:59. */
+export const readEnd = (clock: string) => (clock === '23:59' ? '00:00' : clock)
+
+/** "22:00-00:00". */
+export const timeSpan = (r: Pick<Reservation, 'startTime' | 'endTime'>) => `${r.startTime}-${readEnd(r.endTime)}`
 
 /** Sluttiden som servern vill ha den: midnatt är 23:59 (också för en äldre server). */
 export const storedEnd = (clock: string) => (clock === '00:00' ? '23:59' : clock)

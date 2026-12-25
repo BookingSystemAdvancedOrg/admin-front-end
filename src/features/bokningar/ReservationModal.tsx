@@ -44,6 +44,7 @@ import {
   addDays,
   endMinuteOf,
   minuteOfDay,
+  readEnd,
   storedEnd,
   timeSpan,
   ACTIVE_STATUSES,
@@ -138,7 +139,7 @@ function historyText(h: HistoryEntry): string {
   if (h.action === 'fee' && status) parts.push(`${status.toLowerCase()} ${amount}`.trim())
   if (h.action === 'refund' && amount) parts.push(amount)
   if (h.action === 'extended' || h.action === 'shortened') {
-    parts.push(`${String(h.previous ?? '')} till ${String(h.endTime ?? '')}`)
+    parts.push([h.previous, h.endTime].map((t) => readEnd(String(t ?? ''))).join(' till '))
     if (h.override) parts.push('utanför regeln')
   }
   if (h.action === 'edited' && Array.isArray(h.fields)) parts.push(editedFieldsText(h.fields))

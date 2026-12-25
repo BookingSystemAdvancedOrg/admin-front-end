@@ -1016,6 +1016,12 @@ describe('ReservationModal history', () => {
     expect(screen.getByText(/Sluttid ändrad · 21:00 till 20:30/)).toBeInTheDocument()
   })
 
+  it('reads an end at midnight as 00:00', () => {
+    const history = [{ action: 'extended', by: 'x', at: '2026-10-12T21:30:00Z', previous: '23:59', endTime: '00:30' }]
+    render(<ReservationModal today={TODAY} reservation={booking({ history })} isOwner onChanged={() => {}} onClose={() => {}} />)
+    expect(screen.getByText(/ · 00:00 till 00:30/)).toBeInTheDocument()
+  })
+
   it('names edited fields in Swedish and hides internal keys', () => {
     const fields = ['bookedFor', 'date', 'endTime', 'endsAt', 'layoutVersion', 'seats', 'startTime', 'tableIds', 'ttl']
     render(

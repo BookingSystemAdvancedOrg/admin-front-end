@@ -10,6 +10,8 @@ import { chooseOption, optionTexts } from '../../test/select'
 const listOrders = vi.fn()
 const moveOrder = vi.fn()
 const pauseOrdering = vi.fn()
+const listLate = vi.fn()
+const markRepaid = vi.fn()
 const refundOrder = vi.fn()
 let role = 'owner_user'
 vi.mock('../../shared/tenant', async (orig) => ({
@@ -27,6 +29,8 @@ vi.mock('./ordersApi', async (orig) => ({
   refundOrder: (...a: unknown[]) => refundOrder(...a),
   listOrders: (...a: unknown[]) => listOrders(...a),
   moveOrder: (...a: unknown[]) => moveOrder(...a),
+  listLate: (...a: unknown[]) => listLate(...a),
+  markRepaid: (...a: unknown[]) => markRepaid(...a),
   pauseOrdering: (...a: unknown[]) => pauseOrdering(...a),
 }))
 vi.mock('../../shared/AdminTopbar', () => ({
@@ -63,6 +67,9 @@ beforeEach(() => {
   listOrders.mockReset()
   moveOrder.mockReset()
   pauseOrdering.mockReset()
+  markRepaid.mockReset()
+  // An older server has no list of its own: the days are read one by one.
+  listLate.mockReset().mockResolvedValue(null)
 })
 afterEach(() => {
   vi.useRealTimers()
@@ -199,6 +206,28 @@ describe('BestallningarPage', () => {
     expect(screen.getByText('Presentkortets del (100 kr) kommer tillbaka bara om beställningen avbryts.')).toBeInTheDocument()
     expect(screen.getByRole('dialog', { name: 'Återbetala #7, Avhämtning' })).toBeInTheDocument()
     expect(screen.getByText('Kvar att återbetala', { exact: false })).toHaveTextContent('185,50 kr')
+  })
+
+  it('refunds the card part first and the rest to the gift card, and says where the money goes', async () => {
+    const user = userEvent.setup()
+    const paid = order({
+      status: 'completed', paymentStatus: 'paid', refundable: 18550, paidWith: { method: 'swish' },
+      giftCard: { last4: '1234', debitedOre: 10000, refundableOre: 10000 },
+    })
+    listOrders.mockResolvedValue(list([paid]))
+    refundOrder.mockResolvedValue({ ...paid, paymentStatus: 'refunded', refund: { amount: 18550 }, refundable: 0,
+      giftCard: { last4: '1234', debitedOre: 10000, refundedOre: 10000, refundableOre: 0 } })
+    render(<BestallningarPage />)
+    await user.click(await screen.findByText('Avslutade idag (1)'))
+    await user.click(screen.getByRole('button', { name: 'Återbetala #7' }))
+    expect(screen.getByText('Kvar att återbetala', { exact: false })).toHaveTextContent('285,50 kr')
+    expect(screen.queryByText(/bara om beställningen avbryts/)).toBeNull()
+    expect(screen.getByText('285,50 kr tillbaka: 100 kr till presentkort ****1234 och 185,50 kr via Swish.')).toBeInTheDocument()
+    await user.clear(screen.getByLabelText('Belopp (kr)'))
+    await user.type(screen.getByLabelText('Belopp (kr)'), '50')
+    expect(await screen.findByText('50 kr tillbaka via Swish.')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Återbetala 50 kr' }))
+    expect(await screen.findByText('· Återbetald 285,50 kr')).toBeInTheDocument()
   })
 
   it('names the table on a done table order and in its refund dialog', async () => {
@@ -460,6 +489,41 @@ describe('Betalda för sent', () => {
     await user.click(within(section).getByRole('button', { name: 'Bekräfta: återbetald på annat sätt' }))
     expect(moveOrder).toHaveBeenCalledWith('loc-1', expect.anything(), 'cancelled')
     expect(screen.queryByRole('region', { name: 'Betalda för sent' })).toBeNull()
+  })
+
+  it('is marked as done with one tap once the restaurant has paid by hand', async () => {
+    const user = userEvent.setup()
+    const stuck = late({ refundable: 0, refund: { amount: 28550 }, paymentStatus: 'refunded', refundFailed: failed, repayOre: 28550, lateOpen: true })
+    listOrders.mockResolvedValue(list([]))
+    listLate.mockResolvedValue([stuck])
+    markRepaid.mockResolvedValue({ ...stuck, repayOre: 0, lateOpen: false })
+    render(<BestallningarPage />)
+    const section = await screen.findByRole('region', { name: 'Betalda för sent' })
+    expect(within(section).queryByRole('button', { name: /Avbryt|Återbetal/ })).toBeNull()
+    await user.click(within(section).getByRole('button', { name: 'Klart, 285,50 kr är betalt till gästen (#31)' }))
+    expect(markRepaid).toHaveBeenCalledWith('loc-1', stuck)
+    await vi.waitFor(() => expect(screen.queryByRole('region', { name: 'Betalda för sent' })).toBeNull())
+    // The server's own list: no day is read for it (last week's day is for the revenue).
+    expect(listOrders.mock.calls.filter(([, day]) => day && day !== '2026-10-05')).toEqual([])
+  })
+
+  it('says so and reads the list again when more has come back meanwhile', async () => {
+    const user = userEvent.setup()
+    listOrders.mockResolvedValue(list([order({ paymentStatus: 'partly_refunded', refund: { amount: 28550 }, refundable: 0,
+      refundFailed: failed, repayOre: 28550 })]))
+    markRepaid.mockRejectedValue(new ApiError(409, 'changed_retry'))
+    render(<BestallningarPage />)
+    await user.click(await screen.findByRole('button', { name: /^Klart, 285,50 kr/ }))
+    expect(await screen.findByText(/Någon annan ändrade beställningen nyss/)).toBeInTheDocument()
+  })
+
+  it('a handled one in today\'s done list is quiet', async () => {
+    listOrders.mockResolvedValue(list([order({ status: 'cancelled', paymentStatus: 'refunded', refundFailed: failed, repayOre: 0 })]))
+    render(<BestallningarPage />)
+    const done = (await screen.findByText('Avslutade idag (1)')).closest('details')!
+    expect(done).not.toHaveAttribute('open')
+    expect(within(done).getByText('Återbetalt på annat sätt')).toBeInTheDocument()
+    expect(within(done).queryByText(/kom inte fram/)).toBeNull()
   })
 
   it('still shows a cancelled one whose own refund came back afterwards', async () => {

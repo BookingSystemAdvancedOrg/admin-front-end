@@ -15,12 +15,16 @@ import {
   clock,
   isLater,
   kronor,
+  listLate,
   listOrders,
+  markRepaid,
   moveErrorText,
   moveOrder,
   pauseOrdering,
   refundLabel,
+  refundLeft,
   refundOrder,
+  refundSummary,
 } from './ordersApi'
 import type { Order, OrderingState, StaffMove } from './ordersApi'
 import { orderTable, tableTitle, useTables } from '../../shared/tables'
@@ -59,7 +63,8 @@ export const KITCHEN_FULLSCREEN_PATH = '/bestallningar/kok'
 export const POLL_MS = 10_000
 /**
  * En beställning som betalades för sent ligger på sin egen dag, inte på dagens
- * lista. Obetalda beställningar sparas i fyra dygn, så en vecka bakåt täcker alla.
+ * lista. En äldre server har ingen egen lista över dem: då hämtas dagarna, en vecka bakåt
+ * (obetalda beställningar sparas i fyra dygn).
  */
 const LATE_DAYS = [1, 2, 3, 4, 5, 6, 7]
 const LATE_EVERY_MS = 10 * 60_000
@@ -263,12 +268,13 @@ export default function BestallningarPage() {
     }
   }, [locationId, listDate, support])
 
-  // Betalda för sent: dagarna före idag, då och då (betalningen kan komma medan sidan är öppen).
+  // Betalda för sent, från dagarna före idag, då och då (betalningen kan komma medan sidan är öppen).
   useEffect(() => {
     if (!locationId || !listDate || support) return
     let cancelled = false
-    const days = LATE_DAYS.map((n) => addDays(listDate, -n))
-    void Promise.all(days.map((day) => listOrders(locationId, day).then((l) => l.orders, () => null))).then((lists) => {
+    const byDay = async () => {
+      const days = LATE_DAYS.map((n) => addDays(listDate, -n))
+      const lists = await Promise.all(days.map((day) => listOrders(locationId, day).then((l) => l.orders, () => null)))
       if (cancelled) return
       setLate((prev) => ({
         key: locationId,
@@ -276,7 +282,17 @@ export default function BestallningarPage() {
           // En dag som inte gick att hämta behåller det som redan syns.
           l ?? (prev?.key === locationId ? prev.orders.filter((o) => o.date === days[i]) : [])).filter((o) => o.paidLate),
       }))
-    })
+    }
+    const at = edits.current
+    listLate(locationId)
+      .then((list) => {
+        if (!list) return byDay()
+        // Ett svar från före en ändring tar inte tillbaka den.
+        if (cancelled) return
+        if (at === edits.current) setLate({ key: locationId, orders: list })
+        else setLateTick((n) => n + 1)
+      })
+      .catch(() => undefined)
     const timer = window.setTimeout(() => setLateTick((n) => n + 1), LATE_EVERY_MS)
     return () => {
       cancelled = true
@@ -341,7 +357,32 @@ export default function BestallningarPage() {
     }
   }
 
-  const canRefund = (order: Order) => !support && isOwner && (order.refundable ?? 0) > 0
+  /** "Klart": gästen har fått pengarna på annat sätt. */
+  async function repaid(order: Order) {
+    if (!locationId) return
+    setBusy(order.orderId)
+    setActionError(null)
+    edits.current += 1
+    try {
+      replace(await markRepaid(locationId, order))
+    } catch (err) {
+      setActionError(moveErrorText(err))
+      if (order.paidLate) setLateTick((n) => n + 1)
+      void refresh()
+    } finally {
+      setBusy(null)
+    }
+  }
+  const repaidButton = (order: Order, className = '') =>
+    !support && (order.repayOre ?? 0) > 0 ? (
+      <button type="button" className={`btn square ${className}`} disabled={busy === order.orderId}
+        aria-label={`Klart, ${kronor(order.repayOre!)} är betalt till gästen${order.number != null ? ` (#${order.number})` : ''}`}
+        onClick={() => void repaid(order)}>
+        Klart
+      </button>
+    ) : null
+
+  const canRefund = (order: Order) => !support && isOwner && refundLeft(order).total > 0
   const refunding = refundingId ? [...lateOrders, ...(orders ?? [])].find((o) => o.orderId === refundingId) ?? null : null
 
   async function pause(minutes: number) {
@@ -422,7 +463,7 @@ export default function BestallningarPage() {
         </header>
         {order.paidLate && (
           <p className="form-error order-late">
-            <strong>Betald för sent.</strong> Tillagas inte. Betala tillbaka till gästen.
+            <strong>Betald för sent.</strong> Tillagas inte.{onlyRepayLeft(order) ? null : ' Betala tillbaka till gästen.'}
           </p>
         )}
         {later && <p className="cell-muted order-kitchen-at">Till köket {clock(order.kitchenAt)}</p>}
@@ -465,6 +506,8 @@ export default function BestallningarPage() {
           {!support && order.discount ? ` (rabatt ${order.discount.percent} %, kod ${order.discount.code})` : ''}
         </p>
         {!support && <RefundFailedNote order={order} />}
+        {/* Under raden den gäller; på en pågående beställning får den inte se ut som "Klar - skicka sms". */}
+        {!onlyRepayLeft(order) && repaidButton(order, 'outline order-repaid')}
         <div className="order-actions">
           {order.status === 'confirmed' && !order.paidLate && (
             <button type="button" className={`btn square ${later ? 'outline order-start' : 'primary'}`} disabled={isBusy}
@@ -484,7 +527,8 @@ export default function BestallningarPage() {
               {order.mode === 'pickup' ? 'Hämtad' : `Serverad vid ${where(order, labels)}`}
             </button>
           )}
-          {support || order.status === 'cancelled' ? null : confirming ? (
+          {onlyRepayLeft(order) && repaidButton(order, 'primary')}
+          {support || order.status === 'cancelled' || onlyRepayLeft(order) ? null : confirming ? (
             <>
               <button type="button" className="btn danger-outline square order-cancel-confirm" disabled={isBusy}
                 onClick={() => void move(order, 'cancelled')}>
@@ -497,7 +541,7 @@ export default function BestallningarPage() {
           ) : (
             <>
               {canRefund(order) && (
-                <button type="button" className={`btn square ${order.paidLate ? 'primary' : 'outline'}`} disabled={isBusy}
+                <button type="button" className={`btn square ${order.paidLate && !order.repayOre ? 'primary' : 'outline'}`} disabled={isBusy}
                   onClick={() => setRefundingId(order.orderId)}>
                   Återbetala
                 </button>
@@ -650,7 +694,7 @@ export default function BestallningarPage() {
             )}
             {done.length > 0 && (
               // En återbetalning som inte kom fram syns direkt: listan står då öppen.
-              <details className="admin-card orders-done" open={done.some((o) => o.refundFailed?.length || unreturned(o)) || undefined}>
+              <details className="admin-card orders-done" open={done.some(repayDue) || undefined}>
                 <summary>
                   Avslutade idag ({done.length})
                 </summary>
@@ -661,7 +705,7 @@ export default function BestallningarPage() {
                         {o.number != null ? `#${o.number} · ` : ''}{tableChip(o, 'orders-done-place')} · {o.customerName}{support ? null : <> · <Num pace="service">{kronor(o.totalAmount)}</Num></>}
                         {!support && <PaidWith order={o} />} ·{' '}
                         {o.status === 'cancelled'
-                          ? (support || o.refundFailed?.length || unreturned(o) ? 'Avbruten' : 'Avbruten, återbetald')
+                          ? (support || repayDue(o) ? 'Avbruten' : 'Avbruten, återbetald')
                           : `Klar ${clock(o.completedAt)}`}
                         {!support && refundLabel(o) ? <span className="order-refunded"> · {refundLabel(o)}</span> : null}
                       </span>
@@ -672,6 +716,7 @@ export default function BestallningarPage() {
                         </button>
                       )}
                       {!support && <RefundFailedNote order={o} className="orders-done-warning" />}
+                      {repaidButton(o, 'outline orders-done-repaid')}
                     </li>
                   ))}
                 </ul>
@@ -690,9 +735,10 @@ export default function BestallningarPage() {
       {!support && refunding && (
         <RefundDialog
           title={`Återbetala #${refunding.number ?? ''}, ${where(refunding, labels)}`}
-          remaining={refunding.refundable ?? 0}
+          remaining={refundLeft(refunding).total}
+          summaryFor={(ore) => refundSummary(refunding, ore)}
           canNotify={Boolean(refunding.customerEmail || refunding.customerPhone)}
-          note={refunding.giftCard?.debitedOre
+          note={refunding.giftCard?.debitedOre && refunding.giftCard.refundableOre === undefined
             ? `Presentkortets del (${kronor(refunding.giftCard.debitedOre)}) kommer tillbaka bara om beställningen avbryts.`
             : undefined}
           onRefund={(input) => refund(refunding, input)}
@@ -725,6 +771,11 @@ function PaidWith({ order }: { order: Order }) {
 function RefundFailedNote({ order, className = '' }: { order: Order; className?: string }) {
   const failed = refundFailedText(order.refundFailed, kronor)
   const gift = unreturned(order)
+  if (order.repayOre === 0) return <p className={`cell-muted order-refund-failed ${className}`.trim()}>Återbetalt på annat sätt</p>
+  // En del är redan klar: bara det som är kvar.
+  if (order.repayOre !== undefined && order.repayOre !== failedTotal(order) + gift) {
+    return <p className={`form-error order-refund-failed ${className}`.trim()}>Betala tillbaka {kronor(order.repayOre)}</p>
+  }
   return (
     <>
       {failed ? <p className={`form-error order-refund-failed ${className}`.trim()}>{failed}</p> : null}
@@ -733,9 +784,23 @@ function RefundFailedNote({ order, className = '' }: { order: Order; className?:
   )
 }
 
-/** Presentkortets del av en avbokad beställning som inte gick att lägga tillbaka på kortet (öre). */
+/** Presentkortets del som inte gick att lägga tillbaka på kortet (öre). */
 function unreturned(order: Order): number {
-  return order.status === 'cancelled' ? order.giftCard?.unreturnedOre ?? 0 : 0
+  return order.giftCard?.unreturnedOre ?? 0
+}
+
+function failedTotal(order: Order): number {
+  return (order.refundFailed ?? []).reduce((sum, f) => sum + f.amount, 0)
+}
+
+/** Restaurangen har pengar kvar att betala gästen för hand (en äldre server kan inte markera det som klart). */
+function repayDue(order: Order): boolean {
+  return order.repayOre === undefined ? failedTotal(order) + unreturned(order) > 0 : order.repayOre > 0
+}
+
+/** Betald för sent och allt utom det som betalas för hand är tillbaka: "Klart" är det enda som är kvar. */
+function onlyRepayLeft(order: Order): boolean {
+  return Boolean(order.paidLate) && (order.repayOre ?? 0) > 0 && refundLeft(order).total === 0
 }
 
 /** En länk till sidan medan den redan visas (menyn, en notis) byter vy. */
@@ -803,7 +868,8 @@ function OrdersBoardSkeleton() {
  * kommit tillbaka. Servern gör samma sak (manage-order _cancel).
  */
 export function cancelRefund(order: Order): { card: number; gift: number } {
-  const gift = Math.max((order.giftCard?.debitedOre ?? 0) - (order.giftCard?.refundedOre ?? 0), 0)
+  const gift = order.giftCard?.refundableOre
+    ?? Math.max((order.giftCard?.debitedOre ?? 0) - (order.giftCard?.refundedOre ?? 0), 0)
   const card =
     order.refundable ??
     Math.max(order.totalAmount - (order.giftCard?.debitedOre ?? 0) - (order.refund?.amount ?? 0), 0)
@@ -813,9 +879,10 @@ export function cancelRefund(order: Order): { card: number; gift: number } {
 /**
  * Betald för sent och inte uppklarad: pengar kvar att betala tillbaka, eller en
  * återbetalning som inte kom fram. Avbruten = uppklarad, utom när en återbetalning
- * kom tillbaka efter avbokningen: den har ingen sett än.
+ * kom tillbaka efter avbokningen: den har ingen sett än. En nyare server avgör själv (lateOpen).
  */
 function lateUnsettled(order: Order): boolean {
+  if (order.lateOpen !== undefined) return order.lateOpen
   if (order.status === 'cancelled') {
     const cancelled = Date.parse(order.cancelledAt ?? '')
     return unreturned(order) > 0 || Boolean(order.refundFailed?.some((f) => Date.parse(f.at ?? '') >= cancelled))
@@ -826,10 +893,10 @@ function lateUnsettled(order: Order): boolean {
   return !(card + gift <= 0)
 }
 
-/** Bara en återbetalning som inte kom fram är kvar: att avbryta betyder att gästen fått pengarna på annat sätt. */
+/** Äldre server utan "Klart". Bara en återbetalning som inte kom fram är kvar: att avbryta betyder att gästen fått pengarna på annat sätt. */
 function paidBackByHand(order: Order): boolean {
   const { card, gift } = cancelRefund(order)
-  return Boolean(order.paidLate && order.refundFailed?.length) && card + gift <= 0
+  return order.repayOre === undefined && Boolean(order.paidLate && order.refundFailed?.length) && card + gift <= 0
 }
 
 function cancelConfirmLabel(order: Order) {

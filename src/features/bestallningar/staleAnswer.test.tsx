@@ -14,6 +14,7 @@ const moveOrder = vi.fn()
 vi.mock('./ordersApi', async (orig) => ({
   ...(await orig<typeof import('./ordersApi')>()),
   listOrders: (...a: unknown[]) => listOrders(...a),
+  listLate: async () => [],
   moveOrder: (...a: unknown[]) => moveOrder(...a),
 }))
 const listTickets = vi.fn()

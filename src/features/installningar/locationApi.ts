@@ -78,6 +78,8 @@ export interface OrderingPolicy {
   prepMinutes: number
   /** Sista beställning så här många minuter före stängning (0-120). */
   lastOrderMinutes: number
+  /** Högst så här många beställningar per hämtningstid (15 minuter); saknas = ingen gräns, null tar bort den. */
+  maxPerSlot?: number | null
 }
 
 /** Avvikande dag (backend shared/booking_rules.py). */

@@ -169,6 +169,33 @@ export interface EraseResult {
   marketingRowsDeleted: number
   anonymised: number
   kept: KeptItem[]
+  /** Påskrivna avtal vars låsta underskrift (med undertecknarens uppgifter) finns kvar. */
+  keptEvidence?: { id?: string; kept?: { lockedUntil?: string }[] }[]
+  /** Vad tilläggen raderade och behöll (antal per slag). */
+  features?: Record<string, { kept?: Record<string, number> }>
+}
+
+/** Det tilläggen behåller, i klartext: [ett, flera]. */
+const FEATURE_KEPT: Record<string, [string, string]> = {
+  ticketTransactions: ['biljettransaktion', 'biljettransaktioner'],
+  giftCards: ['presentkort', 'presentkort'],
+  callMinutes: ['samtalspost', 'samtalsposter'],
+}
+
+function evidenceText(r: EraseResult): string {
+  const signed = r.keptEvidence ?? []
+  if (!signed.length) return ''
+  const until = signed.flatMap((e) => (e.kept ?? []).flatMap((k) => (k.lockedUntil ? [k.lockedUntil] : []))).sort().at(-1)
+  const what = signed.length === 1 ? 'Ett påskrivet avtal sparas låst' : `${signed.length} påskrivna avtal sparas låsta`
+  const end = until ? `till ${new Date(until).toLocaleDateString('sv-SE', { dateStyle: 'long' })}` : 'tills bokföringstiden är slut'
+  return ` ${what} med undertecknarens uppgifter (namn och, med BankID, personnummer) ${end}.`
+}
+
+function featureText(r: EraseResult): string {
+  const items = Object.values(r.features ?? {}).flatMap((f) =>
+    Object.entries(f.kept ?? {}).flatMap(([kind, n]) =>
+      n > 0 && FEATURE_KEPT[kind] ? [`${n} ${FEATURE_KEPT[kind][n === 1 ? 0 : 1]}`] : []))
+  return items.length ? ` Sparat för bokföringen: ${items.join(', ')}.` : ''
 }
 
 function guestQuery(email?: string, phone?: string): URLSearchParams {
@@ -206,7 +233,7 @@ export function downloadJson(data: unknown, filename: string): void {
   URL.revokeObjectURL(url)
 }
 
-/** Raderar gästens uppgifter: kvitton och påskrivna avtal finns kvar utan kontaktuppgifter. */
+/** Raderar gästens uppgifter: kvitton finns kvar utan kontaktuppgifter, påskrivna avtal låsta som de är. */
 export async function eraseGuest(email?: string, phone?: string): Promise<EraseResult> {
   if (!isApiConfigured()) {
     const consentWithdrawn: ConsentChannel[] = []
@@ -236,5 +263,5 @@ export function eraseSummary(r: EraseResult): string {
   const kept = r.kept.length
     ? ` ${r.kept.length} pågående ${r.kept.length === 1 ? 'post' : 'poster'} finns kvar: avboka eller avsluta och radera igen.`
     : ''
-  return `Klart: ${parts.join(', ')}.${log}${kept}`
+  return `Klart: ${parts.join(', ')}.${log}${evidenceText(r)}${featureText(r)}${kept}`
 }

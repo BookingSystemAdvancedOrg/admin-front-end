@@ -43,9 +43,9 @@ import { SaveBar } from '../../shared/SaveBar'
  *    bara erbjudanden, aldrig bekräftelser eller kvitton. Inget skrivs över:
  *    en återkallelse är en ny rad i loggen.
  * 3. Gästens uppgifter: exportera allt som finns sparat (JSON) eller radera
- *    det när gästen ber om det. Kvitton och påskrivna avtal finns kvar utan
- *    kontaktuppgifter (bokföringslagen); pågående bokningar och beställningar
- *    behålls tills de är avbokade.
+ *    det när gästen ber om det. Kvitton finns kvar utan kontaktuppgifter och
+ *    påskrivna avtal låsta med undertecknarens uppgifter (bokföringslagen);
+ *    pågående bokningar och beställningar behålls tills de är avbokade.
  */
 
 const CHANNEL_LABEL: Record<ConsentChannel, string> = { email: 'E-post', sms: 'SMS' }
@@ -144,8 +144,9 @@ export function EraseGuestDialog({ who, busy, onCancel, onConfirm }: {
         <h2>Radera uppgifterna om {who}?</h2>
         <p className="modal-text">
           Gästen tas bort från mottagarlistan och samtycket till erbjudanden återkallas. Namn, e-post, telefon och
-          meddelanden tas bort från bokningar, beställningar och cateringförfrågningar. Kvitton och påskrivna avtal
-          finns kvar utan kontaktuppgifter (bokföringslagen). Kommande bokningar och pågående beställningar behålls
+          meddelanden tas bort från bokningar, beställningar och cateringförfrågningar. Kvitton finns kvar utan
+          kontaktuppgifter. Påskrivna avtal sparas låsta med undertecknarens uppgifter (namn och, med BankID,
+          personnummer) tills bokföringstiden är slut (bokföringslagen). Kommande bokningar och pågående beställningar behålls
           tills de är avbokade. Det går inte att ångra.
         </p>
         <div className="modal-actions">

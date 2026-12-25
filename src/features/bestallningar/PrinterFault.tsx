@@ -16,7 +16,8 @@ const EVERY_MS = 30_000
 export function PrinterFault({ status, locationId, onShowTickets }: {
   status?: PrintStatus | null
   locationId?: string | null
-  onShowTickets?: () => void
+  /** null = bongarna syns redan (köksskärmen): ingen knapp. */
+  onShowTickets?: (() => void) | null
 }) {
   const [own, setOwn] = useState<PrintStatus | null>(null)
   const fetches = status === undefined && Boolean(locationId)
@@ -37,8 +38,8 @@ export function PrinterFault({ status, locationId, onShowTickets }: {
   const fault = printFault(status === undefined ? own : status)
   return (
     <>
-      {/* Läses upp en gång när felet kommer, inte varje gång antalet ändras. */}
-      <p className="sr-only" aria-live="assertive">{fault?.title ?? ''}</p>
+      {/* Samma text så länge felet står: läses upp en gång, inte när antalet eller rubriken ändras. */}
+      <p className="sr-only" aria-live="assertive">{fault ? 'Skrivarfel i köket' : ''}</p>
       {fault && (
         <div className="printer-fault" role="group" aria-label="Skrivarfel">
           <p className="printer-fault-text">
@@ -52,7 +53,7 @@ export function PrinterFault({ status, locationId, onShowTickets }: {
           <div className="printer-fault-actions">
             {onShowTickets ? (
               <button type="button" className="btn outline square" onClick={onShowTickets}>Visa bongar</button>
-            ) : inRouter ? (
+            ) : inRouter && onShowTickets === undefined ? (
               <Link className="btn outline square" to="/bestallningar?vy=kok">Visa bongar</Link>
             ) : null}
             {isOwner && inRouter && <Link className="btn outline square" to="/installningar#skrivare">Skrivare</Link>}

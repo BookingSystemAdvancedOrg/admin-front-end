@@ -11,13 +11,14 @@ export function useNow(): number {
   return now
 }
 
-/** "Hämtas 10:17" med "om 9 min" under: gul vid 5 min eller mindre, röd efter utsatt tid. */
-export function PromisedTime({ at, now }: { at: string; now: number }) {
+/** "Hämtas 10:17" med "om 9 min" under: gul vid 5 min eller mindre, röd efter utsatt tid. Till ett bord: "Klar". */
+export function PromisedTime({ at, now, table = false }: { at: string; now: number; table?: boolean }) {
   const left = Date.parse(at) - now
+  if (Number.isNaN(left)) return null
   const tone = left < 0 ? ' is-late' : left <= 5 * 60_000 ? ' is-soon' : ''
   return (
     <span className={`ticket-time${tone}`}>
-      <span className="ticket-time-main">Hämtas {clock(at)}</span>
+      <span className="ticket-time-main">{table ? 'Klar' : 'Hämtas'} {clock(at)}</span>
       <span className="ticket-time-sub">{left < 0 ? `Sen ${Math.ceil(-left / 60_000)} min` : `om ${Math.ceil(left / 60_000)} min`}</span>
     </span>
   )
@@ -26,6 +27,7 @@ export function PromisedTime({ at, now }: { at: string; now: number }) {
 /** Minuter sedan beställningen kom, klockan under: gul från 15, röd från 25. */
 export function TicketAge({ at, now }: { at: string; now: number }) {
   const min = Math.max(Math.floor((now - Date.parse(at)) / 60_000), 0)
+  if (Number.isNaN(min)) return null
   const tone = min >= 25 ? ' is-late' : min >= 15 ? ' is-soon' : ''
   return (
     <span className={`ticket-time${tone}`}>

@@ -11,7 +11,7 @@ const OversiktPage = lazy(pages.oversikt)
 const BokningarPage = lazy(pages.bokningar)
 const NewBookingPage = lazy(pages.nyBokning)
 const BestallningarPage = lazy(pages.bestallningar)
-const KitchenFullscreenPage = lazy(() => import('./features/bestallningar/KitchenFullscreenPage'))
+const KitchenFullscreenPage = lazy(pages.kokHelskarm)
 const MenyPage = lazy(pages.meny)
 const CateringkalkylPage = lazy(pages.cateringkalkyl)
 const CateringPage = lazy(pages.catering)
@@ -68,7 +68,7 @@ function App() {
         path="bestallningar/kok"
         element={(
           <RoleGate>
-            <PageBoundary resetKey="kok">
+            <PageBoundary resetKey="kok" screen>
               <Suspense fallback={<Loading variant="screen" label="Hämtar" />}>
                 <KitchenFullscreenPage />
               </Suspense>

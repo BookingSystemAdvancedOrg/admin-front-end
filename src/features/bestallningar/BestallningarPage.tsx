@@ -33,7 +33,7 @@ import { ErrorNote } from '../../shared/ErrorNote'
 import { Select } from '../../shared/Select'
 import { CountPill } from '../../shared/CountPill'
 import { PrinterFault } from './PrinterFault'
-import { kdsSource, kdsStation, saveKdsSource, saveKdsStation } from './kdsChoice'
+import { kdsSearch, kdsSource, kdsStation, saveKdsSource, saveKdsStation } from './kdsChoice'
 import { byDue, PromisedTime, useNow } from './ticketTime'
 import { OrderStatusLine, PauseSelect } from './OrderStatusLine'
 import { longDate } from '../layout-editor/versionTimeline'
@@ -408,7 +408,7 @@ export default function BestallningarPage() {
           {state && <span className="ticket-state">{STATE_TEXT[order.status]}</span>}
           <span className="order-number">{order.number != null ? `#${order.number}` : null}</span>
           {tableChip(order, order.mode === 'table' ? 'order-place order-place--table' : 'order-place', 18)}
-          {waiting && order.readyEstimate ? <PromisedTime at={order.readyEstimate} now={now} /> : (
+          {waiting && order.readyEstimate ? <PromisedTime at={order.readyEstimate} now={now} table={order.mode === 'table'} /> : (
             <span className="order-time" title={order.paidLate ? 'Beställd till' : 'Betald'}>
               {order.paidLate && order.date ? longDate(order.date) : clock(order.confirmedAt)}
             </span>
@@ -570,14 +570,14 @@ export default function BestallningarPage() {
               </div>
             )}
             <p className="sr-only" aria-live="polite">{announce}</p>
-            <PrinterFault status={print} onShowTickets={() => view({ vy: 'kok' })} />
+            <PrinterFault status={print} onShowTickets={kds ? null : () => view({ vy: 'kok' })} />
             {bord ? (
               <TablesBoard key={locationId} locationId={locationId} isOwner={isOwner}
                 arrivals={!tenant?.entitlements || hasFeature(tenant, 'reservations')}
                 canDropIn={inRouter && Boolean(tenant) && (!tenant?.entitlements || hasFeature(tenant, 'reservations')) && canOpen(tenant, 'bokningar')}
                 canExtend={canOpen(tenant, 'bokningar')} />
             ) : kds ? (
-              <KitchenDisplay locationId={locationId} station={params.get('station') ?? kdsStation()}
+              <KitchenDisplay key={locationId} locationId={locationId} station={params.get('station') ?? kdsStation()}
                 onStation={(station) => { saveKdsStation(station); view({ station }) }} labels={labels} tableIds={ticketTables}
                 date={listDate ?? undefined} source={params.get('kalla') ?? kdsSource()}
                 onSource={(kalla) => { saveKdsSource(kalla); view({ kalla }) }} readyTimes={readyTimes}
@@ -589,7 +589,7 @@ export default function BestallningarPage() {
                         <PauseSelect onPause={(m) => void pause(m)} />
                       </div>
                     )}
-                    {inRouter && <FullscreenButton />}
+                    {inRouter && <FullscreenButton search={kdsSearch(params.get('station'), params.get('kalla'))} />}
                   </div>
                 )} />
             ) : <>
@@ -745,10 +745,10 @@ function NewTableOrderButton() {
   )
 }
 
-function FullscreenButton() {
+function FullscreenButton({ search }: { search: string }) {
   const navigate = useNavigate()
   return (
-    <button type="button" className="kds-tool" onClick={() => navigate(KITCHEN_FULLSCREEN_PATH)}>
+    <button type="button" className="kds-tool" onClick={() => navigate(KITCHEN_FULLSCREEN_PATH + search)}>
       Helskärm
     </button>
   )

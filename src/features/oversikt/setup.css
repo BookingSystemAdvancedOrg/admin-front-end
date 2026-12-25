@@ -205,3 +205,77 @@
 .setup-card.setup-card--done[open] {
   padding-bottom: 14px;
 }
+
+/* Kom igång som en rad: rubrik, tunn mätare, nästa steg och Visa alla. */
+.setup-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  min-height: 48px;
+}
+
+.setup-card .setup-bar .card-title {
+  margin: 0;
+  white-space: nowrap;
+}
+
+.setup-progress {
+  flex: 1 1 80px;
+  height: 6px;
+  min-width: 60px;
+  appearance: none;
+  border: 0;
+  border-radius: 999px;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--muted) 26%, transparent);
+}
+
+.setup-progress::-webkit-progress-bar {
+  background: transparent;
+}
+
+.setup-progress::-webkit-progress-value {
+  background: var(--accent);
+  border-radius: 999px;
+}
+
+.setup-progress::-moz-progress-bar {
+  background: var(--accent);
+}
+
+.setup-next {
+  min-height: 44px;
+  max-width: 100%;
+  white-space: normal;
+  text-align: center;
+}
+
+.setup-all {
+  min-height: 44px;
+}
+
+.admin-card.setup-card--open {
+  padding-top: 12px;
+  padding-bottom: 12px;
+}
+
+@media (max-width: 600px) {
+  .setup-progress {
+    order: 3;
+    flex-basis: 100%;
+  }
+
+  .setup-next {
+    order: 4;
+    flex: 1;
+  }
+
+  .setup-all {
+    margin-left: auto;
+  }
+
+  .setup-next ~ .setup-all {
+    order: 5;
+  }
+}

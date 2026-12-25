@@ -22,10 +22,13 @@ export function AdminTopbar({
   title,
   subtitle,
   actions,
+  keepDate = false,
 }: {
   title: string
   subtitle?: string
   actions?: ReactNode
+  /** Datumet står kvar även med en knapp i sidhuvudet (Översikt). */
+  keepDate?: boolean
 }) {
   // Underrubriken är den valda platsen från API:t, tom innan någon plats finns.
   const location = useLocationSummary()
@@ -43,7 +46,7 @@ export function AdminTopbar({
           telefon (ds.css) står datumet på egen rad och knappraden radbryts
           aldrig mitt i. */}
       <div className="admin-topbar-side">
-        {!actions && <span className="admin-topbar-date">{todayLabel()}</span>}
+        {(!actions || keepDate) && <span className="admin-topbar-date">{todayLabel()}</span>}
         <div className="admin-topbar-actions">
           <PaletteTrigger />
           <TopbarTools />

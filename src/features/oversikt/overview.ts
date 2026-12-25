@@ -2,7 +2,6 @@ import type { Reservation } from '../bokningar/bookingsApi'
 import type { Order } from '../bestallningar/ordersApi'
 import type { RequestSummary } from '../catering/cateringApi'
 import type { PrintStatus } from '../bestallningar/printApi'
-import { ORDERS_PATH } from '../bestallningar/table-order/links'
 import { STEPS, type Step } from '../phone-agent/setup'
 import { SETUP } from '../phone-agent/api'
 import type { SetupChecklist, SetupState } from './setupApi'
@@ -160,10 +159,15 @@ export function activeOrders(
 
 /** Det som väntar på personalen, i den ordning det bör tas. */
 export interface TodoItem {
-  id: 'prints' | 'payments' | 'catering' | 'unconfirmed'
+  id: 'prints' | 'payments' | 'catering' | 'unconfirmed' | 'callbacks'
   count: number
+  /** Ord före antalet ("Ring upp 2 gäster"). */
+  lead?: string
   label: string
   to: string
+  /** Bokningen som öppnas direkt när det bara är en. */
+  open?: string
+  action: 'Visa' | 'Öppna' | 'Svara'
 }
 
 const CATERING_WAITING = new Set(['requested', 'change_requested'])
@@ -171,26 +175,34 @@ const CATERING_WAITING = new Set(['requested', 'change_requested'])
 /**
  * Att hantera: köksnotor som inte kom ut (köket vet inte om beställningen),
  * misslyckade kortdragningar (avgifter), cateringförfrågningar som väntar på
- * svar och bokningar där gästen inte lagt in kortet än. Det mest brådskande
- * först. Notor som väntar i kön räknas bara när skrivaren inte svarar; annars
- * skrivs de ut inom några sekunder. null = inget gick att hämta.
+ * svar, bokningar där gästen inte lagt in kortet än och gäster att ringa upp.
+ * Det mest brådskande först. Notor som väntar i kön räknas bara när skrivaren
+ * inte svarar; annars skrivs de ut inom några sekunder. null = inget gick att
+ * hämta.
  */
 export function todoQueue(
   today: Reservation[] | null,
   catering: RequestSummary[] | null,
   print: PrintStatus | null = null,
+  callbacks = 0,
 ): { total: number; items: TodoItem[] } | null {
-  if (!today && !catering) return null
+  if (!today && !catering && !callbacks) return null
   const notPrinted = print?.printerConfigured ? print.failed + (print.online ? 0 : print.unprinted) : 0
-  const failed = (today ?? []).filter((r) => r.payment?.status === 'failed').length
+  const failed = (today ?? []).filter((r) => r.payment?.status === 'failed')
   const waitingCatering = (catering ?? []).filter((c) => CATERING_WAITING.has(c.status)).length
-  const unconfirmed = (today ?? []).filter((r) => r.status === 'pending').length
-  const items: TodoItem[] = [
-    { id: 'prints' as const, count: notPrinted, label: notPrinted === 1 ? 'ej utskriven nota' : 'ej utskrivna notor', to: ORDERS_PATH },
-    { id: 'payments' as const, count: failed, label: failed === 1 ? 'misslyckad betalning' : 'misslyckade betalningar', to: '/bokningar' },
-    { id: 'catering' as const, count: waitingCatering, label: waitingCatering === 1 ? 'cateringförfrågan' : 'cateringförfrågningar', to: '/catering' },
-    { id: 'unconfirmed' as const, count: unconfirmed, label: unconfirmed === 1 ? 'obekräftad bokning' : 'obekräftade bokningar', to: '/bokningar' },
-  ].filter((i) => i.count > 0)
+  const unconfirmed = (today ?? []).filter((r) => r.status === 'pending')
+  const booking = (rows: Reservation[]) =>
+    rows.length === 1
+      ? { count: 1, to: '/bokningar', open: rows[0].reservationId, action: 'Öppna' as const }
+      : { count: rows.length, to: '/bokningar', action: 'Visa' as const }
+  const all: TodoItem[] = [
+    { id: 'prints', count: notPrinted, label: notPrinted === 1 ? 'ej utskriven nota' : 'ej utskrivna notor', to: '/bestallningar?vy=kok', action: 'Visa' },
+    { id: 'payments', ...booking(failed), label: failed.length === 1 ? 'misslyckad betalning' : 'misslyckade betalningar' },
+    { id: 'catering', count: waitingCatering, label: waitingCatering === 1 ? 'cateringförfrågan' : 'cateringförfrågningar', to: '/catering', action: 'Svara' },
+    { id: 'unconfirmed', ...booking(unconfirmed), label: unconfirmed.length === 1 ? 'obekräftad bokning' : 'obekräftade bokningar' },
+    { id: 'callbacks', count: callbacks, lead: 'Ring upp', label: callbacks === 1 ? 'gäst' : 'gäster', to: '/telefon?flik=uppringningar', action: 'Visa' },
+  ]
+  const items = all.filter((i) => i.count > 0)
   return { total: items.reduce((sum, i) => sum + i.count, 0), items }
 }
 

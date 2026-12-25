@@ -68,7 +68,7 @@ describe('Översikt live refresh', () => {
   it('keeps the loaded figures when one quiet call fails', async () => {
     features = { reservations: true, ordering: true, catering: true }
     renderPage()
-    expect(await screen.findByText('Lägg in menyn')).toBeInTheDocument()
+    expect(await screen.findAllByText('Lägg in menyn')).not.toHaveLength(0)
     expect(screen.queryByText(/kunde inte visas/)).toBeNull()
     // Pulsen börjar lyssna när första hämtningen är inlagd.
     await act(async () => {})
@@ -92,7 +92,7 @@ describe('Översikt live refresh', () => {
     renderPage()
     expect(await screen.findByText(/Åsa Öberg/)).toBeInTheDocument()
     await act(async () => { screen.getByRole('button', { name: 'Försök igen' }).click() })
-    expect(await screen.findByText('Lägg in menyn')).toBeInTheDocument()
+    expect(await screen.findAllByText('Lägg in menyn')).not.toHaveLength(0)
     expect(screen.getByText(/Åsa Öberg/)).toBeInTheDocument()
     expect(screen.queryByText(/kunde inte visas/)).toBeNull()
   })
@@ -124,7 +124,7 @@ describe('Översikt live refresh', () => {
       expect(screen.getByRole('button', { name: 'Försök igen' })).toBeInTheDocument()
       expect(document.body.textContent).not.toContain('777')
       // Det som inte hör till en dag står kvar.
-      expect(screen.getByText('Lägg in menyn')).toBeInTheDocument()
+      expect(screen.getAllByText('Lägg in menyn')).not.toHaveLength(0)
     } finally {
       vi.useRealTimers()
     }

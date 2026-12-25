@@ -13,7 +13,7 @@ import { NO_SHOW_WARN_PCT, STATS_REFRESH_MS, presetRange } from '../statistik/in
 import type { Filters, InsightsSummary } from '../statistik/insights'
 import { fetchInsights } from '../statistik/insightsApi'
 import { sampleInsights } from '../statistik/insightsSample'
-import { daysBetween, fmtInt, fmtKr, fmtPct } from '../statistik/stats'
+import { fmtInt, fmtKr, fmtPct } from '../statistik/stats'
 import '../statistik/statistik.css'
 import { SkelLines } from '../../shared/Skeleton'
 import { ErrorNote } from '../../shared/ErrorNote'
@@ -98,8 +98,8 @@ export function MonthCard({
 
   const s = sampleSummary ?? (loaded?.key === key ? loaded.summary : null)
   const p = sampleResponse ? sampleResponse.previous : loaded?.key === key ? loaded.previous : null
-  const days = daysBetween(from, to)
-  const against = days === 1 ? 'dagen innan' : `de ${days} dagarna innan`
+  // Förra perioden ligger hela veckor bakåt (GET /insights), så veckodagarna stämmer.
+  const against = 'samma veckodagar innan'
   const versus = (cur: number | null | undefined, prev: number | null | undefined, metric: TrendMetric) =>
     trendOf(cur, prev, metric, against)
   const noShowWarn = s !== null && s.noShowPct !== null && s.noShowPct >= NO_SHOW_WARN_PCT
@@ -122,6 +122,7 @@ export function MonthCard({
           <h2 className="card-title" id="month-card-title">
             Den här månaden
           </h2>
+          <span className="cell-muted month-card-against">mot {against}</span>
         </div>
         <Link className="card-link" to="/statistik?period=month">
           Hela statistiken

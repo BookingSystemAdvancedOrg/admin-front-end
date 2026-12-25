@@ -13,7 +13,12 @@ export async function guestPage(browser: Browser) {
 
 export async function payWithTestCard(page: Page) {
   const frame = page.frameLocator('iframe[title*="Secure payment"], iframe[name^="__privateStripeFrame"]').first()
-  await expect(frame.locator('input[name=number]')).toBeVisible({ timeout: 30000 })
+  // Stripe decides which method is first: with Klarna or Swish on top, the card is a tab to press.
+  const number = frame.locator('input[name=number]')
+  const tab = frame.getByRole('button', { name: /^(Kort|Card)$/ }).or(frame.getByRole('tab', { name: /^(Kort|Card)$/ })).first()
+  await expect(number.or(tab).first()).toBeVisible({ timeout: 30000 })
+  if (!(await number.isVisible())) await tab.click()
+  await expect(number).toBeVisible({ timeout: 30000 })
   await frame.locator('input[name=number]').fill('4242424242424242')
   await frame.locator('input[name=expiry]').fill('12 / 34')
   await frame.locator('input[name=cvc]').fill('123')

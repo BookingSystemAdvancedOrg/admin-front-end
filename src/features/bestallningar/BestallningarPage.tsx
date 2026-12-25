@@ -544,7 +544,7 @@ export default function BestallningarPage() {
           </>
         ) : undefined}
       />
-      <div className="admin-main">
+      <main className="admin-main">
         {inRouter && <FollowAddress onSearch={setParams} />}
         {!locationId ? (
           resolving ? (
@@ -704,7 +704,7 @@ export default function BestallningarPage() {
             </>}
           </>
         )}
-      </div>
+      </main>
       {!support && refunding && (
         <RefundDialog
           title={`Återbetala #${refunding.number ?? ''}, ${where(refunding, labels)}`}

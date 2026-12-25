@@ -209,6 +209,15 @@ export default function BokningarPage() {
     setKept(null)
     setGoneId(null)
   }
+  // ⌘K: en gäst ur dagens bokningar öppnas direkt (också när sidan redan är uppe).
+  const asked = (route.state as { open?: string } | null)?.open
+  useEffect(() => {
+    if (!asked || !locationId) return
+    setDate(today)
+    setOpenKey(`${locationId}|${today}`)
+    setOpenId(asked)
+    navigate('.', { replace: true, state: null })
+  }, [asked, locationId, today, navigate])
   const openRef = useRef(openId)
   useEffect(() => {
     openRef.current = openId
@@ -433,7 +442,7 @@ export default function BokningarPage() {
           </>
         }
       />
-      <div className="admin-main">
+      <main className="admin-main">
         {!locationId ? (
           resolving ? (
             <SkelPage label="Hämtar platsen">
@@ -648,7 +657,7 @@ export default function BokningarPage() {
             {locationId && <Slot id="bokningar.panel.callbacks" props={{ locationId, date }} />}
           </>
         )}
-      </div>
+      </main>
 
       {open && (
         <ReservationModal

@@ -52,7 +52,7 @@ export class PageBoundary extends Component<Props, State> {
     if (!error) return this.props.children
     const loading = LOAD_FAILED.test(String(error))
     return (
-      <div className="admin-main">
+      <main className="admin-main">
         <section className="admin-card table-card tenant-notice" role="alert">
           <h2 className="card-title">{loading ? 'Sidan kunde inte hämtas' : 'Sidan kunde inte visas'}</h2>
           {loading ? (
@@ -66,7 +66,7 @@ export class PageBoundary extends Component<Props, State> {
             </button>
           </div>
         </section>
-      </div>
+      </main>
     )
   }
 }

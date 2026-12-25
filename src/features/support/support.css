@@ -88,11 +88,7 @@ html.has-support-bar .admin-shell {
   padding-top: calc(var(--shell-gap, 12px) + var(--support-bar-h));
 }
 
-html.has-support-bar .admin-sidebar {
-  top: calc(var(--support-bar-h) + var(--shell-gap, 12px));
-}
-
-html.has-support-bar .admin-topbar {
+html.has-support-bar .admin-sidebar:not(.admin-sidebar--flow) {
   top: calc(var(--support-bar-h) + var(--shell-gap, 12px));
 }
 
@@ -120,10 +116,6 @@ html.has-support-bar .admin-topbar {
     min-height: 32px;
     padding: 0;
     justify-content: center;
-  }
-
-  html.has-support-bar .admin-topbar {
-    top: calc(var(--support-bar-h) + var(--space-2, 8px));
   }
 }
 

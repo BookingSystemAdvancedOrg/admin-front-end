@@ -1075,7 +1075,7 @@ export default function TakeOrderPage() {
   return (
     <>
       <AdminTopbar title={title} actions={<BackButton to={boardPath(null)}>Bord</BackButton>} />
-      <div className={`admin-main to-root to-root--${layout}`} ref={rootRef} style={frameStyle}>
+      <main className={`admin-main to-root to-root--${layout}`} ref={rootRef} style={frameStyle}>
         {body}
         {sheetMode && step === 'menu' && !sheetOpen && ((done && lines.length === 0) || error || notice) && createPortal(
           <div className="to-float" style={frameStyle}>
@@ -1085,7 +1085,7 @@ export default function TakeOrderPage() {
           </div>,
           document.body,
         )}
-      </div>
+      </main>
       {optionFor && (
         <OptionSheet item={optionFor} onClose={() => setOptionFor(null)} onAdd={(options) => {
           add(optionFor, { options })

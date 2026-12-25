@@ -336,7 +336,7 @@ export function FloorBooking({
   return (
     <>
       <AdminTopbar title={title} actions={actions} />
-      <div className="admin-main floor-booking">
+      <main className="admin-main floor-booking">
         {notice}
         {planState === 'loading' && <Loading label="Hämtar bordskartan" />}
         {planState === 'error' && (
@@ -515,7 +515,7 @@ export function FloorBooking({
             </div>
           </>
         )}
-      </div>
+      </main>
     </>
   )
 }

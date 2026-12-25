@@ -1,0 +1,112 @@
+/* Skalet (AdminLayout): hoppa till innehållet och det som väntar i menyerna. */
+
+.skip-link {
+  position: fixed;
+  left: var(--space-4);
+  top: calc(var(--support-bar-h, 0px) + var(--space-4));
+  z-index: 400;
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 var(--space-5);
+  border-radius: var(--radius-pill);
+  background: var(--bq-surface);
+  color: var(--ink);
+  box-shadow: var(--elev-3);
+  font: var(--fw-strong) var(--fs-base) / 1 var(--font);
+  transform: translateY(-200%);
+  opacity: 0;
+}
+
+.skip-link:focus-visible {
+  transform: none;
+  opacity: 1;
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.admin-main:focus {
+  outline: none;
+}
+
+.admin-nav-item .count-pill {
+  margin-left: auto;
+}
+
+/* Den valda raden är mörk: pärlan vänds så den syns. */
+.admin-nav-item.active .count-pill {
+  background: var(--on-accent);
+  color: var(--accent);
+}
+
+.nav-waiting-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.admin-nav-toggle .nav-waiting-dot {
+  margin-left: 6px;
+  margin-right: auto;
+}
+
+/* Telefonens rad: pärlan och pricken sitter på ikonens övre hörn. */
+.bq-dock__item .count-pill {
+  position: absolute;
+  top: 2px;
+  right: 0;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  font-size: 11px;
+}
+
+.bq-dock__item .nav-waiting-dot {
+  position: absolute;
+  top: 9px;
+  right: 9px;
+}
+
+.bq-more__row .count-pill {
+  margin-right: 4px;
+}
+
+/* Paletten: hämtningen av dagens bokningar, och Stäng på telefonen. */
+.palette-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  font-size: var(--fs-sm);
+  color: var(--ink);
+}
+
+.palette-retry,
+.palette-close {
+  min-height: 44px;
+  padding: 0 var(--space-4);
+  border: 1px solid var(--hairline-strong);
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--ink);
+  font: var(--fw-strong) var(--fs-sm) / 1 var(--font);
+}
+
+.palette-close {
+  display: none;
+  flex: none;
+}
+
+@media (max-width: 600px), (pointer: coarse) and (max-height: 500px) {
+  .palette-close {
+    display: inline-block;
+  }
+
+  .palette-search .palette-kbd {
+    display: none;
+  }
+}

@@ -112,11 +112,11 @@ export default function PersonalPage() {
     return (
       <>
         <AdminTopbar title="Personal" />
-        <div className="admin-main">
+        <main className="admin-main">
           <section className="admin-card">
             <p className="cell-muted">Du har inte behörighet till Personal. Be ägaren om behörighet.</p>
           </section>
-        </div>
+        </main>
       </>
     )
   }
@@ -235,7 +235,7 @@ export default function PersonalPage() {
           />
         }
       />
-      <div className="admin-main">
+      <main className="admin-main">
         {tenant && locations.length === 0 && (
           <p className="form-error" role="alert">
             Skapa restaurangens plats under Inställningar först.
@@ -375,7 +375,7 @@ export default function PersonalPage() {
             </table>
           </div>
         </section>
-      </div>
+      </main>
 
       {confirmEl}
       {viewing && (

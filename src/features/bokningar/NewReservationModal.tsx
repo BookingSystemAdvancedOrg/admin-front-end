@@ -62,7 +62,7 @@ export function NewReservationModal({
   })
   const [refreshKey, setRefreshKey] = useState(0)
   const form = useStaffBookingForm(source, 'nb')
-  const { busy, noCard, name, phone, email, notes, clearAttempt } = form
+  const { busy, noCard, name, phone, email, clearAttempt } = form
 
   const size = Number(partySize)
   const sizeOk = partySizeOk(partySize)

@@ -1191,6 +1191,20 @@
   .day-nav-label .card-title {
     font-size: 14px;
   }
+
+  /* Bordet får en egen rad, annars hamnar det över knappen. */
+  .data-table.bookings-table:not(.keep-table) tr.booking-row {
+    grid-template-columns: 58px minmax(0, 1fr) auto;
+    grid-template-areas:
+      'time guest action'
+      'time pers action'
+      'time tables tables'
+      'time status status';
+  }
+
+  .bookings-table td.bk-pers::after {
+    content: ' pers';
+  }
 }
 
 /* Remsan är en rad även på en smal yta bredvid menyn. */

@@ -3372,7 +3372,7 @@
         "dagens",
         "gäster hade vi"
       ],
-      "answer": "Välj Idag på Statistik. Gäster står överst.",
+      "answer": "Välj perioden Idag på Statistik. Gäster står överst.",
       "steps": [],
       "actions": [
         {
@@ -3411,7 +3411,7 @@
         "hur många bokningar",
         "bokningar hade vi"
       ],
-      "answer": "Välj Idag på Statistik. Bokningar står överst.",
+      "answer": "Välj perioden Idag på Statistik. Bokningar står överst.",
       "steps": [],
       "actions": [
         {
@@ -3481,7 +3481,7 @@
         "dag",
         "dagens"
       ],
-      "answer": "Välj Idag på Statistik. Beläggning står överst.",
+      "answer": "Välj perioden Idag på Statistik. Beläggning står överst.",
       "steps": [],
       "actions": [
         {
@@ -3517,7 +3517,7 @@
         "dag",
         "dagens"
       ],
-      "answer": "Välj Idag på Statistik. Uteblivna står överst.",
+      "answer": "Välj perioden Idag på Statistik. Uteblivna står överst.",
       "steps": [],
       "actions": [
         {

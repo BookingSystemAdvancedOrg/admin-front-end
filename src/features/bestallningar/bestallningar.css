@@ -911,23 +911,27 @@
   font: 700 16px/1.2 var(--sans);
 }
 
-/* Köksskärmen: sidans rubrik läses upp men tar ingen plats, stationsraden fäster överst. */
+/* Köksskärmen: stationsraden fäster överst, inte sidhuvudet. */
 .admin-right:has(.orders-kok) > .admin-topbar {
   position: static;
 }
 
-.admin-right:has(.orders-kok) > .admin-topbar .admin-topbar-titles {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
+/* Surfplatta: rubriken tog en egen rad över verktygen. Där läses den bara upp;
+   på telefon och dator står den bredvid knapparna och kostar ingen höjd. */
+@media (min-width: 601px) and (max-width: 1100px) {
+  .admin-right:has(.orders-kok) > .admin-topbar .admin-topbar-titles {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
 
-.admin-right:has(.orders-kok) > .admin-topbar .admin-topbar-actions,
-.admin-right:has(.orders-kok) > .admin-topbar .orders-new-table {
-  margin-left: auto;
+  .admin-right:has(.orders-kok) > .admin-topbar .admin-topbar-actions,
+  .admin-right:has(.orders-kok) > .admin-topbar .orders-new-table {
+    margin-left: auto;
+  }
 }
 
 .admin-main.orders-main {

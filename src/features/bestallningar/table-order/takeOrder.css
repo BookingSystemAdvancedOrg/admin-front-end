@@ -2661,11 +2661,16 @@ body:has(.to-root) .help-launcher {
   top: -16px;
   right: -16px;
 }
-/* Free tables: solid white lifted off the floor by a brown shadow, dark ink in both themes. */
+/* Free tables: solid white, dark ink in both themes. The thin line is a state
+   outline like the booked table's dashes, so white shows on the light floor. */
 .to-map-table.is-free .to-map-top,
 .to-map--walkup .to-map-table.is-free .to-map-top {
   background: #fff;
-  box-shadow: 0 1px 5px rgba(58, 36, 24, 0.6);
+  box-shadow: none;
+}
+.to-map-table.is-free:not(.is-selected, .is-highlight, :focus-visible) .to-map-top {
+  outline: 1px solid #6b4a2e;
+  outline-offset: -1px;
 }
 .to-map-table.is-free .to-map-text {
   opacity: 1;

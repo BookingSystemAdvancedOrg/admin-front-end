@@ -1852,3 +1852,14 @@ html .help-chip:hover {
     font-size: 24px;
   }
 }
+
+/* Minsta telefonen: hela knappnamnet före plustecknet ("Ny bokning", inte "Ny b..."). */
+@media (max-width: 360px) {
+  .admin-right > .admin-topbar .admin-topbar-actions > .btn.primary.cta {
+    flex-shrink: 0;
+    padding-inline: 12px;
+  }
+  .admin-right > .admin-topbar .admin-topbar-actions > .btn.primary.cta svg {
+    display: none;
+  }
+}

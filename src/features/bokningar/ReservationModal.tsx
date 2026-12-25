@@ -957,8 +957,9 @@ function EditForm({
 
   // Onlinebokningar måste ha e-post och telefon (gästen fick länken dit). Som servern: bara när
   // uppgifterna ändras, så att en bokning utan e-post ändå kan byta bord.
+  const online = r.source === 'online'
   const contactRequired =
-    r.source === 'online' &&
+    online &&
     (name !== (r.customerName ?? '') || phone !== (r.customerPhone ?? '') || email !== (r.customerEmail ?? '') || notes !== (r.notes ?? ''))
   const size = Number(partySize)
   const sizeOk = partySizeOk(partySize)
@@ -1104,7 +1105,7 @@ function EditForm({
       </div>
       <div className="form-grid">
         <div className="form-field">
-          <label htmlFor="ed-phone">Telefon{contactRequired ? '' : ' (valfritt)'}</label>
+          <label htmlFor="ed-phone">Telefon{online ? '' : ' (valfritt)'}</label>
           <PhoneInput
             id="ed-phone"
             value={phone}
@@ -1122,7 +1123,7 @@ function EditForm({
           )}
         </div>
         <div className="form-field">
-          <label htmlFor="ed-email">E-post{contactRequired ? '' : ' (valfritt)'}</label>
+          <label htmlFor="ed-email">E-post{online ? '' : ' (valfritt)'}</label>
           <input
             id="ed-email"
             type="email"

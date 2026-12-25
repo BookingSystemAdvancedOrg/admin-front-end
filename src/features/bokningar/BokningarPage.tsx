@@ -333,7 +333,9 @@ export default function BokningarPage() {
 
   function replace(updated: Reservation) {
     const moved = updated.date !== date || updated.locationId !== locationId
-    if (moved) setOpenId(null)
+    // Flyttad härifrån: rutan stängs. Var den redan borta ur listan står den kvar med svaret (t.ex. varför länken inte gick).
+    if (moved && found) setOpenId(null)
+    else if (moved) setKept(updated)
     if (loaded?.key !== key) {
       // Dagens lista har inte kommit än: hämta den igen (den har ändringen).
       setReload((n) => n + 1)

@@ -3100,6 +3100,33 @@
       ]
     },
     {
+      "id": "kontakta-booqy",
+      "route": "/hjalp",
+      "title": "Kontakta Booqy",
+      "audience": "all",
+      "keywords": [
+        "kontakta booqy",
+        "mejla booqy",
+        "support",
+        "kundtjänst"
+      ],
+      "answer": "Under Hjälp mejlar du Booqy.",
+      "steps": [
+        "Öppna Hjälp.",
+        "Tryck Kontakta Booqy."
+      ],
+      "actions": [
+        {
+          "id": "hjalp-kontakt-open",
+          "label": "Öppna Hjälp",
+          "to": "/hjalp",
+          "highlight": [
+            "hjalp:kontakt"
+          ]
+        }
+      ]
+    },
+    {
       "id": "app-pa-telefonen",
       "route": "/installningar",
       "title": "Booqy på telefonens hemskärm",

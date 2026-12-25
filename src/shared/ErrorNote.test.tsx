@@ -32,6 +32,22 @@ describe('ErrorNote', () => {
     expect(screen.queryByRole('button', { name: /Rapportera/ })).toBeNull()
   })
 
+  it('"Kontakta Booqy" i texten: knappen öppnar ett mejl, också för en text sidan skrivit själv', () => {
+    const { unmount } = render(<MemoryRouter><ErrorNote text="Booqy har inte startat ert avtal än. Kontakta Booqy så lägger vi upp det." /></MemoryRouter>)
+    expect(screen.getByRole('link', { name: 'Kontakta Booqy' }).getAttribute('href')).toMatch(/^mailto:support@ithjalparna\.se\?/)
+    expect(screen.queryByRole('button')).toBeNull()
+    unmount()
+    const text = errorText(new ApiError(403, 'tenant_inactive', { fromServer: true }))
+    render(<MemoryRouter><ErrorNote text={text} /></MemoryRouter>)
+    expect(screen.getByRole('link', { name: 'Kontakta Booqy' })).toBeInTheDocument()
+  })
+
+  it('en vanlig regel får ingen kontaktknapp', () => {
+    render(<MemoryRouter><ErrorNote text="Fyll i namn." /></MemoryRouter>)
+    expect(screen.getByRole('alert')).toHaveTextContent('Fyll i namn.')
+    expect(screen.queryByRole('link')).toBeNull()
+  })
+
   it('medan planen ändras: laddning i stället för "ingår inte", hämtar om, aldrig rött', () => {
     vi.useFakeTimers()
     markPlanPending()

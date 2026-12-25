@@ -8,7 +8,7 @@ import { takePageAction } from '../../shared/nav'
 import { closeHelpChat, openHelpChat } from './chatState'
 import { HelpChat } from './HelpChat'
 import { TopbarTools } from '../../shared/AdminTopbar'
-import { OWNER_TEXT } from './retrieve'
+import { OWNER_TEXT, REFUSE_TEXT, UNKNOWN_TEXT } from './retrieve'
 import { stopSpotlight } from './spotlight'
 
 // En upplysning som väntar på ett mål som testet inte ritar får inte leva kvar efter testet (document finns inte då).
@@ -56,6 +56,21 @@ async function openPanel(user: ReturnType<typeof userEvent.setup>) {
 describe('HelpChat', () => {
   beforeAll(() => setCorpus(buildCorpus()))
   beforeEach(() => as('owner_user'))
+
+  it('offers Kontakta Booqy when it has no answer, not when it refuses or answers', async () => {
+    const user = userEvent.setup()
+    renderChat()
+    await openPanel(user)
+    const ask = async (q: string) => user.type(screen.getByRole('textbox', { name: 'Din fråga' }), `${q}{Enter}`)
+    await ask('Hur ändrar jag bakgrundsfärgen?')
+    await screen.findByRole('button', { name: 'Visa Bakgrund' })
+    await ask('Vad är lösenordet?')
+    await screen.findByText(REFUSE_TEXT)
+    expect(screen.queryByRole('link', { name: 'Kontakta Booqy' })).toBeNull()
+    await ask('Hur lagar jag en trasig cykelpump?')
+    await screen.findByText(UNKNOWN_TEXT)
+    expect(screen.getByRole('link', { name: 'Kontakta Booqy' }).getAttribute('href')).toMatch(/^mailto:/)
+  })
 
   it('answers a question about today\'s Bakgrund setting and lights it up', async () => {
     const user = userEvent.setup()

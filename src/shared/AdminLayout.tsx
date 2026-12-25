@@ -48,6 +48,7 @@ import { booqyFaultText } from './errors'
 import { Select } from './Select'
 import { BottomNav } from './BottomNav'
 import { MobilebarTools } from './AdminTopbar'
+import { asksContact, ContactBooqy } from './contactBooqy'
 import { LeaveGuard, useGuardedNavigate } from './LeaveGuard'
 import { usePhoneNav } from './dock'
 import { OrderAlert } from './orderAlert/OrderAlert'
@@ -371,7 +372,7 @@ export function AdminLayout() {
       </a>
       {support && <SupportBar support={support} onLogout={logout} />}
       <ShellPalette onLogout={() => setConfirmLogout(true)} />
-      {/* Telefonens rad överst: märket, restaurangen och sök, hjälp, ljud och tema (menyn är längst ner). */}
+      {/* Telefonens rad överst: märket, restaurangen, sök och hjälp (menyn är längst ner; ljud och tema ligger i Mer). */}
       <header className="admin-mobilebar">
         <span className="admin-mobilebar-brand">
           <BrandWordmark height={18} />
@@ -538,6 +539,7 @@ export function AdminLayout() {
                 <p className="cell-muted">{TENANT_ERROR[error].text}</p>
               )}
               <div className="row-actions">
+                {asksContact(TENANT_ERROR[error].text) && <ContactBooqy />}
                 {error !== 'unavailable' && (
                   <button type="button" className="btn outline square" onClick={logout}>
                     Logga ut

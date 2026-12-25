@@ -2,6 +2,7 @@ import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { AdminTopbar } from '../../shared/AdminTopbar'
+import { ContactBooqy, SUPPORT_EMAIL } from '../../shared/contactBooqy'
 import { Disclosure } from '../../shared/Disclosure'
 import { roleAllows } from '../../shared/nav'
 import { useTenant } from '../../shared/tenant'
@@ -11,7 +12,7 @@ import { stepsFor } from './steps'
 
 /**
  * Hjälp: fråga Booqy, läs vad varje del av appen gör (samma texter som i
- * guiden), spela guiden och se cookies.
+ * guiden), spela guiden, mejla Booqy och se cookies.
  */
 export default function HjalpPage() {
   const { start } = useGuide()
@@ -89,6 +90,17 @@ export default function HjalpPage() {
             <button type="button" className={`btn ${askOn ? 'outline' : 'primary'} square help-start`} onClick={playGuide}>
               Starta guiden
             </button>
+          </div>
+        </section>
+
+        <section className="admin-card table-card" data-help="hjalp:kontakt">
+          <div className="card-head">
+            <div>
+              <h2 className="card-title">Frågor till Booqy</h2>
+              {/* Adressen går att kopiera när datorn saknar ett mejlprogram. */}
+              <p className="cell-muted">{SUPPORT_EMAIL}</p>
+            </div>
+            <ContactBooqy className="btn outline square help-start" />
           </div>
         </section>
 

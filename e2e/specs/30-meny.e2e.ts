@@ -151,21 +151,49 @@ test.describe('Admin: Meny', () => {
   })
 
   test('toggle status off and on persists @webkit', async ({ page }) => {
+    const name = 'E2E Chokladfondant'
     // Inactive dishes move down the list, so count switches instead of following one row.
-    const on = () => page.locator('[role=switch][aria-label="E2E Chokladfondant aktiv"][aria-checked=true]')
-    const off = () => page.locator('[role=switch][aria-label="E2E Chokladfondant aktiv"][aria-checked=false]')
-    if ((await on().count()) === 0) await off().first().click()
+    const on = () => page.locator(`[role=switch][aria-label="${name} aktiv"][aria-checked=true]`)
+    const off = () => page.locator(`[role=switch][aria-label="${name} aktiv"][aria-checked=false]`)
+    /** The save the page sends: it must be a PUT that answers 200 with the new status. */
+    const saves = async (act: () => Promise<void>, active: boolean) => {
+      const [res] = await Promise.all([
+        page.waitForResponse((r) => /\/menu\/items\//.test(r.url()) && r.request().method() === 'PUT'),
+        act(),
+      ])
+      expect(res.status(), `PUT active=${active}`).toBe(200)
+      expect((await res.json()).active, 'status in the answer').toBe(active)
+    }
+    if ((await on().count()) === 0) await saves(() => off().first().click(), true)
     await expect(on().first()).toBeVisible()
     const before = await on().count()
-    const saved = page.waitForResponse((r) => /\/menu/.test(r.url()) && ['PATCH', 'PUT', 'POST'].includes(r.request().method()), { timeout: 15000 }).catch(() => null)
+    // Off asks for how long. Cancel changes nothing.
+    const pause = page.getByRole('dialog', { name })
     await on().first().click()
+    await pause.getByRole('button', { name: 'Avbryt' }).click()
+    await expect(pause).toBeHidden()
+    await expect(on()).toHaveCount(before)
+    // "Tills vidare" saves in one tap. The admin before that had it as the preselected radio and a button.
+    await on().first().click()
+    const oneTap = pause.getByRole('button', { name: /^Tills vidare/ })
+    const radio = pause.getByRole('radio', { name: 'Tills vidare' })
+    await expect(oneTap.or(radio)).toBeVisible()
+    if (await radio.isVisible()) {
+      await expect(radio).toHaveAttribute('aria-checked', 'true')
+      await saves(() => pause.getByRole('button', { name: 'Avaktivera' }).click(), false)
+    } else {
+      await saves(() => oneTap.click(), false)
+    }
+    await expect(pause).toBeHidden()
     await expect(on()).toHaveCount(before - 1)
-    const res = await saved
-    test.info().annotations.push({ type: 'save request', description: res ? `${res.request().method()} ${res.status()}` : 'none sent within 15 s' })
     await page.reload()
     await ready(page, 'Meny')
     await expect(on()).toHaveCount(before - 1)
-    await off().first().click()
+    // On again is one tap, without a question.
+    await saves(() => off().first().click(), true)
+    await expect(on()).toHaveCount(before)
+    await page.reload()
+    await ready(page, 'Meny')
     await expect(on()).toHaveCount(before)
   })
 

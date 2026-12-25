@@ -32,6 +32,7 @@ the repos). Never commit that file.
 | `E2E_STAFF_PASSWORD` | the invited E2E staff member (optional) |
 | `E2E_PIZZA_OWNER_EMAIL`, `E2E_PIZZA_OWNER_PASSWORD` | an E2E owner on a restaurant whose Stripe is ready (orders, optional) |
 | `E2E_ORDER_SLUG` | that restaurant's slug, default `test-pizza` |
+| `E2E_SITE_SLUG` | a dev restaurant whose own site is deployed to `<slug>.dev.booqy.se`, default `E2E_ORDER_SLUG` |
 
 The E2E restaurant is created by the console suite
 (`booqy-console/e2e`, `10-new-customer.e2e.ts`).

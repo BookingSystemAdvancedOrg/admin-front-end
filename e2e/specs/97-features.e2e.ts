@@ -106,14 +106,28 @@ test.describe('Admin: plain errors', () => {
   test('offline save says what to do (wifi or mobile data)', async ({ page, context }) => {
     await page.goto('/installningar#bestallning')
     await ready(page, 'Inställningar')
+    const card = page.locator('#bestallning')
+    const save = card.getByRole('button', { name: 'Spara beställning' })
+    // Save is off until something is changed.
+    await expect(save).toBeDisabled()
+    const prep = card.getByLabel('Tillagningstid som gästen ser (min)')
+    const before = await prep.inputValue()
+    await prep.fill(before === '25' ? '30' : '25')
     await context.setOffline(true)
-    await page.getByRole('button', { name: 'Spara beställning' }).click()
-    const note = page.locator('[role=alert]').filter({ hasText: /\S/ }).first()
+    await save.click()
+    const note = card.locator('[role=alert]').filter({ hasText: /\S/ }).first()
     await expect(note).toBeVisible({ timeout: 20000 })
     const text = await note.innerText()
     expect(text).toMatch(/wifi|mobildata|uppkoppling|internet/i)
     expect(text, 'no raw technical text').not.toMatch(/Failed to fetch|TypeError|NetworkError|HTTP \d|undefined/i)
+    await expect(card.getByRole('button', { name: 'Spara igen' }), 'the change is kept, ready to save again').toBeEnabled()
+    // Undo, so this test never changes the restaurant.
+    await card.getByRole('button', { name: 'Ångra ändringar' }).click()
+    await expect(prep).toHaveValue(before)
     await context.setOffline(false)
+    await page.reload()
+    await ready(page, 'Inställningar')
+    await expect(prep).toHaveValue(before)
   })
 
   test('an unknown address leads back, a wrong login is Swedish', async ({ page }) => {

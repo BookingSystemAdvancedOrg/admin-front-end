@@ -1,22 +1,43 @@
 import { test, expect } from '@playwright/test'
 import { watch } from '../lib/watch'
 import { ready } from '../lib/ui'
-import { optEnv } from '../lib/env'
+import { env, optEnv } from '../lib/env'
 import { fictionPhone, mail, RUN, TENANT_NAME, TENANT_SLUG, uniq } from '../lib/data'
 
 /** Guest side of the E2E restaurant: its own site, booking online, ordering state, old table QR links. */
 const GUEST = optEnv('E2E_GUEST_LOCAL_URL') ?? 'http://localhost:7181'
+const API = env('E2E_API_URL', 'https://dh2m5ildm7.execute-api.eu-north-1.amazonaws.com')
+/** A dev restaurant whose site is deployed. */
+const SITE_SLUG = optEnv('E2E_SITE_SLUG') ?? optEnv('E2E_ORDER_SLUG') ?? 'test-pizza'
 
 test.describe('Guest site for the E2E restaurant', () => {
+  // A site is files that the restaurant's own site repo deploys. The E2E restaurant was made in the
+  // dev console without a repo, so its address answers 403 (empty bucket): the hosted site is checked
+  // on a dev restaurant that has one, and the E2E restaurant's public data on its own.
   test('own site is live on <slug>.dev.booqy.se', async ({ browser }, info) => {
     const page = await (await browser.newContext()).newPage()
     const w = watch(page)
-    const res = await page.goto(`https://${TENANT_SLUG}.dev.booqy.se/`)
-    info.annotations.push({ type: 'status', description: String(res?.status()) })
-    expect(res?.status(), 'site answers (dev-created customers get no site repo: "Dry run")').toBe(200)
-    await expect(page.getByText(TENANT_NAME).first()).toBeVisible({ timeout: 30000 })
+    const config = page.waitForResponse((r) => /\/site-config/.test(r.url()), { timeout: 30000 })
+    config.catch(() => {}) // the status below says it better when the site is down
+    const res = await page.goto(`https://${SITE_SLUG}.dev.booqy.se/`)
+    info.annotations.push({ type: 'status', description: `${SITE_SLUG}: ${res?.status()}` })
+    expect(res?.status(), `${SITE_SLUG}.dev.booqy.se answers`).toBe(200)
+    const data = await config
+    expect(data.status(), 'site-config').toBe(200)
+    const { tenant } = await data.json()
+    expect(tenant.slug, 'the site shows its own restaurant').toBe(SITE_SLUG)
+    await expect(page.getByRole('heading', { level: 1, name: tenant.name })).toBeVisible({ timeout: 30000 })
     await page.screenshot({ path: info.outputPath('site.png') })
     await w.attach(info)
+    expect(w.failed, w.failed.join('\n')).toEqual([])
+  })
+
+  test('the API gives a site the E2E restaurant (live after the agreement)', async ({ request }) => {
+    const res = await request.get(`${API}/site-config`, { params: { slug: TENANT_SLUG } })
+    expect(res.status()).toBe(200)
+    const { tenant } = await res.json()
+    expect(tenant.slug).toBe(TENANT_SLUG)
+    expect(tenant.name).toBe(TENANT_NAME)
   })
 
   test('guest books a table online for tomorrow; it shows in admin @webkit', async ({ page, browser }, info) => {

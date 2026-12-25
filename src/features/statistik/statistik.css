@@ -1411,8 +1411,9 @@
 }
 
 .sk-swatch--line {
+  width: 18px;
   height: 0;
-  border-top: 1.5px dashed var(--ink);
+  border-top: 2px dashed var(--ink);
   border-radius: 0;
   background: none;
 }
@@ -1461,5 +1462,10 @@
   .sk-columns .chart-tip {
     top: auto !important;
     bottom: calc(100% + 4px);
+  }
+
+  /* Här ligger det över rubriken: täckande, så att texten inte lyser igenom. */
+  .sk-columns .chart-tip[data-glass][data-glass] {
+    background: var(--bq-surface);
   }
 }

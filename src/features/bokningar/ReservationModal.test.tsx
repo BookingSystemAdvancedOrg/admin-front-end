@@ -229,7 +229,8 @@ describe('ReservationModal', () => {
     await user.click(screen.getByRole('button', { name: 'Avboka' }))
     await user.click(screen.getByLabelText('Meddela gästen'))
     await user.type(screen.getByLabelText(/Intern anteckning/), 'Stängt')
-    await user.click(screen.getAllByRole('button', { name: 'Avboka' }).at(-1)!)
+    expect(screen.getByRole('button', { name: 'Behåll bokningen' })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Avboka bordet' }))
     expect(changeStatus).toHaveBeenCalledWith('loc-1', 'r1', 'cancelled', {
       notifyGuest: false,
       reason: 'Stängt',
@@ -614,7 +615,9 @@ describe('time rules in the forms', () => {
     await user.click(screen.getByRole('button', { name: 'Ändra' }))
     await user.clear(screen.getByLabelText('Telefon'))
     expect(screen.getByText('En onlinebokning behöver ett telefonnummer. Skriv till exempel 070 123 45 67.')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Spara' })).toBeDisabled()
+    await user.click(screen.getByRole('button', { name: 'Spara' }))
+    expect(updateReservation).not.toHaveBeenCalled()
+    await waitFor(() => expect(screen.getByLabelText('Telefon')).toHaveFocus())
   })
 
   it('a phone booking may drop the phone number; numbers are saved like the server does', async () => {
@@ -660,9 +663,11 @@ describe('time rules in the forms', () => {
     await user.clear(screen.getByLabelText('Antal personer'))
     await user.type(screen.getByLabelText('Antal personer'), '5')
     const bigger = await screen.findByRole('button', { name: /^Bord 4, 4 pl, ledigt/ })
-    expect(screen.getByRole('button', { name: 'Spara' })).toBeDisabled()
+    await user.click(screen.getByRole('button', { name: 'Spara' }))
+    expect(updateReservation).not.toHaveBeenCalled()
+    expect(screen.getByText('Borden rymmer inte sällskapet. Välj fler bord.')).toBeInTheDocument()
     await user.click(bigger)
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Spara' })).toBeEnabled())
+    await waitFor(() => expect(screen.queryByText('Borden rymmer inte sällskapet. Välj fler bord.')).toBeNull())
   })
 
   it('an arrived online booking moves tables; date and time stay locked', async () => {
@@ -1083,7 +1088,7 @@ describe('ReservationModal: waiting for the card', () => {
     await user.click(screen.getByRole('button', { name: 'Avboka' }))
     expect(screen.getByText('Borden släpps. Gästen debiteras inte.')).toBeInTheDocument()
     expect(screen.queryByLabelText('Meddela gästen')).toBeNull()
-    await user.click(screen.getAllByRole('button', { name: 'Avboka' }).at(-1)!)
+    await user.click(screen.getByRole('button', { name: 'Avboka bordet' }))
     expect(changeStatus).toHaveBeenCalledWith('loc-1', 'r1', 'cancelled', { notifyGuest: false })
   })
 
@@ -1288,8 +1293,8 @@ describe('ReservationModal: waiting for the card', () => {
       updateReservation.mockResolvedValue({ ...needy, cardNeeded: undefined })
       const onChanged = vi.fn()
       const { unmount } = render(<ReservationModal today={TODAY} reservation={needy} isOwner onChanged={onChanged} onClose={() => {}} />)
-      expect(screen.getByText(/Saknas, avgift 1 000 kr/)).toBeInTheDocument()
-      await user.click(screen.getByRole('button', { name: 'Hoppa över kort' }))
+      expect(screen.getByText(/Kort saknas · 1 000 kr/)).toBeInTheDocument()
+      await user.click(screen.getByRole('button', { name: 'Hoppa över' }))
       expect(updateReservation).toHaveBeenCalledWith('loc-1', 'r1', { waiveCard: true }, expect.anything())
       unmount()
       render(<ReservationModal today={TODAY} reservation={needy} isOwner onChanged={() => {}} onClose={() => {}} />)
@@ -1303,7 +1308,8 @@ describe('ReservationModal: waiting for the card', () => {
       render(<ReservationModal today={TODAY} reservation={booking({ tableIds: ['2'], seats: 2 })} isOwner onChanged={() => {}} onClose={() => {}} />)
       await setSize(user, '3')
       expect(await screen.findByText('Valda bord har 2 platser - sällskapet är 3.')).toBeInTheDocument()
-      expect(screen.getByRole('button', { name: 'Spara' })).toBeDisabled()
+      await user.click(screen.getByRole('button', { name: 'Spara' }))
+      expect(updateReservation).not.toHaveBeenCalled()
       await user.clear(screen.getByLabelText('Antal personer'))
       await user.type(screen.getByLabelText('Antal personer'), '2')
       expect(screen.queryByText(/Valda bord har 2 platser - sällskapet/)).toBeNull()
@@ -1344,7 +1350,7 @@ describe('card link on a booking that grew past the threshold', () => {
     render(<ReservationModal today={TODAY} reservation={needy()} isOwner onChanged={onChanged} onClose={() => {}} />)
     expect(screen.getByText('Kortlänk')).toBeInTheDocument()
     expect(screen.getByText('Skickad 17:05')).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: 'Skicka kortlänken igen' }))
+    await user.click(screen.getByRole('button', { name: 'Skicka länk' }))
     expect(sendCardLink).toHaveBeenCalledWith('loc-1', 'r1', expect.objectContaining({ reservationId: 'r1' }))
     expect(onChanged).toHaveBeenCalledWith(next)
     expect(screen.queryByRole('alert')).toBeNull()
@@ -1396,7 +1402,7 @@ describe('card link on a booking that grew past the threshold', () => {
       <ReservationModal today={TODAY} reservation={needy({ cardLink: { sends: 1, textedAt: '2020-01-01T10:00:00Z', expiresAt: '2020-01-01T12:00:00Z', canSend: true } })} isOwner onChanged={() => {}} onClose={() => {}} />,
     )
     expect(screen.getByText('Länken har gått ut')).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: 'Skicka kortlänken igen' }))
+    await user.click(screen.getByRole('button', { name: 'Skicka länk' }))
     expect(await screen.findByText(/Kortlänken kan ha gått iväg/)).toBeInTheDocument()
   })
 
@@ -1404,7 +1410,7 @@ describe('card link on a booking that grew past the threshold', () => {
     const user = userEvent.setup()
     sendCardLink.mockResolvedValue({ ...needy(), cardLinkSent: false, cardLinkSkipped: 'limit' })
     render(<ReservationModal today={TODAY} reservation={needy()} isOwner onChanged={() => {}} onClose={() => {}} />)
-    await user.click(screen.getByRole('button', { name: 'Skicka kortlänken igen' }))
+    await user.click(screen.getByRole('button', { name: 'Skicka länk' }))
     expect(await screen.findByText(/Ingen kortlänk: redan skickad 3 gånger/)).toBeInTheDocument()
   })
 
@@ -1412,16 +1418,16 @@ describe('card link on a booking that grew past the threshold', () => {
     const { unmount } = render(
       <ReservationModal today={TODAY} reservation={needy({ cardLink: undefined })} isOwner onChanged={() => {}} onClose={() => {}} />,
     )
-    expect(screen.getByRole('button', { name: 'Skicka kortlänk' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Skicka länk' })).toBeInTheDocument()
     unmount()
     const blocked = render(
       <ReservationModal today={TODAY} reservation={needy({ cardLink: { sends: 3, textedAt: '2026-10-12T15:05:00Z', canSend: false } })} isOwner onChanged={() => {}} onClose={() => {}} />,
     )
-    expect(screen.queryByRole('button', { name: /Skicka kortlänk/ })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Skicka länk' })).toBeNull()
     expect(screen.getByText('Skickad 17:05 · 3 sms')).toBeInTheDocument()
     blocked.unmount()
     render(<ReservationModal today={TODAY} reservation={booking({ partySize: 4, cardOnFile: true })} isOwner onChanged={() => {}} onClose={() => {}} />)
-    expect(screen.queryByRole('button', { name: /Skicka kortlänk/ })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Skicka länk' })).toBeNull()
   })
 
   it('a 409 shows the error and fetches the latest booking', async () => {
@@ -1430,7 +1436,7 @@ describe('card link on a booking that grew past the threshold', () => {
     sendCardLink.mockRejectedValue(new ApiError(409, 'no_card_needed', { fromServer: true }))
     getReservation.mockResolvedValue(needy({ cardNeeded: undefined }))
     render(<ReservationModal today={TODAY} reservation={needy()} isOwner onChanged={onChanged} onClose={() => {}} />)
-    await user.click(screen.getByRole('button', { name: 'Skicka kortlänken igen' }))
+    await user.click(screen.getByRole('button', { name: 'Skicka länk' }))
     expect(await screen.findByText(/Bokningen behöver inget kort längre/)).toBeInTheDocument()
     expect(getReservation).toHaveBeenCalledWith('loc-1', 'r1')
     expect(onChanged).toHaveBeenCalled()

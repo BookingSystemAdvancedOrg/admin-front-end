@@ -1386,6 +1386,13 @@ export function dayLabel(date: string): string {
   return s.charAt(0).toUpperCase() + s.slice(1)
 }
 
+/** Minuter efter starttiden för en gäst som inte kommit, idag i restaurangens tid; annars 0. */
+export function lateMinutes(r: Pick<Reservation, 'status' | 'date' | 'startTime'>, now: Date, timeZone = 'Europe/Stockholm'): number {
+  if (r.status !== 'reserved' || r.date !== todayIn(timeZone, now)) return 0
+  const minutes = (clock: string) => Number(clock.slice(0, 2)) * 60 + Number(clock.slice(3, 5))
+  return Math.max(0, minutes(clockLabel(now.toISOString(), timeZone)) - minutes(r.startTime))
+}
+
 /**
  * Tiden gästen fick för kortet. En kortlänk i sms lovar 30 minuter, men
  * bokningen hålls 2 minuter till (Stripe-sidan stänger efter 31): personalen

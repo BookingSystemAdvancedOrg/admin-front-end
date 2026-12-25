@@ -136,4 +136,38 @@ describe('en öppen restaurang efter midnatt', () => {
     const fresh = await screen.findByRole('region', { name: 'Nya' })
     expect(await within(fresh).findByText('#9')).toBeInTheDocument()
   })
+
+  it('behåller kortet när gårdagen inte går att hämta vid midnatt, och nya beställningar väntar inte på den', async () => {
+    const cooking = { ...order(7, 'preparing'), confirmedAt: ago(10) }
+    let today = list([cooking])
+    let yesterday: () => Promise<OrderList> = async () => list([])
+    listOrders.mockImplementation((_l: string, date?: string) => (date ? yesterday() : Promise.resolve(today)))
+    render(<BestallningarPage />)
+    await screen.findByText('#7')
+
+    today = { ...list([]), date: '2026-10-13' }
+    yesterday = () => Promise.reject(new Error('offline'))
+    await poll()
+    expect(screen.getByText('#7')).toBeInTheDocument()
+
+    today = { ...list([order(1)]), date: '2026-10-13' }
+    yesterday = () => new Promise(() => {}) // hänger
+    await poll()
+    expect(screen.getByText('#1')).toBeInTheDocument()
+    expect(screen.getByText('#7')).toBeInTheDocument()
+  })
+
+  it('en avbruten från igår står kvar tills gästen har fått pengarna', async () => {
+    const user = userEvent.setup()
+    const cooking = { ...order(7, 'preparing'), confirmedAt: ago(10) }
+    listOrders.mockImplementation(async (_l: string, date?: string) =>
+      !date ? { ...list([]), date: '2026-10-13' } : { ...list(date === '2026-10-12' ? [cooking] : []), date })
+    moveOrder.mockResolvedValue({ ...cooking, status: 'cancelled', repayOre: 10000 })
+    render(<BestallningarPage />)
+    await screen.findByText('#7')
+    await user.click(screen.getByRole('button', { name: 'Avbryt' }))
+    await user.click(screen.getByRole('button', { name: /avbryt/i }))
+    expect(await screen.findByRole('button', { name: /^Klart, 100/ })).toBeInTheDocument()
+    expect(screen.getByText('Igår')).toBeInTheDocument()
+  })
 })

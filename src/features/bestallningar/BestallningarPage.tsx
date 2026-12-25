@@ -77,10 +77,13 @@ const EARLIER_MS = 12 * 60 * 60_000
 const EARLIER_IDLE_MS = 60_000
 
 const openStatus = (o: Order) => o.status === 'confirmed' || o.status === 'preparing' || o.status === 'ready'
-function stillOpen(o: Order): boolean {
+function recent(o: Order): boolean {
   const at = Math.max(Date.parse(o.pickupAt ?? '') || 0, Date.parse(o.confirmedAt ?? '') || 0)
-  return openStatus(o) && !o.paidLate && Date.now() - at < EARLIER_MS
+  return !o.paidLate && Date.now() - at < EARLIER_MS
 }
+const stillOpen = (o: Order) => openStatus(o) && recent(o)
+/** Klar eller avbruten, men gästen har pengar kvar att få för hand. */
+const stillOwed = (o: Order) => !openStatus(o) && recent(o) && repayDue(o)
 
 const COLUMNS: { status: Order['status']; title: string; empty: string }[] = [
   { status: 'confirmed', title: 'Nya', empty: 'Inga nya.' },
@@ -156,6 +159,9 @@ export default function BestallningarPage() {
   /** Gårdagens lista (nyckeln är platsen och dagens datum), för det som inte hann bli klart före midnatt. */
   const [earlier, setEarlier] = useState<{ key: string; orders: Order[] } | null>(null)
   const earlierRead = useRef<{ key: string; orders: Order[]; at: number } | null>(null)
+  const earlierBusy = useRef<string | null>(null)
+  /** Den senast hämtade listan: vid midnatt är den gårdagens. */
+  const lastList = useRef<{ locationId: string; date: string; orders: Order[] } | null>(null)
   /** Vilket bord (eller avhämtning) tavlan visar; "all" = alla. */
   const [place, setPlace] = useState(ALL)
   /** Efter "Klar att servera": vilket bord maten ska till, stort överst. */
@@ -194,6 +200,27 @@ export default function BestallningarPage() {
     setParams(p)
   }
 
+  /** Gårdagen, vid sidan av dagens lista: är den långsam väntar inga nya beställningar på den. */
+  const readEarlier = useCallback(async (loc: string, date: string) => {
+    const key = `${loc}|${date}`
+    const last = earlierRead.current
+    if (earlierBusy.current === key) return
+    if (last?.key === key && !last.orders.some(stillOpen) && Date.now() - last.at < EARLIER_IDLE_MS) return
+    earlierBusy.current = key
+    const at = edits.current
+    try {
+      const { orders: before } = await listOrders(loc, addDays(date, -1))
+      const now = lastList.current
+      if (at !== edits.current || `${now?.locationId}|${now?.date}` !== key) return
+      earlierRead.current = { key, orders: before, at: Date.now() }
+      setEarlier({ key, orders: before })
+    } catch {
+      // Det senast kända står kvar, och den provas igen nästa gång.
+    } finally {
+      if (earlierBusy.current === key) earlierBusy.current = null
+    }
+  }, [])
+
   const refresh = useCallback(async () => {
     if (!locationId) return
     const mine = ++seq.current
@@ -214,22 +241,19 @@ export default function BestallningarPage() {
         }
       }
       seen.current = ids
-      // Gårdagen hämtas före listan byts, så att ett kort inte försvinner vid midnatt och kommer tillbaka.
-      const key = `${locationId}|${list.date}`
-      const last = earlierRead.current
-      if (list.date && (last?.key !== key || last.orders.some(stillOpen) || Date.now() - last.at >= EARLIER_IDLE_MS)) {
-        const before = await listOrders(locationId, addDays(list.date, -1)).then((l) => l.orders, () => null)
-        if (stale()) return
-        // Gick den inte att hämta står det senast kända kvar, och den provas igen nästa gång.
-        if (before) {
-          earlierRead.current = { key, orders: before, at: Date.now() }
-          setEarlier({ key, orders: before })
-        }
+      // Nytt datum: listan som visades är gårdagens, så inget kort försvinner vid midnatt.
+      const shownBefore = lastList.current
+      if (list.date && shownBefore?.locationId === locationId && shownBefore.date === addDays(list.date, -1)) {
+        const key = `${locationId}|${list.date}`
+        earlierRead.current = { key, orders: shownBefore.orders, at: 0 }
+        setEarlier({ key, orders: shownBefore.orders })
       }
+      lastList.current = { locationId, date: list.date, orders: list.orders }
       setOrders(list.orders)
       setOrdering(list.ordering)
       setListDate(list.date)
       setLoadError(null)
+      if (list.date) void readEarlier(locationId, list.date)
     } catch (err) {
       if (stale()) return
       setLoadError(errorText(err, 'Beställningarna kunde inte visas.'))
@@ -237,7 +261,7 @@ export default function BestallningarPage() {
     }
     // Skrivarens läge: går det inte att hämta står det senast kända kvar.
     getPrintStatus(locationId).then(setPrint).catch(() => undefined)
-  }, [locationId])
+  }, [locationId, readEarlier])
 
   useEffect(() => {
     if (!locationId) return
@@ -264,6 +288,8 @@ export default function BestallningarPage() {
     }
     if (orders === null) return
     const el = document.getElementById(`order-${focusId}`)
+    // Den kan vara från igår: gårdagen är inte hämtad än.
+    if (!el && listDate && earlier?.key !== `${locationId}|${listDate}`) return
     if (!el && !focusRetried.current) {
       focusRetried.current = true
       void refresh()
@@ -277,7 +303,7 @@ export default function BestallningarPage() {
     setFlashId(focusId)
     // view() är en vanlig funktion i komponenten; effekten följer bara det som avgör var kortet står.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [focusId, orders, kds, bord, place])
+  }, [focusId, orders, earlier, listDate, kds, bord, place])
   useEffect(() => {
     if (!flashId) return
     const t = window.setTimeout(() => setFlashId(null), 2400)
@@ -334,7 +360,7 @@ export default function BestallningarPage() {
   const carried = useMemo(() => {
     if (earlier?.key !== `${locationId}|${listDate}`) return []
     const today = new Set((orders ?? []).map((o) => o.orderId))
-    return earlier.orders.filter((o) => !today.has(o.orderId) && stillOpen(o))
+    return earlier.orders.filter((o) => !today.has(o.orderId) && (stillOpen(o) || stillOwed(o)))
   }, [earlier, locationId, listDate, orders])
   /** Allt köket har framför sig: dagens lista och det som är kvar sedan igår. */
   const current = useMemo(() => (orders === null ? null : [...carried, ...orders]), [carried, orders])
@@ -346,6 +372,7 @@ export default function BestallningarPage() {
     setOrders((prev) => swap(prev ?? []))
     setEarlier((prev) => prev && { ...prev, orders: swap(prev.orders) })
     if (earlierRead.current) earlierRead.current.orders = swap(earlierRead.current.orders)
+    if (lastList.current) lastList.current.orders = swap(lastList.current.orders)
     setLate((prev) => prev && { ...prev, orders: swap(prev.orders) })
   }
 
@@ -741,6 +768,7 @@ export default function BestallningarPage() {
                   {done.map((o) => (
                     <li key={o.orderId}>
                       <span>
+                        {carriedIds.has(o.orderId) && <><span className="order-earlier">Igår</span> · </>}
                         {o.number != null ? `#${o.number} · ` : ''}{tableChip(o, 'orders-done-place')} · {o.customerName}{support ? null : <> · <Num pace="service">{kronor(o.totalAmount)}</Num></>}
                         {!support && <PaidWith order={o} />} ·{' '}
                         {o.status === 'cancelled'

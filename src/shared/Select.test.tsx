@@ -180,6 +180,23 @@ describe('Select', () => {
     expect(box).toHaveAttribute('aria-expanded', 'true')
   })
 
+  it('stays open when the button grows back after the press, and closes on a real scroll', async () => {
+    const user = userEvent.setup()
+    render(<Fruit />)
+    const box = screen.getByRole('combobox')
+    const at = (left: number, top: number, width: number, height: number) =>
+      ({ top, left, width, height, bottom: top + height, right: left + width, x: left, y: top, toJSON() {} }) as DOMRect
+    // Intryckt (scale 0.97) när listan öppnas: kanten ligger 10 px in på en bred knapp.
+    const rect = vi.spyOn(box, 'getBoundingClientRect').mockReturnValue(at(30, 100.66, 646, 42.68))
+    await user.click(box)
+    rect.mockReturnValue(at(20, 100, 666, 44))
+    fireEvent.scroll(document)
+    expect(box).toHaveAttribute('aria-expanded', 'true')
+    rect.mockReturnValue(at(20, 88, 666, 44))
+    fireEvent.scroll(document)
+    expect(box).toHaveAttribute('aria-expanded', 'false')
+  })
+
   it('does not fire onChange when the same option is picked again', async () => {
     const user = userEvent.setup()
     const changed = vi.fn()

@@ -594,7 +594,7 @@ export function FloorBooking({
                   </div>
                   {pinned.length > 0 && !walkIn && (
                     <button type="button" className="btn outline square" onClick={unpin}>
-                      Alla bord
+                      Visa alla bord
                     </button>
                   )}
                   {at && !full && !combine && (

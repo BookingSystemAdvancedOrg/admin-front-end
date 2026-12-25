@@ -580,3 +580,16 @@
 .cat-visible-row {
   margin-bottom: 14px;
 }
+
+.tier-table .tier-switch > .switch {
+  display: inline-block;
+  vertical-align: middle;
+}
+
+#cat-terms {
+  width: 100%;
+}
+
+.form-field:has(> #cat-terms) {
+  margin-top: 14px;
+}

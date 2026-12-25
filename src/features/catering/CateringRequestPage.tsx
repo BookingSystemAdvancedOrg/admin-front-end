@@ -968,7 +968,7 @@ function OwnerCateringRequestPage() {
                     setBlankDelivery(false)
                     setError(null)
                   }}>
-                  Ångra<span className="offer-bar-long"> ändringar</span>
+                  <span>Ångra<span className="offer-bar-long"> ändringar</span></span>
                 </button>
               )}
               {!offerDirty && (

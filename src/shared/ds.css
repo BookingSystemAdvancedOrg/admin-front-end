@@ -505,6 +505,28 @@ html :is(.bq-btn, .bq-bar__item, .bq-bar__dismiss, .bq-modal__close):focus-visib
   box-shadow: none;
 }
 
+/* Felet under ett fält från märkespaketet: lika stort som .field-error. */
+html .bq-field__msg {
+  font-size: 14px;
+}
+
+/* Antalet som väntar (CountPill.tsx): samma pärla överallt. */
+.count-pill {
+  position: relative;
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  box-sizing: border-box;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: var(--r-pill);
+  background: var(--accent);
+  color: var(--on-accent);
+  font: 700 12px/1 var(--font);
+  font-variant-numeric: tabular-nums;
+}
+
 /* Avstängd huvudknapp i märkespaketet: som .btn.primary (admin.css). */
 .bq-btn--primary:disabled {
   background: color-mix(in srgb, var(--ink) 14%, transparent);

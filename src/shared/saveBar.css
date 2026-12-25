@@ -37,6 +37,7 @@
   position: sticky;
   bottom: calc(var(--dock-space, 0px) + 12px);
   z-index: 20;
+  margin-top: 12px;
   padding: 8px 8px 8px 16px;
   border-radius: var(--radius-pill);
   /* Opaque: fields that scroll under the bar never show through it. */
@@ -49,6 +50,11 @@
   margin-right: auto;
 }
 
+/* Fältet man går till hamnar ovanför raden och telefonens meny, aldrig under. */
+:root:has(.save-bar--dirty) :where(input, textarea, .b-select) {
+  scroll-margin-bottom: calc(var(--dock-space, 0px) + 88px);
+}
+
 @keyframes save-bar-in {
   from {
     opacity: 0;
@@ -56,11 +62,12 @@
   }
 }
 
-/* Telefon: knapparna delar raden, statusen ovanför. */
-@media (max-width: 600px) {
-  /* Fri från menyns runda plusknapp, som sticker upp ovanför raden. */
+/* Telefon och smal surfplatta: knapparna delar raden, statusen ovanför. */
+@media (max-width: 900px) {
+  :root:has(.save-bar--dirty) :where(input, textarea, .b-select) {
+    scroll-margin-bottom: calc(var(--dock-space, 0px) + 136px);
+  }
   .save-bar--dirty {
-    bottom: calc(var(--dock-space, 0px) + 24px);
     border-radius: var(--radius-card, 22px);
     padding: 10px;
   }
@@ -71,6 +78,12 @@
   .save-bar--dirty .btn {
     flex: 1 1 0;
     min-width: 0;
+  }
+}
+/* Fri från menyns runda plusknapp, som sticker upp ovanför raden. */
+@media (max-width: 600px) {
+  .save-bar--dirty {
+    bottom: calc(var(--dock-space, 0px) + 24px);
   }
 }
 

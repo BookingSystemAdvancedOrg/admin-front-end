@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef } from 'react'
+import { useEffect, useId, useRef, useSyncExternalStore } from 'react'
 
 /**
  * Osparade ändringar i hela adminen. En sida med ett osparat utkast
@@ -15,11 +15,40 @@ export function hasUnsaved(): boolean {
   return false
 }
 
+// ------------------------------------------------ osparade grenar (Inställningar)
+let branches: ReadonlyMap<string, string> = new Map()
+const listeners = new Set<() => void>()
+
+function setBranch(id: string, branch: string | null): void {
+  const next = new Map(branches)
+  if (branch === null) next.delete(id)
+  else next.set(id, branch)
+  branches = next
+  listeners.forEach((l) => l())
+}
+
+function subscribe(listener: () => void): () => void {
+  listeners.add(listener)
+  return () => listeners.delete(listener)
+}
+
+/** Har grenen (SaveBar branch) något osparat just nu? */
+export function useBranchDirty(branch: string): boolean {
+  return useSyncExternalStore(subscribe, () => [...branches.values()].includes(branch))
+}
+
+/** Alla grenar med något osparat, var och en en gång. */
+export function useDirtyBranches(): string[] {
+  const map = useSyncExternalStore(subscribe, () => branches)
+  return [...new Set(map.values())]
+}
+
 /**
  * `dirty` är ett värde eller en funktion som läses först när någon frågar
  * (bra för en editor där jämförelsen kostar, eller där läget ligger i en ref).
+ * `branch` är grenen i Inställningar, för märket vid dess rad (useBranchDirty).
  */
-export function useUnsavedGuard(dirty: boolean | (() => boolean)): void {
+export function useUnsavedGuard(dirty: boolean | (() => boolean), branch?: string): void {
   const id = useId()
   const latest = useRef(dirty)
   useEffect(() => {
@@ -34,6 +63,12 @@ export function useUnsavedGuard(dirty: boolean | (() => boolean)): void {
       guards.delete(id)
     }
   }, [id])
+  const marked = dirty === true ? branch : undefined
+  useEffect(() => {
+    if (!marked) return
+    setBranch(id, marked)
+    return () => setBranch(id, null)
+  }, [id, marked])
 }
 
 // ------------------------------------------------------------ lämna sidan

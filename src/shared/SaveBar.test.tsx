@@ -1,9 +1,9 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { useState } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import { SaveBar } from './SaveBar'
 import { useDirtyForm } from './dirtyForm'
-import { hasUnsaved } from './unsaved'
+import { hasUnsaved, useBranchDirty, useDirtyBranches } from './unsaved'
 
 function Form({ onSave = () => {} }: { onSave?: () => void }) {
   const [saved, setSaved] = useState({ closes: '22:00', ranges: ['11:00'] })
@@ -74,5 +74,50 @@ describe('SaveBar', () => {
   it('offers Spara igen after a failed save', () => {
     render(<SaveBar dirty failed />)
     expect(screen.getByRole('button', { name: 'Spara igen' })).toBeEnabled()
+  })
+
+  it('writes the tour mark on the bar itself and leaves the parent alone, so it can stick', () => {
+    render(<form data-testid="form"><SaveBar dirty tour="save-hours" /></form>)
+    expect(screen.getByTestId('save-bar')).toHaveAttribute('data-tour', 'save-hours')
+    expect(screen.getByTestId('save-bar').parentElement).toBe(screen.getByTestId('form'))
+  })
+
+  it('goes to the marked field again when the same error comes a second time', async () => {
+    const bar = (busy: boolean) => (
+      <form onSubmit={(e) => e.preventDefault()}>
+        <input aria-label="Stänger" aria-invalid="true" />
+        <SaveBar dirty failed busy={busy} />
+      </form>
+    )
+    const { rerender } = render(bar(false))
+    const field = screen.getByLabelText('Stänger')
+    expect(field).toHaveFocus()
+    field.blur()
+    rerender(bar(true))
+    expect(field).not.toHaveFocus()
+    rerender(bar(false))
+    expect(field).toHaveFocus()
+    // Fel som sidan hittar själv: inget läge ändras av trycket.
+    field.blur()
+    fireEvent.click(screen.getByRole('button', { name: 'Spara igen' }))
+    await waitFor(() => expect(field).toHaveFocus())
+  })
+
+  it('marks its settings branch while it is dirty', () => {
+    function Marks() {
+      return <output>{`${useBranchDirty('hours')} ${useDirtyBranches().join()}`}</output>
+    }
+    const view = (dirty: boolean) => (
+      <>
+        <Marks />
+        <SaveBar dirty={dirty} branch="hours" />
+      </>
+    )
+    const { rerender } = render(view(false))
+    expect(screen.getByText('false')).toBeInTheDocument()
+    rerender(view(true))
+    expect(screen.getByText('true hours')).toBeInTheDocument()
+    rerender(view(false))
+    expect(screen.getByText('false')).toBeInTheDocument()
   })
 })

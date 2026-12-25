@@ -1,6 +1,6 @@
 import { act, render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import OversiktPage from './OversiktPage'
 import { ApiError } from '../../shared/api'
 import { refreshNow } from '../../shared/live'
@@ -48,6 +48,7 @@ function renderPage() {
 }
 
 beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-23T16:00:00Z') })
   localStorage.clear()
   listReservations.mockReset().mockResolvedValue([])
   listOrders.mockReset().mockResolvedValue({ orders: [] })
@@ -59,6 +60,9 @@ beforeEach(() => {
     ],
   })
 })
+
+// Klockan står 17:00 i Stockholm, så att en bokning 18:00 alltid är på väg.
+afterEach(() => vi.useRealTimers())
 
 describe('Översikt live refresh', () => {
   it('keeps the loaded figures when one quiet call fails', async () => {

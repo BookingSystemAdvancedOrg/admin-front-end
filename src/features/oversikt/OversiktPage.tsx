@@ -34,18 +34,17 @@ import type { RequestSummary } from '../catering/cateringApi'
 import { getPrintStatus } from '../bestallningar/printApi'
 import { ORDERS_PATH } from '../bestallningar/table-order/links'
 import type { PrintStatus } from '../bestallningar/printApi'
-import { tableNames } from '../../shared/tables'
 import { useBookingLabels } from '../../shared/bookingTables'
-import { TableLinks } from '../../shared/TableLinks'
+import { NextGuests } from './NextGuests'
 import {
   ACTIVE_STATUSES,
-  statusClass,
-  statusLabel,
+  changeStatus,
+  errorMessage,
   listReservations,
   todayIn,
 } from '../bokningar/bookingsApi'
 import type { Reservation } from '../bokningar/bookingsApi'
-import { SAMPLE_REVENUE_LAST_WEEK, SAMPLE_TABLE_LABELS, sampleData, sampleModeOn, setSampleMode } from './sample'
+import { SAMPLE_REVENUE_LAST_WEEK, sampleData, sampleModeOn, setSampleMode } from './sample'
 import { addDays } from '../statistik/stats'
 import { trendOf } from '../../shared/trend'
 import type { Trend } from '../../shared/trend'
@@ -254,13 +253,47 @@ export default function OversiktPage() {
       })
       .finally(() => setRetrying(false))
   }
+  // Klockan för "Sen 12 min" och vilka som fortfarande är på väg.
+  const [now, setNow] = useState(() => new Date())
+  useEffect(() => {
+    const id = window.setInterval(() => setNow(new Date()), 30_000)
+    return () => window.clearInterval(id)
+  }, [])
+
+  // Anlänt direkt i listan. edits: ett svar som hämtades före ändringen skriver inte över den.
+  const edits = useRef(0)
+  const [arriving, setArriving] = useState<string | null>(null)
+  const [justArrived, setJustArrived] = useState(false)
+  const [arriveError, setArriveError] = useState<string | null>(null)
+  useEffect(() => {
+    if (!justArrived) return
+    const id = window.setTimeout(() => setJustArrived(false), 700)
+    return () => window.clearTimeout(id)
+  }, [justArrived])
+  const arrive = async (r: Reservation) => {
+    if (!locationId || arriving) return
+    setArriving(r.reservationId)
+    setArriveError(null)
+    try {
+      const updated = await changeStatus(locationId, r.reservationId, 'arrived')
+      edits.current += 1
+      setJustArrived(true)
+      setFetched((prev) => prev.today && { ...prev, today: prev.today.map((x) => (x.reservationId === updated.reservationId ? updated : x)) } || prev)
+    } catch (err) {
+      setArriveError(`${r.customerName || 'Gäst'}: ${errorMessage(err, 'Anlänt sparades inte.')}`)
+    } finally {
+      setArriving(null)
+    }
+  }
+
   // Levande: dagens bokningar, beställningar och förfrågningar uppdateras av sig själva.
   useLiveRefresh(async () => {
     if (!locationId) return
+    const at = edits.current
     const d = await fetchOverview(locationId)
     setFetched((prev) => {
       if (prev.forLocation !== d.forLocation) return prev
-      const next = keepKnown(prev, d)
+      const next = keepKnown(prev, edits.current === at ? d : { ...d, today: prev.today })
       return sameData(prev, next) ? prev : next
     })
     // false = längre väntan till nästa försök.
@@ -445,30 +478,19 @@ export default function OversiktPage() {
           </section>
         )}
 
-        {seeBookings && <div className="oversikt-row">
-          <section className="admin-card bookings-card" aria-label="Dagens bokningar">
-            <div className="card-head">
-              <h2 className="card-title">Dagens bokningar</h2>
-              <Link className="card-link" to="/bokningar">
-                Visa alla
-                <Icon name="arrow-right" size={16} />
-              </Link>
-            </div>
-            {todayActive && todayActive.length > 0 ? (
-              <ul className="today-list">
-                {todayActive.slice(0, 8).map((r) => (
-                  <li key={r.reservationId}>
-                    <span className="cell-strong">{r.startTime}</span>
-                    <span>
-                      {r.customerName || 'Gäst'} · <span className="keep-line"><Num>{r.partySize}</Num> pers ·</span> {sample ? tableNames(r.tableIds, SAMPLE_TABLE_LABELS) : <TableLinks ids={r.tableIds} labels={labelsFor(r)} date={r.date} />}
-                    </span>
-                    <span className={`status-badge ${statusClass(r)}`}>
-                      {statusLabel(r)}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            ) : loading || retrying ? (
+        {seeBookings && (
+          <NextGuests
+            today={data.today}
+            nowClock={clockIn(timezone, now)}
+            labelsFor={labelsFor}
+            sample={sample}
+            busy={arriving !== null || justArrived}
+            arriving={arriving}
+            onOpen={(r) => navigate('/bokningar', { state: { open: r.reservationId } })}
+            onArrive={(r) => void arrive(r)}
+          >
+            {arriveError && <ErrorNote text={arriveError} />}
+            {todayActive && todayActive.length > 0 ? null : loading || retrying ? (
               <SkelRows n={3} cols={3} />
             ) : todayActive === null ? (
               <ErrorNote text={faultText(data.errors.today, 'Dagens bokningar kunde inte visas.')} onRetry={retryOverview} />
@@ -480,14 +502,8 @@ export default function OversiktPage() {
                 </button>
               </p>
             )}
-            {todayActive && todayActive.length > 8 && (
-              <Link className="card-link" to="/bokningar">
-                + {todayActive.length - 8} till
-              </Link>
-            )}
-          </section>
-
-        </div>}
+          </NextGuests>
+        )}
 
         {isOwner && (seeBookings || hasOrdering || hasCatering) && (
           <MonthCard

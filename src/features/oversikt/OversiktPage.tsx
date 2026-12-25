@@ -333,7 +333,8 @@ export default function OversiktPage() {
   const freshLabels = steps.filter((s) => progress.fresh.includes(s.id)).map((s) => s.label)
   const [finishSeen, setFinishSeen] = useState(false)
   // En ny restaurang (ingen meny, ingen layout, inga bokningar eller beställningar) ser Kom igång först och öppen.
-  const isNew = setupIncomplete && !sample && !fetched.failed.includes('today') && !fetched.failed.includes('orders')
+  const isNew = setupIncomplete && !sample
+    && !(seeBookings && data.today === null) && !(hasOrdering && data.orders === null)
     && steps.some((s) => s.id === 'menu' && s.done === false)
     && steps.every((s) => s.id !== 'layout' || s.done === false)
     && !data.today?.length && !data.orders?.length
@@ -347,6 +348,7 @@ export default function OversiktPage() {
         <h2 className="card-title">
           Kom igång{!setupFailed && <> <Num>{doneCount}</Num> av {steps.length}</>}
         </h2>
+        {!setupFailed && !steps.some((s) => s.done === false) && <span className="cell-muted">Kunde inte kontrollera allt</span>}
         {!setupFailed && (
           <>
             <progress className="setup-progress" max={steps.length} value={doneCount} aria-label="Klara steg" />

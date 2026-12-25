@@ -99,7 +99,7 @@ describe('Översikt live refresh', () => {
 
   it("never shows yesterday's bookings and orders as today's when the call fails after midnight", async () => {
     features = { reservations: true, ordering: true, catering: true }
-    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-23T20:00:00Z') })
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-23T18:00:00Z') })
     try {
       const down = new ApiError(503, 'x', { code: 'service_unavailable' })
       listReservations.mockResolvedValueOnce([{

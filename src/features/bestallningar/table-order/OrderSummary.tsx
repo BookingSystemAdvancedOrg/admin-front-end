@@ -32,6 +32,7 @@ export function OrderSummary({
   onHold,
   onQuantity,
   onEdit,
+  onNote,
   tab,
   footer,
   bodyRef,
@@ -42,6 +43,7 @@ export function OrderSummary({
   onHold: (course: Course, hold: boolean) => void
   onQuantity: (key: string, quantity: number) => void
   onEdit: (key: string) => void
+  onNote?: (key: string) => void
   /** add mode: the open tab, its sent lines are shown read only */
   tab: Tab | null
   footer: ReactNode
@@ -115,11 +117,16 @@ export function OrderSummary({
                       <span className="to-line-name">{l.name}</span>
                       {(l.options.length > 0 || l.note || l.allergy) && (
                         <span className="to-line-extra">
-                          {[...l.options.map((o) => o.choice), l.note].filter(Boolean).join(' · ')}
-                          {l.allergy && <span className="to-allergy-tag">Allergi</span>}
+                          {[...l.options.map((o) => o.choice), l.allergy ? '' : l.note].filter(Boolean).join(' · ')}
+                          {l.allergy && <span className="to-allergy-tag">{l.note ? `Allergi: ${l.note}` : 'Allergi'}</span>}
                         </span>
                       )}
                     </button>
+                    {onNote && (
+                      <button type="button" className="to-line-note" aria-label={`Allergi eller notering: ${l.name}`} onClick={() => onNote(l.key)}>
+                        <Icon name="note" size={18} />
+                      </button>
+                    )}
                     {!support && <span className="to-line-price">{kronor(l.unitPrice * l.quantity)}</span>}
                   </li>
                 ))}

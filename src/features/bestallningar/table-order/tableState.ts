@@ -28,6 +28,8 @@ export function canOrder(table: TableState, arrivals = true): boolean {
   return !arrivals || kind === 'ready' || kind === 'open'
 }
 
+export const READY_FOOD_TEXT = 'Klar att servera'
+
 /** The states the legend explains. */
 export function legendStates(arrivals = true): MapTableState[] {
   return arrivals ? MAP_STATE_ORDER : ['open', 'free']

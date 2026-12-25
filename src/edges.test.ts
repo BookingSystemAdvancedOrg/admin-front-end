@@ -151,6 +151,13 @@ describe('no edges', () => {
     expect(read('shared/edges.css')).not.toMatch(/\.bq-modal/)
   })
 
+  it('keeps the focus ring on a red field, where the form check puts the focus', () => {
+    // Felregeln i edges.css nollar box-shadow med !important, så ringen måste också ha det.
+    expect(read('shared/ds.css')).toMatch(
+      /html :is\(input, textarea, \.b-select, \.bq-select\)\[aria-invalid='true'\][^{]*:focus-visible \{[^}]*var\(--field-ring\) !important/,
+    )
+  })
+
   it('gives the door fields a fill, since the card has the same colour', () => {
     expect(stripComments(read('features/events-tickets/evenemang.css')))
       .toMatch(/\.bq-input\.evenemang-door-input\s*\{[^}]*background:\s*var\(--field-bg\)/)

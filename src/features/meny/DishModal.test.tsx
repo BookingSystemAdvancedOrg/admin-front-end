@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import { DishModal } from './DishModal'
@@ -85,6 +85,7 @@ describe('DishModal Skickas till', () => {
       <DishModal title="Lägg till rätt" initial={null} timeZone="Europe/Stockholm" categories={CATS}
         locationId="loc-1" onSave={vi.fn()} onCancel={vi.fn()} />,
     )
+    await user.click(screen.getByRole('button', { name: /^Bong/ }))
     const group = await screen.findByRole('radiogroup', { name: 'Skickas till' })
     expect(screen.getByRole('radio', { name: /Som varmrätter \(Kök\)/ })).toHaveAttribute('aria-checked', 'true')
     expect(document.querySelector('.ticket-preview')).toHaveTextContent('Kök · Köket')
@@ -137,18 +138,56 @@ describe('DishModal Spara follows the changes', () => {
     expect(screen.getByLabelText('Pris (kr)')).toHaveValue('199')
   })
 
-  it('a new dish counts as changed once something is filled in, and saves once it is valid', async () => {
+  it('a new dish has a filled button that shows every missing field at once', async () => {
     const user = userEvent.setup()
+    const onSave = vi.fn().mockResolvedValue(undefined)
     render(
       <DishModal title="Lägg till rätt" initial={null} timeZone="Europe/Stockholm" categories={CATS}
-        onSave={vi.fn()} onCancel={vi.fn()} />,
+        onSave={onSave} onCancel={vi.fn()} />,
     )
     const add = screen.getByRole('button', { name: 'Lägg till rätt' })
-    expect(add).toBeDisabled()
-    await user.type(screen.getByLabelText('Namn'), 'Pannkakor')
-    expect(add).toBeDisabled()
-    await user.type(screen.getByLabelText('Pris (kr)'), '95')
     expect(add).toBeEnabled()
+    await user.click(add)
+    expect(screen.getByText('Skriv ett namn på rätten.')).toBeInTheDocument()
+    expect(screen.getByText('Skriv ett pris.')).toBeInTheDocument()
+    await waitFor(() => expect(screen.getByLabelText('Namn')).toHaveFocus())
+    expect(onSave).not.toHaveBeenCalled()
+    await user.type(screen.getByLabelText('Namn'), 'Pannkakor')
+    expect(screen.queryByText('Skriv ett namn på rätten.')).toBeNull()
+    await user.type(screen.getByLabelText('Pris (kr)'), '95')
+    await user.click(add)
+    expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ name: 'Pannkakor', price: 95, options: [] }))
+  })
+
+  it('an empty option group is dropped on save', async () => {
+    const user = userEvent.setup()
+    const onSave = vi.fn().mockResolvedValue(undefined)
+    render(modal(DISH, onSave))
+    await user.click(screen.getByRole('button', { name: /^Tillval/ }))
+    await user.click(screen.getByRole('button', { name: 'Lägg till tillval' }))
+    await user.click(screen.getByRole('button', { name: 'Spara ändringar' }))
+    expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ options: [] }))
+  })
+
+  it('Avbryt asks before throwing away changes', async () => {
+    const user = userEvent.setup()
+    render(modal(DISH))
+    await user.type(screen.getByLabelText('Namn'), ' ny')
+    await user.click(screen.getByRole('button', { name: 'Avbryt' }))
+    expect(screen.getByRole('alertdialog', { name: 'Släng ändringarna?' })).toBeInTheDocument()
+  })
+})
+
+describe('DishModal unfinished times in a closed row', () => {
+  it('opens the row and says what is wrong when you press save', async () => {
+    const user = userEvent.setup()
+    render(modal(DISH))
+    const row = screen.getByRole('button', { name: /^Tider/ })
+    await user.click(row)
+    await user.click(screen.getByRole('radio', { name: 'Till datum' }))
+    await user.click(row)
+    await user.click(screen.getByRole('button', { name: 'Spara ändringar' }))
+    expect(screen.getByRole('alert')).toHaveTextContent('Tiderna är inte klara.')
   })
 })
 
@@ -167,7 +206,7 @@ describe('DishModal pause', () => {
     expect(screen.queryByRole('radiogroup', { name: 'Avaktivera till' })).toBeNull()
     await user.click(screen.getByRole('switch', { name: 'Aktiv' }))
     expect(within(screen.getByRole('radiogroup', { name: 'Avaktivera till' })).getByRole('radio', { name: 'Tills vidare' })).toHaveAttribute('aria-checked', 'true')
-    await user.click(screen.getByRole('radio', { name: 'I morgon' }))
+    await user.click(screen.getByRole('radio', { name: 'Hela morgondagen' }))
     await user.click(screen.getByRole('button', { name: 'Spara ändringar' }))
     expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ active: false, inactiveUntil: expect.stringMatching(/T0[34]:00:00Z$/) }))
   })

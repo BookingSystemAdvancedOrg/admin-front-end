@@ -6,12 +6,13 @@ import { ApiError } from '../../shared/api'
 import { onPageAction, takePageAction } from '../../shared/nav'
 import { CtaButton } from '../../shared/CtaButton'
 import { StatTile } from '../../shared/motion/StatTile'
+import { dismissToast, toast } from '@booqy/brand'
 import { useAuth } from '../auth/useAuth'
 import { AdminTopbar } from '../../shared/AdminTopbar'
 import { useLocationId } from '../../shared/location'
 import { currentLocation, useTenant } from '../../shared/tenant'
 import { DEFAULT_TIMEZONE } from '../installningar/data'
-import { categoryName, DEFAULT_CATEGORIES } from './data'
+import { allergenText, DEFAULT_CATEGORIES } from './data'
 import type { Dish, DishCategory, MenuCategoryEntry } from './data'
 import { DishModal } from './DishModal'
 import type { DishFormValues } from './DishModal'
@@ -31,7 +32,7 @@ import {
   uploadMenuImage,
 } from './menuApi'
 import type { MenuCategoryInput, MenuItemCreate } from './menuApi'
-import { dishStatus, effectiveActive, matchesStatus } from './schedule'
+import { dishStatus, effectiveActive, matchesStatus, pauseEndLabel } from './schedule'
 import { PauseDialog } from './PauseDialog'
 import type { StatusFilter } from './schedule'
 import './meny.css'
@@ -39,7 +40,7 @@ import { ImageLightbox } from '../../shared/ImageLightbox'
 import { DishRow } from './DishRow'
 import { effectiveServing } from './serving'
 import { isCentre } from './imageFocus'
-import { SkelBlock, SkelTableRows } from '../../shared/Skeleton'
+import { SkelTableRows } from '../../shared/Skeleton'
 import { ErrorNote } from '../../shared/ErrorNote'
 import { EmptyReceipt } from '../../shared/EmptyReceipt'
 import { isApiConfigured } from '../../shared/api'
@@ -111,6 +112,18 @@ export default function MenyPage() {
   /** Rätten vars bild visas i stort (bildrutan). */
   const [preview, setPreview] = useState<Dish | null>(null)
   const [modal, setModal] = useState<ModalState>(() => (takePageAction('new-dish') ? { mode: 'add' } : null))
+  // Grupprubrikerna fastnar under toppfältet, som har olika höjd på olika skärmar.
+  const pageRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const bar = document.querySelector<HTMLElement>('.admin-topbar')
+    if (!bar || typeof ResizeObserver === 'undefined') return
+    const watch = new ResizeObserver(() => {
+      const stuck = getComputedStyle(bar).position === 'sticky'
+      pageRef.current?.style.setProperty('--meny-top', stuck ? `${bar.offsetHeight}px` : '0px')
+    })
+    watch.observe(bar)
+    return () => watch.disconnect()
+  }, [])
   // Kommandopaletten (⌘K) kan öppna formuläret direkt.
   useEffect(() => onPageAction('new-dish', () => setModal({ mode: 'add' })), [])
 
@@ -119,6 +132,14 @@ export default function MenyPage() {
   const [filterStatus, setFilterStatus] = useState<StatusFilter>('alla')
   const [filterPriceMin, setFilterPriceMin] = useState('')
   const [filterPriceMax, setFilterPriceMax] = useState('')
+  /** En nyss tillagd rätt: rullas fram och lyser i 1,5 s. */
+  const [addedId, setAddedId] = useState<string | null>(null)
+  useEffect(() => {
+    if (!addedId) return
+    document.querySelector(`[data-dish="${addedId}"]`)?.scrollIntoView?.({ block: 'center' })
+    const id = window.setTimeout(() => setAddedId(null), 1500)
+    return () => window.clearTimeout(id)
+  }, [addedId])
 
   useEffect(() => {
     if (!locationId) return
@@ -181,17 +202,17 @@ export default function MenyPage() {
   const statusOf = (d: Dish) =>
     dishStatus({ ...d, serving: effectiveServing(d.serving, categoryServing(d.category)) }, now, timeZone)
   // "Aktiva" = går att beställa just nu (växeln på, inom schemat och tiderna).
-  const visibleDishes = dishes.filter((d) => statusOf(d) === 'active')
-  const activeCount = visibleDishes.length
-  const withImage = dishes.filter((d) => d.imageKey).length
-  const avgPrice = activeCount
-    ? Math.round(visibleDishes.reduce((sum, d) => sum + d.price, 0) / activeCount)
-    : 0
+  const activeCount = dishes.filter((d) => statusOf(d) === 'active').length
+  const offCount = dishes.filter((d) => statusOf(d) === 'off').length
+  const failed = Boolean(loadError)
   const tiles = [
-    { label: 'Rätter på menyn', value: String(dishes.length) },
+    { label: 'Rätter', value: String(dishes.length) },
     { label: 'Aktiva', value: String(activeCount) },
-    { label: 'Med bild', value: String(withImage) },
-    { label: 'Snittpris', value: activeCount ? `${avgPrice} kr` : '-' },
+    { label: 'Avstängda', value: String(offCount) },
+  ]
+  const tickets = [
+    { label: 'Aktiva', value: `${activeCount} av ${dishes.length}`, filter: 'active' as const },
+    { label: 'Avstängda', value: String(offCount), filter: 'inactive' as const },
   ]
   /** Rätten som den ser ut i listan nu (kan ha ändrats på annat håll sedan dialogen öppnades). */
   const editingDish =
@@ -203,15 +224,13 @@ export default function MenyPage() {
     acc[d.category] = (acc[d.category] ?? 0) + 1
     return acc
   }, {})
-  const toneOf = (id: string) => categories.findIndex((c) => c.categoryId === id)
-
   async function saveCategories(rows: MenuCategoryInput[], version: number) {
     if (!locationId) return
     const saved = await putMenuCategories(locationId, rows, version)
     edits.current += 1
     setCategories(saved.categories)
     setCategoriesVersion(saved.version)
-    setCategoriesOpen(false)
+    return saved
   }
 
   /** Den senaste sparade kategorilistan (CategoriesModal lägger ihop vid 409). */
@@ -232,7 +251,7 @@ export default function MenyPage() {
     filterStatus !== 'alla' ||
     priceMin !== null ||
     priceMax !== null
-  const filteredDishes = dishes.filter((d) => {
+  function passes(d: Dish) {
     if (
       filterName.trim() &&
       !d.name.toLowerCase().includes(filterName.trim().toLowerCase())
@@ -240,7 +259,7 @@ export default function MenyPage() {
       return false
     }
     if (filterCategory !== 'alla' && d.category !== filterCategory) return false
-    if (!matchesStatus(filterStatus, statusOf(d))) return false
+    if (filterStatus === 'unanswered' ? allergenText(d) !== null : !matchesStatus(filterStatus, statusOf(d))) return false
     if (priceMin !== null && Number.isFinite(priceMin) && d.price < priceMin) {
       return false
     }
@@ -248,7 +267,17 @@ export default function MenyPage() {
       return false
     }
     return true
-  })
+  }
+  const filteredDishes = dishes.filter(passes)
+
+  // Samma ordning som gästen ser: kategorierna i sin ordning, rätterna efter namn; okända sist.
+  const byName = (list: Dish[]) => [...list].sort((a, b) => a.name.localeCompare(b.name, 'sv'))
+  const known = new Set(categories.map((c) => c.categoryId))
+  const groups = [
+    ...categories.map((c, tone) => ({ id: c.categoryId, name: c.name, tone, dishes: byName(filteredDishes.filter((d) => d.category === c.categoryId)) })),
+    { id: 'ovrigt', name: 'Övrigt', tone: -1, dishes: byName(filteredDishes.filter((d) => !known.has(d.category))) },
+  ].filter((g) => g.dishes.length > 0)
+  const firstId = groups[0]?.dishes[0]?.id
 
   function clearFilters() {
     setFilterName('')
@@ -275,6 +304,11 @@ export default function MenyPage() {
       setPause({ id: dish.id, edit: false })
       return
     }
+    await switchOn(dish)
+  }
+
+  async function switchOn(dish: Dish) {
+    if (!locationId) return
     setRowError(null)
     markBusy(dish.id, true)
     replaceDish({ ...dish, active: true, inactiveUntil: null })
@@ -290,16 +324,45 @@ export default function MenyPage() {
   }
 
   /** Sparar en paus (tid, eller null = tills vidare); kastar vid fel så rutan stannar kvar med Försök igen. */
-  async function pauseDish(dish: Dish, until: string | null) {
+  async function pauseDish(dish: Dish, until: string | null, undoable: boolean) {
     if (!locationId) return
     markBusy(dish.id, true)
     try {
-      const saved = await updateMenuItem(locationId, dish.id, { active: false, inactiveUntil: until })
-      replaceDish(toDish(saved))
+      const saved = toDish(await updateMenuItem(locationId, dish.id, { active: false, inactiveUntil: until }))
+      replaceDish(saved)
       setPause(null)
+      if (undoable) offerUndo(saved, until)
     } finally {
       markBusy(dish.id, false)
     }
+  }
+
+  // En dialog som öppnas: notisen lades annars över dialogens knappar.
+  const undoToast = useRef<number | null>(null)
+  const dialogOpen = modal !== null || categoriesOpen
+  useEffect(() => {
+    if (dialogOpen && undoToast.current !== null) dismissToast(undoToast.current)
+  }, [dialogOpen])
+
+  function offerUndo(dish: Dish, until: string | null) {
+    const end = until ? `till ${pauseEndLabel(until, new Date(), timeZone)}` : 'tills du slår på'
+    const id: number = toast(
+      <span className="meny-undo">
+        {dish.name} av {end}
+        <button
+          type="button"
+          className="link-action"
+          onClick={() => {
+            dismissToast(id)
+            void switchOn(dish)
+          }}
+        >
+          Ångra
+        </button>
+      </span>,
+      { tone: 'success', timeoutMs: 6000 },
+    )
+    undoToast.current = id
   }
 
   async function removeDish(dish: Dish) {
@@ -347,6 +410,8 @@ export default function MenyPage() {
       components: values.components,
       allergens: values.allergens,
       options: values.options,
+      // Bara när svaret är eller var "inga", så ett äldre API utan fältet inte påverkas.
+      ...(values.allergensNone || editBase?.allergensNone ? { allergensNone: values.allergensNone ? true : null } : {}),
     }
     // Fokuspunkten skickas bara när den inte är mitten (ny rätt) eller när
     // den ändrats (dishChanges), så äldre API:er utan fältet inte påverkas.
@@ -386,7 +451,11 @@ export default function MenyPage() {
       const { imageKey: key, ...rest } = desired
       const created = await createMenuItem(locationId, key ? desired : (rest as MenuItemCreate))
       edits.current += 1
-      setDishes((prev) => [...prev, toDish(created)])
+      const added = toDish(created)
+      setDishes((prev) => [...prev, added])
+      // Den nya rätten ska synas: ett filter som döljer den tas bort.
+      if (!passes(added)) clearFilters()
+      setAddedId(added.id)
     }
     setModal(null)
   }
@@ -416,33 +485,40 @@ export default function MenyPage() {
           <NoLocation />
         ) : (
         <>
-        <section className="stats-row" aria-label="Menyns siffror">
+        <div className="meny-page" ref={pageRef}>
+        <div className="meny-tickets" role="group" aria-label="Visa">
+          {tickets.map((t) => (
+            <button
+              key={t.label}
+              type="button"
+              className="admin-card meny-ticket"
+              aria-pressed={filterStatus === t.filter}
+              disabled={fetching || failed}
+              onClick={() => setFilterStatus((prev) => (prev === t.filter ? 'alla' : t.filter))}
+            >
+              <span className="meny-ticket-label">{t.label}</span>{' '}
+              <span className="meny-ticket-value">{fetching ? '…' : failed ? '-' : t.value}</span>
+            </button>
+          ))}
+        </div>
+        <section className="stats-row meny-stats" aria-label="Menyns siffror">
           {tiles.map((t, i) => (
-            <StatTile key={t.label} {...t} loading={fetching} index={i} />
+            <StatTile key={t.label} {...t} loading={fetching} failed={failed} index={i} />
           ))}
         </section>
-        <section className="admin-card table-card">
-          <div className="card-head">
-            <h2 className="card-title">Menyrätter</h2>
-            <span className="cell-muted">
-              {fetching
-                ? <SkelBlock w={150} h={14} />
-                : hasActiveFilters
-                  ? `${filteredDishes.length} av ${dishes.length}`
-                  : null}
-            </span>
-          </div>
+        <section className="admin-card table-card meny-card">
+          <h2 className="sr-only">Menyrätter</h2>
           <div className="meny-filters">
-            <div className="form-field">
-              <label htmlFor="menu-filter-name">Sök</label>
+            <div className="form-field meny-search">
+              <label htmlFor="menu-filter-name">Sök rätt</label>
               <input
                 id="menu-filter-name"
-                placeholder="Sök på namn…"
+                placeholder="Sök rätt"
                 value={filterName}
                 onChange={(e) => setFilterName(e.target.value)}
               />
             </div>
-            <div className="form-field">
+            <div className="form-field meny-category-filter">
               <label htmlFor="menu-filter-category">Kategori</label>
               <Select
                 id="menu-filter-category"
@@ -459,7 +535,7 @@ export default function MenyPage() {
                 ))}
               </Select>
             </div>
-            <div className="form-field">
+            <div className="form-field meny-status" data-on={filterStatus !== 'alla' || undefined}>
               <label htmlFor="menu-filter-status">Status</label>
               <Select
                 id="menu-filter-status"
@@ -471,10 +547,11 @@ export default function MenyPage() {
                 <option value="resting">Inte nu</option>
                 <option value="scheduled">Schemalagda</option>
                 <option value="expired">Utgångna</option>
-                <option value="inactive">Inaktiva</option>
+                <option value="inactive">Avstängda</option>
+                <option value="unanswered">Allergener saknas</option>
               </Select>
             </div>
-            {hasActiveFilters && (
+            {hasActiveFilters && filteredDishes.length > 0 && (
               <div className="form-field meny-filters-clear">
                 <label aria-hidden="true">&nbsp;</label>
                 <button type="button" className="btn outline square" onClick={clearFilters}>
@@ -483,13 +560,34 @@ export default function MenyPage() {
               </div>
             )}
           </div>
+          <div className="meny-chips" role="group" aria-label="Kategori">
+            {[{ categoryId: 'alla', name: 'Alla' }, ...categories].map((c) => (
+              <button
+                key={c.categoryId}
+                type="button"
+                className="meny-chip"
+                aria-pressed={filterCategory === c.categoryId}
+                onClick={() => setFilterCategory(c.categoryId)}
+              >
+                {c.name}
+              </button>
+            ))}
+          </div>
+          {!fetching && hasActiveFilters && filteredDishes.length > 0 && (
+            <p className="cell-muted meny-count" role="status">{`${filteredDishes.length} av ${dishes.length}`}</p>
+          )}
           {(loadError ?? rowError) && (
             <ErrorNote text={loadError ?? rowError} />
           )}
           {Boolean(locationId) && !fetching && dishes.length === 0 && !loadError ? (
             <EmptyReceipt label="Inga rätter än" action={canEdit ? 'Lägg till rätt' : undefined} onAction={() => setModal({ mode: 'add' })} />
           ) : Boolean(locationId) && !fetching && dishes.length > 0 && filteredDishes.length === 0 && !loadError ? (
-            <p className="cell-muted meny-nomatch">Inga rätter matchar filtret.</p>
+            <div className="meny-nomatch">
+              <p className="cell-muted">Inga rätter matchar filtret.</p>
+              <button type="button" className="btn outline square" onClick={clearFilters}>
+                Rensa filter
+              </button>
+            </div>
           ) : !fetching && filteredDishes.length === 0 ? null : (
           <div className="table-scroll meny-scroll" tabIndex={0}>
             <table className="data-table meny-table">
@@ -497,39 +595,50 @@ export default function MenyPage() {
                 <tr>
                   <th aria-label="Bild" />
                   <th>Rätt</th>
-                  <th>Kategori</th>
                   <th>Pris</th>
                   <th>Status</th>
-                  <th className="right">Åtgärder</th>
+                  <th className="right"><span className="sr-only">Åtgärder</span></th>
                 </tr>
               </thead>
-              <tbody>
-                {fetching && <SkelTableRows n={5} cols={6} />}
-                {!fetching && filteredDishes.map((d, index) => (
-                  <DishRow
-                    key={d.id}
-                    dish={d}
-                    index={index}
-                    now={now}
-                    timeZone={timeZone}
-                    canEdit={canEdit}
-                    busy={busyIds.has(d.id)}
-                    locationId={locationId}
-                    onOpen={(dish) => setModal({ mode: 'edit', id: dish.id, base: dish, updatedAt: dish.updatedAt })}
-                    onToggle={toggleActive}
-                    onPause={(dish) => setPause({ id: dish.id, edit: true })}
-                    onDelete={removeDish}
-                    onPreview={setPreview}
-                    categoryLabel={categoryName(categories, d.category)}
-                    categoryTone={toneOf(d.category)}
-                    categoryServing={categoryServing(d.category)}
-                  />
-                ))}
-              </tbody>
+              {fetching ? (
+                <tbody>
+                  <SkelTableRows n={5} cols={5} />
+                </tbody>
+              ) : (
+                groups.map((g) => (
+                  <tbody key={g.id}>
+                    <tr className="meny-group">
+                      <th colSpan={5} scope="colgroup">
+                        {g.name} <span className="meny-group-count">{g.dishes.length}</span>
+                      </th>
+                    </tr>
+                    {g.dishes.map((d) => (
+                      <DishRow
+                        key={d.id}
+                        dish={d}
+                        index={d.id === firstId ? 0 : 1}
+                        added={d.id === addedId}
+                        now={now}
+                        timeZone={timeZone}
+                        canEdit={canEdit}
+                        busy={busyIds.has(d.id)}
+                        locationId={locationId}
+                        onOpen={(dish) => setModal({ mode: 'edit', id: dish.id, base: dish, updatedAt: dish.updatedAt })}
+                        onToggle={toggleActive}
+                        onPause={(dish) => setPause({ id: dish.id, edit: true })}
+                        onDelete={removeDish}
+                        onPreview={setPreview}
+                        categoryServing={categoryServing(d.category)}
+                      />
+                    ))}
+                  </tbody>
+                ))
+              )}
             </table>
           </div>
           )}
         </section>
+        </div>
         </>
         )}
       </main>
@@ -542,7 +651,7 @@ export default function MenyPage() {
           edit={pause?.edit}
           inactiveUntil={pause?.edit ? pauseDishRow.inactiveUntil : null}
           timeZone={timeZone}
-          onSave={(until) => pauseDish(pauseDishRow, until)}
+          onSave={(until) => pauseDish(pauseDishRow, until, !pause?.edit)}
           onCancel={() => setPause(null)}
         />
       )}
@@ -563,13 +672,14 @@ export default function MenyPage() {
       {categoriesOpen && (
         <CategoriesModal
           routing={ordering && routing ? routing : undefined}
-          onRoute={canEdit && locationId ? async (categoryId, next) => setRouting(await saveCategoryRouting(locationId, { [categoryId]: next })) : undefined}
+          onRoute={canEdit && locationId ? async (next) => setRouting(await saveCategoryRouting(locationId, next)) : undefined}
           categories={categories}
           timeZone={timeZone}
           version={categoriesVersion}
           dishCounts={dishCounts}
           onSave={saveCategories}
           fetchLatest={latestCategories}
+          onDone={() => setCategoriesOpen(false)}
           onCancel={() => setCategoriesOpen(false)}
         />
       )}

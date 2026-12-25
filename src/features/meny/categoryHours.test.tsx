@@ -137,6 +137,7 @@ describe('dish following its category', () => {
     const onSave = vi.fn().mockResolvedValue(undefined)
     const user = userEvent.setup()
     render(<DishModal title="Redigera rätt" initial={DISH} timeZone={ZONE} categories={CATS} onSave={onSave} onCancel={vi.fn()} />)
+    await user.click(screen.getByRole('button', { name: /^Tider/ }))
     expect(screen.getByRole('radio', { name: 'Som kategorin mån-fre 11-14' })).toBeChecked()
     expect(screen.queryByRole('radio', { name: 'Alltid' })).toBeNull()
     await user.type(screen.getByLabelText('Namn'), ' ny')
@@ -149,7 +150,7 @@ describe('dish following its category', () => {
     const row = (serving: Dish['serving']) => (
       <table><tbody>
         <DishRow dish={{ ...DISH, serving }} index={0} now={new Date('2026-12-07T16:00:00Z')} timeZone={ZONE} canEdit busy={false}
-          locationId={null} onOpen={noop} onToggle={noop} onDelete={noop} onPreview={noop} categoryLabel="Lunch" categoryServing={[LUNCH]} />
+          locationId={null} onOpen={noop} onToggle={noop} onDelete={noop} onPreview={noop} categoryServing={[LUNCH]} />
       </tbody></table>
     )
     const { rerender } = render(row(null))

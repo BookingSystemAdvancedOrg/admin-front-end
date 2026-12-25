@@ -89,6 +89,30 @@ describe('Nytt inlägg', () => {
     expect(screen.getByRole('button', { name: 'Publicera nu' })).toBeInTheDocument()
   })
 
+  it('does not publish at once when only the date is filled in', async () => {
+    vi.mocked(api.listPosts).mockResolvedValue(connected)
+    render(<><MemoryRouter initialEntries={['/?inlagg=dish1-20261104']}><InlaggTab /></MemoryRouter><Toasts /></>)
+    fireEvent.change(await screen.findByLabelText('Schemalägg till'), { target: { value: '05/11/2026' } })
+    expect(screen.queryByRole('button', { name: 'Publicera nu' })).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Schemalägg' }))
+    expect(await screen.findByText('Fyll i både datum och tid för att schemalägga.')).toBeInTheDocument()
+    expect(api.schedulePost).not.toHaveBeenCalled()
+  })
+
+  it('asks before another post replaces unsaved text', async () => {
+    const other = { ...post, postId: 'soup-20261104', caption: 'Soppa', status: 'draft' as const }
+    vi.mocked(api.listPosts).mockResolvedValue({ ...connected, posts: [post, other] })
+    render(<MemoryRouter initialEntries={['/?inlagg=dish1-20261104']}><InlaggTab /></MemoryRouter>)
+    fireEvent.change(await screen.findByLabelText(/Text/), { target: { value: 'Osparat' } })
+    fireEvent.click(screen.getByRole('button', { name: /Soppa/ }))
+    const ask = await screen.findByRole('alertdialog', { name: 'Släng ändringarna?' })
+    fireEvent.click(within(ask).getByRole('button', { name: 'Fortsätt redigera' }))
+    expect(screen.getByLabelText(/Text/)).toHaveValue('Osparat')
+    fireEvent.click(screen.getByRole('button', { name: /Soppa/ }))
+    fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Släng' }))
+    await waitFor(() => expect(screen.getByLabelText(/Text/)).toHaveValue('Soppa'))
+  })
+
   it('asks before deleting a draft', async () => {
     vi.mocked(api.listPosts).mockResolvedValue(connected)
     render(<MemoryRouter initialEntries={['/?inlagg=dish1-20261104']}><InlaggTab /></MemoryRouter>)

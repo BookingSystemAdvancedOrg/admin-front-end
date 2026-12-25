@@ -25,4 +25,13 @@ describe('a stopped campaign (status paused)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Åtgärder' }))
     expect(screen.getByRole('button', { name: 'Stoppa utskicket' })).toBeInTheDocument()
   })
+
+  it('keeps Fortsätt in sight on a campaign paused by the daily limit', async () => {
+    vi.mocked(api.listTemplates).mockResolvedValue([])
+    vi.mocked(api.listCampaigns).mockResolvedValue([{ campaignId: 'c1', name: 'Vår', templateId: 't', subject: null,
+      audience: { type: 'all' }, status: 'paused_limit', scheduledAt: null, startedAt: null, sentAt: null,
+      finishedAt: null, createdAt: '', updatedAt: '', stats: null } as unknown as api.Campaign])
+    render(<CampaignsTab onOpen={() => {}} />)
+    expect(await screen.findByRole('button', { name: 'Fortsätt' })).toBeInTheDocument()
+  })
 })

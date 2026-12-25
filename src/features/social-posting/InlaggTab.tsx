@@ -38,6 +38,8 @@ export default function InlaggTab() {
   const [picking, setPicking] = useState(false)
   const [creating, setCreating] = useState(false)
   const editor = useRef<HTMLDivElement>(null)
+  const unsaved = useRef(false)
+  const [confirmEl, ask] = useConfirm()
 
   // En ny eller vald redigerare står överst: rulla dit.
   useEffect(() => { editor.current?.scrollIntoView?.({ block: 'nearest' }) }, [openId])
@@ -74,6 +76,12 @@ export default function InlaggTab() {
 
   const open = listing.posts.find((p) => p.postId === openId) ?? null
 
+  // Osparad text försvinner när man byter inlägg eller stänger: fråga först.
+  async function leave(then: () => void) {
+    if (unsaved.current && !(await ask({ title: 'Släng ändringarna?', confirmLabel: 'Släng', cancelLabel: 'Fortsätt redigera', danger: true }))) return
+    then()
+  }
+
   async function create(locationId: string, menuItemId: string) {
     setCreating(true)
     try {
@@ -108,7 +116,8 @@ export default function InlaggTab() {
       ) : null}
       {open ? (
         <div ref={editor}>
-          <Editor key={open.postId} post={open} listing={listing} onClose={() => setOpenId(null)}
+          <Editor key={open.postId} post={open} listing={listing} onClose={() => void leave(() => setOpenId(null))}
+            onDirty={(d) => { unsaved.current = d }}
             onChanged={(next) => setListing({ ...listing, posts: listing.posts.map((p) => (p.postId === next.postId ? next : p)) })}
             onDeleted={() => { setOpenId(null); void load() }} />
         </div>
@@ -125,7 +134,7 @@ export default function InlaggTab() {
               const thumb = menuImageUrl(p.imageKey)
               return (
                 <li key={p.postId}>
-                  <button type="button" className="inlagg-row" onClick={() => setOpenId(p.postId)} aria-current={p.postId === openId}>
+                  <button type="button" className="inlagg-row" onClick={() => p.postId !== openId && void leave(() => setOpenId(p.postId))} aria-current={p.postId === openId}>
                     {thumb ? <img className="inlagg-thumb" src={thumb} alt="" loading="lazy" /> : <span className="inlagg-thumb inlagg-noimage" aria-hidden="true" />}
                     <span className="inlagg-caption">{p.caption.split('\n')[0]}</span>
                     <span className="inlagg-meta">
@@ -140,24 +149,34 @@ export default function InlaggTab() {
           </ul>
         )}
       </Card>
-      {picking ? <DishPicker busy={creating} onPick={(l, id) => void create(l, id)} onClose={() => setPicking(false)} /> : null}
+      {confirmEl}
+      {picking ? <DishPicker busy={creating} onPick={(l, id) => void leave(() => void create(l, id))} onClose={() => setPicking(false)} /> : null}
     </>
   )
 }
 
-function Editor({ post, listing, onClose, onChanged, onDeleted }: {
+function Editor({ post, listing, onClose, onChanged, onDeleted, onDirty }: {
   post: Post; listing: Listing; onClose: () => void; onChanged: (p: Post) => void; onDeleted: () => void
+  onDirty: (dirty: boolean) => void
 }) {
   const [caption, setCaption] = useState(post.caption)
   const [channels, setChannels] = useState<Channel[]>(Object.keys(post.channels) as Channel[])
   const [when, setWhen] = useState('')
+  // Bara datum eller bara tid ifyllt: ägaren håller på att schemalägga, publicera inte direkt.
+  const [timing, setTiming] = useState(false)
   const [alcohol, setAlcohol] = useState(Boolean(post.alcoholConfirmed))
   const [busy, setBusy] = useState<string | null>(null)
   const [confirmEl, ask] = useConfirm()
   const editable = post.status === 'draft' || post.status === 'scheduled'
   // Ändrad text eller kanaler sparas först när inlägget publiceras eller schemaläggs: fråga innan man lämnar sidan.
-  useUnsavedGuard(editable && (caption !== post.caption || [...channels].sort().join() !== Object.keys(post.channels).sort().join()
-    || alcohol !== Boolean(post.alcoholConfirmed)))
+  const changed = editable && (caption !== post.caption || [...channels].sort().join() !== Object.keys(post.channels).sort().join()
+    || alcohol !== Boolean(post.alcoholConfirmed))
+  useUnsavedGuard(changed)
+  useEffect(() => {
+    onDirty(changed)
+    return () => onDirty(false)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [changed])
   const image = menuImageUrl(post.imageKey)
 
   async function run(name: string, fn: () => Promise<Post | void>, ok: string | undefined, failed: string) {
@@ -206,7 +225,7 @@ function Editor({ post, listing, onClose, onChanged, onDeleted }: {
             Inlägget handlar om alkohol och är återhållsamt, riktar sig inte till personer under 25 år och följer alkohollagen.
           </label>
           <Field label="Schemalägg till">
-            <DateTimeInput inputClassName="bq-input" timeLabel="Schemalägg till, tid" value={when} onChange={(e) => setWhen(e.target.value)} />
+            <DateTimeInput inputClassName="bq-input" timeLabel="Schemalägg till, tid" value={when} onChange={(e) => setWhen(e.target.value)} onFilled={setTiming} />
           </Field>
           {Object.entries(post.channels).map(([c, s]) => (s?.state === 'failed' || s?.state === 'needs_check') ? (
             <p key={c} className="inlagg-warn">
@@ -227,9 +246,12 @@ function Editor({ post, listing, onClose, onChanged, onDeleted }: {
             {post.status === 'scheduled' ? (
               <Button variant="secondary" busy={busy === 'cancel'} onClick={() => void run('cancel', () => cancelPost(post), 'Avbrutet.', 'Inlägget avbröts inte.')}>Avbryt</Button>
             ) : null}
-            {when ? (
+            {when || timing ? (
               <Button variant="primary" disabled={!channels.length || post.status === 'published'} busy={busy === 'schedule'}
-                onClick={() => void run('schedule', async () => schedulePost(await saved(), { scheduledAt: toUtc(when) }), 'Schemalagt.', 'Inlägget schemalades inte.')}>
+                onClick={() => {
+                  if (!when) return void toast('Fyll i både datum och tid för att schemalägga.', { tone: 'warning' })
+                  void run('schedule', async () => schedulePost(await saved(), { scheduledAt: toUtc(when) }), 'Schemalagt.', 'Inlägget schemalades inte.')
+                }}>
                 Schemalägg
               </Button>
             ) : (

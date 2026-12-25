@@ -386,7 +386,7 @@ function SendDialog({ campaign, templates, onDone, onClose }: { campaign: Campai
   }
 
   return (
-    <ModalOverlay onPointerDown={(e) => e.target === e.currentTarget && onClose()}>
+    <ModalOverlay onPointerDown={(e) => e.target === e.currentTarget && !busy && onClose()}>
       <div ref={dialogRef} className="modal mk-modal" role="dialog" aria-modal="true" aria-labelledby="mk-send-title">
         <h2 id="mk-send-title">Skicka {campaign.name}</h2>
         <dl className="mk-send-facts">
@@ -449,6 +449,17 @@ export function CampaignsTab({ onOpen, support = false }: { onOpen: (tab: TabId)
   const [peak, setPeak] = useState<{ text: string; sub: string } | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
   const [confirmEl, ask] = useConfirm()
+  // Efter "Fortsätt till utskick" finns knappen som öppnade rutan inte kvar:
+  // tangentbordet går då till kampanjens rad i stället för att tappas bort.
+  const sentRow = useRef<string | null>(null)
+  useEffect(() => {
+    if (sending) {
+      sentRow.current = sending.campaignId
+    } else if (sentRow.current && document.activeElement === document.body) {
+      document.querySelector<HTMLElement>(`tr[data-campaign="${sentRow.current}"] .mk-c-actions button`)?.focus()
+      sentRow.current = null
+    }
+  }, [sending, campaigns])
   // Det som misslyckades sist: Försök igen hämtar listan, eller gör om åtgärden (utan ny fråga).
   const retryRef = useRef<() => void>(() => {})
 
@@ -571,7 +582,7 @@ export function CampaignsTab({ onOpen, support = false }: { onOpen: (tab: TabId)
                   const stoppable = c.status === 'scheduled' || c.status === 'sending' || c.status === 'paused_limit' || c.status === 'paused'
                   const hasMenu = c.status === 'draft' || stoppable
                   return (
-                    <tr key={c.campaignId} data-status={c.status}>
+                    <tr key={c.campaignId} data-status={c.status} data-campaign={c.campaignId}>
                       <td className="cell-strong">
                         {c.name}
                         <div className="cell-muted">{audienceText(c.audience)}</div>
@@ -621,6 +632,9 @@ export function CampaignsTab({ onOpen, support = false }: { onOpen: (tab: TabId)
                         {c.status === 'draft' && !support && (
                           <button type="button" className="btn outline square mk-small" onClick={() => setSending(c)}>Skicka</button>
                         )}
+                        {c.status === 'paused_limit' && !support && (
+                          <button type="button" className="btn outline square mk-small" disabled={isBusy('resume')} onClick={() => void act(c, 'resume')}>Fortsätt</button>
+                        )}
                         {hasMenu && <RowActions label="Åtgärder" menu="always">
                           {c.status === 'draft' && (
                             <>
@@ -630,9 +644,6 @@ export function CampaignsTab({ onOpen, support = false }: { onOpen: (tab: TabId)
                               </button>
                               <button type="button" className="link-action danger" disabled={isBusy('delete')} onClick={() => void act(c, 'delete')}>Ta bort</button>
                             </>
-                          )}
-                          {!support && c.status === 'paused_limit' && (
-                            <button type="button" className="link-action" disabled={isBusy('resume')} onClick={() => void act(c, 'resume')}>Fortsätt</button>
                           )}
                           {stoppable && (
                             <button type="button" className="link-action danger" disabled={isBusy('cancel')} onClick={() => void act(c, 'cancel')}>Stoppa utskicket</button>

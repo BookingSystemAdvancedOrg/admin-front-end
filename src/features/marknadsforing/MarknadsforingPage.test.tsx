@@ -267,6 +267,10 @@ describe('MarknadsforingPage', () => {
     expect(api.createCampaign).toHaveBeenCalledTimes(1)
     expect(await within(dialog).findByText('Förhandsvisningen kunde inte visas.')).toBeInTheDocument()
     expect(await within(dialog).findByRole('button', { name: 'Skicka till 42 gäster' })).toBeEnabled()
+    // Stängd ruta: tangentbordet hamnar på kampanjens rad, inte ingenstans.
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Avbryt' }))
+    const row = screen.getByText('Vårutskick').closest('tr') as HTMLElement
+    await waitFor(() => expect(row.contains(document.activeElement)).toBe(true))
   })
 
   it('shows a count failure in the send dialog instead of counting forever', async () => {

@@ -228,8 +228,11 @@ export function DateTimeInput({
   min,
   max,
   timeLabel,
+  onFilled,
   ...rest
-}: Common & { min?: string; max?: string; timeLabel: string }) {
+}: Common & { min?: string; max?: string; timeLabel: string
+  /** true så fort datum eller tid har något ifyllt, även innan båda ger ett värde. */
+  onFilled?: (filled: boolean) => void }) {
   const [date, setDate] = useState(value.slice(0, 10))
   const [time, setTime] = useState(value.slice(11, 16))
 
@@ -243,6 +246,7 @@ export function DateTimeInput({
   }, [value])
 
   function emit(d: string, t: string) {
+    onFilled?.(Boolean(d || t))
     onChange({ target: { value: d && t ? `${d}T${t}` : '' } })
   }
 

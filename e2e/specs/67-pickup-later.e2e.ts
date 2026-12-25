@@ -35,7 +35,7 @@ type Order = {
   orderId: string; status: string; customerName?: string; pickupAt?: string; kitchenAt?: string; readyEstimate?: string
   refundable?: number; paymentStatus?: string; totalAmount?: number
   giftCard?: { last4?: string; debitedOre?: number; refundedOre?: number }
-  refund?: { amount?: number; refundId?: string }
+  refund?: { amount?: number; pending?: unknown; items?: { amount: number; external?: boolean }[] }
 }
 type GiftSettings = { enabled: boolean; version: number }
 type GiftCard = {
@@ -380,8 +380,11 @@ test('part gift card, part card, for later: both parts shown, and a cancelled or
   await confirm.click()
   await expect.poll(async () => (await orderOf('presentkort'))?.status, { timeout: 60000 }).toBe('cancelled')
   const gone = (await orderOf('presentkort'))!
-  expect(gone.refund?.amount, 'Stripe gives the card its 20 kr').toBe(2000)
-  expect(gone.refund?.refundId, 'a refund that Stripe made').toMatch(/^(re|pyr)_/)
+  // Pending until Stripe has made the refund. Stripe then reports its own total (charge.refunded),
+  // and anything else than ours is added as an external line: looked at again below.
+  const stripeGave = (o?: Order) => ({ amount: o?.refund?.amount, pending: o?.refund?.pending, items: o?.refund?.items?.map((i) => [i.amount, i.external]) })
+  const twenty = { amount: 2000, pending: undefined, items: [[2000, undefined]] }
+  expect(stripeGave(gone), 'Stripe gives the card its 20 kr').toEqual(twenty)
   expect(gone.giftCard?.refundedOre).toBe(10000)
   const back = await gift<GiftCard>(`/${card.cardId}`)
   expect([back.balanceOre, back.status], 'the gift card has its 100 kr again').toEqual([10000, 'active'])
@@ -394,6 +397,9 @@ test('part gift card, part card, for later: both parts shown, and a cancelled or
   await guest.setViewportSize({ width: 375, height: 812 })
   await guest.screenshot({ path: info.outputPath('cancelled-phone.png'), fullPage: true })
   expect(await outbox.textTo(orderMail, /avbruten/)).toMatch(both)
+
+  await page.waitForTimeout(15_000)
+  expect(stripeGave(await orderOf('presentkort')), 'Stripe\'s own total is the same').toEqual(twenty)
 
   // The buyer gets the gift card's money back, so nothing is left behind.
   await gift(`/${card.cardId}/refund`, 'POST', { txId: newId(), reason: 'E2E' })

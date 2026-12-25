@@ -3,7 +3,7 @@ import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useState } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { ApiError } from '../../shared/api'
+import { ApiError, NetworkError } from '../../shared/api'
 import { ReservationModal } from './ReservationModal'
 import { NewReservationModal } from './NewReservationModal'
 import { SlotTablePicker, SLOT_REFRESH_MS } from './SlotTablePicker'
@@ -80,7 +80,7 @@ function booking(over: Partial<Reservation> = {}): Reservation {
 }
 
 beforeEach(() => {
-  for (const fn of [changeStatus, paymentAction, getReservation, updateReservation, getAvailability, createManualReservation, resendGuaranteeLink, sendCardLink, loadGuaranteePolicy, setGuestLeft]) {
+  for (const fn of [changeStatus, paymentAction, getReservation, updateReservation, getAvailability, createManualReservation, resendGuaranteeLink, sendCardLink, loadGuaranteePolicy, setGuestLeft, listReservations]) {
     fn.mockReset()
   }
   loadGuaranteePolicy.mockResolvedValue({ enabled: true, minPartySize: 4, noShowFeePerPerson: 250, lateCancelFeePerPerson: 100, cancelCutoffHours: 24 })
@@ -338,6 +338,7 @@ const PHONE_BOOKING = {
   source: 'phone',
   notifyGuest: true,
   guarantee: 'sms',
+  requestId: expect.stringMatching(/^[0-9a-f]{32}$/),
 }
 
 describe('NewReservationModal', () => {
@@ -407,7 +408,34 @@ describe('NewReservationModal', () => {
       name: 'Anna',
       source: 'walk_in',
       notifyGuest: false,
+      requestId: expect.any(String),
     })
+  })
+
+  it('a retry after a lost answer sends the same requestId; an edit or a definite no makes a new one', async () => {
+    const user = userEvent.setup()
+    createManualReservation
+      .mockRejectedValueOnce(new NetworkError())
+      .mockRejectedValueOnce(new NetworkError())
+      .mockRejectedValueOnce(new ApiError(409, 'changed_retry', { fromServer: true }))
+      .mockResolvedValue(booking({ reservationId: 'new' }))
+    await fillNewBooking(user)
+    await user.type(phoneField(), '+46701234567')
+    const id = (call: number) => createManualReservation.mock.calls[call][1].requestId
+    const book = async (name: string, calls: number) => {
+      await user.click(await screen.findByRole('button', { name }))
+      await waitFor(() => expect(createManualReservation).toHaveBeenCalledTimes(calls))
+    }
+    await book('Boka', 1)
+    await book('Boka', 2)
+    expect(id(1)).toBe(id(0))
+    await user.type(screen.getByLabelText('Namn'), ' Berg')
+    await book('Boka', 3)
+    expect(id(2)).not.toBe(id(1))
+    // The server said a definite no (409): the same body is a new attempt.
+    await book('Boka', 4)
+    expect(createManualReservation.mock.calls[3][1]).toEqual({ ...createManualReservation.mock.calls[2][1], requestId: expect.any(String) })
+    expect(id(3)).not.toBe(id(2))
   })
 
   it('a landline shows at the phone field and Boka utan kort books without the card', async () => {

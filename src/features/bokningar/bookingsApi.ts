@@ -229,6 +229,8 @@ export interface ManualReservationInput {
   notifyGuest?: boolean
   /** Telefon: sms skickar kortlänken när bordet kräver kort; waived bokar utan kort. */
   guarantee?: 'sms' | 'waived'
+  /** 32 hex, ett per ifyllt formulär: samma post igen ger samma bokning. */
+  requestId?: string
 }
 
 export interface ReservationEdit {
@@ -939,10 +941,11 @@ function mockCreate(locationId: string, input: ManualReservationInput): Reservat
   })
 }
 
-export async function listReservations(locationId: string, date: string): Promise<Reservation[]> {
+export async function listReservations(locationId: string, date: string, timeoutMs?: number): Promise<Reservation[]> {
   if (!isApiConfigured()) return mockDayReservations(date).map((r) => ({ ...r, locationId }))
   const res = await apiFetch<{ items?: Reservation[] }>(
     `${base(locationId)}/reservations?date=${encodeURIComponent(date)}`,
+    ...(timeoutMs ? [{ timeoutMs }] : []),
   )
   return res.items ?? []
 }

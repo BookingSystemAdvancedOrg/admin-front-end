@@ -198,7 +198,7 @@ export const PLAN_CHANGED_EVENT = 'booqy:plan-changed'
  * strimma överst, ingen DATA_CHANGED_EVENT (sidorna hämtar inte om) och
  * inget omförsök (ett 429 spenderar inte en plats till i taket).
  */
-export type ApiFetchOptions = RequestInit & { quiet?: boolean }
+export type ApiFetchOptions = RequestInit & { quiet?: boolean; timeoutMs?: number }
 
 export async function apiFetch<T>(
   path: string,

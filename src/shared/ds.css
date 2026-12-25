@@ -935,6 +935,7 @@ html .to-sendbar {
 .save-bar--dirty {
   --glass-surface: color-mix(in srgb, var(--ink) 8%, transparent);
   --glass-fill: color-mix(in srgb, var(--ink) 6%, transparent);
+  --glass-modal: var(--bq-surface);
 }
 /* Märkespaketets lugna knapp har kortets egen färg: samma ton som .btn.outline. */
 html .bq-btn--secondary:not(:disabled) {
@@ -1347,6 +1348,17 @@ html .bq-field textarea:disabled {
 /* Fel i adminens egna fält: rött som märkespaketets (edges.css). */
 html :is(input, textarea)[aria-invalid='true']:not([type='checkbox'], [type='radio']) {
   background-color: color-mix(in srgb, var(--danger) 12%, var(--bq-surface));
+}
+/* I ett fältskal är det pillret som blir rött, inte rutan inuti. */
+html .field-shell input[aria-invalid='true'][aria-invalid] {
+  background-color: transparent;
+}
+.field-shell:has(> input[aria-invalid='true']) {
+  background-color: color-mix(in srgb, var(--danger) 12%, var(--bq-surface));
+}
+/* Ett rött fält med fokus har kvar fokusringen: dit går man när något saknas. */
+html :is(input, textarea, .b-select, .bq-select)[aria-invalid='true']:not([type='checkbox'], [type='radio'], .field-shell > *):focus-visible {
+  box-shadow: 0 0 0 3px var(--field-ring) !important;
 }
 
 /* Fältskal: pillret (ikon + fält, t.ex. sök) är själva fältet. Fältet inuti

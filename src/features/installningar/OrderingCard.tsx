@@ -8,6 +8,7 @@ import type { OrderingPolicy } from './locationApi'
 import '../bestallningar/bestallningar.css'
 import { ErrorNote } from '../../shared/ErrorNote'
 import { TitleInfo } from '../../shared/TitleInfo'
+import { InfoTooltip } from '../../shared/InfoTooltip'
 import { SaveBar } from '../../shared/SaveBar'
 
 /**
@@ -35,6 +36,8 @@ interface FormState {
   enabled: boolean
   prep: string
   last: string
+  /** Tomt = ingen gräns. */
+  most: string
 }
 
 function toForm(policy: OrderingPolicy): FormState {
@@ -43,6 +46,7 @@ function toForm(policy: OrderingPolicy): FormState {
     enabled: policy.enabled && policy.pickup !== false,
     prep: String(policy.prepMinutes),
     last: String(policy.lastOrderMinutes),
+    most: policy.maxPerSlot ? String(policy.maxPerSlot) : '',
   }
 }
 
@@ -68,7 +72,7 @@ export function OrderingCard({
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [failed, setFailed] = useState(false)
-  const [invalid, setInvalid] = useState<'prep' | 'last' | null>(null)
+  const [invalid, setInvalid] = useState<keyof FormState | null>(null)
 
   useEffect(() => {
     if (!locationId) return
@@ -123,13 +127,16 @@ export function OrderingCard({
     setInvalid(null)
     const prep = whole(form.prep, 5, 180)
     const last = whole(form.last, 0, 120)
-    if (prep === null || last === null) {
+    const most = form.most.trim() ? whole(form.most, 1, 500) : undefined
+    if (prep === null || last === null || most === null) {
       setError(
         prep === null
           ? 'Tillagningstiden ska vara 5 till 180 minuter. Skriv till exempel 20.'
-          : 'Sista beställning ska vara 0 till 120 minuter före stängning. Skriv till exempel 30.',
+          : last === null
+            ? 'Sista beställning ska vara 0 till 120 minuter före stängning. Skriv till exempel 30.'
+            : 'Max beställningar per kvart ska vara 1 till 500. Lämna tomt för ingen gräns.',
       )
-      setInvalid(prep === null ? 'prep' : 'last')
+      setInvalid(prep === null ? 'prep' : last === null ? 'last' : 'most')
       setFailed(true)
       return
     }
@@ -138,6 +145,8 @@ export function OrderingCard({
       pickup: true,
       prepMinutes: prep,
       lastOrderMinutes: last,
+      // Bara när den finns eller ska bort: en äldre server känner inte till fältet.
+      ...(most ? { maxPerSlot: most } : saved?.maxPerSlot ? { maxPerSlot: null } : {}),
     }
     setBusy(true)
     try {
@@ -195,6 +204,17 @@ export function OrderingCard({
               <input id="ordering-last" inputMode="numeric" value={form.last} disabled={disabled}
                 aria-invalid={invalid === 'last' || undefined}
                 onChange={(e) => set('last', e.target.value)} />
+            </div>
+            <div className="form-field">
+              <span className="form-field-label-row">
+                <label htmlFor="ordering-most">Max beställningar per kvart</label>
+                <InfoTooltip label="Max beställningar per kvart">
+                  Hur många beställningar som får vara klara samma kvart. Fulla tider visas inte för gästen. Tomt: ingen gräns.
+                </InfoTooltip>
+              </span>
+              <input id="ordering-most" inputMode="numeric" placeholder="Ingen gräns" value={form.most} disabled={disabled}
+                aria-invalid={invalid === 'most' || undefined}
+                onChange={(e) => set('most', e.target.value)} />
             </div>
           </div>
           {error && (

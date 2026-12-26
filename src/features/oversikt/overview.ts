@@ -3,6 +3,7 @@ import { isLater } from '../bestallningar/ordersApi'
 import type { Order } from '../bestallningar/ordersApi'
 import type { RequestSummary } from '../catering/cateringApi'
 import type { PrintStatus } from '../bestallningar/printApi'
+import { ORDERS_PATH } from '../bestallningar/table-order/links'
 import { STEPS, type Step } from '../phone-agent/setup'
 import { SETUP } from '../phone-agent/api'
 import type { SetupChecklist, SetupState } from './setupApi'
@@ -86,6 +87,15 @@ export function stepsFromServer(checklist: SetupChecklist | null, locationId: st
   })
 }
 
+/**
+ * Steget knappen i Kom igång leder till: det första som är kvar. På en liten
+ * skärm går planen inte att rita, så då väljs hellre ett annat steg.
+ */
+export function nextSetupStep(steps: readonly SetupStep[], smallScreen: boolean): SetupStep | undefined {
+  const open = steps.filter((s) => s.done === false)
+  return (smallScreen ? open.find((s) => s.id !== 'layout') : undefined) ?? open[0] ?? steps.find((s) => s.done === null)
+}
+
 /* --- Nyckeltalen överst på Översikt ---------------------------------------- */
 
 /** "HH:MM" just nu i platsens tidszon. */
@@ -127,7 +137,7 @@ export function revenueToday(orders: Order[] | null): { amount: number; count: n
     (o) => (o.paymentStatus === 'paid' || o.paymentStatus === 'partly_refunded')
       && o.status !== 'cancelled' && o.status !== 'failed' && !o.paidLate,
   )
-  return { amount: paid.reduce((sum, o) => sum + o.totalAmount - (o.refund?.amount ?? 0), 0), count: paid.length }
+  return { amount: paid.reduce((sum, o) => sum + o.totalAmount - (o.refund?.amount ?? 0) - (o.giftCard?.refundedOre ?? 0) - (o.giftCard?.unreturnedOre ?? 0), 0), count: paid.length }
 }
 
 /**
@@ -160,7 +170,7 @@ export function activeOrders(
 
 /** Det som väntar på personalen, i den ordning det bör tas. */
 export interface TodoItem {
-  id: 'prints' | 'payments' | 'catering' | 'unconfirmed' | 'callbacks'
+  id: 'prints' | 'payments' | 'late' | 'catering' | 'unconfirmed' | 'callbacks'
   count: number
   /** Ord före antalet ("Ring upp 2 gäster"). */
   lead?: string
@@ -175,7 +185,8 @@ const CATERING_WAITING = new Set(['requested', 'change_requested'])
 
 /**
  * Att hantera: köksnotor som inte kom ut (köket vet inte om beställningen),
- * misslyckade kortdragningar (avgifter), cateringförfrågningar som väntar på
+ * misslyckade kortdragningar (avgifter), beställningar som betalades för sent
+ * (gästen ska ha pengarna tillbaka), cateringförfrågningar som väntar på
  * svar, bokningar där gästen inte lagt in kortet än och gäster att ringa upp.
  * Det mest brådskande först. Notor som väntar i kön räknas bara när skrivaren
  * inte svarar; annars skrivs de ut inom några sekunder. null = inget gick att
@@ -186,8 +197,9 @@ export function todoQueue(
   catering: RequestSummary[] | null,
   print: PrintStatus | null = null,
   callbacks = 0,
+  late = 0,
 ): { total: number; items: TodoItem[] } | null {
-  if (!today && !catering && !callbacks) return null
+  if (!today && !catering && !callbacks && !late) return null
   const notPrinted = print?.printerConfigured ? print.failed + (print.online ? 0 : print.unprinted) : 0
   const failed = (today ?? []).filter((r) => r.payment?.status === 'failed')
   const waitingCatering = (catering ?? []).filter((c) => CATERING_WAITING.has(c.status)).length
@@ -199,6 +211,7 @@ export function todoQueue(
   const all: TodoItem[] = [
     { id: 'prints', count: notPrinted, label: notPrinted === 1 ? 'ej utskriven nota' : 'ej utskrivna notor', to: '/bestallningar?vy=kok', action: 'Visa' },
     { id: 'payments', ...booking(failed), label: failed.length === 1 ? 'misslyckad betalning' : 'misslyckade betalningar' },
+    { id: 'late', count: late, label: late === 1 ? 'beställning betald för sent' : 'beställningar betalda för sent', to: ORDERS_PATH, action: 'Visa' },
     { id: 'catering', count: waitingCatering, label: waitingCatering === 1 ? 'cateringförfrågan' : 'cateringförfrågningar', to: '/catering', action: 'Svara' },
     { id: 'unconfirmed', ...booking(unconfirmed), label: unconfirmed.length === 1 ? 'obekräftad bokning' : 'obekräftade bokningar' },
     { id: 'callbacks', count: callbacks, lead: 'Ring upp', label: callbacks === 1 ? 'gäst' : 'gäster', to: '/telefon?flik=uppringningar', action: 'Visa' },

@@ -1,7 +1,7 @@
 import { ChangedNote } from '../../shared/ChangedNote'
 import { useSupport } from '../../shared/support'
 import { canComeBack, stillSeated } from '../bestallningar/table-order/tableState'
-import { setGuestLeft, tabErrorText } from '../bestallningar/table-order/tableOrderApi'
+import { moveGuestTables, setGuestLeft, tabErrorText } from '../bestallningar/table-order/tableOrderApi'
 import { serverChanges } from '../../shared/merge'
 import { useCallback, useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
@@ -33,6 +33,7 @@ import {
   clockLabel,
   dayLabel,
   errorMessage,
+  feeWaiting,
   formatKr,
   guestChange,
   guestChangeText,
@@ -41,6 +42,12 @@ import {
   normalizePhone,
   getReservation,
   listReservations,
+  addDays,
+  endMinuteOf,
+  minuteOfDay,
+  readEnd,
+  storedEnd,
+  timeSpan,
   ACTIVE_STATUSES,
   paymentAction,
   resendGuaranteeLink,
@@ -57,13 +64,13 @@ import type { GuaranteePolicy } from '../installningar/locationApi'
 import { useBookingLabels } from '../../shared/bookingTables'
 import { TableLinks } from '../../shared/TableLinks'
 import { PhoneInput } from '../../shared/PhoneInput'
-import { ApiError } from '../../shared/api'
+import { ApiError, isApiConfigured } from '../../shared/api'
 import { minutesLabel } from '../installningar/bookingTime'
 import { useModalFocus } from '../../shared/useModalFocus'
 import ModalOverlay from '../../shared/ModalOverlay'
 import { useSheetDrag, useSheetExit } from '../../shared/motion/sheet'
 import { ErrorNote } from '../../shared/ErrorNote'
-import { paidWithLabel } from '../../shared/paidWith'
+import { paidWithLabel, refundFailedText } from '../../shared/paidWith'
 import { Select } from '../../shared/Select'
 import { RefundDialog } from '../../shared/RefundDialog'
 import { BackButton } from '../../shared/BackButton'
@@ -88,6 +95,7 @@ const HISTORY_ACTION: Record<string, string> = {
   expired: 'Kortet lades aldrig in - bordet släpptes',
   fee: 'Avgift',
   refund: 'Återbetalning',
+  refund_failed: 'Återbetalningen kom inte fram',
   extended: 'Sluttid ändrad',
   shortened: 'Sluttid ändrad',
   link_resent: 'Kortlänk skickad igen',
@@ -131,16 +139,17 @@ function historyText(h: HistoryEntry): string {
   const parts = [base]
   if (h.action === 'status' && status) parts[0] = status
   if (h.action === 'fee' && status) parts.push(`${status.toLowerCase()} ${amount}`.trim())
-  if (h.action === 'refund' && amount) parts.push(amount)
+  if ((h.action === 'refund' || h.action === 'refund_failed') && amount) parts.push(amount)
   if (h.action === 'extended' || h.action === 'shortened') {
-    parts.push(`${String(h.previous ?? '')} till ${String(h.endTime ?? '')}`)
+    parts.push([h.previous, h.endTime].map((t) => readEnd(String(t ?? ''))).join(' till '))
     if (h.override) parts.push('utanför regeln')
   }
   if (h.action === 'edited' && Array.isArray(h.fields)) parts.push(editedFieldsText(h.fields))
   if (h.action === 'created' && h.cardSkipped) parts.push('utan kort (för nära starttiden)')
   if (h.action === 'guest_changed') parts.push(guestChangeText(h, dayLabel))
   if (h.action === 'card_link_sent' && typeof h.sends === 'number' && h.sends > 1) parts.push(`${h.sends} sms`)
-  if (typeof h.reason === 'string' && h.reason) parts.push(`"${h.reason}"`)
+  // Stripes orsak till en återbetalning som inte kom fram är en kod, ingens ord.
+  if (typeof h.reason === 'string' && h.reason && h.action !== 'refund_failed') parts.push(`"${h.reason}"`)
   return parts.filter(Boolean).join(' · ')
 }
 
@@ -234,10 +243,14 @@ export function ReservationModal({
   }
 
   const resend = () => run(() => resendGuaranteeLink(r.locationId, r.reservationId), RESEND_FAILED, 'resend')
-  const chargeAgain = () => run(() => paymentAction(r.locationId, r.reservationId, 'charge'), undefined, 'charge')
+  const chargeAgain = () => run(async () => {
+    const updated = await paymentAction(r.locationId, r.reservationId, 'charge')
+    if (feeWaiting(updated)) setNotice('Stripe har inte svarat än. Booqy fortsätter att försöka.')
+    return updated
+  }, undefined, 'charge')
   const chargeButton = (variant: 'primary' | 'outline') => (
     <button type="button" className={`btn ${variant} square`} disabled={busy} onClick={() => void chargeAgain()}>
-      {running === 'charge' ? 'Debiterar…' : 'Debitera avgiften igen'}
+      {running === 'charge' ? 'Debiterar…' : feeWaiting(r) ? 'Dra avgiften nu' : 'Debitera avgiften igen'}
     </button>
   )
 
@@ -326,6 +339,7 @@ export function ReservationModal({
     return () => document.removeEventListener('keydown', onKey)
   })
   const p = r.payment
+  const failedRefund = refundFailedText(r.refundFailed, formatKr)
   // Debitera igen is the next step only when nothing else is (not on a guest who may still come).
   const primaryRetry = !actions.arrive && !actions.resend
   const canLeave = Boolean(actions.leave && leaveVia && order?.label !== 'Lägg till' && stillSeated(r))
@@ -363,7 +377,7 @@ export function ReservationModal({
         <div className="booking-when">
           <p className="cell-muted">{dayLabel(r.date)}</p>
           <p className="booking-summary">
-            {r.startTime}-{r.endTime} · {r.partySize} pers · <TableLinks ids={r.tableIds} labels={labelsFor(r)} date={r.date} />
+            {timeSpan(r)} · {r.partySize} pers · <TableLinks ids={r.tableIds} labels={labelsFor(r)} date={r.date} />
           </p>
         </div>
 
@@ -378,8 +392,10 @@ export function ReservationModal({
             reservation={r}
             today={today}
             gone={gone}
-            onSaved={(u) => {
+            takesOrders={leaveVia !== 'bookings'}
+            onSaved={(u, warning) => {
               onChanged(u)
+              if (warning) setError(warning)
               if (u.partyChange) {
                 setPartyResult(u.partyChange)
                 setPanel('party')
@@ -598,12 +614,13 @@ export function ReservationModal({
                         ? `drogs inte${paymentFailureLabel(p.error) ? ` (${paymentFailureLabel(p.error)})` : ''}`
                         : p.status === 'refunded'
                           ? 'återbetald'
-                          : 'pågår'}
+                          : feeWaiting(r) ? 'väntar på Stripe' : 'pågår'}
                     {p.refundedAmount ? ` · återbetalt ${formatKr(p.refundedAmount)}` : ''}
                   </dd>
                 </>
               ) : null}
             </dl>
+            {!support && failedRefund && <p className="form-error">{failedRefund}</p>}
 
             {support && r.status === 'pending' && (
               <p className="field-hint" role="status">
@@ -735,20 +752,13 @@ export function ReservationModal({
 /** Bord går att ändra tills gästen har gått; dag och tid bara före ankomst (och tiden för en drop-in). */
 const canMoveTables = (r: Reservation) => r.status !== 'arrived' || !r.leftAt
 
-const toMinute = (clock: string) => Number(clock.slice(0, 2)) * 60 + Number(clock.slice(3, 5))
 const toClock = (m: number) => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`
-/** The booking's end in minutes from its start day's midnight: an end at or before the start is after midnight. */
-const endMinute = (startTime: string, endTime: string) => {
-  const start = toMinute(startTime)
-  const end = toMinute(endTime)
-  return end <= start ? end + 24 * 60 : end
-}
 
 /** "1 tim 30 min (Lunchbuffé) · kan förlängas 30 min" */
 function ruleText(r: Reservation): string {
   const rule = r.bookingRule
   if (!rule) return ''
-  const own = endMinute(r.startTime, r.endTime) - toMinute(r.startTime)
+  const own = endMinuteOf(r) - minuteOfDay(r.startTime)
   const name = rule.name ? ` (${rule.name})` : ''
   const ext = rule.extensionAllowed ? `kan förlängas ${minutesLabel(rule.maxExtensionMinutes)}` : 'kan inte förlängas'
   const changed = own !== rule.durationMinutes ? ` · nu ${minutesLabel(own)}` : ''
@@ -769,17 +779,18 @@ function ExtendPanel({
   onSaved: (r: Reservation) => void
   onCancel: () => void
 }) {
-  const start = toMinute(r.startTime)
+  const start = minuteOfDay(r.startTime)
   // Past midnight counts on: 23:00-00:30 ends at 24:30, never before its start.
-  const current = endMinute(r.startTime, r.endTime)
+  const current = endMinuteOf(r)
   const rule = r.bookingRule ?? { durationMinutes: current - start, extensionAllowed: false, maxExtensionMinutes: 0 }
   const allowedEnd = start + rule.durationMinutes + (rule.extensionAllowed ? rule.maxExtensionMinutes : 0)
-  const last = Math.min(23 * 60 + 45, Math.max(current, allowedEnd) + 120)
+  // Över midnatt till 06:00 (och aldrig ett helt dygn): stängningstiden prövar servern.
+  const last = Math.min(30 * 60, start + 23 * 60 + 45, Math.max(current, allowedEnd) + 120)
   const options: number[] = []
   for (let m = start + 15; m <= last; m += 15) options.push(m)
   if (!options.includes(current)) options.push(current)
   options.sort((a, b) => a - b)
-  // Never starts on a shorter end than booked (a booking ending after 23:45 has nothing later to offer).
+  // Never starts on a shorter end than booked (also one ending past the last choice).
   const [end, setEnd] = useState(() => Math.max(current, Math.min(Math.max(current, allowedEnd), last)))
   const [override, setOverride] = useState(false)
   const [serverSaysOverride, setServerSaysOverride] = useState(false)
@@ -800,7 +811,7 @@ function ExtendPanel({
     try {
       onSaved(
         await updateReservation(r.locationId, r.reservationId, {
-          endTime: toClock(end),
+          endTime: storedEnd(toClock(end)),
           ...(needsOverride ? { overrideRule: true } : {}),
         }, r),
       )
@@ -815,7 +826,7 @@ function ExtendPanel({
     <form className="booking-panel" onSubmit={submit}>
       <p className="form-section-label">Ändra sluttid</p>
       <p className="cell-muted">
-        Nu {r.startTime}-{r.endTime}. {rule.extensionAllowed
+        Nu {timeSpan(r)}. {rule.extensionAllowed
           ? `Max ${toClock(allowedEnd)}.`
           : 'Ingen förlängning enligt regeln.'}
       </p>
@@ -905,15 +916,19 @@ function PanelButtons({
 
 /** 409 för en sittande gäst: säg från när det valda bordet är bokat. */
 async function takenText(r: Reservation, tableIds: string[]): Promise<string> {
-  const day = await listReservations(r.locationId, r.date).catch(() => [])
+  // Grannkvällen också, när besöket går över midnatt eller börjar strax efter den.
+  const start = minuteOfDay(r.startTime)
+  const end = endMinuteOf(r)
+  const days = [0, ...(end > 24 * 60 ? [1] : []), ...(start < 6 * 60 ? [-1] : [])]
+  const lists = await Promise.all(days.map((n) => listReservations(r.locationId, addDays(r.date, n)).catch(() => [])))
   // Bara det som krockar med besöket: en senare bokning, eller någon som redan satt där, är inte svaret.
-  const first = day
-    .filter((b) => b.reservationId !== r.reservationId && ACTIVE_STATUSES.includes(b.status) && !b.leftAt
-      && b.startTime < r.endTime && b.endTime > r.startTime && b.tableIds.some((id) => tableIds.includes(id)))
-    .map((b) => b.startTime)
-    .sort()[0]
-  return first && first > r.startTime
-    ? `Bordet är upptaget från ${first}. Välj ett annat bord.`
+  const first = lists
+    .flatMap((list, i) => list.map((b) => ({ b, from: minuteOfDay(b.startTime) + days[i]! * 24 * 60, to: endMinuteOf(b) + days[i]! * 24 * 60 })))
+    .filter(({ b, from, to }) => b.reservationId !== r.reservationId && ACTIVE_STATUSES.includes(b.status) && !b.leftAt
+      && from < end && to > start && b.tableIds.some((id) => tableIds.includes(id)))
+    .sort((a, b) => a.from - b.from)[0]
+  return first && first.from > start
+    ? `Bordet är upptaget från ${first.b.startTime}. Välj ett annat bord.`
     : 'Någon hann boka bordet. Välj ett annat bord.'
 }
 
@@ -921,13 +936,17 @@ function EditForm({
   reservation: latest,
   today,
   gone,
+  takesOrders,
   onSaved,
   onCancel,
 }: {
   reservation: Reservation
   today: string
   gone: boolean
-  onSaved: (r: Reservation) => void
+  /** Restaurangen tar bordsbeställningar: en sittande gästs öppna beställning följer med till det nya bordet. */
+  takesOrders: boolean
+  /** `warning`: bordet är bytt, men köket fick ingen bong. */
+  onSaved: (r: Reservation, warning?: string) => void
   onCancel: () => void
 }) {
   // Bokningen som formuläret öppnades med: bara det du ändrar mot den skickas,
@@ -949,8 +968,12 @@ function EditForm({
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  // Onlinebokningar måste ha e-post och telefon (gästen fick länken dit).
-  const contactRequired = r.source === 'online'
+  // Onlinebokningar måste ha e-post och telefon (gästen fick länken dit). Som servern: bara när
+  // uppgifterna ändras, så att en bokning utan e-post ändå kan byta bord.
+  const online = r.source === 'online'
+  const contactRequired =
+    online &&
+    (name !== (r.customerName ?? '') || phone !== (r.customerPhone ?? '') || email !== (r.customerEmail ?? '') || notes !== (r.notes ?? ''))
   const size = Number(partySize)
   const sizeOk = partySizeOk(partySize)
   const normalizedPhone = phone.trim() ? normalizePhone(phone) : null
@@ -1045,15 +1068,38 @@ function EditForm({
     if (gone || busy || !dirty) return
     setBusy(true)
     setError(null)
+    let at = r.tableIds
+    let moving = seated && takesOrders && edit.tableIds !== undefined && tablesChanged
     try {
-      onSaved(await updateReservation(r.locationId, r.reservationId, edit, r))
+      let send = edit
+      let warning: string | undefined
+      if (moving) {
+        const warnings = await moveGuestTables(r.locationId, r.reservationId, slot.tableIds)
+        if (warnings) {
+          at = slot.tableIds
+          warning = warnings.map((w) => w.text).filter(Boolean).join(' ') || undefined
+          // Borden är bytta. Utan API ändras bokningen här ändå, så då skickas hela ändringen.
+          if (isApiConfigured()) {
+            send = { ...edit }
+            delete send.tableIds
+          }
+        }
+        moving = false
+      }
+      onSaved(
+        Object.keys(send).length > 0
+          ? await updateReservation(r.locationId, r.reservationId, send, r)
+          : await getReservation(r.locationId, r.reservationId),
+        warning,
+      )
     } catch (err) {
-      const taken = seated && err instanceof ApiError && err.message === 'table_taken'
-      setError(taken ? await takenText(r, slot.tableIds) : errorMessage(err))
-      if (isStaleSlotError(err)) {
+      const taken = seated && err instanceof ApiError && err.code === 'table_taken'
+      const said = taken && typeof err.details?.message === 'string' ? err.details.message : ''
+      setError(said || (taken ? await takenText(r, slot.tableIds) : moving ? tabErrorText(err).text : errorMessage(err)))
+      if (isStaleSlotError(err) || (err instanceof ApiError && err.code === 'table_has_open_order')) {
         // Den nya tiden/bordet gick inte längre: tillbaka till bokningens egen
         // tid och hämta om listan.
-        setSlot({ date: r.date, startTime: r.startTime, tableIds: r.tableIds })
+        setSlot({ date: r.date, startTime: r.startTime, tableIds: at })
         setRefreshKey((n) => n + 1)
       }
       setBusy(false)
@@ -1072,7 +1118,7 @@ function EditForm({
       </div>
       <div className="form-grid">
         <div className="form-field">
-          <label htmlFor="ed-phone">Telefon{contactRequired ? '' : ' (valfritt)'}</label>
+          <label htmlFor="ed-phone">Telefon{online ? '' : ' (valfritt)'}</label>
           <PhoneInput
             id="ed-phone"
             value={phone}
@@ -1090,7 +1136,7 @@ function EditForm({
           )}
         </div>
         <div className="form-field">
-          <label htmlFor="ed-email">E-post{contactRequired ? '' : ' (valfritt)'}</label>
+          <label htmlFor="ed-email">E-post{online ? '' : ' (valfritt)'}</label>
           <input
             id="ed-email"
             type="email"

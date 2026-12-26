@@ -11,7 +11,7 @@ import type { LiquidGlassOptions } from './engine'
  *
  * Not glass on purpose: what people read or type in, and every bar that
  * floats over the page (.help-panel, .modal and its pinned buttons, .bq-dock,
- * .bq-bar--stuck, .row-menu-list, the order bars and sheets) is solid
+ * .bq-bar--stuck, .row-menu-list, .guide-bubble, the order bars and sheets) is solid
  * var(--bq-surface), see ds.css. Receipts (.auth-card, .stat-tile) are opaque white
  * paper; scrims (.modal-overlay, .palette-backdrop, .tab-detail-scrim,
  * .booqy-curtain) are a plain tint; sticky table header cells are a solid
@@ -21,7 +21,7 @@ const content = (selector: string) => ({ selector, over: 'content' as const })
 const scrim = (selector: string) => ({ selector, on: 'scrim' as const })
 
 export const ADMIN_GLASS: NonNullable<LiquidGlassOptions['registry']> = {
-  panel: ['.admin-main', '.layout-prep', '.bq-card--glass', '.bq-glass'],
+  panel: ['.admin-main', '.layout-prep'],
   bar: [
     '.admin-sidebar',
     '.admin-topbar',
@@ -41,7 +41,6 @@ export const ADMIN_GLASS: NonNullable<LiquidGlassOptions['registry']> = {
     content('.chart-tip'),
     content('.bg-menu'),
     content('.stree-results'),
-    content('.guide-bubble'),
     content('.shortcut-sheet'),
     content('.context-menu'),
     content('.booqy-update'),
@@ -51,7 +50,6 @@ export const ADMIN_GLASS: NonNullable<LiquidGlassOptions['registry']> = {
     content("[data-glide='track']"),
     content("[data-bq-glide='track']"),
     content('.compact-select'),
-    content('.sk-filters .sk-export.btn'),
     content('.lightbox-close'),
   ],
 }

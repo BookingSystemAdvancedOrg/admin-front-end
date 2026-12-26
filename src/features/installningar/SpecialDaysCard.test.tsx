@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { act, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { SpecialDaysCard } from './SpecialDaysCard'
@@ -322,5 +322,66 @@ describe('SpecialDaysCard', () => {
     expect(await screen.findByRole('button', { name: 'Spara igen' })).toBeEnabled()
     expect(screen.getByText('Inga avvikande dagar.')).toBeInTheDocument()
     expect(screen.getByRole('alert')).toBeInTheDocument()
+  })
+})
+
+/** Sidan hämtar om (som vid ett nytt puls-slag). */
+const poll = () => act(async () => { window.dispatchEvent(new Event('online')) })
+
+describe('dagar som sparats på en annan plats', () => {
+  const xmas = { date: '2026-12-24', kind: 'closed' }
+  const addDay = async (user: ReturnType<typeof userEvent.setup>, date: string) => {
+    await user.type(screen.getByLabelText('Datum'), date)
+    await user.click(screen.getByRole('button', { name: 'Lägg till' }))
+    await user.click(screen.getByRole('button', { name: 'Spara dagar' }))
+  }
+
+  it('syns av sig själva så länge inget är ändrat här', async () => {
+    getLocation.mockResolvedValue({ locationId: 'loc-1' })
+    render(<SpecialDaysCard locationId="loc-1" isOwner />)
+    await screen.findByText('Inga avvikande dagar.')
+    getLocation.mockResolvedValue({ locationId: 'loc-1', specialDays: [xmas] })
+    await poll()
+    expect(await screen.findByText('Torsdag 24 december')).toBeInTheDocument()
+  })
+
+  it('tas inte bort av en sparning härifrån', async () => {
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+    getLocation.mockResolvedValue({ locationId: 'loc-1' })
+    render(<SpecialDaysCard locationId="loc-1" isOwner />)
+    await screen.findByText('Inga avvikande dagar.')
+    getLocation.mockResolvedValue({ locationId: 'loc-1', specialDays: [xmas] })
+    await addDay(user, '31/12/2026')
+    expect(updateLocation).toHaveBeenCalledWith('loc-1', { specialDays: [xmas, { date: '2026-12-31', kind: 'closed' }] })
+    expect(await screen.findByText('Torsdag 24 december')).toBeInTheDocument()
+  })
+
+  it('stoppar sparningen när samma dag ändrats på båda hållen, och nästa sparning behåller din', async () => {
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+    getLocation.mockResolvedValue({ locationId: 'loc-1' })
+    render(<SpecialDaysCard locationId="loc-1" isOwner />)
+    await screen.findByText('Inga avvikande dagar.')
+    getLocation.mockResolvedValue({ locationId: 'loc-1', specialDays: [{ date: '2026-12-24', kind: 'no_online' }] })
+    await addDay(user, '24/12/2026')
+    expect(await screen.findByText(/Torsdag 24 december har ändrats på en annan plats/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Använd' })).toBeInTheDocument()
+    expect(updateLocation).not.toHaveBeenCalled()
+    await user.click(screen.getByRole('button', { name: 'Spara igen' }))
+    expect(updateLocation).toHaveBeenCalledWith('loc-1', { specialDays: [xmas] })
+  })
+
+  it('Använd efter en stoppad sparning tar det allra senaste', async () => {
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+    getLocation.mockResolvedValue({ locationId: 'loc-1' })
+    render(<SpecialDaysCard locationId="loc-1" isOwner />)
+    await screen.findByText('Inga avvikande dagar.')
+    getLocation.mockResolvedValue({ locationId: 'loc-1', specialDays: [{ date: '2026-12-24', kind: 'no_online' }] })
+    await addDay(user, '24/12/2026')
+    await screen.findByText(/har ändrats på en annan plats/)
+    getLocation.mockResolvedValue({ locationId: 'loc-1', specialDays: [{ date: '2026-12-26', kind: 'closed' }] })
+    await poll()
+    await user.click(screen.getByRole('button', { name: 'Använd' }))
+    expect(await screen.findByText('Lördag 26 december')).toBeInTheDocument()
+    expect(screen.queryByText('Torsdag 24 december')).toBeNull()
   })
 })

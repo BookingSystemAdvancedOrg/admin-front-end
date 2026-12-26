@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useInRouterContext } from 'react-router-dom'
 import { ApiError } from './api'
+import { asksContact, ContactBooqy } from './contactBooqy'
 import { booqyFaultText, errorInfo, type ErrorInfo } from './errors'
 import { Icon } from './Icon'
 import { refreshNow } from './live'
@@ -19,6 +20,8 @@ type ReportState = { for: string; state: 'sending' | 'sent' | 'duplicate' | 'fai
  * - Fel som ligger hos Booqy: Försök igen (sidans egen `onRetry`, annars
  *   hämtas allt som syns om) och Rapportera till Booqy (ett klick, se
  *   supportReport.ts för vad som skickas).
+ * - Text som ber användaren kontakta Booqy: knappen Kontakta Booqy, var
+ *   texten än kommer ifrån.
  * - Text som inte kom från errorText (en sidas egen regel, "Fyll i namn.")
  *   visas som förut, utan knappar.
  * - Medan planen ändras (shared/planPending.ts, efter ett svar
@@ -60,7 +63,7 @@ export function ErrorNote({
       </div>
     )
   }
-  if (!hasActions(info)) {
+  if (!hasActions(info) && !asksContact(text)) {
     if (alwaysRetry && onRetry) {
       return (
         <div id={id} className={`${className} error-note`} role="alert">
@@ -81,7 +84,7 @@ export function ErrorNote({
   return (
     <div id={id} className={`${className} error-note`} role="alert">
       <p className="error-note-text">{text}</p>
-      <ErrorActions text={text} info={info} onRetry={onRetry} />
+      <ErrorActions text={text} info={info} onRetry={onRetry} alwaysRetry={alwaysRetry} />
     </div>
   )
 }
@@ -114,14 +117,18 @@ export function ErrorActions({
   text,
   info: given,
   onRetry,
+  alwaysRetry = false,
 }: {
   text: string | null | undefined
   info?: ErrorInfo
   onRetry?: () => void
+  /** Som i ErrorNote: Försök igen bredvid Kontakta Booqy när inget annat hämtar om. */
+  alwaysRetry?: boolean
 }) {
   const [report, setReport] = useState<ReportState | null>(null)
   const info = given ?? errorInfo(text)
-  if (!text || !hasActions(info)) return null
+  const contact = asksContact(text)
+  if (!text || (!hasActions(info) && !contact)) return null
   const mine = report?.for === text ? report.state : null
 
   async function onReport() {
@@ -138,8 +145,15 @@ export function ErrorActions({
   return (
     <div className="error-note-body">
       <div className="error-note-actions">
-        {info.actor === 'user' && info.link && <GoTo link={info.link} />}
-        {info.actor === 'booqy' && (
+        {info?.actor === 'user' && info.link && <GoTo link={info.link} />}
+        {contact && !hasActions(info) && alwaysRetry && onRetry && (
+          <button type="button" className="btn outline square" onClick={() => onRetry()}>
+            <Icon name="rotate" size={16} />
+            Försök igen
+          </button>
+        )}
+        {contact && <ContactBooqy />}
+        {info?.actor === 'booqy' && (
           <>
             <button type="button" className="btn outline square" onClick={() => (onRetry ? onRetry() : refreshNow())}>
               <Icon name="rotate" size={16} />

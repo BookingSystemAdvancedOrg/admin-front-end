@@ -22,6 +22,7 @@ vi.mock('../../shared/api', async (orig) => ({
 vi.mock('./ordersApi', async (orig) => ({
   ...(await orig<typeof import('./ordersApi')>()),
   listOrders: (...a: unknown[]) => listOrders(...a),
+  listLate: async () => [],
 }))
 vi.mock('./printApi', async (orig) => ({
   ...(await orig<typeof import('./printApi')>()),

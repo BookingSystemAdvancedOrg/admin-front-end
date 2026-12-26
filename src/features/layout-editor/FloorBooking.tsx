@@ -38,6 +38,7 @@ import { LayoutScene } from './LayoutScene'
 import '../bokningar/bokningar.css'
 import './floor-booking.css'
 import { ErrorNote } from '../../shared/ErrorNote'
+import { useUnsavedGuard } from '../../shared/unsaved'
 
 /**
  * Ny bokning (Bokningar) i samma ordning som ett samtal: dag, antal, tid,
@@ -107,6 +108,7 @@ export function FloorBooking({
   const navigate = useNavigate()
   const form = useStaffBookingForm(channel, 'fb', initialChannel === 'walk_in' ? DROP_IN_NAME : '')
   const { busy, noCard, name, phone, clearAttempt } = form
+  useUnsavedGuard(form.typed)
   const waive = useRef(false)
   const [done, setDone] = useState<string | null>(null)
   const mapRef = useRef<HTMLElement>(null)

@@ -48,7 +48,9 @@ import { booqyFaultText } from './errors'
 import { Select } from './Select'
 import { BottomNav } from './BottomNav'
 import { MobilebarTools } from './AdminTopbar'
+import { asksContact, ContactBooqy } from './contactBooqy'
 import { LeaveGuard, useGuardedNavigate } from './LeaveGuard'
+import { requestLeave } from './unsaved'
 import { usePhoneNav } from './dock'
 import { OrderAlert } from './orderAlert/OrderAlert'
 import { useWaitingCounts } from './orderAlert/store'
@@ -371,7 +373,7 @@ export function AdminLayout() {
       </a>
       {support && <SupportBar support={support} onLogout={logout} />}
       <ShellPalette onLogout={() => setConfirmLogout(true)} />
-      {/* Telefonens rad överst: märket, restaurangen och sök, hjälp, ljud och tema (menyn är längst ner). */}
+      {/* Telefonens rad överst: märket, restaurangen, sök och hjälp (menyn är längst ner; ljud och tema ligger i Mer). */}
       <header className="admin-mobilebar">
         <span className="admin-mobilebar-brand">
           <BrandWordmark height={18} />
@@ -431,7 +433,11 @@ export function AdminLayout() {
             <Select
               id="admin-location"
               value={locationId ?? ''}
-              onChange={(e) => selectLocation(e.target.value)}
+              onChange={(e) => {
+                // Sidan byggs om för den nya platsen: osparat skulle försvinna.
+                const id = e.target.value
+                requestLeave(() => selectLocation(id))
+              }}
             >
               {locations.map((l) => (
                 <option key={l.locationId} value={l.locationId}>
@@ -538,6 +544,7 @@ export function AdminLayout() {
                 <p className="cell-muted">{TENANT_ERROR[error].text}</p>
               )}
               <div className="row-actions">
+                {asksContact(TENANT_ERROR[error].text) && <ContactBooqy />}
                 {error !== 'unavailable' && (
                   <button type="button" className="btn outline square" onClick={logout}>
                     Logga ut

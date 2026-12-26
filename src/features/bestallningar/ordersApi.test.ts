@@ -1,7 +1,26 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { ApiError } from '../../shared/api'
-import { kronor, moveErrorText, refundLabel } from './ordersApi'
+import { kronor, moveErrorText, refundLabel, refundOrder } from './ordersApi'
 import type { Order } from './ordersApi'
+
+const apiFetch = vi.fn(async (..._: unknown[]) => ({}))
+vi.mock('../../shared/api', async (orig) => ({
+  ...(await orig<typeof import('../../shared/api')>()),
+  isApiConfigured: () => true,
+  apiFetch: (...a: unknown[]) => apiFetch(...a),
+}))
+
+describe('refundOrder', () => {
+  const input = { amount: 5000, notifyGuest: true }
+  const sent = () => JSON.parse((apiFetch.mock.lastCall![1] as { body: string }).body)
+
+  it('sends what the screen said was left, so the same refund sent twice is refused; not to an older server', async () => {
+    await refundOrder('loc', { orderId: 'o1', refundLeft: 28500 } as Order, input)
+    expect(sent()).toEqual({ ...input, left: 28500 })
+    await refundOrder('loc', { orderId: 'o1' } as Order, input)
+    expect(sent()).toEqual(input)
+  })
+})
 
 describe('ordersApi', () => {
   it('formats öre as kronor', () => {

@@ -72,6 +72,28 @@ describe('Skanna biljett', () => {
     expect(screen.getByRole('button', { name: 'Skanna biljett' })).toBeInTheDocument()
   })
 
+  it('warns when the same ticket is shown again after it left the picture, not while it is held still', async () => {
+    const user = await openCamera('twice')
+    const code = `TICKETAAA.${await signature(KEY, 'TICKETAAA')}`
+    shown = code
+    await waitFor(() => expect(answer()).toHaveTextContent('Välkommen, Sara Ek'))
+    // En enstaka bild som inte går att läsa: koden är kvar framför kameran.
+    const frames = jsQR.mock.calls.length
+    jsQR.mockImplementationOnce(() => null)
+    await waitFor(() => expect(jsQR.mock.calls.length).toBeGreaterThan(frames + 3), { timeout: 3000 })
+    expect(screen.getByText('Välkommen, Sara Ek! Entré')).toBeInTheDocument()
+    expect(screen.queryByText(/Redan insläppt/)).toBeNull()
+
+    // Nästa person visar en skärmbild av samma kod.
+    shown = null
+    await act(() => new Promise((done) => window.setTimeout(done, 2000)))
+    shown = code
+    await waitFor(() => expect(answer()).toHaveTextContent(/Redan insläppt/), { timeout: 3000 })
+    expect(screen.queryByText('Välkommen, Sara Ek! Entré')).toBeNull()
+    expect(api.sendCheckIns).toHaveBeenCalledTimes(1)
+    await user.click(screen.getByRole('button', { name: 'Stäng kameran' }))
+  }, 15000)
+
   it('says "Gäller inte" over the camera for a false code', async () => {
     await openCamera('false')
     shown = 'TICKETAAA.0123456789abcdef'

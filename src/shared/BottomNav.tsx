@@ -5,6 +5,7 @@ import { useInstallState } from '../features/appinstall/install'
 import { Link, useLocation } from 'react-router-dom'
 import { usePageTransition } from './motion/viewTransition'
 import { useGuardedNavigate } from './LeaveGuard'
+import { requestLeave } from './unsaved'
 import { Icon } from './Icon'
 import { MORE_SHEET_ID, MoreSheet } from './MoreSheet'
 import type { QuickAction } from './MoreSheet'
@@ -198,7 +199,8 @@ export function BottomNav({
           locationId={locationId}
           onLocation={(id) => {
             close()
-            selectLocation(id)
+            // Sidan byggs om för den nya platsen: osparat skulle försvinna.
+            requestLeave(() => selectLocation(id))
           }}
           onLogout={() => after(onLogout)}
           onClose={close}

@@ -24,8 +24,15 @@ const resendGuaranteeLink = vi.fn()
 const sendCardLink = vi.fn()
 const loadGuaranteePolicy = vi.fn()
 const setGuestLeft = vi.fn()
+const moveGuestTables = vi.fn()
+let apiOn = false
+vi.mock('../../shared/api', async (orig) => ({
+  ...(await orig<typeof import('../../shared/api')>()),
+  isApiConfigured: () => apiOn,
+}))
 vi.mock('../bestallningar/table-order/tableOrderApi', async (orig) => ({
   ...(await orig<typeof import('../bestallningar/table-order/tableOrderApi')>()),
+  moveGuestTables: (...a: unknown[]) => moveGuestTables(...a),
   setGuestLeft: (...a: unknown[]) => setGuestLeft(...a),
 }))
 vi.mock('./bookingsApi', async (orig) => ({
@@ -83,9 +90,10 @@ function booking(over: Partial<Reservation> = {}): Reservation {
 }
 
 beforeEach(() => {
-  for (const fn of [changeStatus, paymentAction, getReservation, updateReservation, getAvailability, createManualReservation, resendGuaranteeLink, sendCardLink, loadGuaranteePolicy, setGuestLeft, listReservations]) {
+  for (const fn of [changeStatus, paymentAction, getReservation, updateReservation, getAvailability, createManualReservation, resendGuaranteeLink, sendCardLink, loadGuaranteePolicy, setGuestLeft, moveGuestTables, listReservations]) {
     fn.mockReset()
   }
+  apiOn = false
   loadGuaranteePolicy.mockResolvedValue({ enabled: true, minPartySize: 4, noShowFeePerPerson: 250, lateCancelFeePerPerson: 100, cancelCutoffHours: 24 })
   getAvailability.mockResolvedValue(avail([]))
   loadActiveLayout.mockReset()
@@ -273,6 +281,44 @@ describe('ReservationModal', () => {
       amount: 20000, reason: 'Sjukdom', notifyGuest: true,
     })
     expect(screen.queryByRole('dialog', { name: 'Återbetala avgiften' })).toBeNull()
+  })
+
+  it('a late cancellation fee that waits on Stripe can be charged by staff, and says so while Stripe is silent', async () => {
+    const user = userEvent.setup()
+    const waiting = booking({ status: 'cancelled_no_charge', payment: { kind: 'late_cancel', status: 'pending', amount: 25000 } })
+    paymentAction.mockResolvedValueOnce(waiting)
+    const onChanged = vi.fn()
+    render(<ReservationModal today={TODAY} reservation={waiting} isOwner={false} onChanged={onChanged} onClose={() => {}} />)
+    expect(screen.getByText(/Sen avbokning 250 kr · väntar på Stripe/)).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Dra avgiften nu' }))
+    expect(paymentAction).toHaveBeenCalledWith('loc-1', 'r1', 'charge')
+    expect(await screen.findByText('Stripe har inte svarat än. Booqy fortsätter att försöka.')).toBeInTheDocument()
+
+    const charged = booking({ status: 'cancelled_charged', payment: { kind: 'late_cancel', status: 'succeeded', amount: 25000 } })
+    paymentAction.mockResolvedValueOnce(charged)
+    await user.click(screen.getByRole('button', { name: 'Dra avgiften nu' }))
+    await waitFor(() => expect(onChanged).toHaveBeenLastCalledWith(charged))
+    expect(screen.queryByText(/Stripe har inte svarat än/)).toBeNull()
+  })
+
+  it('says who pays when a refund of the fee came back, never the raw Stripe code', () => {
+    render(
+      <ReservationModal
+        today={TODAY}
+        reservation={booking({
+          status: 'no_show_charged',
+          payment: { kind: 'no_show', status: 'succeeded', amount: 50000, refundedAmount: 20000 },
+          refundFailed: [{ amount: 20000, refundId: 're_1' }],
+          history: [{ at: '2026-10-12T18:00:00Z', by: 'stripe', action: 'refund_failed', amount: 20000, reason: 'lost_or_stolen_card' }],
+        })}
+        isOwner
+        onChanged={() => {}}
+        onClose={() => {}}
+      />,
+    )
+    expect(screen.getByText(/Återbetalningen på 200 kr kom inte fram\. Pengarna är tillbaka på ert Stripe-saldo: betala tillbaka till gästen på annat sätt\./)).toBeInTheDocument()
+    expect(screen.getByText(/Återbetalningen kom inte fram · 200 kr/)).toBeInTheDocument()
+    expect(screen.queryByText(/lost_or_stolen_card/)).toBeNull()
   })
 
   it('a refund that hits a 409 reloads the booking so the dialog shows what is left now', async () => {
@@ -725,9 +771,123 @@ describe('time rules in the forms', () => {
     expect(updateReservation.mock.calls[0][2]).toEqual({ tableIds: ['4'] })
   })
 
+  describe('a seated guest where the restaurant takes table orders', () => {
+    const seated = booking({ status: 'arrived', seats: 4 })
+    async function change(onChanged = vi.fn()) {
+      const user = userEvent.setup()
+      apiOn = true
+      getAvailability.mockResolvedValue(avail([
+        { startTime: '19:00', endTime: '21:00', layoutVersion: 1, tables: [{ tableId: '4', seats: 4 }] },
+      ]))
+      render(<MemoryRouter><ReservationModal today={TODAY} reservation={seated} isOwner={false} leaveVia="orders" onChanged={onChanged} onClose={() => {}} /></MemoryRouter>)
+      await user.click(screen.getByRole('button', { name: 'Ändra' }))
+      await user.click(await screen.findByRole('button', { name: /^Bord 4, 4 pl, ledigt/ }))
+      await user.click(screen.getByRole('button', { name: /^Bord 3, .*valt/ }))
+      return user
+    }
+
+    it('moves the guest and the open order together, without a second table change', async () => {
+      const after = { ...seated, tableIds: ['4'] }
+      moveGuestTables.mockResolvedValue([])
+      getReservation.mockResolvedValue(after)
+      const onChanged = vi.fn()
+      const user = await change(onChanged)
+      await user.click(screen.getByRole('button', { name: 'Spara' }))
+      await waitFor(() => expect(onChanged).toHaveBeenCalledWith(after))
+      expect(moveGuestTables).toHaveBeenCalledWith('loc-1', 'r1', ['4'])
+      expect(updateReservation).not.toHaveBeenCalled()
+    })
+
+    it('saves the other changes after the tables, and says when the kitchen got no ticket', async () => {
+      moveGuestTables.mockResolvedValue([{ code: 'station_no_printer', text: 'Köket har ingen skrivare.' }])
+      updateReservation.mockResolvedValue({ ...seated, tableIds: ['4'], notes: 'Barnstol' })
+      const user = await change()
+      await user.type(screen.getByLabelText('Meddelande / anteckning'), 'Barnstol')
+      await user.click(screen.getByRole('button', { name: 'Spara' }))
+      expect(await screen.findByText('Köket har ingen skrivare.')).toBeInTheDocument()
+      expect(updateReservation.mock.calls[0][2]).toEqual({ notes: 'Barnstol' })
+    })
+
+    it('changes the booking as before with an older backend', async () => {
+      moveGuestTables.mockResolvedValue(null)
+      updateReservation.mockResolvedValue({ ...seated, tableIds: ['4'] })
+      const user = await change()
+      await user.click(screen.getByRole('button', { name: 'Spara' }))
+      await waitFor(() => expect(updateReservation).toHaveBeenCalled())
+      expect(updateReservation.mock.calls[0][2]).toEqual({ tableIds: ['4'] })
+    })
+
+    it('shows why the table is taken and goes back to the guest\'s own', async () => {
+      const message = 'Bord 4 är upptaget från 20:30. Välj ett annat bord.'
+      moveGuestTables.mockRejectedValue(new ApiError(409, 'table_taken', { fromServer: true, details: { error: 'table_taken', message } }))
+      const user = await change()
+      await user.click(screen.getByRole('button', { name: 'Spara' }))
+      expect(await screen.findByText(message)).toBeInTheDocument()
+      expect(await screen.findByRole('button', { name: /^Bord 3, .*valt/ })).toBeInTheDocument()
+      expect(updateReservation).not.toHaveBeenCalled()
+    })
+  })
+
+  it('a booking without e-mail changes table; its details still need one', async () => {
+    const user = userEvent.setup()
+    getAvailability.mockResolvedValue(avail([{ startTime: '19:00', endTime: '21:00', layoutVersion: 1, tables: [{ tableId: '4', seats: 4 }] }]))
+    updateReservation.mockResolvedValue(booking({ status: 'arrived', tableIds: ['3', '4'] }))
+    render(<ReservationModal today={TODAY} reservation={booking({ status: 'arrived', seats: 4, customerEmail: undefined })} isOwner={false} onChanged={() => {}} onClose={() => {}} />)
+    await user.click(screen.getByRole('button', { name: 'Ändra' }))
+    const missing = /^En onlinebokning behöver en e-postadress/
+    expect(screen.queryByText(missing)).toBeNull()
+    await user.type(screen.getByLabelText('Namn'), 'a')
+    expect(screen.getByText(missing)).toBeInTheDocument()
+    await user.type(screen.getByLabelText('Namn'), '{Backspace}')
+    await user.click(await screen.findByRole('button', { name: /^Bord 4, 4 pl, ledigt/ }))
+    await user.click(screen.getByRole('button', { name: 'Spara' }))
+    await waitFor(() => expect(updateReservation).toHaveBeenCalled())
+    expect(updateReservation.mock.calls[0][2]).toEqual({ tableIds: ['3', '4'] })
+  })
+
+  it('a seated guest can also take a table that is free only from now', async () => {
+    const user = userEvent.setup()
+    getAvailability.mockImplementation((_l: string, _d: string, o: { walkIn: unknown }) => Promise.resolve(avail([o.walkIn === true
+      ? { startTime: '20:05', endTime: '22:05', layoutVersion: 1, tables: [{ tableId: '5', seats: 4 }] }
+      : { startTime: '19:00', endTime: '21:00', layoutVersion: 1, tables: [{ tableId: '4', seats: 4 }] }])))
+    render(<ReservationModal today={TODAY} reservation={booking({ status: 'arrived', seats: 4 })} isOwner={false} onChanged={() => {}} onClose={() => {}} />)
+    await user.click(screen.getByRole('button', { name: 'Ändra' }))
+    expect(await screen.findByRole('button', { name: /^Bord 5, 4 pl, ledigt/ })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /^Bord 4, 4 pl, ledigt/ })).toBeInTheDocument()
+  })
+
+  it('after midnight the guest from last evening gets the tables that are free now, under today', async () => {
+    const user = userEvent.setup()
+    getAvailability.mockImplementation((_l: string, day: string, o: { walkIn: unknown }) =>
+      day === '2026-10-13' && o.walkIn === true
+        ? Promise.resolve(avail([{ startTime: '00:20', endTime: '02:00', layoutVersion: 1, tables: [{ tableId: '5', seats: 4 }] }]))
+        : Promise.reject(new ApiError(400, 'date must not be in the past')))
+    const late = booking({ status: 'arrived', seats: 4, date: TODAY, startTime: '23:00', endTime: '01:00' })
+    render(<ReservationModal today="2026-10-13" reservation={late} isOwner={false} onChanged={() => {}} onClose={() => {}} />)
+    await user.click(screen.getByRole('button', { name: 'Ändra' }))
+    expect(await screen.findByRole('button', { name: /^Bord 5, 4 pl, ledigt/ })).toBeInTheDocument()
+  })
+
   it('a booking that has left cannot move', () => {
     render(<ReservationModal today={TODAY} reservation={booking({ status: 'arrived', leftAt: '2026-10-12T18:00:00Z' })} isOwner onChanged={() => {}} onClose={() => {}} />)
     expect(screen.queryByRole('button', { name: 'Ändra' })).toBeNull()
+  })
+
+  it('a table that is taken after midnight names that booking', async () => {
+    const user = userEvent.setup()
+    getAvailability.mockResolvedValue(avail([
+      { startTime: '23:00', endTime: '01:00', layoutVersion: 1, tables: [{ tableId: '4', seats: 4 }] },
+    ]))
+    updateReservation.mockRejectedValue(new ApiError(409, 'table_taken', { fromServer: true }))
+    const seated = booking({ status: 'arrived', startTime: '23:00', endTime: '01:00' })
+    listReservations.mockImplementation(async (_loc: string, day: string) => (day === seated.date
+      ? [booking({ reservationId: 'before', startTime: '18:00', endTime: '20:00', tableIds: ['4'] })]
+      : [booking({ reservationId: 'next', date: day, startTime: '00:30', endTime: '02:30', tableIds: ['4'] })]))
+    render(<ReservationModal today={TODAY} reservation={seated} isOwner onChanged={() => {}} onClose={() => {}} />)
+    await user.click(screen.getByRole('button', { name: 'Ändra' }))
+    await user.click(await screen.findByRole('button', { name: /^Bord 4, 4 pl, ledigt/ }))
+    await user.click(screen.getByRole('button', { name: 'Spara' }))
+    expect(await screen.findByText(/Bordet är upptaget från 00:30\./)).toBeInTheDocument()
   })
 
   it('a table that is taken names when the next booking starts', async () => {
@@ -918,11 +1078,36 @@ describe('ReservationModal extend', () => {
 
   it('never starts on a shorter end for a booking past midnight', async () => {
     const user = userEvent.setup()
+    updateReservation.mockResolvedValue(ruled({ startTime: '23:00', endTime: '01:00' }))
     render(<ReservationModal today={TODAY} reservation={ruled({ startTime: '23:00', endTime: '00:30' })} isOwner onChanged={() => {}} onClose={() => {}} />)
+    await user.click(screen.getByRole('button', { name: 'Förläng' }))
+    // The rule's 30 minutes more, as for any other booking.
+    expect(screen.getByLabelText('Ny sluttid')).toHaveValue(String(25 * 60))
+    await user.click(screen.getByRole('button', { name: 'Förläng' }))
+    expect(updateReservation).toHaveBeenCalledWith('loc-1', 'r1', { endTime: '01:00' }, expect.anything())
+  })
+
+  it('extends to midnight and past it', async () => {
+    const user = userEvent.setup()
+    const late = ruled({ startTime: '22:00', endTime: '23:59', bookingRule: { ...ruled().bookingRule!, durationMinutes: 120 } })
+    updateReservation.mockResolvedValue({ ...late, endTime: '00:30' })
+    render(<ReservationModal today={TODAY} reservation={late} isOwner onChanged={() => {}} onClose={() => {}} />)
+    expect(screen.getByText(/22:00-00:00 · 2 pers/)).toBeInTheDocument()
+    expect(screen.queryByText(/ · nu /)).toBeNull()
     await user.click(screen.getByRole('button', { name: 'Förläng' }))
     expect(screen.getByLabelText('Ny sluttid')).toHaveValue(String(24 * 60 + 30))
     await user.click(screen.getByRole('button', { name: 'Förläng' }))
-    expect(updateReservation).not.toHaveBeenCalled()
+    expect(updateReservation).toHaveBeenCalledWith('loc-1', 'r1', { endTime: '00:30' }, expect.anything())
+  })
+
+  it('sends an end at midnight as the server stores it', async () => {
+    const user = userEvent.setup()
+    updateReservation.mockResolvedValue(ruled())
+    render(<ReservationModal today={TODAY} reservation={ruled({ startTime: '22:30', endTime: '00:15' })} isOwner onChanged={() => {}} onClose={() => {}} />)
+    await user.click(screen.getByRole('button', { name: 'Förläng' }))
+    await chooseOption(screen.getByLabelText('Ny sluttid'), String(24 * 60))
+    await user.click(screen.getByRole('button', { name: 'Korta bokningen' }))
+    expect(updateReservation).toHaveBeenCalledWith('loc-1', 'r1', { endTime: '23:59' }, expect.anything())
   })
 
   it('needs an explicit override beyond the rule', async () => {
@@ -972,6 +1157,12 @@ describe('ReservationModal history', () => {
       />,
     )
     expect(screen.getByText(/Sluttid ändrad · 21:00 till 20:30/)).toBeInTheDocument()
+  })
+
+  it('reads an end at midnight as 00:00', () => {
+    const history = [{ action: 'extended', by: 'x', at: '2026-10-12T21:30:00Z', previous: '23:59', endTime: '00:30' }]
+    render(<ReservationModal today={TODAY} reservation={booking({ history })} isOwner onChanged={() => {}} onClose={() => {}} />)
+    expect(screen.getByText(/ · 00:00 till 00:30/)).toBeInTheDocument()
   })
 
   it('names edited fields in Swedish and hides internal keys', () => {

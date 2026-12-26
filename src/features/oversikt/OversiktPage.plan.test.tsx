@@ -34,6 +34,7 @@ const listOrders = vi.fn()
 vi.mock('../bestallningar/ordersApi', async (orig) => ({
   ...(await orig<typeof import('../bestallningar/ordersApi')>()),
   listOrders: (...a: unknown[]) => listOrders(...a),
+  listLate: async () => [],
 }))
 vi.mock('../bestallningar/printApi', () => ({ getPrintStatus: vi.fn(async () => null) }))
 const listRequests = vi.fn()

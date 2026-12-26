@@ -17,10 +17,9 @@
   pointer-events: none;
 }
 
-/* Fråga Booqy and the toasts rest in the same corner: they stand above the
-   notice (dodge.ts cannot see it, since the notice lets clicks through). */
+/* The toasts rest in the same corner: they stand above the notice (dodge.ts
+   cannot see it, since the notice lets clicks through). */
 @media (min-width: 601px) and (min-height: 501px), (min-width: 601px) and (pointer: fine) {
-  body:has(.connection-notice) .help-launcher,
   body:has(.connection-notice) .bq-toaster {
     bottom: calc(max(16px, env(safe-area-inset-bottom, 0px)) + 46px);
   }

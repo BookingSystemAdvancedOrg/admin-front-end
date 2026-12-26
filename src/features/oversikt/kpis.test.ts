@@ -84,6 +84,10 @@ describe('Översiktens nyckeltal', () => {
   })
 
   it('Att hantera: gäster att ringa upp, även när inget annat finns', () => {
+    expect(todoQueue(null, null, null, 0, 1)!.items).toEqual([
+      { id: 'late', count: 1, label: 'beställning betald för sent', to: '/bestallningar?vy=ordrar', action: 'Visa' },
+    ])
+    expect(todoQueue([], [], null, 0, 2)!.items[0].label).toBe('beställningar betalda för sent')
     expect(todoQueue(null, null, null, 2)!.items).toEqual([
       expect.objectContaining({ id: 'callbacks', count: 2, lead: 'Ring upp', label: 'gäster', to: '/telefon?flik=uppringningar' }),
     ])

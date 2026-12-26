@@ -90,28 +90,33 @@ export const EXTEND_STEPS = [15, 30, 60] as const
 
 export interface ExtendOption {
   minutes: number
-  /** The new local end ("21:15") for mark-arrived's endTime. */
+  /** The new local end ("21:15", midnight "00:00"). */
   endTime: string
   ok: boolean
 }
 
 /**
- * The extensions a seated table may get: each adds to the booked end, never
- * past midnight, never into the past and never within EXTEND_BUFFER_MIN of the
- * next booking on the table.
+ * The extensions a seated table may get: each adds to the booked end, past
+ * midnight only until `closesAt` (an evening open past it), never into the
+ * past and never within EXTEND_BUFFER_MIN of the next booking on the table.
  */
-export function extendOptions(guest: TableGuest, w: HoldWindow, now: number, nextStartsAt?: string | null): ExtendOption[] {
+export function extendOptions(
+  guest: TableGuest, w: HoldWindow, now: number, nextStartsAt?: string | null, closesAt?: string | null,
+): ExtendOption[] {
   const m = /^(\d{1,2}):(\d{2})/.exec(guest.endTime)
   const s = /^(\d{1,2}):(\d{2})/.exec(guest.startTime)
   const ended = m ? Number(m[1]) * 60 + Number(m[2]) : NaN
   const startMin = s ? Number(s[1]) * 60 + Number(s[2]) : NaN
-  // An end at or before the start is after midnight (23:00-00:30): no later end exists on the server.
-  const endMin = ended <= startMin ? ended + 24 * 60 : ended
+  // An end at or before the start is after midnight (23:00-00:30); midnight itself is stored as 23:59.
+  const cut = ended === 24 * 60 - 1
+  const endMin = cut ? 24 * 60 : ended <= startMin ? ended + 24 * 60 : ended
+  const end = cut ? w.end + 60_000 : w.end
+  const closes = closesAt ? Date.parse(closesAt) : NaN
   const next = nextStartsAt ? Date.parse(nextStartsAt) : NaN
   return EXTEND_STEPS.map((minutes) => {
     const to = endMin + minutes
-    const at = w.end + minutes * 60_000
-    const ok = Number.isFinite(endMin) && to < 24 * 60 && at > now
+    const at = end + minutes * 60_000
+    const ok = Number.isFinite(endMin) && (to <= 24 * 60 || at <= closes) && at > now
       && (Number.isNaN(next) || at + EXTEND_BUFFER_MIN * 60_000 <= next)
     const endTime = Number.isFinite(endMin) ? `${String(Math.floor(to / 60) % 24).padStart(2, '0')}:${String(to % 60).padStart(2, '0')}` : ''
     return { minutes, endTime, ok }

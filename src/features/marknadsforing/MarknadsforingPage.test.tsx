@@ -219,6 +219,15 @@ describe('MarknadsforingPage', () => {
     })))
   })
 
+  it('previews the mail with the personal discount', async () => {
+    const discount = { percent: 15, minOrderOre: 20000, validDays: 30 }
+    api.listCampaigns.mockResolvedValue([{ ...draftCampaign, discount }])
+    renderAt('/marknadsforing?flik=kampanjer')
+    const row = (await screen.findByText('Vårutskick')).closest('tr') as HTMLElement
+    await userEvent.click(within(row).getByRole('button', { name: 'Skicka' }))
+    await waitFor(() => expect(api.previewTemplate).toHaveBeenCalledWith(expect.anything(), discount))
+  })
+
   it('refuses a subject that names another percent than the code gives', async () => {
     renderAt('/marknadsforing?flik=kampanjer')
     await userEvent.click(await screen.findByRole('button', { name: 'Ny kampanj' }))

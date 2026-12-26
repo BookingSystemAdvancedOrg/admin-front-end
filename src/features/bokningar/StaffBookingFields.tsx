@@ -169,6 +169,8 @@ export function useStaffBookingForm(channel: StaffChannel, idPrefix: string, ini
   const emailOk = !email.trim() || validEmail(email)
   const canNotify = Boolean(phone.trim() || email.trim())
   const guestOk = Boolean(name.trim()) && staff.ok && emailOk
+  /** Något om gästen är skrivet (det förifyllda Drop-in räknas inte). */
+  const typed = Boolean((name.trim() && name !== DROP_IN_NAME) || phone.trim() || email.trim() || notes.trim())
 
   /** Svaret på förra försöket gäller inte längre (annan tid, bord, storlek eller kanal). */
   function clearAttempt() {
@@ -250,7 +252,7 @@ export function useStaffBookingForm(channel: StaffChannel, idPrefix: string, ini
   return {
     channel, idPrefix,
     name, setName, phone, setPhoneTouched, email, setEmail, notes, setNotes, notify, setNotify,
-    busy, error, noCard, lastWaive, phoneError, staff, emailOk, canNotify, guestOk,
+    busy, error, noCard, lastWaive, phoneError, staff, emailOk, canNotify, guestOk, typed,
     clearAttempt, editPhone, reset, book,
   }
 }

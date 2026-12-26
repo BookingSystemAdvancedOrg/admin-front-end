@@ -111,6 +111,8 @@ export interface TableState {
 export interface TabsResponse {
   version: number
   serverTime: string
+  /** UTC closing time while tonight's opening hours pass midnight: extensions stop there. Absent: at midnight. */
+  eveningClosesAt?: string
   tabs: Tab[]
   closedToday: Tab[]
   tables: TableState[]

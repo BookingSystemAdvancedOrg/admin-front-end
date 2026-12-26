@@ -21,6 +21,8 @@ import { TitleInfo } from '../../shared/TitleInfo'
 import { InfoTooltip } from '../../shared/InfoTooltip'
 import { SaveBar } from '../../shared/SaveBar'
 import { useDirtyForm } from '../../shared/dirtyForm'
+import { ChangedNote } from '../../shared/ChangedNote'
+import { useLiveForm } from '../../shared/live'
 
 /**
  * Bord vid onlinebokning för den valda platsen (backend shared/booking_rules.py).
@@ -36,6 +38,13 @@ import { useDirtyForm } from '../../shared/dirtyForm'
  * som skiljer sig från standard sparas, så ändras ett bords platser i
  * ritningen följer standardspannet med.
  */
+
+async function fetchRules(locationId: string) {
+  const loc = await getLocation(locationId)
+  return { rules: loc.tableRules ?? {}, combos: loc.tableCombinations ?? [] }
+}
+
+type Stored = Awaited<ReturnType<typeof fetchRules>>
 
 export function TableRulesCard({
   locationId,
@@ -60,11 +69,11 @@ export function TableRulesCard({
   useEffect(() => {
     if (!locationId) return
     let cancelled = false
-    getLocation(locationId)
-      .then((loc) => {
+    fetchRules(locationId)
+      .then((next) => {
         if (cancelled) return
-        setSaved({ rules: loc.tableRules ?? {}, combos: loc.tableCombinations ?? [] })
-        setCombos(loc.tableCombinations ?? [])
+        setSaved(next)
+        setCombos(next.combos)
       })
       .catch((err: unknown) => !cancelled && setError(errorText(err, 'Bordsreglerna kunde inte visas.')))
     return () => {
@@ -94,6 +103,20 @@ export function TableRulesCard({
     { rows, combos },
     tables && saved ? { rows: rowsFor(tables, saved.rules), combos: saved.combos } : null,
   )
+
+  // Levande: det som sparas på en annan plats syns av sig själv så länge inget är ändrat här.
+  const live = useLiveForm<Stored, { rows: Record<string, RowState>; combos: TableCombination[] }>({
+    enabled: Boolean(locationId) && ready && !busy,
+    fetch: () => fetchRules(locationId as string),
+    saved,
+    form: { rows, combos },
+    toForm: (s) => ({ rows: rowsFor(tables ?? [], s.rules), combos: s.combos }),
+    adopt: (s) => {
+      setSaved(s)
+      setRows(rowsFor(tables ?? [], s.rules))
+      setCombos(s.combos)
+    },
+  })
 
   function setRow(id: string, patch: Partial<RowState>) {
     setRows((prev) => ({ ...prev, [id]: { ...prev[id], ...patch } }))
@@ -162,6 +185,7 @@ export function TableRulesCard({
       })
       setSaved({ rules: updated.tableRules ?? {}, combos: updated.tableCombinations ?? [] })
       setCombos(updated.tableCombinations ?? [])
+      live.forget()
       setNotice('Sparat. Gäller bokningssidan direkt.')
     } catch (err) {
       setError(errorText(err, 'Bordsreglerna sparades inte.', { owner_only: 'Bara restaurangens ägare kan ändra bordsreglerna. Be ägaren göra det.', forbidden: 'Bara restaurangens ägare kan ändra bordsreglerna. Be ägaren göra det.' }))
@@ -177,6 +201,7 @@ export function TableRulesCard({
         title="Bord vid onlinebokning"
         info="Gästerna väljer bord på planritningen, men bara bord som passar sällskapet. Personalen kan alltid boka och kombinera alla bord."
       />
+      {dirty && live.there !== null && <ChangedNote onUse={live.takeThere} />}
       <div style={{ height: 16 }} />
       {!locationId ? (
         <p className="cell-muted">Välj en plats först.</p>

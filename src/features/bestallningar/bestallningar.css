@@ -211,6 +211,10 @@
   font: 700 22px/1 var(--sans);
 }
 
+.order-earlier {
+  font: 700 13px/1 var(--sans);
+}
+
 .order-time {
   margin-left: auto;
   color: var(--muted);
@@ -310,7 +314,14 @@
   margin: 0;
 }
 
-.orders-done-warning {
+.order-repaid,
+.orders-done-repaid {
+  align-self: flex-start;
+  min-height: 44px;
+}
+
+.orders-done-warning,
+.orders-done-repaid {
   margin-top: 6px;
 }
 

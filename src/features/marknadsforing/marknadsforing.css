@@ -921,7 +921,7 @@
 .mk-send-preview {
   flex: none;
   width: 100%;
-  height: 280px;
+  height: clamp(280px, 42vh, 460px);
   border: 1px solid var(--border);
   border-radius: var(--r-md);
 }

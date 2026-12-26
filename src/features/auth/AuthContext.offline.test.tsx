@@ -35,8 +35,8 @@ describe('AuthProvider offline', () => {
     expect(phone).toMatch(/body:has\(\.connection-notice\) \.admin-shell\s*\{\s*margin-top:\s*60px/)
   })
 
-  it('lifts the help button and the toasts above itself instead of covering them', () => {
+  it('lifts the toasts above itself instead of covering them', () => {
     const css = readFileSync('src/features/auth/connection-notice.css', 'utf8')
-    expect(css).toMatch(/body:has\(\.connection-notice\) \.help-launcher,\s*body:has\(\.connection-notice\) \.bq-toaster\s*\{\s*bottom:/)
+    expect(css).toMatch(/body:has\(\.connection-notice\) \.bq-toaster\s*\{\s*bottom:/)
   })
 })

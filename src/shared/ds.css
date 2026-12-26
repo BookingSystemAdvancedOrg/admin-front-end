@@ -901,6 +901,7 @@ html .bq-field__msg {
 .tab-detail,
 .to-sheet,
 .row-menu-list,
+.guide-bubble,
 .modal-actions--pinned,
 html .bq-dock,
 html .bq-bar--stuck,
@@ -1749,7 +1750,7 @@ html .help-chip:hover {
 }
 
 /* --- Telefonens huvud (2026-12-14): innehållet börjar högt upp ----------------
-   Märkesraden (52 px) bär sök, hjälp, ljud och tema som 44 px ikonknappar;
+   Märkesraden (52 px) bär sök och hjälp som 44 px ikonknappar (ljud och tema i Mer);
    sidans huvud har rubriken (24 px, högst två rader) och huvudknappen till höger. Andra
    knappar med ikon blir ikonknappar (namnet finns kvar för skärmläsare). */
 @media (max-width: 600px), (pointer: coarse) and (max-height: 500px) {
@@ -1767,11 +1768,6 @@ html .help-chip:hover {
     gap: 0;
     margin-left: auto;
     flex: none;
-  }
-  .mobilebar-tools .topbar-tools {
-    padding: 0;
-    gap: 0;
-    background: none;
   }
   .mobilebar-tools .topbar-tool,
   .mobilebar-tools .palette-trigger {

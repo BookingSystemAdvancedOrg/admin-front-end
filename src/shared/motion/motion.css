@@ -377,23 +377,17 @@ html[data-vt='page']::view-transition-new(root) {
   object-fit: none;
   object-position: left center;
 }
-/* Telefonens meny (bq-dock) och Fråga Booqy ligger fast ovanpå panelen. Utan
-   egna namn låg de i rotbilden under panelens bilder och tonade ut och in med
-   sidan; nu står de still ovanpå. */
+/* Telefonens meny (bq-dock) ligger fast ovanpå panelen. Utan eget namn låg den
+   i rotbilden under panelens bilder och tonade ut och in med sidan; nu står
+   den still ovanpå. */
 html[data-vt='page'] .bq-dock {
   view-transition-name: dock;
 }
-html[data-vt='page'] .help-launcher {
-  view-transition-name: help-launcher;
-}
-::view-transition-group(dock),
-::view-transition-group(help-launcher) {
+::view-transition-group(dock) {
   animation: none;
 }
 ::view-transition-old(dock),
-::view-transition-old(help-launcher),
-::view-transition-new(dock),
-::view-transition-new(help-launcher) {
+::view-transition-new(dock) {
   animation: none;
   mix-blend-mode: normal;
 }

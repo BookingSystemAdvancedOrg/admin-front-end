@@ -12,8 +12,8 @@ export function NoLocation({ staff = false }: { staff?: boolean }) {
       {staff ? (
         <p className="cell-muted">Fråga ägaren.</p>
       ) : (
-        <Link className="card-link" to="/installningar">
-          Till inställningar
+        <Link className="card-link" to="/installningar#profil">
+          Fyll i restaurangens uppgifter
           <Icon name="arrow-right" size={16} />
         </Link>
       )}

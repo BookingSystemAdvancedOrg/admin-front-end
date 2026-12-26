@@ -13,7 +13,7 @@ vi.mock('./helpApi', async (orig) => ({
 }))
 
 const report = vi.hoisted(() => ({ sendReport: vi.fn(async () => 'sent' as const) }))
-vi.mock('../../shared/supportReport', () => report)
+vi.mock('../../shared/supportReport', async (orig) => ({ ...(await orig<typeof import('../../shared/supportReport')>()), ...report }))
 
 vi.mock('../../shared/tenant', async (orig) => ({
   ...(await orig<typeof import('../../shared/tenant')>()),

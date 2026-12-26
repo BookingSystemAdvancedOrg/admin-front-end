@@ -64,8 +64,7 @@ export const GUIDE_STEPS: GuideStep[] = [
     ownerOnly: true,
     title: 'Kom igång',
     text:
-      'Överst på Översikt: din checklista för att bli redo - öppettider, meny, planritning, betalningar och personal. ' +
-      'Tryck på ett steg för att gå dit. När allt är klart flyttar listan längst ner.',
+      'Allt som behövs för att komma igång. Tryck på ett steg för att gå dit.',
   },
 
   // --- Inställningar (viktigast för ägaren) ---------------------------------

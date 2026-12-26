@@ -98,6 +98,12 @@ describe('bookingsApi', () => {
       arrive: false, undoArrive: true, edit: true,
     })
     expect(availableActions(booking({ status: 'no_show_charge_failed' }), false).retryCharge).toBe(true)
+    const lateFee = (status: 'pending' | 'processing') =>
+      booking({ status: 'cancelled_no_charge', payment: { kind: 'late_cancel', status, amount: 20000 } })
+    expect(availableActions(lateFee('pending'), false).retryCharge).toBe(true)
+    expect(availableActions(lateFee('pending'), false, true).retryCharge).toBe(false) // Booqy-support
+    expect(availableActions(lateFee('processing'), false).retryCharge).toBe(false) // hos banken: inget att trycka på
+    expect(availableActions(booking({ status: 'cancelled_no_charge' }), true).retryCharge).toBe(false) // ingen avgift
     const charged = booking({
       status: 'no_show_charged',
       payment: { kind: 'no_show', status: 'succeeded', amount: 50000, refundedAmount: 10000 },
@@ -139,10 +145,28 @@ describe('bookingsApi', () => {
     expect(items.every((r) => r.locationId === 'local-demo-1')).toBe(true)
   })
 
+  it('without an API the waiting fee is charged, then paid back in parts', async () => {
+    vi.mocked(api.isApiConfigured).mockReturnValue(false)
+    try {
+      const waiting = (await listReservations('loc-1', '2026-10-12')).find((r) => r.payment?.status === 'pending')!
+      expect((await paymentAction('loc-1', waiting.reservationId, 'charge')).status).toBe('cancelled_charged')
+      expect((await paymentAction('loc-1', waiting.reservationId, 'refund', { amount: 10000 })).payment)
+        .toMatchObject({ status: 'succeeded', refundedAmount: 10000 })
+      expect((await paymentAction('loc-1', waiting.reservationId, 'refund')).payment)
+        .toMatchObject({ status: 'refunded', refundedAmount: 30000 })
+    } finally {
+      vi.mocked(api.isApiConfigured).mockReturnValue(true)
+    }
+  })
+
   it('summarises fees', () => {
     expect(feeSummary(booking())).toBeNull()
     expect(feeSummary(booking({ payment: { status: 'succeeded', amount: 20000 } }))).toBe('200 kr')
     expect(feeSummary(booking({ payment: { status: 'failed', amount: 20000 } }))).toBe('200 kr drogs inte')
+    const pending = { status: 'pending', amount: 20000 } as const
+    expect(feeSummary(booking({ status: 'cancelled_no_charge', payment: pending }))).toBe('200 kr väntar på Stripe')
+    expect(feeSummary(booking({ payment: { status: 'succeeded', amount: 20000, refundedAmount: 5000 }, refundFailed: [{ amount: 5000 }] })))
+      .toBe('200 kr (återbetalningen kom inte fram)')
   })
 
   it('says a 404 is the booking only where it is about a booking', () => {
@@ -429,6 +453,8 @@ describe('mockPartyChange', () => {
     expect(mockPartyChange(base, 4, { waiveCard: true })).toMatchObject({ cardNeeded: null, change: { cardRequired: false, cardWaived: true, noShowFee: 0 } })
     expect(mockPartyChange(base, 3).change).toMatchObject({ cardRequired: false, noShowFee: 0 })
     expect(mockPartyChange(base, 4, { notifyGuest: false }).change.notified).toBe(false)
+    // Ett sms går inte till en fast telefon: utan e-post får gästen inget besked.
+    expect(mockPartyChange({ ...base, customerEmail: undefined, customerPhone: '+46812345678' }, 3).change.notified).toBe(false)
   })
 
   it('asks for no card for an arrived guest, a walk-in or a pending booking', () => {

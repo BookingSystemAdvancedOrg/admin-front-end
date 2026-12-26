@@ -15,12 +15,16 @@ import {
   clock,
   isLater,
   kronor,
+  listLate,
   listOrders,
+  markRepaid,
   moveErrorText,
   moveOrder,
   pauseOrdering,
   refundLabel,
+  refundLeft,
   refundOrder,
+  refundSummary,
 } from './ordersApi'
 import type { Order, OrderingState, StaffMove } from './ordersApi'
 import { orderTable, tableTitle, useTables } from '../../shared/tables'
@@ -59,10 +63,27 @@ export const KITCHEN_FULLSCREEN_PATH = '/bestallningar/kok'
 export const POLL_MS = 10_000
 /**
  * En beställning som betalades för sent ligger på sin egen dag, inte på dagens
- * lista. Obetalda beställningar sparas i fyra dygn, så en vecka bakåt täcker alla.
+ * lista. En äldre server har ingen egen lista över dem: då hämtas dagarna, en vecka bakåt
+ * (obetalda beställningar sparas i fyra dygn).
  */
 const LATE_DAYS = [1, 2, 3, 4, 5, 6, 7]
 const LATE_EVERY_MS = 10 * 60_000
+/**
+ * En restaurang som har öppet efter midnatt har obetjänade beställningar kvar på gårdagens lista.
+ * De står på tavlan i högst så här länge (en glömd ska inte stå kvar hela dagen).
+ */
+const EARLIER_MS = 12 * 60 * 60_000
+/** Så ofta gårdagen läses när inget därifrån står på tavlan (en betalning kan komma strax efter midnatt). */
+const EARLIER_IDLE_MS = 60_000
+
+const openStatus = (o: Order) => o.status === 'confirmed' || o.status === 'preparing' || o.status === 'ready'
+function recent(o: Order): boolean {
+  const at = Math.max(Date.parse(o.pickupAt ?? '') || 0, Date.parse(o.confirmedAt ?? '') || 0)
+  return !o.paidLate && Date.now() - at < EARLIER_MS
+}
+const stillOpen = (o: Order) => openStatus(o) && recent(o)
+/** Klar eller avbruten, men gästen har pengar kvar att få för hand. */
+const stillOwed = (o: Order) => !openStatus(o) && recent(o) && repayDue(o)
 
 const COLUMNS: { status: Order['status']; title: string; empty: string }[] = [
   { status: 'confirmed', title: 'Nya', empty: 'Inga nya.' },
@@ -135,6 +156,12 @@ export default function BestallningarPage() {
   /** Betalda för sent, från de senaste dagarna (nyckeln är platsen). */
   const [late, setLate] = useState<{ key: string; orders: Order[] } | null>(null)
   const [lateTick, setLateTick] = useState(0)
+  /** Gårdagens lista (nyckeln är platsen och dagens datum), för det som inte hann bli klart före midnatt. */
+  const [earlier, setEarlier] = useState<{ key: string; orders: Order[] } | null>(null)
+  const earlierRead = useRef<{ key: string; orders: Order[]; at: number } | null>(null)
+  const earlierBusy = useRef<string | null>(null)
+  /** Den senast hämtade listan: vid midnatt är den gårdagens. */
+  const lastList = useRef<{ locationId: string; date: string; orders: Order[] } | null>(null)
   /** Vilket bord (eller avhämtning) tavlan visar; "all" = alla. */
   const [place, setPlace] = useState(ALL)
   /** Efter "Klar att servera": vilket bord maten ska till, stort överst. */
@@ -173,6 +200,27 @@ export default function BestallningarPage() {
     setParams(p)
   }
 
+  /** Gårdagen, vid sidan av dagens lista: är den långsam väntar inga nya beställningar på den. */
+  const readEarlier = useCallback(async (loc: string, date: string) => {
+    const key = `${loc}|${date}`
+    const last = earlierRead.current
+    if (earlierBusy.current === key) return
+    if (last?.key === key && !last.orders.some(stillOpen) && Date.now() - last.at < EARLIER_IDLE_MS) return
+    earlierBusy.current = key
+    const at = edits.current
+    try {
+      const { orders: before } = await listOrders(loc, addDays(date, -1))
+      const now = lastList.current
+      if (at !== edits.current || `${now?.locationId}|${now?.date}` !== key) return
+      earlierRead.current = { key, orders: before, at: Date.now() }
+      setEarlier({ key, orders: before })
+    } catch {
+      // Det senast kända står kvar, och den provas igen nästa gång.
+    } finally {
+      if (earlierBusy.current === key) earlierBusy.current = null
+    }
+  }, [])
+
   const refresh = useCallback(async () => {
     if (!locationId) return
     const mine = ++seq.current
@@ -193,10 +241,19 @@ export default function BestallningarPage() {
         }
       }
       seen.current = ids
+      // Nytt datum: listan som visades är gårdagens, så inget kort försvinner vid midnatt.
+      const shownBefore = lastList.current
+      if (list.date && shownBefore?.locationId === locationId && shownBefore.date === addDays(list.date, -1)) {
+        const key = `${locationId}|${list.date}`
+        earlierRead.current = { key, orders: shownBefore.orders, at: 0 }
+        setEarlier({ key, orders: shownBefore.orders })
+      }
+      lastList.current = { locationId, date: list.date, orders: list.orders }
       setOrders(list.orders)
       setOrdering(list.ordering)
       setListDate(list.date)
       setLoadError(null)
+      if (list.date) void readEarlier(locationId, list.date)
     } catch (err) {
       if (stale()) return
       setLoadError(errorText(err, 'Beställningarna kunde inte visas.'))
@@ -204,7 +261,7 @@ export default function BestallningarPage() {
     }
     // Skrivarens läge: går det inte att hämta står det senast kända kvar.
     getPrintStatus(locationId).then(setPrint).catch(() => undefined)
-  }, [locationId])
+  }, [locationId, readEarlier])
 
   useEffect(() => {
     if (!locationId) return
@@ -231,6 +288,8 @@ export default function BestallningarPage() {
     }
     if (orders === null) return
     const el = document.getElementById(`order-${focusId}`)
+    // Den kan vara från igår: gårdagen är inte hämtad än.
+    if (!el && listDate && earlier?.key !== `${locationId}|${listDate}`) return
     if (!el && !focusRetried.current) {
       focusRetried.current = true
       void refresh()
@@ -244,7 +303,7 @@ export default function BestallningarPage() {
     setFlashId(focusId)
     // view() är en vanlig funktion i komponenten; effekten följer bara det som avgör var kortet står.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [focusId, orders, kds, bord, place])
+  }, [focusId, orders, earlier, listDate, kds, bord, place])
   useEffect(() => {
     if (!flashId) return
     const t = window.setTimeout(() => setFlashId(null), 2400)
@@ -263,12 +322,13 @@ export default function BestallningarPage() {
     }
   }, [locationId, listDate, support])
 
-  // Betalda för sent: dagarna före idag, då och då (betalningen kan komma medan sidan är öppen).
+  // Betalda för sent, från dagarna före idag, då och då (betalningen kan komma medan sidan är öppen).
   useEffect(() => {
     if (!locationId || !listDate || support) return
     let cancelled = false
-    const days = LATE_DAYS.map((n) => addDays(listDate, -n))
-    void Promise.all(days.map((day) => listOrders(locationId, day).then((l) => l.orders, () => null))).then((lists) => {
+    const byDay = async () => {
+      const days = LATE_DAYS.map((n) => addDays(listDate, -n))
+      const lists = await Promise.all(days.map((day) => listOrders(locationId, day).then((l) => l.orders, () => null)))
       if (cancelled) return
       setLate((prev) => ({
         key: locationId,
@@ -276,7 +336,17 @@ export default function BestallningarPage() {
           // En dag som inte gick att hämta behåller det som redan syns.
           l ?? (prev?.key === locationId ? prev.orders.filter((o) => o.date === days[i]) : [])).filter((o) => o.paidLate),
       }))
-    })
+    }
+    const at = edits.current
+    listLate(locationId)
+      .then((list) => {
+        if (!list) return byDay()
+        // Ett svar från före en ändring tar inte tillbaka den.
+        if (cancelled) return
+        if (at === edits.current) setLate({ key: locationId, orders: list })
+        else setLateTick((n) => n + 1)
+      })
+      .catch(() => undefined)
     const timer = window.setTimeout(() => setLateTick((n) => n + 1), LATE_EVERY_MS)
     return () => {
       cancelled = true
@@ -287,15 +357,26 @@ export default function BestallningarPage() {
     ...new Map([...(late?.key === locationId ? late.orders : []), ...(orders ?? []).filter((o) => o.paidLate)]
       .map((o) => [o.orderId, o])).values(),
   ].filter(lateUnsettled)
-  /** Svaret efter en ändring, i dagens lista eller bland de sent betalda. */
+  const carried = useMemo(() => {
+    if (earlier?.key !== `${locationId}|${listDate}`) return []
+    const today = new Set((orders ?? []).map((o) => o.orderId))
+    return earlier.orders.filter((o) => !today.has(o.orderId) && (stillOpen(o) || stillOwed(o)))
+  }, [earlier, locationId, listDate, orders])
+  /** Allt köket har framför sig: dagens lista och det som är kvar sedan igår. */
+  const current = useMemo(() => (orders === null ? null : [...carried, ...orders]), [carried, orders])
+  const carriedIds = new Set(carried.map((o) => o.orderId))
+  /** Svaret efter en ändring, i dagens lista, igår eller bland de sent betalda. */
   function replace(updated: Order) {
     edits.current += 1
     const swap = (list: Order[]) => list.map((o) => (o.orderId === updated.orderId ? updated : o))
     setOrders((prev) => swap(prev ?? []))
+    setEarlier((prev) => prev && { ...prev, orders: swap(prev.orders) })
+    if (earlierRead.current) earlierRead.current.orders = swap(earlierRead.current.orders)
+    if (lastList.current) lastList.current.orders = swap(lastList.current.orders)
     setLate((prev) => prev && { ...prev, orders: swap(prev.orders) })
   }
 
-  const newCount = (orders ?? []).filter((o) => o.status === 'confirmed' && !o.paidLate && !isLater(o, now)).length
+  const newCount = (current ?? []).filter((o) => o.status === 'confirmed' && !o.paidLate && !isLater(o, now)).length
   useEffect(() => {
     const before = document.title
     document.title = newCount ? `(${newCount}) Beställningar` : 'Beställningar'
@@ -341,8 +422,33 @@ export default function BestallningarPage() {
     }
   }
 
-  const canRefund = (order: Order) => !support && isOwner && (order.refundable ?? 0) > 0
-  const refunding = refundingId ? [...lateOrders, ...(orders ?? [])].find((o) => o.orderId === refundingId) ?? null : null
+  /** "Klart": gästen har fått pengarna på annat sätt. */
+  async function repaid(order: Order) {
+    if (!locationId) return
+    setBusy(order.orderId)
+    setActionError(null)
+    edits.current += 1
+    try {
+      replace(await markRepaid(locationId, order))
+    } catch (err) {
+      setActionError(moveErrorText(err))
+      if (order.paidLate) setLateTick((n) => n + 1)
+      void refresh()
+    } finally {
+      setBusy(null)
+    }
+  }
+  const repaidButton = (order: Order, className = '') =>
+    !support && (order.repayOre ?? 0) > 0 ? (
+      <button type="button" className={`btn square ${className}`} disabled={busy === order.orderId}
+        aria-label={`Klart, ${kronor(order.repayOre!)} är betalt till gästen${order.number != null ? ` (#${order.number})` : ''}`}
+        onClick={() => void repaid(order)}>
+        Klart
+      </button>
+    ) : null
+
+  const canRefund = (order: Order) => !support && isOwner && refundLeft(order).total > 0
+  const refunding = refundingId ? [...lateOrders, ...(current ?? [])].find((o) => o.orderId === refundingId) ?? null : null
 
   async function pause(minutes: number) {
     if (!locationId) return
@@ -359,12 +465,12 @@ export default function BestallningarPage() {
 
   // Filtret: borden (och avhämtning) som finns bland dagens beställningar.
   const places = new Map<string, string>()
-  for (const o of orders ?? []) places.set(placeKey(o), where(o, labels))
+  for (const o of current ?? []) places.set(placeKey(o), where(o, labels))
   const placeOptions = [...places].sort((a, b) =>
     a[0] === 'pickup' ? -1 : b[0] === 'pickup' ? 1 : a[1].localeCompare(b[1], 'sv', { numeric: true }),
   )
   const placeValue = places.has(place) ? place : ALL
-  const shown = (orders ?? []).filter((o) => placeValue === ALL || placeKey(o) === placeValue)
+  const shown = (current ?? []).filter((o) => placeValue === ALL || placeKey(o) === placeValue)
   const active = shown.filter((o) => ['confirmed', 'preparing', 'ready'].includes(o.status) && !o.paidLate && !isLater(o, now))
   const laterOrders = shown.filter((o) => isLater(o, now)).sort((a, b) => byDue(a.pickupAt, b.pickupAt))
   const done = shown.filter((o) => o.status === 'completed' || o.status === 'cancelled')
@@ -374,15 +480,15 @@ export default function BestallningarPage() {
   const revenueBefore = revenueUntil(lastWeekOrders, clockIn(null), null)
   /** Bongarna har beställningens id; borden och dagen hämtas härifrån. */
   const ticketTables = useMemo(
-    () => new Map((orders ?? []).filter((o) => o.tableId).map((o) => [o.orderId, o.tableId!])),
-    [orders],
+    () => new Map((current ?? []).filter((o) => o.tableId).map((o) => [o.orderId, o.tableId!])),
+    [current],
   )
   const dateOf = (order: Order) => order.date ?? listDate ?? undefined
   const readyTimes = useMemo(
-    () => new Map((orders ?? []).filter((o) => o.readyEstimate).map((o) => [o.orderId, o.readyEstimate!])),
-    [orders],
+    () => new Map((current ?? []).filter((o) => o.readyEstimate).map((o) => [o.orderId, o.readyEstimate!])),
+    [current],
   )
-  const collected = useCollected(locationId, orders, listDate, kds)
+  const collected = useCollected(locationId, current, listDate, kds)
   /** Bordet som knapp till Layout (bordet markerat), avhämtning som text. */
   function tableChip(order: Order, className: string, iconSize?: number) {
     if (order.mode !== 'table') return <span className={className}>Avhämtning</span>
@@ -412,6 +518,7 @@ export default function BestallningarPage() {
       >
         <header className="order-card-head">
           {state && <span className="ticket-state">{STATE_TEXT[order.status]}</span>}
+          {carriedIds.has(order.orderId) && <span className="order-earlier">Igår</span>}
           <span className="order-number">{order.number != null ? `#${order.number}` : null}</span>
           {tableChip(order, order.mode === 'table' ? 'order-place order-place--table' : 'order-place', 18)}
           {waiting && order.readyEstimate ? <PromisedTime at={order.readyEstimate} now={now} table={order.mode === 'table'} /> : (
@@ -422,7 +529,7 @@ export default function BestallningarPage() {
         </header>
         {order.paidLate && (
           <p className="form-error order-late">
-            <strong>Betald för sent.</strong> Tillagas inte. Betala tillbaka till gästen.
+            <strong>Betald för sent.</strong> Tillagas inte.{onlyRepayLeft(order) ? null : ' Betala tillbaka till gästen.'}
           </p>
         )}
         {later && <p className="cell-muted order-kitchen-at">Till köket {clock(order.kitchenAt)}</p>}
@@ -465,6 +572,8 @@ export default function BestallningarPage() {
           {!support && order.discount ? ` (rabatt ${order.discount.percent} %, kod ${order.discount.code})` : ''}
         </p>
         {!support && <RefundFailedNote order={order} />}
+        {/* Under raden den gäller; på en pågående beställning får den inte se ut som "Klar - skicka sms". */}
+        {!onlyRepayLeft(order) && repaidButton(order, 'outline order-repaid')}
         <div className="order-actions">
           {order.status === 'confirmed' && !order.paidLate && (
             <button type="button" className={`btn square ${later ? 'outline order-start' : 'primary'}`} disabled={isBusy}
@@ -484,7 +593,8 @@ export default function BestallningarPage() {
               {order.mode === 'pickup' ? 'Hämtad' : `Serverad vid ${where(order, labels)}`}
             </button>
           )}
-          {support || order.status === 'cancelled' ? null : confirming ? (
+          {onlyRepayLeft(order) && repaidButton(order, 'primary')}
+          {support || order.status === 'cancelled' || onlyRepayLeft(order) ? null : confirming ? (
             <>
               <button type="button" className="btn danger-outline square order-cancel-confirm" disabled={isBusy}
                 onClick={() => void move(order, 'cancelled')}>
@@ -497,7 +607,7 @@ export default function BestallningarPage() {
           ) : (
             <>
               {canRefund(order) && (
-                <button type="button" className={`btn square ${order.paidLate ? 'primary' : 'outline'}`} disabled={isBusy}
+                <button type="button" className={`btn square ${order.paidLate && !order.repayOre ? 'primary' : 'outline'}`} disabled={isBusy}
                   onClick={() => setRefundingId(order.orderId)}>
                   Återbetala
                 </button>
@@ -650,7 +760,7 @@ export default function BestallningarPage() {
             )}
             {done.length > 0 && (
               // En återbetalning som inte kom fram syns direkt: listan står då öppen.
-              <details className="admin-card orders-done" open={done.some((o) => o.refundFailed?.length || unreturned(o)) || undefined}>
+              <details className="admin-card orders-done" open={done.some(repayDue) || undefined}>
                 <summary>
                   Avslutade idag ({done.length})
                 </summary>
@@ -658,10 +768,11 @@ export default function BestallningarPage() {
                   {done.map((o) => (
                     <li key={o.orderId}>
                       <span>
+                        {carriedIds.has(o.orderId) && <><span className="order-earlier">Igår</span> · </>}
                         {o.number != null ? `#${o.number} · ` : ''}{tableChip(o, 'orders-done-place')} · {o.customerName}{support ? null : <> · <Num pace="service">{kronor(o.totalAmount)}</Num></>}
                         {!support && <PaidWith order={o} />} ·{' '}
                         {o.status === 'cancelled'
-                          ? (support || o.refundFailed?.length || unreturned(o) ? 'Avbruten' : 'Avbruten, återbetald')
+                          ? (support || repayDue(o) ? 'Avbruten' : 'Avbruten, återbetald')
                           : `Klar ${clock(o.completedAt)}`}
                         {!support && refundLabel(o) ? <span className="order-refunded"> · {refundLabel(o)}</span> : null}
                       </span>
@@ -672,6 +783,7 @@ export default function BestallningarPage() {
                         </button>
                       )}
                       {!support && <RefundFailedNote order={o} className="orders-done-warning" />}
+                      {repaidButton(o, 'outline orders-done-repaid')}
                     </li>
                   ))}
                 </ul>
@@ -690,9 +802,10 @@ export default function BestallningarPage() {
       {!support && refunding && (
         <RefundDialog
           title={`Återbetala #${refunding.number ?? ''}, ${where(refunding, labels)}`}
-          remaining={refunding.refundable ?? 0}
+          remaining={refundLeft(refunding).total}
+          summaryFor={(ore) => refundSummary(refunding, ore)}
           canNotify={Boolean(refunding.customerEmail || refunding.customerPhone)}
-          note={refunding.giftCard?.debitedOre
+          note={refunding.giftCard?.debitedOre && refunding.giftCard.refundableOre === undefined
             ? `Presentkortets del (${kronor(refunding.giftCard.debitedOre)}) kommer tillbaka bara om beställningen avbryts.`
             : undefined}
           onRefund={(input) => refund(refunding, input)}
@@ -725,6 +838,11 @@ function PaidWith({ order }: { order: Order }) {
 function RefundFailedNote({ order, className = '' }: { order: Order; className?: string }) {
   const failed = refundFailedText(order.refundFailed, kronor)
   const gift = unreturned(order)
+  if (order.repayOre === 0) return <p className={`cell-muted order-refund-failed ${className}`.trim()}>Återbetalt på annat sätt</p>
+  // En del är redan klar: bara det som är kvar.
+  if (order.repayOre !== undefined && order.repayOre !== failedTotal(order) + gift) {
+    return <p className={`form-error order-refund-failed ${className}`.trim()}>Betala tillbaka {kronor(order.repayOre)}</p>
+  }
   return (
     <>
       {failed ? <p className={`form-error order-refund-failed ${className}`.trim()}>{failed}</p> : null}
@@ -733,9 +851,23 @@ function RefundFailedNote({ order, className = '' }: { order: Order; className?:
   )
 }
 
-/** Presentkortets del av en avbokad beställning som inte gick att lägga tillbaka på kortet (öre). */
+/** Presentkortets del som inte gick att lägga tillbaka på kortet (öre). */
 function unreturned(order: Order): number {
-  return order.status === 'cancelled' ? order.giftCard?.unreturnedOre ?? 0 : 0
+  return order.giftCard?.unreturnedOre ?? 0
+}
+
+function failedTotal(order: Order): number {
+  return (order.refundFailed ?? []).reduce((sum, f) => sum + f.amount, 0)
+}
+
+/** Restaurangen har pengar kvar att betala gästen för hand (en äldre server kan inte markera det som klart). */
+function repayDue(order: Order): boolean {
+  return order.repayOre === undefined ? failedTotal(order) + unreturned(order) > 0 : order.repayOre > 0
+}
+
+/** Betald för sent och allt utom det som betalas för hand är tillbaka: "Klart" är det enda som är kvar. */
+function onlyRepayLeft(order: Order): boolean {
+  return Boolean(order.paidLate) && (order.repayOre ?? 0) > 0 && refundLeft(order).total === 0
 }
 
 /** En länk till sidan medan den redan visas (menyn, en notis) byter vy. */
@@ -803,7 +935,8 @@ function OrdersBoardSkeleton() {
  * kommit tillbaka. Servern gör samma sak (manage-order _cancel).
  */
 export function cancelRefund(order: Order): { card: number; gift: number } {
-  const gift = Math.max((order.giftCard?.debitedOre ?? 0) - (order.giftCard?.refundedOre ?? 0), 0)
+  const gift = order.giftCard?.refundableOre
+    ?? Math.max((order.giftCard?.debitedOre ?? 0) - (order.giftCard?.refundedOre ?? 0), 0)
   const card =
     order.refundable ??
     Math.max(order.totalAmount - (order.giftCard?.debitedOre ?? 0) - (order.refund?.amount ?? 0), 0)
@@ -813,9 +946,10 @@ export function cancelRefund(order: Order): { card: number; gift: number } {
 /**
  * Betald för sent och inte uppklarad: pengar kvar att betala tillbaka, eller en
  * återbetalning som inte kom fram. Avbruten = uppklarad, utom när en återbetalning
- * kom tillbaka efter avbokningen: den har ingen sett än.
+ * kom tillbaka efter avbokningen: den har ingen sett än. En nyare server avgör själv (lateOpen).
  */
 function lateUnsettled(order: Order): boolean {
+  if (order.lateOpen !== undefined) return order.lateOpen
   if (order.status === 'cancelled') {
     const cancelled = Date.parse(order.cancelledAt ?? '')
     return unreturned(order) > 0 || Boolean(order.refundFailed?.some((f) => Date.parse(f.at ?? '') >= cancelled))
@@ -826,10 +960,10 @@ function lateUnsettled(order: Order): boolean {
   return !(card + gift <= 0)
 }
 
-/** Bara en återbetalning som inte kom fram är kvar: att avbryta betyder att gästen fått pengarna på annat sätt. */
+/** Äldre server utan "Klart". Bara en återbetalning som inte kom fram är kvar: att avbryta betyder att gästen fått pengarna på annat sätt. */
 function paidBackByHand(order: Order): boolean {
   const { card, gift } = cancelRefund(order)
-  return Boolean(order.paidLate && order.refundFailed?.length) && card + gift <= 0
+  return order.repayOre === undefined && Boolean(order.paidLate && order.refundFailed?.length) && card + gift <= 0
 }
 
 function cancelConfirmLabel(order: Order) {

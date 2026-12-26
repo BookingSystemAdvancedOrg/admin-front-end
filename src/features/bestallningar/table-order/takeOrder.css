@@ -230,13 +230,15 @@
   list-style: none;
 }
 
-/* Table states, shared by the map shapes, the list rows and the legend. One
+/* Table states, shared by the map shapes, the list rows and the legend
+   (its tooltip sits outside .to-map, so it carries them itself). One
    colour means "your turn": the action blue, on a table whose guests are
    here and waiting to order. Everything else is brown on paper: has ordered
    = a solid brown top with a receipt, booked but not here = a dashed
    outline, free = nearly nothing. Red only ever means time: the countdown
    runs into it. Only the first two can be tapped. */
 .to-map,
+.to-legend,
 .to-table-list {
   --st-free: color-mix(in srgb, var(--ink) 4%, var(--surface));
   --st-booked: color-mix(in srgb, var(--ink) 3%, var(--surface));
@@ -251,8 +253,10 @@
 }
 
 :root[data-theme='dark'] .to-map,
+:root[data-theme='dark'] .to-legend,
 :root[data-theme='dark'] .to-table-list {
-  --st-ready: color-mix(in srgb, var(--cta) 72%, var(--surface));
+  /* Dark enough for the light table number, name and chip (72 % gave 2.6:1). */
+  --st-ready: color-mix(in srgb, var(--cta) 42%, var(--surface));
   --st-ready-line: var(--cta);
   --st-open: color-mix(in srgb, var(--accent-ink) 26%, var(--surface));
   --st-late: #b3262e;

@@ -533,6 +533,25 @@
     max-width: 52px;
   }
 }
+/* Smal surfplatta (sidomenyn bredvid): tätare kolumner, så att bordets namn får plats på en rad. */
+@media (min-width: 601px) and (max-width: 700px) {
+  .settings-branch .rules-table :is(th, td) {
+    padding-right: 6px;
+  }
+  .settings-branch .rules-table :is(th, td):nth-child(2) {
+    width: 52px;
+  }
+  .settings-branch .rules-table :is(th, td):nth-child(3) {
+    width: 50px;
+  }
+  .settings-branch .rules-table :is(th, td):nth-child(4) {
+    width: 54px;
+  }
+  .settings-branch .rules-table :is(th, td):nth-child(5) {
+    width: 48px;
+    padding-right: 0;
+  }
+}
 /* Online-rutan: hela cellen (44 px) är träffytan för fingret. */
 .settings-branch .rules-online {
   display: inline-grid;

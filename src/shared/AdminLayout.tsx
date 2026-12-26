@@ -341,7 +341,7 @@ export function AdminLayout() {
       aria-label={waiting[item.to] ? waitingLabel(item, waiting[item.to]) : undefined}
     >
       <Icon name={item.icon} size={18} className="admin-nav-icon" />
-      <span className="admin-nav-label">{item.label}</span>
+      <span className="admin-nav-label">{item.label}</span>{waiting[item.to] ? ' ' : null}
       <CountPill count={waiting[item.to] ?? 0} />
     </NavLink>
   )

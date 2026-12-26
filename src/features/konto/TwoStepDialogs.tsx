@@ -120,7 +120,12 @@ export function TurnOnDialog({ onDone, onClose }: { onDone: () => void; onClose:
   return (
     <Dialog title="Slå på tvåstegsinloggning" onClose={onClose}>
       {loadError ? (
-        <ErrorNote text={loadError} onRetry={load} />
+        <>
+          <ErrorNote text={loadError} onRetry={load} alwaysRetry />
+          <div className="modal-actions">
+            <button type="button" className="btn outline square" onClick={onClose}>Avbryt</button>
+          </div>
+        </>
       ) : !key ? (
         <Loading label="Hämtar QR-koden" />
       ) : (

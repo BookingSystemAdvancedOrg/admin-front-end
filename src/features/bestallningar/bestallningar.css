@@ -993,8 +993,8 @@
   gap: 8px;
 }
 
-/* Telefon: klockan och stäng på egen rad, så att stationerna syns. */
-@media (max-width: 599px) {
+/* Telefon och smal surfplatta: klockan och stäng på egen rad, så att stationerna syns. */
+@media (max-width: 699px) {
   .kds-screen .kds-bar {
     flex-wrap: wrap;
     row-gap: 6px;

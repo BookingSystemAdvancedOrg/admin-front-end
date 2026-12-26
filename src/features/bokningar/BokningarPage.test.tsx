@@ -74,6 +74,8 @@ function deferred<T>() {
 }
 
 beforeEach(() => {
+  // Dagtid: före 06:00 hämtar sidan också gårdagen, och testerna räknar hämtningarna.
+  vi.setSystemTime(new Date(`${todayIn('Europe/Stockholm')}T10:00:00Z`))
   tenantLocationId = 'loc-1'
   activeLabels = null
   loadVersionPlans.mockReset()

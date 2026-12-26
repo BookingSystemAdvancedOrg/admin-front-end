@@ -244,6 +244,16 @@ export const WHATS_NEW: WhatsNewEntry[] = [
   { n: 238, text: 'Tydligare bordskarta, Layout' },
   { n: 239, text: 'Ljusare bakgrund' },
   { n: 240, text: 'Hämttid i larmet, Beställningar' },
+  { n: 241, text: 'Bokningar över midnatt' },
+  { n: 242, text: 'Beställningar per kvart' },
+  { n: 243, text: 'Återbetala till presentkort' },
+  { n: 244, text: 'Avgifter, Bokningar' },
+  { n: 245, text: 'Byt bord, Bokningar' },
+  { n: 246, text: 'Kontakta Booqy, Hjälp' },
+  { n: 247, text: 'Kom igång, Översikt' },
+  { n: 248, text: 'Gårdagens ordrar, Beställningar' },
+  { n: 249, text: 'Rabattkod, Kampanjer' },
+  { n: 250, text: 'Radera gäst, Integritet' },
 ]
 
 declare const __WHATS_NEW_N__: number | undefined

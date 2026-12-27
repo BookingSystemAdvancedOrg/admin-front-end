@@ -1,4 +1,5 @@
 /* Live Layout Editor - CSS-3D-scen (Figma: admin-live-layout-editor-page) */
+@import './floor-plan.css';
 
 /* Notiser ovanför ritytan: inget fel, men något att veta eller göra.
    ("Se live" och "en annan version väntar redan"). */
@@ -433,13 +434,12 @@
 
 .ground {
   position: absolute;
-  background: #ececf0;
-  border: 2px solid #dcdce0;
-  box-shadow: 0 0 0 1px transparent;
-  background-image:
-    linear-gradient(rgba(0, 0, 0, 0.05) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(0, 0, 0, 0.05) 1px, transparent 1px);
-  background-size: 20px 20px;
+  /* Plankgolv i ek; skarvarna följer rutnätet allt snäppar till. */
+  background:
+    linear-gradient(var(--fp-seam) 1px, transparent 1px) 0 0 / 20px 20px,
+    linear-gradient(90deg, var(--fp-seam) 1px, transparent 1px) 0 0 / 80px 20px,
+    var(--fp-floor);
+  border-radius: 4px;
   /* En pixel under väggarnas fot: annars delar golvet kant med väggarna och
      Safaris 3D-sortering skär upp det i kilar som ritas ovanpå väggen. */
   transform: translateZ(-1px);
@@ -553,47 +553,94 @@
   inset: 0;
 }
 
-/* Vägg */
+/* Vägg: putsade sidor och en mörk (i mörkt läge ljus) fylld kant ovanpå,
+   som väggen i en arkitektritning. */
 .seg.wall .seg-face {
-  background: linear-gradient(#48484a, #3a3a3c);
+  background: linear-gradient(var(--fp-face) 0 100%);
+}
+
+.seg.wall .seg-face.v-w,
+.seg.wall .seg-face.v-e {
+  background: linear-gradient(color-mix(in srgb, var(--fp-face) 86%, #000) 0 100%);
 }
 
 .seg.wall .seg-cap {
-  background: #58585c;
+  background: var(--fp-wall);
 }
 
-/* Sänkt vägg: sockeln blir ljusare så rummet läses tydligt. */
-.seg.lowered.wall .seg-face {
-  background: linear-gradient(#636366, #545458);
+/* Öppningens krön ligger strax över väggens, så de inte slåss om samma djup. */
+.seg.window .seg-cap,
+.seg.kitchen .seg-cap,
+.seg.entrance .seg-cap {
+  transform: translateZ(calc(var(--wh, 90px) + 0.6px));
 }
 
-.seg.lowered .seg-cap {
-  background: #6e6e73;
-  box-shadow: inset 0 0 0 1px transparent;
-}
+.seg.is-h { --along: 90deg; --across: 180deg; }
+.seg.is-v { --along: 180deg; --across: 90deg; }
 
-/* Fönster - glasband som sitter i väggen (väggen bakom är kvar) */
+/* Fönster: vit karm, glas och mittpost; ovanifrån två tunna glaslinjer. */
 .seg.window .seg-face.glass {
-  background: linear-gradient(
-    rgba(214, 235, 243, 0.9),
-    rgba(150, 196, 214, 0.75)
+  background: repeating-linear-gradient(
+    var(--along),
+    var(--fp-frame) 0 3px,
+    color-mix(in srgb, var(--fp-glass) 82%, transparent) 3px 30px
   );
-  box-shadow: inset 0 0 0 2px transparent;
 }
 
 .seg.window .seg-cap.glass-cap {
-  background: #9fc4d2;
+  background:
+    linear-gradient(var(--along), var(--fp-wall) 0 3px, transparent 3px calc(100% - 3px), var(--fp-wall) calc(100% - 3px)),
+    linear-gradient(
+      var(--across),
+      var(--fp-wall) 0 1px, var(--fp-frame) 1px 4px, var(--fp-glass) 4px 6px,
+      var(--fp-frame) 6px 8px, var(--fp-glass) 8px 10px, var(--fp-frame) 10px 13px, var(--fp-wall) 13px
+    );
 }
 
-/* Kökets ingång och entrén ritas likadant - bara skylten skiljer dem åt. */
+/* Entré (dörr i trä) och kök (terrakotta, pendeldörrar med runda fönster
+   anas som ljus springa): karmar i ändarna, golvfärgad tröskel ovanifrån. */
+.seg.entrance { --leaf: var(--fp-door); }
+.seg.kitchen { --leaf: var(--fp-kitchen); }
+
 .seg.kitchen .seg-face,
 .seg.entrance .seg-face {
-  background: linear-gradient(#7a1d25, #4a0a0f);
+  background: linear-gradient(
+    var(--along),
+    var(--fp-wall) 0 4px, var(--leaf) 4px calc(50% - 1px), var(--fp-frame) calc(50% - 1px) calc(50% + 1px),
+    var(--leaf) calc(50% + 1px) calc(100% - 4px), var(--fp-wall) calc(100% - 4px)
+  );
 }
 
 .seg.kitchen .seg-cap,
 .seg.entrance .seg-cap {
-  background: #9a3a43;
+  background: linear-gradient(
+    var(--along),
+    var(--fp-wall) 0 4px, var(--fp-floor) 4px calc(100% - 4px), var(--fp-wall) calc(100% - 4px)
+  );
+}
+
+.fp-swing-box {
+  position: absolute;
+  overflow: visible;
+  transform-origin: 0 0;
+  pointer-events: none;
+}
+
+.fp-swing .fp-leaf {
+  fill: color-mix(in srgb, var(--fp-door) 14%, transparent);
+  stroke: var(--fp-door);
+  stroke-width: 2.5;
+  stroke-linejoin: round;
+}
+
+.fp-swing--kitchen .fp-leaf {
+  fill: color-mix(in srgb, var(--fp-kitchen) 14%, transparent);
+  stroke: var(--fp-kitchen);
+}
+
+.fp-swing .fp-leaf--out {
+  fill: none;
+  stroke-dasharray: 4 4;
 }
 
 .seg.selected .seg-face,
@@ -684,6 +731,7 @@
 .table-base {
   position: absolute;
   inset: 0;
+  border-radius: 10px;
   background: rgba(0, 0, 0, 0.1);
   box-shadow: 0 0 4px 1px rgba(0, 0, 0, 0.12);
 }
@@ -700,8 +748,8 @@
 .table-seat-top {
   position: absolute;
   inset: 0;
-  border-radius: 3px;
-  background: #d9cdb8;
+  border-radius: 6px 6px 9px 9px;
+  background: var(--fp-seat);
   box-shadow: inset 0 0 0 1px transparent;
   transform: translateZ(10px);
 }
@@ -712,8 +760,8 @@
   top: 0;
   width: 100%;
   height: 22px;
-  border-radius: var(--r-md) var(--r-md) 0 0;
-  background: #b9ab95;
+  border-radius: 50% 50% 0 0;
+  background: var(--fp-teak);
   box-shadow: inset 0 0 0 1px transparent;
   transform-origin: top center;
   transform: rotateX(90deg);
@@ -727,9 +775,10 @@
   left: 0;
   right: 0;
   top: 0;
-  height: 28%;
-  border-radius: var(--r-md) var(--r-md) 0 0;
-  background: #b9ab95;
+  height: 32%;
+  /* Böjd ryggbricka i teak. */
+  border-radius: 50% 50% 30% 30% / 100% 100% 40% 40%;
+  background: var(--fp-teak);
 }
 
 .table-el.selected .table-seat-top::before {
@@ -810,7 +859,7 @@
 
 .table-face {
   position: absolute;
-  background: #ded6c8;
+  background: var(--fp-wood-edge);
 }
 
 .table-face.front {
@@ -820,7 +869,7 @@
   height: var(--th);
   transform-origin: bottom center;
   transform: rotateX(-90deg);
-  background: #d3c9b8;
+  background: color-mix(in srgb, var(--fp-wood-edge) 84%, #000);
 }
 
 .table-face.back {
@@ -858,11 +907,13 @@
   align-items: center;
   justify-content: center;
   gap: 1px;
-  background: var(--bq-snow);
-  border: 1px solid #ddd5c6;
+  background:
+    repeating-linear-gradient(178deg, rgb(122 74 43 / 0.09) 0 1px, transparent 1px 7px),
+    var(--fp-wood);
+  border-radius: 10px;
   transform: translateZ(var(--th));
   transform-style: preserve-3d;
-  box-shadow: inset 0 0 0 2px transparent;
+  box-shadow: inset 0 -3px 0 var(--fp-wood-edge);
 }
 
 /*

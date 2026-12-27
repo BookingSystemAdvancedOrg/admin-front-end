@@ -3,6 +3,7 @@
    (the sidebar takes 248 px on tablets and computers) and sets
    .to-root--phone | --sheet | --split | --monitor. Counts, open orders and
    chosen dishes use the baby-blue CTA (--cta, text --on-cta) only. */
+@import '../../layout-editor/floor-plan.css';
 
 /* --- Shared bits ----------------------------------------------------------- */
 
@@ -520,9 +521,9 @@
   position: absolute;
   width: var(--chair, 14px);
   height: calc(var(--chair, 14px) * 0.8);
-  border-radius: 5px 5px 7px 7px;
-  background: color-mix(in srgb, var(--ink) 26%, var(--surface));
-  box-shadow: inset 0 -2px 0 color-mix(in srgb, var(--ink) 18%, transparent);
+  border-radius: 50% 50% 40% 40% / 40% 40% 45% 45%;
+  background: var(--fp-seat);
+  box-shadow: inset 0 -4px 0 var(--fp-teak);
   transform: translate(-50%, -50%) rotate(var(--chair-a, 0deg));
 }
 
@@ -540,7 +541,7 @@
 }
 
 .to-map-table.is-free .to-map-edge {
-  background: color-mix(in srgb, var(--ink) 16%, var(--surface));
+  background: var(--fp-wood-edge);
 }
 
 .to-map-table.is-ready { --top-c: var(--st-ready); }
@@ -572,7 +573,7 @@
   height: 24px;
   margin-top: -24px;
   border-radius: 4px 4px 0 0;
-  background: linear-gradient(color-mix(in srgb, var(--ink) 30%, transparent), color-mix(in srgb, var(--ink) 16%, transparent));
+  background: linear-gradient(var(--fp-wall) 0 3px, var(--fp-face) 3px);
   opacity: 0.7;
   transform-origin: 0 100%;
   transform: rotate(var(--wall-turn, 0deg)) rotateX(-90deg);
@@ -588,14 +589,49 @@
 }
 
 .to-map-ground {
-  fill: color-mix(in srgb, var(--ink) 2.5%, transparent);
+  fill: var(--fp-floor);
+}
+
+.to-map-seam {
+  fill: none;
+  stroke: var(--fp-seam);
 }
 
 .to-map-wall {
-  stroke: color-mix(in srgb, var(--ink) 22%, transparent);
+  stroke: var(--fp-wall);
+  stroke-width: 10;
+  stroke-linecap: square;
+}
+
+.to-map-jamb {
+  fill: var(--fp-floor);
+}
+
+.to-map-window {
+  fill: var(--fp-frame);
+  stroke: var(--fp-wall);
+  stroke-width: 1.5;
+}
+
+.to-map-glass {
+  stroke: var(--fp-glass);
+  stroke-width: 2;
+}
+
+.to-map .fp-leaf {
+  fill: color-mix(in srgb, var(--fp-door) 14%, transparent);
+  stroke: var(--fp-door);
   stroke-width: 2.5;
-  stroke-linecap: round;
-  vector-effect: non-scaling-stroke;
+}
+
+.to-map .fp-swing--kitchen .fp-leaf {
+  fill: color-mix(in srgb, var(--fp-kitchen) 14%, transparent);
+  stroke: var(--fp-kitchen);
+}
+
+.to-map .fp-swing .fp-leaf--out {
+  fill: none;
+  stroke-dasharray: 4 4;
 }
 
 /* One table: a button the size of the rotated shape (never under 52 px),

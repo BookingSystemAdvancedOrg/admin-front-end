@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useLayoutEffect, useId, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { CSSProperties } from 'react'
 import type { Floor, TableElement } from '../../layout-editor/data'
@@ -10,6 +10,7 @@ import { holdProgress, holdSpoken, holdText, holdWindow, useLiveNow } from './ho
 import { canOrder, firstName, hhmm, legendStates, MAP_STATE_TEXT, READY_FOOD_TEXT, seatedGuest, tableMapState } from './tableState'
 import { readyCourses, readyLabel } from '../tables-board/tabState'
 import type { Tab, TableState } from './types'
+import { DoorSwing, roomSide } from '../../layout-editor/openingSymbol'
 import './takeOrder.css'
 import { Segmented } from '../../../shared/Segmented'
 import { RollText } from '../../../shared/motion/RollText'
@@ -235,6 +236,7 @@ export function FloorMap({ floors, tables, tabs, now, onPick, selectedId, disabl
     ?? drawn.find((f) => has(f, 'ready')) ?? drawn.find((f) => has(f, 'open')) ?? drawn[0])?.id ?? null
   const [floorId, setFloorId] = useState<string | null>(initial)
   const floor = drawn.find((f) => f.id === floorId) ?? drawn[0]
+  const seams = `fp-seams${useId().replace(/:/g, '')}`
   const view = floor ? bounds(floor) : null
   // The guest whose booking holds the table: on an open order only the same booking.
   const holder = (state: TableState) => {
@@ -474,8 +476,16 @@ export function FloorMap({ floors, tables, tabs, now, onPick, selectedId, disabl
             aria-hidden="true"
             focusable="false"
           >
+            <defs>
+              <pattern id={seams} width={80} height={20} patternUnits="userSpaceOnUse">
+                <path className="to-map-seam" d="M0 0H80M0 0V20" />
+              </pattern>
+            </defs>
             {floor.grounds.map((g) => (
-              <rect key={g.id} className="to-map-ground" x={g.x} y={g.y} width={g.w} height={g.h} rx={10} />
+              <g key={g.id}>
+                <rect className="to-map-ground" x={g.x} y={g.y} width={g.w} height={g.h} rx={4} />
+                <rect fill={`url(#${seams})`} x={g.x} y={g.y} width={g.w} height={g.h} />
+              </g>
             ))}
             {floor.walls.map((w) => (
               <line
@@ -487,6 +497,28 @@ export function FloorMap({ floors, tables, tabs, now, onPick, selectedId, disabl
                 y2={w.dir === 'v' ? w.y + w.length : w.y}
               />
             ))}
+            {floor.openings.map((o) => {
+              const w = floor.walls.find((x) => x.id === o.wallId)
+              if (!w) return null
+              const side = roomSide(floor.grounds, w, o)
+              const at = w.dir === 'h' ? `1 0 0 ${side} ${w.x + o.offset} ${w.y}` : `0 1 ${side} 0 ${w.x} ${w.y + o.offset}`
+              return (
+                <g key={o.id} data-opening={o.kind} transform={`matrix(${at})`}>
+                  {o.kind === 'window' ? (
+                    <>
+                      <rect className="to-map-window" x={0} y={-6} width={o.length} height={12} />
+                      <line className="to-map-glass" x1={3} y1={-2} x2={o.length - 3} y2={-2} />
+                      <line className="to-map-glass" x1={3} y1={2} x2={o.length - 3} y2={2} />
+                    </>
+                  ) : (
+                    <>
+                      <rect className="to-map-jamb" x={0} y={-6} width={o.length} height={12} />
+                      <DoorSwing kind={o.kind} length={o.length} />
+                    </>
+                  )}
+                </g>
+              )
+            })}
           </svg>
           {floor.walls.map((w) => (
             <span

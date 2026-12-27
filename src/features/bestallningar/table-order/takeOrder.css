@@ -243,7 +243,7 @@
   --st-free: color-mix(in srgb, var(--ink) 4%, var(--surface));
   --st-booked: color-mix(in srgb, var(--ink) 3%, var(--surface));
   --st-booked-line: color-mix(in srgb, var(--ink) 45%, transparent);
-  --st-ready: var(--cta);
+  --st-ready: color-mix(in srgb, var(--cta) 30%, var(--surface));
   --st-ready-line: var(--cta-ink);
   --st-open: color-mix(in srgb, var(--accent-ink) 30%, var(--surface));
   --st-ring: var(--accent);

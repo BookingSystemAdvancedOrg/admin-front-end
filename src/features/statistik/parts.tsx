@@ -8,7 +8,6 @@ import { toneClass } from '../../shared/trend'
 import type { Trend } from '../../shared/trend'
 import { TrendBadge } from '../../shared/TrendBadge'
 import { helpSlug } from '../../shared/helpId'
-import { TornSlot } from '../../shared/TornSlot'
 
 /**
  * Byggstenarna på Statistik: nyckeltalsrutan, kortet med rubrik och
@@ -42,7 +41,6 @@ export function Tile({
   const tip = [info, detail && !/[.!?]$/.test(detail) ? `${detail}.` : detail].filter(Boolean).join(' ')
   // Rutan visar bara rubrik och siffra; förändringen är ett litet chip (pil och procent).
   return (
-    <TornSlot>
       <div className={`admin-card sk-kpi${tone ? ` sk-kpi--${tone}` : ''}`} data-help={`kpi:${helpSlug(label)}`}>
         <span className="sk-kpi-head">
           <span className="sk-kpi-label">{label}</span>
@@ -54,7 +52,6 @@ export function Tile({
           <Num>{value}</Num>
         </strong>
       </div>
-    </TornSlot>
   )
 }
 

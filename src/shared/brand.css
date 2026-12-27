@@ -11,20 +11,11 @@
   position: sticky;
   isolation: isolate;
   overflow: hidden;
-  background: var(--ox);
+  background: var(--side-bg);
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
   border-right: 0;
-  color: var(--on-ox);
-}
-
-/* Första gången i fliken: väggen är tom (djupare, mattare röd) och fylls
-   med vinrött underifrån (AdminLayout, shared/motion/useLiquidFill). */
-.admin-sidebar--pouring {
-  background: #1d1516;
-  --liquid: 53, 0, 1;
-  --liquid-alpha: 1;
-  --liquid-edge: 220, 188, 183;
+  color: var(--side-ink);
 }
 
 .admin-sidebar-liquid {
@@ -39,10 +30,6 @@
 .admin-sidebar > :not(.admin-sidebar-liquid) {
   position: relative;
   z-index: 1;
-}
-
-.admin-sidebar.liquid--full {
-  background: var(--ox);
 }
 
 .admin-logo {
@@ -86,25 +73,6 @@
   box-shadow: inset 0 0 0 1px transparent;
   color: var(--on-ox);
   color-scheme: dark;
-}
-
-.admin-nav-item {
-  border-radius: var(--r-md);
-  font: 600 15px/1.3 var(--font);
-  font-stretch: 106%;
-  color: var(--on-ox-2);
-}
-
-.admin-nav-item:hover {
-  background: rgba(242, 232, 218, 0.08);
-  color: var(--on-ox);
-}
-
-/* Vald sida: en papperslapp som sticker ut ur väggen. */
-.admin-nav-item.active {
-  background: var(--slip);
-  color: var(--on-slip);
-  box-shadow: none;
 }
 
 /* --- Ljust/mörkt läge: knappen under Hjälp (grunden i ThemeToggle.css) -- */
@@ -338,50 +306,6 @@ button.stat-tile {
 /* "Ankommen" är klar, inte varning: tryckt svart. Stämpelns form (prick och ord) står i ds.css. */
 .status-badge.arrived {
   color: var(--ink);
-}
-
-/* --- Knappar: det omvända trycket ---------------------------------------- */
-
-.btn {
-  border-radius: var(--r-md);
-  font: 650 15px/1.2 var(--font);
-  font-stretch: 106%;
-  transition: background-color 140ms var(--ease), border-color 140ms var(--ease),
-    transform 140ms var(--ease);
-}
-
-.btn:active:not(:disabled) {
-  transform: translateY(1px);
-}
-
-.btn.primary {
-  box-shadow: none;
-}
-
-.btn.outline {
-  background: var(--glass-surface);
-  color: var(--ink);
-  box-shadow: inset 0 0 0 1px transparent;
-}
-
-.btn.outline:hover:not(:disabled) {
-  filter: none;
-  box-shadow: inset 0 0 0 1px transparent;
-}
-
-.btn.danger-outline {
-  background: color-mix(in srgb, var(--danger) 10%, transparent);
-  color: var(--danger-ink);
-  box-shadow: inset 0 0 0 1.5px transparent;
-}
-
-.btn.danger-outline:hover:not(:disabled) {
-  filter: none;
-  background: var(--tint-red);
-}
-
-.btn.square {
-  border-radius: var(--r-md);
 }
 
 /* --- Tabeller ------------------------------------------------------------ */
@@ -623,14 +547,10 @@ html.is-saving .btn:disabled {
   }
 }
 .admin-sidebar--pouring {
-  background: var(--glass);
-  --liquid: 255, 255, 255;
-  --liquid-alpha: 0.5;
-  --liquid-edge: 213, 196, 174;
-}
-:root[data-theme='dark'] .admin-sidebar--pouring {
-  --liquid: 26, 18, 14;
-  --liquid-alpha: 0.6;
+  background: var(--side-bg);
+  --liquid: 168, 38, 46;
+  --liquid-alpha: 0.1;
+  --liquid-edge: 168, 38, 46;
 }
 .admin-location-picker .b-select {
   border-radius: var(--r-md);
@@ -643,20 +563,6 @@ html.is-saving .btn:disabled {
 }
 .admin-nav-item {
   border-radius: var(--r-pill);
-  font: 500 15px/1.3 var(--font);
-  font-stretch: 100%;
-  color: var(--on-ox);
-  transition: background-color 200ms var(--ease), color 300ms var(--ease);
-}
-.admin-nav-item:hover {
-  background: var(--wall-tint);
-  color: var(--on-ox);
-}
-.admin-nav-item.active,
-.admin-nav-item.active:hover {
-  background: var(--slip);
-  color: var(--on-slip);
-  box-shadow: none;
 }
 .admin-nav--bottom {
   border-top-color: var(--wall-tint-2);
@@ -703,39 +609,17 @@ html.is-saving .btn:disabled {
   box-shadow: var(--rim), var(--shadow-lg);
 }
 
-/* Nyckeltalen är kvitton (ägaren 2026-11-29): ogenomskinligt vitt
-   kvittopapper i båda lägena, svart tryck, ingen lins och ingen oskärpa
-   (som inloggningslappen). Vätskan fyller papperet med en varm sandton;
-   rutan som kräver något ("att hantera") med babyblått. */
+/* Nyckeltalen är vanliga kort, i båda lägena. */
 .admin-card.stat-tile,
 .stat-tile.stat-tile--full,
-.stat-tile.liquid--full,
-:root[data-theme='dark'] .admin-card.stat-tile,
-:root[data-theme='dark'] .stat-tile.stat-tile--full,
-:root[data-theme='dark'] .stat-tile.liquid--full {
-  --tile-glass: var(--bq-paper, #fbf8f3);
+.stat-tile.liquid--full {
+  --tile-glass: var(--bq-surface);
   --tile-edge: transparent;
-  --liquid-tile: 213, 196, 174;
-  --liquid-tile-alpha: 0.14;
-  --liquid-attention: 142, 197, 255;
-  --liquid-attention-alpha: 0.26;
-  --ink: #3b2418;
-  --muted: #5b4638;
-  --accent-ink: #6b4a2e;
-  --cta-ink: #1f5c99;
-  --danger: #9e1d26;
-  --danger-ink: #9e1d26;
-  --success: #6b4a2e;
-  --success-ink: #6b4a2e;
-  --trend-good: #6b4a2e;
-  --trend-bad: #9e1d26;
-  --warning-ink: #8a5a00;
-  --wall-tint: rgba(58, 36, 24, 0.08);
-  --wall-tint-2: rgba(58, 36, 24, 0.14);
+  /* Rgb för vätskans ytlinje; arvet är en skugga, och då ritades den svart. */
+  --liquid-edge: 168, 132, 98;
   background: var(--tile-glass);
   color: var(--ink);
-  color-scheme: light;
-  box-shadow: 0 1px 2px rgba(58, 36, 24, 0.08), 0 18px 36px -24px rgba(58, 36, 24, 0.45);
+  box-shadow: var(--shadow);
 }
 .stat-tile::after {
   content: '';
@@ -750,46 +634,6 @@ html.is-saving .btn:disabled {
   mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
   pointer-events: none;
 }
-.admin-card.stat-tile.stat-tile--attention,
-:root[data-theme='dark'] .admin-card.stat-tile.stat-tile--attention {
-  box-shadow: 0 1px 2px rgba(58, 36, 24, 0.08), 0 18px 36px -22px rgba(107, 74, 46, 0.5);
-}
-.admin-card.stat-tile--link:hover,
-.admin-card.stat-tile.stat-tile--attention.stat-tile--link:hover {
-  box-shadow: 0 2px 6px -2px rgba(58, 36, 24, 0.12), 0 26px 44px -24px rgba(58, 36, 24, 0.55);
-}
-:root[data-theme='dark'] .admin-card.stat-tile,
-:root[data-theme='dark'] .stat-tile.liquid--full {
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 18px 36px -22px rgba(0, 0, 0, 0.8);
-}
-
-/* Knappar: piller; huvudknappen är babyblå med brun text */
-.btn,
-.btn.square {
-  border-radius: var(--r-pill);
-  font-weight: 600;
-  transition: background-color 180ms var(--ease), color 180ms var(--ease), translate 180ms var(--ease), box-shadow 180ms var(--ease), filter 180ms var(--ease);
-}
-.btn.primary {
-  box-shadow: none;
-}
-.btn.primary:hover:not(:disabled) {
-  box-shadow: none;
-}
-.btn.outline,
-.btn.danger-outline {
-  box-shadow: inset 0 0 0 1px transparent;
-}
-.btn.outline:hover:not(:disabled),
-.btn.danger-outline:hover:not(:disabled) {
-  filter: none;
-  box-shadow: inset 0 0 0 1px transparent;
-}
-.btn:disabled {
-  translate: none;
-  box-shadow: none;
-}
-
 /* Tryckkänsla och krusningen: shared/motion/motion.css. */
 
 @media (max-width: 600px), (pointer: coarse) and (max-height: 500px) {
@@ -994,10 +838,10 @@ html.is-saving .btn:disabled {
 }
 
 /* --- Väljare som glider (shared/glide.ts) --------------------------------
-   En smal glasskena med en espressofärgad pill som glider och sträcker sig
+   En smal glasskena med en tonad pill som glider och sträcker sig
    till det valda, som flikarna på booqy.se. Skenan är riktigt glas
    (shared/liquidGlass, control): det bakom böjs i kanten, ingen oskärpa.
-   Mörkt läge: mörkt glas och en ljus pill. Sidornas egna
+   Texten har samma färg på och utanför pillen. Sidornas egna
    regler för valda knappar slås av här (därav !important), annars skulle två
    piller synas under glidningen. */
 [data-glide] {
@@ -1031,19 +875,19 @@ html.is-saving .btn:disabled {
   box-shadow: none !important;
   translate: none !important;
   white-space: nowrap;
-  transition: color 360ms var(--ease) 80ms, background-color 200ms var(--ease);
+  transition: background-color 130ms var(--ease);
 }
 
 [data-glide='track'] > :is(button, a) {
   min-height: 32px;
   padding: 0 14px;
-  color: #3a2418 !important;
+  color: var(--ink) !important;
   font-size: 14px;
   font-weight: 550;
 }
 
 [data-glide] > :is(button, a):is(.active, .on, [aria-pressed='true'], [aria-selected='true'], [aria-checked='true']) {
-  color: var(--bq-snow) !important;
+  color: var(--ink) !important;
 }
 
 [data-glide='bare'] {
@@ -1062,11 +906,11 @@ html.is-saving .btn:disabled {
 
 @media (hover: hover) {
   [data-glide] > :is(button, a):not(.active, .on, [aria-pressed='true'], [aria-selected='true'], [aria-checked='true'], :disabled):hover {
-    background: rgba(58, 36, 24, 0.08) !important;
+    background: var(--tonal) !important;
   }
 }
 
-/* pillen: espresso med en tänd överkant */
+/* pillen */
 [data-glide]::before {
   content: '';
   position: absolute;
@@ -1077,11 +921,10 @@ html.is-saving .btn:disabled {
   height: var(--glide-h, 0);
   translate: var(--glide-x, 0) var(--glide-y, 0);
   border-radius: var(--r-pill);
-  background: linear-gradient(180deg, #4d3122, #3b2418);
+  background: var(--pill);
   box-shadow: none;
   opacity: 0;
   pointer-events: none;
-  will-change: translate, width;
 }
 
 [data-glide][data-glide-on]::before {
@@ -1094,25 +937,6 @@ html.is-saving .btn:disabled {
     width 220ms var(--e-move),
     height 220ms var(--e-move),
     opacity 140ms var(--ease);
-}
-
-:root[data-theme='dark'] [data-glide='track'] > :is(button, a) {
-  color: #d5c4ae !important;
-}
-
-:root[data-theme='dark'] [data-glide] > :is(button, a):is(.active, .on, [aria-pressed='true'], [aria-selected='true'], [aria-checked='true']) {
-  color: #1a120e !important;
-}
-
-:root[data-theme='dark'] [data-glide]::before {
-  background: linear-gradient(180deg, var(--bq-snow), #efe7dc);
-  box-shadow: none;
-}
-
-@media (hover: hover) {
-  :root[data-theme='dark'] [data-glide] > :is(button, a):not(.active, .on, [aria-pressed='true'], [aria-selected='true'], [aria-checked='true'], :disabled):hover {
-    background: rgba(213, 196, 174, 0.12) !important;
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -2007,65 +1831,4 @@ a.email-line {
     padding: 19px 0;
     background-clip: content-box;
   }
-}
-
-/* Kvittonas rivna nederkant (2026-12-14), som biljetterna på booqy.se:
-   tänder med 8 px mellanrum på de nedersta 6 px. Skuggan följer tänderna
-   men är ett eget, stilla lager bakom kvittot (TornSlot): en kopia av
-   kvittots form (bakgrund, ingen mask) med drop-shadow, i eget lager
-   (translateZ). Kvittot täcker kopian exakt, så bara skuggan syns. Talen som
-   räknas upp, vätskan och krusningarna ritar aldrig om den, och raden får
-   inget filter. */
-.torn-slot {
-  position: relative;
-  display: grid;
-  min-width: 0;
-}
-.torn-slot > :not(.torn-shadow) {
-  grid-area: 1 / 1;
-  min-width: 0;
-  z-index: 1;
-}
-.torn-shadow {
-  --torn-c: var(--bq-paper, #fbf8f3);
-  grid-area: 1 / 1;
-  position: relative;
-  z-index: 0;
-  background:
-    linear-gradient(var(--torn-c) 0 0) top / 100% calc(100% - 6px) no-repeat,
-    conic-gradient(from -45deg at bottom, #0000, var(--torn-c) 1deg 89deg, #0000 90deg) bottom / 8px 6px repeat-x;
-  border-radius: var(--r-lg, 16px) var(--r-lg, 16px) 0 0;
-  filter: drop-shadow(0 1px 1px rgb(58 36 24 / 0.1)) drop-shadow(0 12px 14px rgb(58 36 24 / 0.16));
-  transform: translateZ(0);
-  backface-visibility: hidden;
-  pointer-events: none;
-  transition: transform 160ms var(--ease, ease-out);
-}
-:root[data-theme='dark'] .torn-shadow {
-  filter: drop-shadow(0 1px 1px rgb(0 0 0 / 0.3)) drop-shadow(0 12px 16px rgb(0 0 0 / 0.35));
-}
-/* Lyftet med musen (brand.css .stat-tile--link:hover): skuggan följer med. */
-@media (hover: hover) and (pointer: fine) {
-  .torn-slot:has(> .stat-tile--link:hover) .torn-shadow {
-    transform: translate3d(0, -3px, 0);
-  }
-  .torn-slot:has(> .stat-tile--link:active) .torn-shadow {
-    transform: translate3d(0, -1px, 0);
-    transition-duration: 90ms;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .torn-shadow {
-    transition: none;
-  }
-}
-.admin-card.stat-tile,
-.admin-card.sk-kpi {
-  box-shadow: none;
-  -webkit-mask:
-    linear-gradient(#000 0 0) top / 100% calc(100% - 6px) no-repeat,
-    conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) bottom / 8px 6px repeat-x;
-  mask:
-    linear-gradient(#000 0 0) top / 100% calc(100% - 6px) no-repeat,
-    conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) bottom / 8px 6px repeat-x;
 }

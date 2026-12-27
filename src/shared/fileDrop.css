@@ -19,7 +19,7 @@
 .file-drop.is-dropping {
   outline-color: var(--cta-ink);
   background-color: var(--cta-soft);
-  box-shadow: 0 0 24px rgb(var(--cta-rgb, 142 197 255) / 0.45);
+  box-shadow: 0 0 24px rgb(var(--cta-rgb) / 0.45);
   scale: 1.015;
   transition:
     outline-color var(--m-fast, 140ms) var(--e-out, ease-out),

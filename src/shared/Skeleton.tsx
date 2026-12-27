@@ -1,6 +1,5 @@
 import type { CSSProperties, ReactNode } from 'react'
 import './skeleton.css'
-import { TornSlot } from './TornSlot'
 
 /**
  * Medan en sida hämtar sin data: sidan står redan på plats, byggd av samma
@@ -127,12 +126,10 @@ export function SkelTiles({ n = 4 }: { n?: number }) {
   return (
     <section className="stats-row" aria-hidden="true" style={{ '--stat-cols': n } as CSSProperties}>
       {Array.from({ length: n }, (_, i) => (
-        <TornSlot key={i}>
-          <div className="admin-card stat-tile skel-tile">
-            <SkelBlock w="46%" h={12} />
-            <SkelBlock w="34%" h={36} style={{ borderRadius: 'var(--r-md)' }} />
-          </div>
-        </TornSlot>
+        <div key={i} className="admin-card stat-tile skel-tile">
+          <SkelBlock w="46%" h={12} />
+          <SkelBlock w="34%" h={36} style={{ borderRadius: 'var(--r-md)' }} />
+        </div>
       ))}
     </section>
   )

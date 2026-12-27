@@ -31,7 +31,7 @@ export function CtaButton({
     <button
       type="button"
       {...rest}
-      className={`btn primary cta${icon === 'send' ? '' : ' cta-turn'}${flying ? ' is-flying' : ''}${clicked ? ' is-clicked' : ''} ${className}`.trim()}
+      className={`btn ${className.split(' ').includes('outline') ? '' : 'primary '}cta${icon === 'send' ? '' : ' cta-turn'}${flying ? ' is-flying' : ''}${clicked ? ' is-clicked' : ''} ${className}`.trim()}
       onClick={(e) => {
         setClicked(true)
         onClick?.(e)

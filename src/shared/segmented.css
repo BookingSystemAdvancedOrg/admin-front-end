@@ -1,6 +1,6 @@
 /* Segmenterat reglage (Segmented.tsx): samma utseende överallt. Reglaget är
-   en svag tvättyta med 4 px luft; den valda fliken har ett mörkt märke
-   (tummen) som glider dit. Tredubblad klass: vinner över sidornas gamla
+   en svag tvättyta med 4 px luft; den valda fliken har ett tonat märke
+   (tummen) som glider dit; texten har samma färg hela vägen. Tredubblad klass: vinner över sidornas gamla
    regler för .orders-views, .to-seg, .slot-map-tabs och .booking-floor-tabs. */
 .segctl.segctl.segctl {
   position: relative;
@@ -46,8 +46,8 @@
   background: color-mix(in srgb, var(--ink) 6%, transparent);
 }
 .segctl.segctl.segctl > button.active {
-  background: var(--slip);
-  color: var(--on-slip);
+  background: var(--pill);
+  color: var(--ink);
 }
 /* Med tummen bär den färgen, inte knappen. */
 .segctl.segctl.segctl.segctl--thumb > button.active {
@@ -71,9 +71,8 @@
   top: 0;
   left: 0;
   height: var(--seg-h, 40px);
-  background: var(--slip);
+  background: var(--pill);
   transform-origin: 0 0;
-  backface-visibility: hidden;
 }
 .segctl-thumb > .segctl-thumb-cap {
   width: var(--seg-h, 40px);

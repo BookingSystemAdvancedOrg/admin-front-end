@@ -115,19 +115,7 @@
   min-height: 36px;
   padding: 0 12px;
   border-radius: var(--r-md);
-  font: 500 15px/1.3 var(--font);
-  color: var(--ink);
   text-decoration: none;
-  transition: background 200ms var(--ease), color 200ms var(--ease);
-}
-
-.admin-nav-item:hover {
-  background: var(--glass-fill);
-}
-
-.admin-nav-item.active {
-  background: var(--accent);
-  color: var(--on-accent);
 }
 
 .admin-sidebar-spacer {
@@ -516,45 +504,34 @@ a.admin-user-name.active {
   font-size: 14px;
 }
 
-/* --- Knappar ------------------------------------------------------------ */
+/* --- Knappar ------------------------------------------------------------
+   Ett system: piller, 40 px (48 för huvudknappen i telefonens ark), en
+   fylld huvudknapp per vy, tonade sekundära, röd för att ta bort. Hovring
+   byter bara nyans; trycket krymper (shared/press.ts). */
 
 .btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
-  min-height: 44px;
+  min-height: 40px;
   padding: 0 20px;
-  border-radius: var(--r-md);
+  border-radius: var(--r-pill);
   border: 0;
-  font: 500 15px/1.2 var(--font);
+  font: 600 14px/1.2 var(--font);
   white-space: nowrap;
   text-decoration: none;
-  transition: background 200ms var(--ease), filter 200ms var(--ease);
+  transition: background-color 130ms cubic-bezier(0.23, 1, 0.32, 1), color 130ms cubic-bezier(0.23, 1, 0.32, 1);
 }
-
-/* Trycket: en klämning från shared/press.ts (.is-pressed), ingen egen :active. */
 
 .btn.primary {
   background: var(--cta);
   color: var(--on-cta);
 }
 
-.btn.primary:hover:not(:disabled) {
-  background: var(--cta-hover);
-}
-
-.btn.primary:active:not(:disabled) {
-  background: var(--cta-active);
-}
-
 .btn.outline {
-  background: var(--glass-fill);
-  color: var(--accent-ink);
-}
-
-.btn.outline:hover:not(:disabled) {
-  filter: brightness(0.97);
+  background: var(--tonal);
+  color: var(--ink);
 }
 
 .btn.danger-outline {
@@ -562,26 +539,45 @@ a.admin-user-name.active {
   color: var(--danger-ink);
 }
 
-.btn.danger-outline:hover:not(:disabled) {
-  filter: brightness(0.97);
+@media (hover: hover) {
+  .btn.primary:hover:not(:disabled) {
+    background: var(--cta-hover);
+  }
+
+  .btn.outline:hover:not(:disabled) {
+    background: var(--tonal-hover);
+  }
+
+  .btn.danger-outline:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--danger) 20%, transparent);
+  }
 }
 
-.btn.square {
-  border-radius: var(--r-md);
+.btn.primary:active:not(:disabled) {
+  background: var(--cta-active);
 }
 
+/* Avstängd: dämpad fyllnad med läsbar text, ingen toning. */
 .btn:disabled {
-  /* Avstängd: dämpat bläck på pappersskugga, läsbart i båda lägena, ingen toning. */
-  background: var(--glass-fill);
+  background: var(--tonal);
   color: var(--muted);
-  box-shadow: none;
-  filter: none;
 }
 
-/* Huvudknappen behåller sin form när den är avstängd: tätare än den lugna
-   knappen bredvid, så att den syns som en knapp. */
+/* Den avstängda huvudknappen är tätare än den tonade bredvid. */
 .btn.primary:disabled {
-  background: color-mix(in srgb, var(--ink) 14%, transparent);
+  background: color-mix(in srgb, var(--ink) 16%, transparent);
+}
+
+@media (pointer: coarse) {
+  .btn {
+    min-height: 44px;
+  }
+}
+
+@media (max-width: 600px) {
+  .modal-actions .btn.primary {
+    min-height: 48px;
+  }
 }
 
 /* Radåtgärder (shared/RowActions.tsx) och alla små textåtgärder: en lugn
@@ -1870,10 +1866,8 @@ dialog.modal-layer::backdrop {
 
 /* --- Den valda sidans märke i sidomenyn (AdminLayout, nav-pill) -------------
    Ett märke som glider till den valda raden (280 ms, --e-move) i stället för
-   att bakgrunden hoppar. Raden får sin ljusa text strax efter att märket
-   kommit fram; den förra släpper sin när märket lämnat den (100 ms), annars
-   blev texten mörk på det mörka märket en stund (sågs i bildrutorna av
-   sidbytet). Hover svarar direkt. */
+   att bakgrunden hoppar. Texten har samma färg på och utanför märket, så den
+   är läsbar hela vägen. */
 .admin-sidebar-scroll {
   position: relative;
 }
@@ -1885,10 +1879,9 @@ dialog.modal-layer::backdrop {
   width: 0;
   height: 0;
   border-radius: var(--radius-inner, 12px);
-  background: var(--slip);
+  background: var(--side-active);
   opacity: 0;
   pointer-events: none;
-  will-change: transform;
   /* Bara transform och opacity glider; bredd och höjd sätts i vila. */
   transition:
     transform 280ms var(--e-move),
@@ -1904,20 +1897,10 @@ dialog.modal-layer::backdrop {
 .admin-sidebar.has-pill .admin-nav-item {
   position: relative;
   z-index: 1;
-  transition:
-    background-color var(--m-fast, 140ms) var(--e-out),
-    color 120ms var(--e-out);
 }
 .admin-sidebar.has-pill .admin-nav-item.active,
 .admin-sidebar.has-pill .admin-nav-item.active:hover {
   background: transparent;
-  transition-delay: 0s, 200ms;
-}
-.admin-sidebar.has-pill .admin-nav-item .admin-nav-icon {
-  transition: color 120ms var(--e-out);
-}
-.admin-sidebar.has-pill .admin-nav-item.active .admin-nav-icon {
-  transition-delay: 200ms;
 }
 /* Fokusringen syns även på den valda raden: `.admin-nav-item.active` (ds.css,
    brand.css) satte box-shadow: none, och det tog bort ringen för tangentbordet. */
@@ -1926,19 +1909,8 @@ dialog.modal-layer::backdrop {
   outline: 2px solid var(--ink);
   outline-offset: 2px;
 }
-.admin-sidebar.has-pill .admin-nav-item:not(.active):not(:hover) {
-  transition-delay: 0s, 100ms;
-}
-.admin-sidebar.has-pill .admin-nav-item:not(.active):not(:hover) .admin-nav-icon {
-  transition-delay: 100ms;
-}
 @media (prefers-reduced-motion: reduce) {
   .nav-pill {
     transition: opacity 120ms linear;
-  }
-  .admin-sidebar.has-pill .admin-nav-item.active,
-  .admin-sidebar.has-pill .admin-nav-item:not(.active):not(:hover),
-  .admin-sidebar.has-pill .admin-nav-item:not(.active):not(:hover) .admin-nav-icon {
-    transition-delay: 0s;
   }
 }

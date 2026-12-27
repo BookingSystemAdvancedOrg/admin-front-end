@@ -471,6 +471,8 @@ export default function MenyPage() {
           </button>
           <CtaButton
             label="Lägg till rätt"
+            // Det tomma läget har huvudknappen: då är den här sekundär.
+            className={dishes.length === 0 && !fetching && canEdit ? 'outline' : ''}
             icon="plus"
             win="Kör!"
             data-tour="menu-add"

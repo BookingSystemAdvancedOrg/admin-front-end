@@ -4,6 +4,7 @@ import type { Floor } from './data'
 import type { TableView } from './FloorTabs'
 import { HALF_H, HALF_W, TILT_DEG, TILT_MAX, TILT_MIN, drawnPoints, fitProjected, wallIsLowered } from './sceneGeometry'
 import { OpeningEl, SceneTable, WallEl } from './sceneParts'
+import { roomSide } from './openingSymbol'
 import { FLOOR_VIEW_KEY } from '../../shared/storageRegistry'
 import { WORKSPACE } from './data'
 import './layout-editor.css'
@@ -207,7 +208,7 @@ export function LayoutScene({
             {floor.openings.map((o) => {
               const host = floor.walls.find((w) => w.id === o.wallId)
               if (!host) return null
-              return <OpeningEl key={o.id} opening={o} wall={host} lowered={lowered.get(host.id) ?? false} />
+              return <OpeningEl key={o.id} side={roomSide(floor.grounds, host, o)} opening={o} wall={host} lowered={lowered.get(host.id) ?? false} />
             })}
             {floor.tables.map((t) => {
               const v = view(t)

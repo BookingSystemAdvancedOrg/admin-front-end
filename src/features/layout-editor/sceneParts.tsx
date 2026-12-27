@@ -2,6 +2,7 @@ import type { HTMLAttributes, PointerEvent as ReactPointerEvent, ReactNode } fro
 import { tableTitle } from '../../shared/tables'
 import { SEAT_D, SEAT_W, seatPositions, tableSize } from './data'
 import type { Opening, TableElement, WallSegment } from './data'
+import { DoorSwing, leaves } from './openingSymbol'
 import { HALF_H, HALF_W, OPENING_THICKNESS, TABLE_HEIGHT, WALL_HEIGHT, WALL_LOW, WALL_THICKNESS } from './sceneGeometry'
 
 /**
@@ -92,11 +93,14 @@ export function OpeningEl({
   opening,
   wall,
   lowered,
+  side = 1,
   selected = false,
   showHandles = false,
   onPointerDown,
   onHandlePointerDown,
 }: {
+  /** Rummets sida av väggen (roomSide), dit dörren slår upp. */
+  side?: 1 | -1
   opening: Opening & { draft?: boolean }
   wall: WallSegment
   lowered: boolean
@@ -124,6 +128,7 @@ export function OpeningEl({
       className={[
         'seg',
         opening.kind,
+        horizontal ? 'is-h' : 'is-v',
         lowered ? 'lowered' : '',
         selected ? 'selected' : '',
         opening.draft ? 'draft' : '',
@@ -142,12 +147,25 @@ export function OpeningEl({
         </>
       )}
 
-      {/* Entré och kök ritas likadant - bara skylten skiljer dem åt. */}
+      {/* Entré: dörr som slår inåt. Kök: pendeldörrar. */}
       {(opening.kind === 'kitchen' || opening.kind === 'entrance') && (
         <>
           <div className={`seg-face full ${faceA}`} />
           <div className={`seg-face full ${faceB}`} />
           <div className="seg-cap" />
+          <svg
+            className="fp-swing-box"
+            aria-hidden="true"
+            width={Math.max(opening.length, 2)}
+            height={leaves(opening.length).r}
+            style={{
+              left: horizontal ? 0 : t / 2,
+              top: horizontal ? t / 2 : 0,
+              transform: `translateZ(0.5px) matrix(${horizontal ? `1, 0, 0, ${side}` : `0, 1, ${side}, 0`}, 0, 0)`,
+            }}
+          >
+            <DoorSwing kind={opening.kind} length={opening.length} />
+          </svg>
           <div className="seg-tag">
             <span>{opening.kind === 'kitchen' ? 'KÖK' : 'ENTRÉ'}</span>
           </div>

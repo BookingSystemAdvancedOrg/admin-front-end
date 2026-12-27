@@ -134,7 +134,7 @@
   color: var(--muted);
 }
 
-.tool-btn:hover:not(:disabled) {
+.tool-btn:hover:not(:disabled):not(.active) {
   background: var(--glass-fill);
   border-color: var(--border);
 }

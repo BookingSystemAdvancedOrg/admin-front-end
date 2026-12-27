@@ -210,7 +210,7 @@ export function useLiquidFill(
       // Stilla nog: under en tiondels pixel kvar i ytan (energi < 0,5), eller
       // senast SETTLE_MS efter påfyllningen eller senaste touch (ytan stegar
       // per bildruta, så på en långsam dator tar den annars mycket längre).
-      // Då ritas ytan helt plan och loopen stannar, så att inget ritas om
+      // Då tonas canvasen ut och loopen stannar, så att inget ritas om
       // (och inget glas bakom räknas om) när sidan står still.
       if (done) {
         if (liquid.energy() < 0.5 && liquid.drops.length === 0) settledFrames++
@@ -220,7 +220,11 @@ export function useLiquidFill(
         liquid.y.fill(0)
         liquid.v.fill(0)
         liquid.drops = []
+        // Inget lager kvar (annars stod ytlinjen som ett streck över kortets
+        // överkant): tonas ut, och ett nytt tryck visar den igen.
         draw(height, false, now)
+        canvas.style.transition = 'opacity 400ms ease'
+        canvas.style.opacity = '0'
         raf = 0
         return
       }
@@ -231,6 +235,7 @@ export function useLiquidFill(
     raf = requestAnimationFrame(frame)
     wakeRef.current = () => {
       tailFrom = Math.max(tailFrom, performance.now())
+      canvas.style.opacity = ''
       if (!raf && running) raf = requestAnimationFrame(frame)
     }
 

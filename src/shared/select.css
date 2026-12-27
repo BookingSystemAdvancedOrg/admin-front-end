@@ -58,7 +58,10 @@
 }
 
 .b-select:disabled {
-  opacity: 0.55;
+  /* Som en avstängd knapp: dämpad men läsbar, inte nästan borta. */
+  opacity: 1 !important;
+  background-color: var(--tonal);
+  color: var(--muted);
 }
 
 .b-select[aria-invalid='true'] {

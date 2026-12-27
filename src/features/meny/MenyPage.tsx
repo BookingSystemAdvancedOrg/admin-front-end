@@ -569,7 +569,11 @@ export default function MenyPage() {
                 type="button"
                 className="meny-chip"
                 aria-pressed={filterCategory === c.categoryId}
-                onClick={() => setFilterCategory(c.categoryId)}
+                onClick={(e) => {
+                  setFilterCategory(c.categoryId)
+                  // Den valda brickan ska synas hel, inte halvvägs utanför raden.
+                  e.currentTarget.scrollIntoView?.({ block: 'nearest', inline: 'center' })
+                }}
               >
                 {c.name}
               </button>

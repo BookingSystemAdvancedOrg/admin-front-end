@@ -632,7 +632,7 @@ button.meny-icon-btn {
 }
 
 button.meny-icon-btn:disabled {
-  opacity: 0.35;
+  opacity: 0.55;
 }
 
 .meny-category-main:focus-visible,
@@ -894,7 +894,6 @@ button.meny-icon-btn:focus-visible {
     padding: 2px 4px;
     overflow-x: auto;
     scrollbar-width: none;
-    mask-image: linear-gradient(to right, #000 calc(100% - 32px), transparent);
   }
 
   .meny-chips::after {

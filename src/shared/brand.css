@@ -634,6 +634,12 @@ html.is-saving .btn:disabled {
   mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
   pointer-events: none;
 }
+/* Ljust: vit vätska på vitt kort syntes inte, bara ytlinjen som ett brunt
+   streck tvärs över rutan. En svag brun ton gör att det läses som vätska. */
+:root:not([data-theme='dark']) .admin-card.stat-tile:not(.stat-tile--attention) {
+  --liquid: 168, 132, 98;
+  --liquid-alpha: 0.14;
+}
 /* Tryckkänsla och krusningen: shared/motion/motion.css. */
 
 @media (max-width: 600px), (pointer: coarse) and (max-height: 500px) {

@@ -618,7 +618,7 @@ a.admin-user-name.active {
 
 .link-action:disabled,
 .row-action:disabled {
-  opacity: 0.45;
+  opacity: 0.55;
 }
 
 .link-action.danger,

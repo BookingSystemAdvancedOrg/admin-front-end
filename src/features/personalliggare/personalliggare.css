@@ -256,7 +256,7 @@
   outline-offset: 2px;
 }
 .pl-key:disabled {
-  opacity: 0.45;
+  opacity: 0.55;
 }
 .pl-key--back {
   background: transparent;

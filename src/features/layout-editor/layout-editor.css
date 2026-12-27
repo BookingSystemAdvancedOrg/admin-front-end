@@ -162,7 +162,7 @@
 }
 
 .tool-btn:disabled {
-  opacity: 0.4;
+  opacity: 0.55;
 }
 
 /* --- Canvas / 3D-scen --------------------------------------------------- */
@@ -1143,7 +1143,7 @@
 }
 
 .step-btn:disabled {
-  opacity: 0.4;
+  opacity: 0.55;
 }
 
 .zone-chip {

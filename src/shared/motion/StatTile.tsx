@@ -1,19 +1,14 @@
-import { useRef } from 'react'
 import { helpSlug } from '../helpId'
-import type { CSSProperties, PointerEvent } from 'react'
+import type { CSSProperties } from 'react'
 import { Link } from 'react-router-dom'
 import { Num, REVEAL_MS, SERVICE_MS } from './Num'
 import type { NumPace } from './Num'
 import { staggerIndex } from './stagger'
-import { useLiquidFill } from './useLiquidFill'
-import { useMotionAllowed } from './MotionScope'
 import { TrendBadge } from '../TrendBadge'
 import { useTrendPop } from './useTrendPop'
 import { toneClass } from '../trend'
 import type { Trend } from '../trend'
 
-/** Vätskan (en gång per inloggning) får ta sin tid; talen (varje besök) inte. */
-const LIQUID_STAGGER_MS = 140
 const NUM_STAGGER_MS = 40
 
 export interface StatTileProps {
@@ -38,11 +33,8 @@ export interface StatTileProps {
 }
 
 /**
- * Nyckeltalsruta, bara rubrik och siffra (och ev. trendchip), som fylls med vätska när siffran kommer (samma vatten som
- * Översikt): strålen häller i från ovan, ytan gungar och siffran räknas upp
- * exponentiellt till det riktiga värdet. Pekaren rör vid ytan. Texten
- * ligger alltid ovanpå. Bara första gången sidan visas i fliken
- * (MotionScope); sedan, och med "minska rörelse", visas slutläget direkt.
+ * Nyckeltalsruta som ett kvitto (receiptTile.css): rubrik, streckad linje och
+ * siffra (och ev. trendchip). Siffran räknas upp till det riktiga värdet.
  */
 export function StatTile({
   label,
@@ -57,37 +49,18 @@ export function StatTile({
   trend,
   className = '',
 }: StatTileProps) {
-  const canvasRef = useRef<HTMLCanvasElement>(null)
-  const tileRef = useRef<HTMLElement>(null)
-  const allowed = useMotionAllowed()
   const text = failed ? '-' : value
   const shownTrend = loading || failed ? undefined : trend
   const trendTone = shownTrend?.tone ?? 'neutral'
   const landed = pace === 'service' ? SERVICE_MS : staggerIndex(index) * NUM_STAGGER_MS + REVEAL_MS
   // Lyser upp när talet nästan landat och blivit grönt.
   const valueRef = useTrendPop<HTMLParagraphElement>(trendTone, landed - 200)
-  const liquid = useLiquidFill(tileRef, canvasRef, { active: !loading, enabled: allowed, index, staggerMs: LIQUID_STAGGER_MS, reveal: true })
-
-  const touch = (e: PointerEvent<HTMLElement>, force: number) => {
-    const tile = tileRef.current
-    if (!tile) return
-    const rect = tile.getBoundingClientRect()
-    liquid.touch((e.clientX - rect.left) / rect.width, force)
-  }
-  const handlers = {
-    onPointerEnter: (e: PointerEvent<HTMLElement>) => touch(e, 3.5),
-    onPointerMove: (e: PointerEvent<HTMLElement>) => {
-      if (Math.random() < 0.25) touch(e, 0.35)
-    },
-    onPointerLeave: (e: PointerEvent<HTMLElement>) => touch(e, -2),
-  }
   const help = { 'data-help': `kpi:${helpSlug(label)}` }
   // "Att hantera" är blå bara när det finns något att hantera; vid 0 är den papper.
   const shownTone = tone === 'attention' && !loading && (failed || /^\D*0(?![\d,])/.test(value.trim())) ? undefined : tone
   const classes = `admin-card stat-tile${to || onClick ? ' stat-tile--link' : ''}${shownTone ? ` stat-tile--${shownTone}` : ''} ${className}`
   const body = (
     <>
-      <canvas ref={canvasRef} className="stat-tile-liquid" aria-hidden="true" />
       <p className="stat-tile-label">{label}</p>
       <p
         ref={valueRef}
@@ -102,20 +75,20 @@ export function StatTile({
 
   if (to) {
     return (
-        <Link ref={tileRef as React.RefObject<HTMLAnchorElement>} to={to} className={classes} {...help} {...handlers}>
+        <Link to={to} className={classes} {...help}>
           {body}
         </Link>
     )
   }
   if (onClick) {
     return (
-        <button ref={tileRef as React.RefObject<HTMLButtonElement>} type="button" className={classes} onClick={onClick} {...help} {...handlers}>
+        <button type="button" className={classes} onClick={onClick} {...help}>
           {body}
         </button>
     )
   }
   return (
-      <div ref={tileRef as React.RefObject<HTMLDivElement>} className={classes} {...help} {...handlers}>
+      <div className={classes} {...help}>
         {body}
       </div>
   )

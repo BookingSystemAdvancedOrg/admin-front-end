@@ -22,11 +22,7 @@ export function AuthLayout({ children }: { children: ReactNode }) {
             <span>Admin</span>
           </span>
         </div>
-        {/* Lappen hänger under en brun skena, som kvittona på booqy.se. */}
-        <div className="auth-hang">
-          <div className="auth-rail" aria-hidden="true" />
-          <section className="auth-card">{children}</section>
-        </div>
+        <section className="auth-card">{children}</section>
       </div>
     </div>
   )

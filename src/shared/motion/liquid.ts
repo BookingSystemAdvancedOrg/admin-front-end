@@ -1,5 +1,5 @@
 /**
- * Vätskan i nyckeltalsrutorna: en enkel men riktig vattenyta.
+ * Vätskan i sidomenyn: en enkel men riktig vattenyta.
  *
  * Ytan är en rad kolumner som var och en är en fjäder (Hooke) mot vilonivån,
  * och grannar drar i varandra så att vågor sprider sig och ebbar ut. Det är

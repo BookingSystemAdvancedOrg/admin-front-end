@@ -1,0 +1,31 @@
+/* Golvplanens material, gemensamma för Layout, bokningens bordsval och
+   bordskartan i Beställningar: ek, valnöt, puts, teak och lite oliv. */
+:root {
+  --fp-floor: #ead6b8;
+  --fp-seam: rgb(110 70 40 / 0.14);
+  --fp-wall: #4b3324;
+  --fp-face: #d8c2a0;
+  --fp-wood: #e2bd8a;
+  --fp-wood-edge: #9a6a43;
+  --fp-seat: #7d8456;
+  --fp-teak: #7a4a2b;
+  --fp-glass: #8fc3cc;
+  --fp-frame: #fbf4e8;
+  --fp-door: #a5643a;
+  --fp-kitchen: #b4573a;
+}
+
+:root[data-theme='dark'] {
+  --fp-floor: #3b2b20;
+  --fp-seam: rgb(0 0 0 / 0.32);
+  --fp-wall: #dcc7a6;
+  --fp-face: #8d7056;
+  --fp-wood: #d9b07c;
+  --fp-wood-edge: #8f603b;
+  --fp-seat: #98a06c;
+  --fp-teak: #c08d5f;
+  --fp-glass: #9fd0d9;
+  --fp-frame: #f2e8da;
+  --fp-door: #d98f5c;
+  --fp-kitchen: #e07f5f;
+}

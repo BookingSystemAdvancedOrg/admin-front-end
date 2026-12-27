@@ -63,7 +63,7 @@ export function DpaBanner() {
               Senare
             </button>
           )}
-          <Link className="btn primary square" to="/avtal">
+          <Link className={`btn ${blocking ? 'primary' : 'outline'} square`} to="/avtal">
             {isOwner ? 'Läs och godkänn' : 'Läs avtalet'}
           </Link>
         </div>

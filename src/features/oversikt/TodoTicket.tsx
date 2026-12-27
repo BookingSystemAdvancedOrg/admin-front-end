@@ -1,7 +1,6 @@
 import { Link } from 'react-router-dom'
 import { Icon } from '../../shared/Icon'
 import type { IconName } from '../../shared/Icon'
-import { TornSlot } from '../../shared/TornSlot'
 import { Num } from '../../shared/motion/Num'
 import type { TodoItem } from './overview'
 
@@ -14,11 +13,10 @@ const ICONS: Record<TodoItem['id'], IconName> = {
   callbacks: 'phone',
 }
 
-/** "Att hantera": ett rivet kvitto med en rad per sorts sak, varje rad en länk dit den åtgärdas. */
+/** "Att hantera": ett kort med en rad per sorts sak, varje rad en länk dit den åtgärdas. */
 export function TodoTicket({ items, sample }: { items: TodoItem[]; sample: boolean }) {
   return (
     <section className="todo-section" aria-label="Att hantera">
-      <TornSlot>
         <div className="todo-ticket">
           <h2 className="todo-title">Att hantera</h2>
           <ul>
@@ -44,7 +42,6 @@ export function TodoTicket({ items, sample }: { items: TodoItem[]; sample: boole
             ))}
           </ul>
         </div>
-      </TornSlot>
     </section>
   )
 }

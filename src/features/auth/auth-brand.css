@@ -32,15 +32,10 @@
 }
 
 .auth-card {
-  border-radius: 0;
-  padding-bottom: 46px;
+  border-radius: var(--r-lg);
+  padding-bottom: 40px;
   color: #1a120e;
   box-shadow: var(--liquid-edge);
-  -webkit-mask: conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) bottom / 12px 6px
-      repeat-x,
-    linear-gradient(#000 0 0) top / 100% calc(100% - 5px) no-repeat;
-  mask: conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) bottom / 12px 6px repeat-x,
-    linear-gradient(#000 0 0) top / 100% calc(100% - 5px) no-repeat;
 }
 
 /* Lappen är vitt kvittopapper i både ljust och mörkt läge (som kvittona på
@@ -113,8 +108,8 @@
 .auth-screen {
   background: transparent;
 }
-/* Skuggan ligger på skenans låda: på lappen själv klipptes den bort av den
-   rivna kantens mask, och papperet flöt ihop med den benvita bakgrunden. */
+/* Skuggan ligger på skenans låda, så att lappen syns mot den benvita
+   bakgrunden. */
 .auth-hang {
   filter: drop-shadow(0 14px 18px rgba(58, 36, 24, 0.22)) drop-shadow(0 2px 3px rgba(58, 36, 24, 0.16));
 }

@@ -2,9 +2,8 @@ import { Icon } from './Icon'
 import './emptyReceipt.css'
 
 /**
- * Tomt läge: ett litet kvitto (termopapper, rivet nederkant, mono) med en
- * etikett och en åtgärd. Tomt är inget fel: det här visas i stället för
- * tabellhuvuden utan rader. Kvittot matas ut en gång (320 ms, --e-out).
+ * Tomt läge: en centrerad rad och en åtgärd. Tomt är inget fel: det här visas
+ * i stället för tabellhuvuden utan rader.
  */
 export function EmptyReceipt({
   label,
@@ -20,13 +19,7 @@ export function EmptyReceipt({
 }) {
   return (
     <div className="empty-receipt" role={live ? 'status' : undefined}>
-      <div className="empty-receipt-paper">
-        <div className="empty-receipt-slip">
-          <span className="empty-receipt-rule" aria-hidden="true" />
-          <p className="empty-receipt-label">{label}</p>
-          <span className="empty-receipt-rule" aria-hidden="true" />
-        </div>
-      </div>
+      <p className="empty-receipt-label">{label}</p>
       {action && onAction && (
         <button type="button" className="btn primary square empty-receipt-action" onClick={onAction}>
           <Icon name="plus" size={18} /> {action}

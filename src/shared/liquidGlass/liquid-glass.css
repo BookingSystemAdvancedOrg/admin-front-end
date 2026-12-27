@@ -56,7 +56,7 @@
     inset 0 -1px 0 0 rgb(255 240 225 / 0.1);
   --lg-chroma-rim: inset 0 1px 0 0 rgb(255 255 255 / 0.14);
   --lg-shadow: 0 18px 44px -16px rgb(0 0 0 / 0.7), 0 3px 10px -4px rgb(0 0 0 / 0.45);
-  --wallpaper: linear-gradient(135deg, #241a14, #16100c) #1d1410;
+  --wallpaper: var(--bg);
 }
 
 /* Bakgrund: Färg (glassBackdrop.ts). A field in the chosen colour, mixed
@@ -294,4 +294,43 @@ html[data-lg='off'] [data-glass][data-glass] { background: var(--lg-solid); }
 .bq-skel-block {
   filter: none;
   box-shadow: var(--lg-rim);
+}
+
+/* Dark mode is flat (owner 2026-12-27): no lens and no rim, clear steps
+   page < card < control. The lens also kept a stale light copy in Safari
+   after the theme was switched. */
+:root[data-theme='dark'] [data-glass][data-glass][data-glass] {
+  background: var(--surface);
+  box-shadow: none;
+}
+:root[data-theme='dark'] [data-glass='control'][data-glass][data-glass] {
+  background: var(--glass-well);
+}
+:root[data-theme='dark'] [data-glass='pop'][data-glass][data-glass] {
+  box-shadow: var(--lg-shadow);
+}
+:root[data-theme='dark'] .lg-lens {
+  display: none !important;
+}
+
+/* The page itself is one flat surface: the header and the work area are not
+   slabs, only cards sit on it. */
+:root .admin-main.admin-main[data-glass][data-glass][data-glass],
+:root .admin-topbar.admin-topbar[data-glass][data-glass][data-glass] {
+  background: transparent;
+  box-shadow: none;
+}
+:root .admin-main > .lg-lens,
+:root .admin-topbar > .lg-lens {
+  display: none !important;
+}
+
+/* The side menu is solid and follows the theme. */
+:root .admin-sidebar.admin-sidebar[data-glass][data-glass][data-glass] {
+  color: var(--side-ink);
+  background: var(--side-bg);
+  box-shadow: none;
+}
+:root .admin-sidebar > .lg-lens {
+  display: none !important;
 }

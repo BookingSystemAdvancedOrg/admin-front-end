@@ -1041,17 +1041,16 @@
   }
 }
 
-/* Det ni signerar: ett vitt, avrivet kvitto, mörk text i båda teman. */
+/* Det ni signerar: ett vitt kort med mörk text i båda teman. */
 .sign-receipt {
   display: grid;
   gap: 6px;
   max-width: 420px;
   margin: 16px 0 0;
-  padding: 16px 18px 22px;
+  padding: 16px 18px;
+  border-radius: var(--r-lg);
   background: #fff;
   color: #2a1d16;
-  -webkit-mask: conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) 50% / 14px 100%;
-  mask: conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) 50% / 14px 100%;
 }
 
 .sign-receipt > div {

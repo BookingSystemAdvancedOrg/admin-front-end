@@ -75,6 +75,7 @@ import type { Clip, EditorAction, Guide, History, ShortcutTool } from './editorT
 import './layout-editor.css'
 import { HALF_H, HALF_W, PERSPECTIVE, TILT_DEG, TILT_MAX, TILT_MIN, contentBounds, sceneFit, wallIsLowered } from './sceneGeometry'
 import { OpeningEl, SceneTable, WallEl } from './sceneParts'
+import { roomSide } from './openingSymbol'
 import { Icon, type IconName } from '../../shared/Icon'
 import { InfoTooltip } from '../../shared/InfoTooltip'
 import { ErrorNote } from '../../shared/ErrorNote'
@@ -2474,6 +2475,7 @@ function LayoutEditor() {
                   return (
                     <OpeningEl
                       key={o.id}
+                      side={roomSide(drawnGrounds, host, o)}
                       opening={o}
                       wall={host}
                       lowered={loweredById.get(host.id) ?? false}

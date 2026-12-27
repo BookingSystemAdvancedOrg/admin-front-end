@@ -710,7 +710,7 @@
 }
 
 .move-table:disabled {
-  opacity: 0.45;
+  opacity: 0.55;
 }
 
 .move-table.booked {

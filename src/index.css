@@ -4,18 +4,18 @@
 /* Designsystem: samma rum som booqy.se och Booqy Console. Ett varmt,
    ljust rum (skarpa bruna band) med arbetet på stora klara glasytor,
    kvitton på vitt termopapper. Palett (ägaren 2026-11-20): benvitt
-   #F2E8DA som rum, brunt #3B2418 som bläck, babyblått #8EC5FF som
-   handlingsfärg (huvudknappar, märken, öppen nota, fokus) med brun text på.
+   #F2E8DA som rum, brunt #3B2418 som bläck, vinrött #350001 som
+   handlingsfärg (huvudknappar, märken, öppen nota) med vit text på.
    Bruna toner: #3B2418 #6B4A2E #A88462 #D5C4AE; rött och grönt bara för fel
-   och klart, vinrött bara i logotypen. Fyra typsnitt med en
+   och klart. Fyra typsnitt med en
    roll var: Bricolage Grotesque för stora rubriker och siffror, en
    bokstilsserif (Athelas, Newsreader) för överrubriker, Plus Jakarta Sans
    för allt annat och Martian Mono för det skrivaren trycker (tider,
-   belopp, status). --cta är handlingsfärgen (huvudknappar) = babyblått
-   med --on-cta brunt på; --accent är valt läge = brunt; --accent-ink är text/länkar = mörk valnöt. Två lägen: ljust
+   belopp, status). --cta är handlingsfärgen (huvudknappar) = vinrött
+   med --on-cta vitt på; --accent är valt läge = brunt; --accent-ink är text/länkar = mörk valnöt. Två lägen: ljust
    (standard) och mörkt, valt under Inställningar och satt som
    <html data-theme> (shared/theme.ts). Mörkt läge är samma rum på kvällen:
-   rökt glas och sotat papper. Glaslagret ligger sist i shared/brand.css.
+   plana ytor i tre steg. Glaslagret ligger sist i shared/brand.css.
    Gamla namn (--green, --serif, ...) pekar på de nya värdena. */
 @font-face {
   font-family: "Martian Mono";
@@ -80,22 +80,30 @@
   --accent-active: #2c1a11;
   --on-accent: var(--bq-snow);
   --accent-ink: #6b4a2e;
-  /* Handlingsfärgen: babyblått med brun text (7,8:1). Ljusare vid hover,
-     djupare vid tryck; --cta-soft är en ljus ton för valda rader och ytor,
-     --cta-ink är blått som text på ljust (5,6:1 mot benvitt). */
-  --cta: #8ec5ff;
-  --cta-rgb: 142 197 255;
-  --cta-hover: #a6d2ff;
-  --cta-active: #74b3f5;
-  --on-cta: #3b2418;
-  --cta-soft: rgb(142 197 255 / 0.26);
-  --cta-ink: #1f5c99;
+  /* Handlingsfärgen: Booqys vinröda med vit text (15,9:1). --cta-ink är
+     samma ton som text och symboler på ljust, --cta-soft en ljus ton för
+     valda rader och ytor. */
+  --cta: #350001;
+  --cta-rgb: 53 0 1;
+  --cta-hover: #4d0305;
+  --cta-active: #270001;
+  --on-cta: #fff;
+  --cta-soft: rgb(53 0 1 / 0.09);
+  --cta-ink: #6e1a20;
+  /* Sekundära knappar (tonade), valda piller och sidomenyn. */
+  --tonal: rgb(59 36 24 / 0.09);
+  --tonal-hover: rgb(59 36 24 / 0.15);
+  --pill: #e3c8c4;
+  --side-bg: #fdfaf6;
+  --side-ink: #2a1a12;
+  --side-muted: #5b4638;
+  --side-active: rgb(53 0 1 / 0.12);
   --brand: #3b2418;
   --ox: rgb(var(--bq-snow-rgb) / 0.62);
   --on-ox: #3b2418;
   --on-ox-2: #5b4638;
   --on-ox-3: #6b4a2e;
-  --focus: rgba(63, 127, 196, 0.7);
+  --focus: #8a2229;
   --danger: #9e1d26;
   --danger-ink: #9e1d26;
   /* Lugn palett: bruna toner, babyblått för handlingen och tegelrött för fel.
@@ -123,17 +131,17 @@
   /* Vätskan i nyckeltalsrutorna (rgb-tripel och täthet, se brand.css). */
   --liquid-tile: 255, 255, 255;
   --liquid-tile-alpha: 0.4;
-  --liquid-attention: 142, 197, 255;
-  --liquid-attention-alpha: 0.22;
+  --liquid-attention: 168, 46, 56;
+  --liquid-attention-alpha: 0.1;
   --font: 'Plus Jakarta Sans', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
   --display: 'Bricolage Grotesque', 'Plus Jakarta Sans', ui-sans-serif, system-ui, sans-serif;
   --serif-face: Athelas, Newsreader, Georgia, serif;
   --mono: 'Martian Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
-  /* Hörnen: en skala i alla Booqys appar. Glasytor 28, kort och dialoger 22,
-     rutor i ett kort 14, knappar, flikar och chips som piller, runt är runt. */
+  /* Hörnen: en skala i alla Booqys appar. Glasytor 28, kort och dialoger 16,
+     rutor i ett kort 12, knappar, flikar och chips som piller, runt är runt. */
   --r-sm: var(--r-md);
-  --r-md: 14px;
-  --r-lg: 22px;
+  --r-md: 12px;
+  --r-lg: 16px;
   --r-pill: 9999px;
   --ease: cubic-bezier(0.16, 1, 0.3, 1);
 
@@ -156,29 +164,39 @@
    omvända trycket (ljusa med mörk text), skrivarens röda ljusnar så den
    går att läsa på sot. Varje textpar minst 4,5:1. */
 :root[data-theme='dark'] {
-  --bg: #1a120e;
-  --surface: #2a1d16;
-  --fill: #3b2418;
-  --glass-surface: rgba(42, 29, 22, 0.58);
-  --glass-fill: rgba(58, 36, 24, 0.5);
-  --glass-well: rgba(26, 18, 14, 0.4);
+  /* Tre tydliga steg i varmt mörker: sida < kort < kontroll. */
+  --bg: #151011;
+  --surface: #241c1d;
+  --fill: #362b2c;
+  --bq-surface: #241c1d;
+  --glass-surface: #2d2324;
+  --glass-fill: #362b2c;
+  --glass-well: #1b1516;
   --border: transparent;
-  --neutral-fill: #4a3326;
-  --ink: #f2e8da;
-  --muted: #d5c4ae;
+  --neutral-fill: #4a3b3c;
+  --ink: #f5efec;
+  --muted: #bfb3b0;
   --accent: #f2e8da;
   --accent-hover: var(--bq-snow);
   --accent-active: #d5c4ae;
   --on-accent: #1a120e;
   --accent-ink: #d5c4ae;
-  /* Samma babyblå i mörkt läge: brun text på den, ljus blå som text på sot. */
-  --cta: #8ec5ff;
-  --cta-hover: #a6d2ff;
-  --cta-active: #74b3f5;
-  --on-cta: #3b2418;
-  --cta-soft: rgb(142 197 255 / 0.18);
-  --cta-ink: #8ec5ff;
-  --focus: rgba(142, 197, 255, 0.5);
+  /* Ljusare vinröd på mörkt, vit text (7,1:1). */
+  --cta: #a8262e;
+  --cta-rgb: 168 38 46;
+  --cta-hover: #bc313a;
+  --cta-active: #8f1f27;
+  --on-cta: #fff;
+  --cta-soft: rgb(188 49 58 / 0.26);
+  --cta-ink: #f2a7ac;
+  --tonal: rgb(255 255 255 / 0.1);
+  --tonal-hover: rgb(255 255 255 / 0.16);
+  --pill: #5c4547;
+  --side-bg: #171112;
+  --side-ink: #f5efec;
+  --side-muted: #bfb3b0;
+  --side-active: rgb(255 255 255 / 0.12);
+  --focus: #f2a7ac;
   /* Fel: en varm tegelröd i stället för den gamla rosa (7:1 mot sot). */
   --danger: #f0806a;
   --danger-ink: #f0806a;
@@ -207,7 +225,7 @@
   /* mörkt: en svag ljus hinna på espressokortet i stället för brun vätska */
   --liquid-tile: 213, 196, 174;
   --liquid-tile-alpha: 0.05;
-  --liquid-attention: 142, 197, 255;
+  --liquid-attention: 242, 167, 172;
   --liquid-attention-alpha: 0.14;
   color-scheme: dark;
 }
@@ -232,9 +250,9 @@
   --bq-info-ink: #3b2418;
 }
 :root[data-theme='dark'] {
-  --bq-bg: #1a120e;
-  --bq-surface-2: #3b2418;
-  --bq-ink: #f2e8da;
+  --bq-bg: #151011;
+  --bq-surface-2: #362b2c;
+  --bq-ink: #f5efec;
   --bq-info-bg: #3b2418;
   --bq-info-ink: #f2e8da;
   --bq-danger: #f0806a;
@@ -249,6 +267,9 @@
 }
 .bq-btn--primary:hover:not(:disabled) {
   background: var(--cta-hover);
+}
+.bq-btn--primary:active:not(:disabled) {
+  background: var(--cta-active);
 }
 
 ::selection {
@@ -367,8 +388,8 @@ a {
   --wall-tint-2: rgba(58, 36, 24, 0.14);
 }
 :root[data-theme='dark'] {
-  --glass: rgba(26, 18, 14, 0.7);
-  --glass-hi: rgba(26, 18, 14, 0.8);
+  --glass: #241c1d;
+  --glass-hi: #241c1d;
   --rim: inset 0 1px 0 transparent, inset 0 0 0 1px transparent;
   --wall-tint: rgba(213, 196, 174, 0.12);
   --wall-tint-2: rgba(213, 196, 174, 0.2);

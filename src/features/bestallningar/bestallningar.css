@@ -1056,9 +1056,9 @@
   color: var(--ink);
 }
 
-/* --- Bongpapper ------------------------------------------------------------ */
+/* --- Bongkort -------------------------------------------------------------- */
 
-/* Vitt, rivet papper med mörk text i båda lägena, utan glas. Variablerna sätts
+/* Vitt kort med mörk text i båda lägena, utan glas. Variablerna sätts
    om här så att knappar, brickor och länkar i lappen får ljusa lägets färger. */
 .order-card,
 .kds-ticket {
@@ -1090,18 +1090,12 @@
   position: relative;
   padding: 20px 16px 22px;
   border: 0;
-  border-radius: 6px 6px 0 0;
+  border-radius: var(--r-lg);
   background: linear-gradient(var(--state-band) 0 0) top / 100% 8px no-repeat, var(--paper);
   color: var(--ink);
   color-scheme: light;
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
-  -webkit-mask:
-    linear-gradient(#000 0 0) top / 100% calc(100% - 6px) no-repeat,
-    conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) bottom / 12px 6px repeat-x;
-  mask:
-    linear-gradient(#000 0 0) top / 100% calc(100% - 6px) no-repeat,
-    conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) bottom / 12px 6px repeat-x;
 }
 
 /* Bandet för Ny syns även mot den mörka sidan. */

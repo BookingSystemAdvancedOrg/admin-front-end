@@ -13,7 +13,7 @@ const ICONS: Record<TodoItem['id'], IconName> = {
   callbacks: 'phone',
 }
 
-/** "Att hantera": ett rivet kvitto med en rad per sorts sak, varje rad en länk dit den åtgärdas. */
+/** "Att hantera": ett kort med en rad per sorts sak, varje rad en länk dit den åtgärdas. */
 export function TodoTicket({ items, sample }: { items: TodoItem[]; sample: boolean }) {
   return (
     <section className="todo-section" aria-label="Att hantera">

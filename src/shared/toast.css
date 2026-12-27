@@ -36,20 +36,14 @@
 }
 html .bq-toaster .bq-toast {
   position: relative;
-  padding: 14px 14px 20px 32px;
+  padding: 14px 14px 14px 32px;
   border: 0;
-  border-radius: 0;
+  border-radius: var(--r-lg);
   background: var(--bq-snow, #fffdf9);
   color: #1a120e;
   font: 500 14px/1.4 var(--font);
   box-shadow: none;
   filter: drop-shadow(0 1px 1px rgb(26 18 14 / 0.14)) drop-shadow(0 10px 14px rgb(26 18 14 / 0.2));
-  -webkit-mask:
-    linear-gradient(#000 0 0) top / 100% calc(100% - 6px) no-repeat,
-    conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) bottom / 8px 6px repeat-x;
-  mask:
-    linear-gradient(#000 0 0) top / 100% calc(100% - 6px) no-repeat,
-    conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) bottom / 8px 6px repeat-x;
 }
 /* Läget som en prick (grönt klart, orange varning, rött fel). */
 html .bq-toaster .bq-toast::before {

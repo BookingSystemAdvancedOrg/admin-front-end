@@ -87,7 +87,7 @@ describe('Godkänna på sidan Avtal', () => {
     server.tenant = restaurant({ dpa: false, terms: false })
     open()
     await accept('Godkänn villkoren')
-    expect(await screen.findByText('Villkoren är godkända. Personuppgiftsbiträdesavtalet återstår.')).toBeInTheDocument()
+    expect(await screen.findByText('Villkoren är godkända. Avtalet återstår.')).toBeInTheDocument()
     const scroll = vi.fn()
     Element.prototype.scrollIntoView = scroll
     await userEvent.click(screen.getByRole('button', { name: 'Visa avtalet' }))

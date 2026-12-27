@@ -76,7 +76,7 @@ export function TermsSection() {
       {accepted && dpaPending(tenant) && (
         <div className="done-notice dpa-accept-card" role="status">
           <Icon name="check" size={18} />
-          <span>Villkoren är godkända. Personuppgiftsbiträdesavtalet återstår.</span>
+          <span>Villkoren är godkända. Avtalet återstår.</span>
           <button
             type="button"
             className="link-action"

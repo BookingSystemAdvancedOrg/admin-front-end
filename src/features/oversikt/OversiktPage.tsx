@@ -156,7 +156,7 @@ export default function OversiktPage() {
   // Kommer man hit direkt efter att ha godkänt avtalet (AvtalPage) står en kvittens överst.
   const { state: navState, pathname: here } = useLocation()
   const navigate = useNavigate()
-  const accepted = (navState as { dpaAccepted?: boolean } | null) ?? null
+  const accepted = (navState as { dpaAccepted?: boolean; termsAccepted?: boolean } | null) ?? null
   const [fetched, setFetched] = useState<OverviewData>(EMPTY)
   const [sample, setSample] = useState(sampleModeOn)
   const chooseSample = (on: boolean) => {
@@ -453,11 +453,11 @@ export default function OversiktPage() {
       : []),
   ]
 
-  const acceptedNotice = accepted?.dpaAccepted ? (
+  const acceptedNotice = accepted?.dpaAccepted || accepted?.termsAccepted ? (
     <div className="done-notice" role="status">
       <Icon name="check" size={18} />
       <span>
-        Avtalet är godkänt.
+        {accepted.dpaAccepted ? 'Avtalet är godkänt.' : 'Villkoren är godkända.'}
       </span>
       <button type="button" className="link-action" onClick={() => navigate(here, { replace: true, state: null })}>
         Stäng

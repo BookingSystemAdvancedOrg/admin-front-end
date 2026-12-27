@@ -409,7 +409,7 @@ export function AdminLayout() {
           wall.touch((e.clientX - rect.left) / rect.width, 0.4)
         }}
       >
-        {pour && <canvas ref={sidebarCanvas} className="admin-sidebar-liquid" aria-hidden="true" />}
+        {pour && !poured && <canvas ref={sidebarCanvas} className="admin-sidebar-liquid" aria-hidden="true" />}
         {/* Allt i menyn ligger i en egen rullyta: glaset (linsen) stannar på
             panelen, och telefonens låda går att rulla till sista raden. */}
         <div className="admin-sidebar-scroll">

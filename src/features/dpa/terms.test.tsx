@@ -1,5 +1,6 @@
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Tenant } from '../../shared/tenant'
 import { TermsSection } from './TermsSection'
@@ -48,7 +49,7 @@ describe('Allmänna villkor för restauranger', () => {
     current = tenant(false)
     acceptTerms.mockResolvedValue(tenant(true))
     const user = userEvent.setup()
-    render(<TermsSection />)
+    render(<TermsSection />, { wrapper: MemoryRouter })
     const button = screen.getByRole('button', { name: 'Godkänn villkoren' })
     expect(button).toBeDisabled()
     await user.click(screen.getByRole('checkbox'))
@@ -59,11 +60,11 @@ describe('Allmänna villkor för restauranger', () => {
 
   it('shows staff the text only, and an accepted version without the form', () => {
     current = tenant(false, 'staff_user')
-    const { unmount } = render(<TermsSection />)
+    const { unmount } = render(<TermsSection />, { wrapper: MemoryRouter })
     expect(screen.getByText('Bara restaurangens ägare kan godkänna villkoren.')).toBeInTheDocument()
     unmount()
     current = tenant(true)
-    render(<TermsSection />)
+    render(<TermsSection />, { wrapper: MemoryRouter })
     expect(screen.queryByRole('button', { name: 'Godkänn villkoren' })).toBeNull()
     expect(screen.getByText(/godkänd/)).toBeInTheDocument()
   })

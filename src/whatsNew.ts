@@ -254,6 +254,7 @@ export const WHATS_NEW: WhatsNewEntry[] = [
   { n: 248, text: 'Gårdagens ordrar, Beställningar' },
   { n: 249, text: 'Rabattkod, Kampanjer' },
   { n: 250, text: 'Radera gäst, Integritet' },
+  { n: 251, text: 'Godkänna villkoren, Avtal' },
 ]
 
 declare const __WHATS_NEW_N__: number | undefined

@@ -114,7 +114,7 @@ export default function AvtalPage() {
         </article>
 
         {!upToDate && (
-          <section className="admin-card table-card dpa-accept-card">
+          <section id="dpa-accept" className="admin-card table-card dpa-accept-card">
             {isOwner ? (
               <form className="dpa-accept" onSubmit={accept}>
                 <label className="dpa-check">

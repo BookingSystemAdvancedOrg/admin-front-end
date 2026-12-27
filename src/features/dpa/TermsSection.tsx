@@ -1,10 +1,12 @@
 import { useState } from 'react'
 import type { FormEvent } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { ApiError } from '../../shared/api'
 import { ErrorNote } from '../../shared/ErrorNote'
 import { errorText } from '../../shared/errors'
+import { Icon } from '../../shared/Icon'
 import { replaceTenant, useTenant } from '../../shared/tenant'
-import { acceptTerms } from './dpaApi'
+import { acceptTerms, dpaPending } from './dpaApi'
 import { formatDate } from './format'
 import { NewVersionNote } from './NewVersionNote'
 import { TERMS_INTRO, TERMS_SECTIONS, TERMS_TITLE, TERMS_VERSION } from './termsText'
@@ -14,6 +16,9 @@ import { TERMS_INTRO, TERMS_SECTIONS, TERMS_TITLE, TERMS_VERSION } from './terms
  * personuppgiftsbiträdesavtalet: pris, betalning i förskott, sen betalning
  * och uppsägning. Alla kan läsa; ägaren godkänner (POST /tenant/terms/accept).
  * Godkännandet stänger aldrig webbplatsen.
+ *
+ * Är inget kvar att godkänna går ägaren vidare till Översikt, som efter
+ * avtalet. Är avtalet kvar står ägaren kvar, med en rad som säger det.
  */
 export function TermsSection() {
   const { tenant, refresh } = useTenant()
@@ -21,6 +26,8 @@ export function TermsSection() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [outdated, setOutdated] = useState(false)
+  const [accepted, setAccepted] = useState(false)
+  const navigate = useNavigate()
   const terms = tenant?.terms
   const isOwner = tenant?.role === 'owner_user'
   const upToDate = Boolean(terms?.upToDate)
@@ -32,7 +39,10 @@ export function TermsSection() {
     setError(null)
     setOutdated(false)
     try {
-      replaceTenant(await acceptTerms(tenant))
+      const updated = await acceptTerms(tenant)
+      replaceTenant(updated)
+      if (dpaPending(updated)) setAccepted(true)
+      else navigate('/', { state: { termsAccepted: true } })
     } catch (err) {
       if (err instanceof ApiError && err.status === 409) {
         // Nyare villkor på servern än i appen: de kommer med nästa version.
@@ -63,6 +73,19 @@ export function TermsSection() {
           </section>
         ))}
       </article>
+      {accepted && dpaPending(tenant) && (
+        <div className="done-notice dpa-accept-card" role="status">
+          <Icon name="check" size={18} />
+          <span>Villkoren är godkända. Personuppgiftsbiträdesavtalet återstår.</span>
+          <button
+            type="button"
+            className="link-action"
+            onClick={() => document.getElementById('dpa-accept')?.scrollIntoView({ behavior: 'smooth', block: 'center' })}
+          >
+            Visa avtalet
+          </button>
+        </div>
+      )}
       {terms && !upToDate && (
         <section className="admin-card table-card dpa-accept-card">
           {isOwner ? (

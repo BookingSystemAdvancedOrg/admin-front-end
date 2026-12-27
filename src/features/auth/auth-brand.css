@@ -103,18 +103,13 @@
   color: #4a4a46;
 }
 
-/* Glasrummet (samma som booqy.se): rummet syns bakom, lappen hänger på en
-   glasyta under en brun skena. */
+/* Glasrummet (samma som booqy.se): rummet syns bakom kortet. */
 .auth-screen {
   background: transparent;
 }
-/* Skuggan ligger på skenans låda, så att lappen syns mot den benvita
-   bakgrunden. */
-.auth-hang {
-  filter: drop-shadow(0 14px 18px rgba(58, 36, 24, 0.22)) drop-shadow(0 2px 3px rgba(58, 36, 24, 0.16));
-}
+/* Skugga så att kortet syns mot den benvita bakgrunden. */
 .auth-card {
-  filter: none;
+  filter: drop-shadow(0 14px 18px rgba(58, 36, 24, 0.22)) drop-shadow(0 2px 3px rgba(58, 36, 24, 0.16));
 }
 .auth-card .btn {
   border-radius: var(--r-pill);
@@ -152,41 +147,7 @@ html .auth-card .auth-field input[aria-invalid='true'] {
   letter-spacing: -0.03em;
 }
 
-/* Skenan lappen hänger från (samma som kvittona på booqy.se): brun, lite
-   bredare än lappen, med springan som en mörkare linje nedtill. */
-.auth-hang {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
+.auth-card {
   width: 440px;
   max-width: 100%;
-}
-.auth-hang .auth-card {
-  width: 100%;
-}
-.auth-rail {
-  position: relative;
-  z-index: 1;
-  width: calc(100% + 32px);
-  max-width: calc(100vw - 16px);
-  height: 26px;
-  border-radius: 4px;
-  background: #a88462;
-  box-shadow: 0 8px 16px -8px rgba(58, 36, 24, 0.55);
-}
-.auth-rail::after {
-  content: '';
-  position: absolute;
-  left: 10px;
-  right: 10px;
-  bottom: 6px;
-  height: 2px;
-  background: #6b4a2e;
-}
-:root[data-theme='dark'] .auth-rail {
-  background: #6b4a2e;
-  box-shadow: 0 8px 16px -8px rgba(0, 0, 0, 0.7);
-}
-:root[data-theme='dark'] .auth-rail::after {
-  background: #3a2418;
 }

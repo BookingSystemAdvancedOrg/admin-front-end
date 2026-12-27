@@ -98,6 +98,13 @@
   color: var(--muted);
 }
 
+/* Platsbrickan följer temats bläck: den mörka brickan försvann in i det mörka
+   bordet i mörkt läge. Valt bord har sin egen regel (layout-editor.css). */
+.scene-table:not(.selected) .table-seats {
+  color: var(--surface);
+  background: var(--ink);
+}
+
 .scene-table.selected .table-label {
   color: var(--on-accent);
 }

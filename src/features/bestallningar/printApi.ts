@@ -249,7 +249,7 @@ let mock: PrintOverview = {
 }
 
 function mockSecret(): string {
-  return Array.from(crypto.getRandomValues(new Uint8Array(24)), (b) => b.toString(16).padStart(2, '0')).join('')
+  return Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, '0')).join('')
 }
 
 /** Samma som routing.kinds_config på servern. */
@@ -374,7 +374,7 @@ export async function addPrinter(
     }
     if (kind) mockApplyKinds()
     if (sim) mockSampleTickets(device)
-    return sim ? { device } : { device, username: deviceId, secret: mockSecret() }
+    return sim ? { device } : { device, username: deviceId.slice(0, 12), secret: mockSecret() }
   }
   return apiFetch(`${base(locationId)}/devices`, {
     method: 'POST',
@@ -461,7 +461,7 @@ export async function rotatePrinter(locationId: string, deviceId: string): Promi
   if (!isApiConfigured()) {
     const device = mock.devices.find((d) => d.deviceId === deviceId)
     if (!device) throw new ApiError(404, 'not found')
-    return { device, username: deviceId, secret: mockSecret() }
+    return { device, username: deviceId.slice(0, 12), secret: mockSecret() }
   }
   return apiFetch(`${base(locationId)}/devices/${encodeURIComponent(deviceId)}/rotate`, { method: 'POST' })
 }

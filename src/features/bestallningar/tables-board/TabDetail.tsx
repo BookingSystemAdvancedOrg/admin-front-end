@@ -9,7 +9,7 @@ import { tableTitle } from '../../../shared/tables'
 import { clock, kronor } from '../ordersApi'
 import { useSupport } from '../../../shared/support'
 import { TICKET_TEXT } from '../printApi'
-import { elapsed, fireLabel, heldByCourse, itemTicket, PAY_TIP, readyCourses, readyTickets, tabTitle, VOID_REASONS } from './tabState'
+import { elapsed, fireLabel, heldByCourse, itemTicket, PAY_TIP, readyCourses, readyTickets, tabTitle, VOID_REASONS, withoutTicket } from './tabState'
 import { nextAction, visitStep } from './visit'
 import { VisitSteps } from './VisitSteps'
 
@@ -39,6 +39,7 @@ function itemState(tab: Tab, item: TabItem): { text: string; tone: string } {
     const why = VOID_REASONS.find((r) => r.id === item.voidReason)?.label
     return { text: why ? `Makulerad, ${why.toLowerCase()}` : 'Makulerad', tone: 'void' }
   }
+  if (withoutTicket(item)) return { text: `${item.round ? `Runda ${item.round} · ` : ''}Ingen bong`, tone: 'none' }
   const status = itemTicket(tab, item) ?? 'sent'
   const text = TICKET_TEXT[status]
   return { text: `${item.round ? `Runda ${item.round} · ` : ''}${text[0].toUpperCase()}${text.slice(1)}`, tone: status }

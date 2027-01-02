@@ -1019,3 +1019,10 @@
     padding-inline: 8px;
   }
 }
+
+/* Ingen bong: köket har inte fått rätten, så den får inte se skickad ut. */
+.tab-course--none,
+.tab-item-state--none {
+  background: var(--tint-orange);
+  color: var(--warning-ink);
+}

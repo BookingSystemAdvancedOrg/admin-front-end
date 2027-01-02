@@ -149,7 +149,7 @@ describe('Fråga Booqy from a Kom igång step', () => {
     const questions = setupContext('printers', 'Kvittoskrivare').questions
     for (const q of questions) expect(within(panel).getByRole('button', { name: q })).toBeInTheDocument()
     await user.click(within(panel).getByRole('button', { name: questions[1] }))
-    expect(await within(panel).findByText(/Står det Svarar inte/)).toBeInTheDocument()
+    expect(await within(panel).findByText(/Står det Ej ansluten/)).toBeInTheDocument()
     expect(within(panel).getByRole('button', { name: /Öppna Kvittoskrivare/ })).toBeInTheDocument()
   })
 

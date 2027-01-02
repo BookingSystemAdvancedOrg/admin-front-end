@@ -44,6 +44,8 @@ export interface Printer {
   online: boolean
   /** Adressen som skrivs in i skrivarens CloudPRNT- eller Server Direct Print-inställning. */
   serverUrl?: string
+  /** Användarnamnet som skrivs in i skrivaren (lösenordet finns bara i PrinterCredentials). */
+  username?: string
   protocol?: PrinterProtocol
   /** Saknas på skrivare från innan sorterna: servern räknar ut den. */
   kind?: PrinterKind
@@ -459,8 +461,11 @@ export async function removePrinter(locationId: string, deviceId: string): Promi
 
 export async function rotatePrinter(locationId: string, deviceId: string): Promise<PrinterCredentials> {
   if (!isApiConfigured()) {
-    const device = mock.devices.find((d) => d.deviceId === deviceId)
-    if (!device) throw new ApiError(404, 'not found')
+    const found = mock.devices.find((d) => d.deviceId === deviceId)
+    if (!found) throw new ApiError(404, 'not found')
+    // Som servern: inte ansluten förrän skrivaren hör av sig med det nya lösenordet.
+    const device: Printer = { ...found, online: false, lastSeenAt: undefined }
+    mock = { ...mock, devices: mock.devices.map((d) => (d.deviceId === deviceId ? device : d)) }
     return { device, username: deviceId.slice(0, 12), secret: mockSecret() }
   }
   return apiFetch(`${base(locationId)}/devices/${encodeURIComponent(deviceId)}/rotate`, { method: 'POST' })

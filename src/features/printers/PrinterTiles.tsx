@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useSupport } from '../../shared/support'
-import type { FormEvent } from 'react'
+import type { FormEvent, Ref } from 'react'
 import {
   addPrinter,
   getPrinting,
@@ -36,11 +36,10 @@ import './printers.css'
  * nyckel och "Inga skrivare än" är ägarens (`isOwner`), som på servern.
  */
 
-function status(printer: Printer): { text: string; tone: 'ok' | 'wait' | 'bad' | 'sim' } {
+function status(printer: Printer): { text: string; tone: 'ok' | 'bad' | 'sim' } {
   if (printer.simulated) return { text: 'Simulerad', tone: 'sim' }
-  if (!printer.lastSeenAt) return { text: 'Väntar', tone: 'wait' }
   if (printer.online) return { text: 'Ansluten', tone: 'ok' }
-  return { text: `Svarar inte (${clock(printer.lastSeenAt)})`, tone: 'bad' }
+  return { text: 'Ej ansluten', tone: 'bad' }
 }
 
 function CopyField({ id, label, value, secret }: { id: string; label: string; value: string; secret?: boolean }) {
@@ -64,6 +63,84 @@ function CopyField({ id, label, value, secret }: { id: string; label: string; va
           {copied ? 'Kopierat' : 'Kopiera'}
         </button>
       </div>
+    </div>
+  )
+}
+
+/** Skrivarens egna namn på inställningen, och stegen dit. */
+const GUIDE = {
+  star: { service: 'CloudPRNT', find: 'Håll inne FEED när du slår på skrivaren: IP-adressen skrivs ut.' },
+  epson: { service: 'Server Direct Print', find: 'IP-adressen skrivs ut när skrivaren startar på nätverket.' },
+}
+
+/**
+ * Anslut: alla värden som skrivaren behöver, stegen och läget live. Lösenordet
+ * sparas aldrig i klartext, så det finns bara här när det är nytt; annars gör
+ * ägaren ett nytt med ett tryck (det gamla slutar gälla direkt).
+ */
+function ConnectPanel({ ref, printer, credentials, canRotate, busy, onRotate, onTest, onClose }: {
+  ref: Ref<HTMLDivElement>
+  printer: Printer
+  credentials: PrinterCredentials | null
+  canRotate: boolean
+  busy: boolean
+  onRotate: () => void
+  onTest: () => void
+  onClose: () => void
+}) {
+  const epson = printer.protocol === 'epson'
+  const guide = epson ? GUIDE.epson : GUIDE.star
+  const st = status(printer)
+  const secret = credentials?.secret
+  return (
+    <div className="printer-credentials" role="region" aria-label="Uppgifter till skrivaren" ref={ref} tabIndex={-1}>
+      <div className="printer-connect-head">
+        <h3 className="printer-subtitle">Anslut {printer.name}</h3>
+        <span className={`pset-status pset-status--${st.tone}`} role="status">{st.text}</span>
+      </div>
+      {!secret && printer.lastSeenAt && !printer.online && (
+        <p className="cell-muted">
+          Senast ansluten {clock(printer.lastSeenAt)}. Slå på skrivaren och kontrollera nätverkskabeln, så ansluter den själv.
+        </p>
+      )}
+      <ol className="printer-steps">
+        <li>Koppla skrivaren till routern med nätverkskabel och slå på den. {guide.find}</li>
+        <li>Skriv IP-adressen i webbläsaren på en dator i samma nätverk. Logga in och öppna {guide.service}.</li>
+        <li>Slå på {guide.service}, fyll i värdena här under, spara och starta om skrivaren.</li>
+      </ol>
+      <CopyField id="printer-url" label={`Server-URL (${guide.service})`}
+        value={credentials?.device.serverUrl ?? printer.serverUrl ?? ''} />
+      <CopyField id="printer-user" label={epson ? 'Användarnamn (ID)' : 'Användarnamn'}
+        value={credentials?.username ?? printer.username ?? printer.deviceId.slice(0, 12)} />
+      {secret ? (
+        <>
+          <CopyField id="printer-secret" label="Lösenord" value={secret} secret />
+          <p className="cell-muted">Lösenordet visas bara nu. Ett tidigare lösenord gäller inte längre.</p>
+        </>
+      ) : (
+        <div className="form-field">
+          <span className="pset-field-label">Lösenord</span>
+          {canRotate ? (
+            <>
+              <span className="row-actions">
+                <button type="button" className="btn outline square" disabled={busy} onClick={onRotate}>Visa nytt lösenord</button>
+              </span>
+              <p className="cell-muted">Det gamla slutar gälla. Behövs bara om skrivaren ska ställas in på nytt.</p>
+            </>
+          ) : (
+            <p className="cell-muted">Ägaren kan visa ett nytt lösenord.</p>
+          )}
+        </div>
+      )}
+      <CopyField id="printer-interval" label="Intervall (sekunder)" value="5" />
+      <span className="row-actions">
+        {printer.online && (
+          <button type="button" className="btn outline square" disabled={busy} onClick={onTest}>Testutskrift</button>
+        )}
+        <button type="button" className="btn primary square" onClick={onClose}>
+          {secret ? 'Klar, jag har skrivit in det' : 'Stäng'}
+        </button>
+      </span>
     </div>
   )
 }
@@ -96,7 +173,12 @@ export function PrinterTiles({
   const devices = data.devices
   const simAllowed = data.simulatorAllowed === true
   const [adding, setAdding] = useState<AddStep | null>(null)
+  /** Skrivaren som ansluts (deviceId) och, när lösenordet är nytt, uppgifterna. */
+  const [panel, setPanel] = useState<string | null>(null)
   const [credentials, setCredentials] = useState<PrinterCredentials | null>(null)
+  const panelRef = useRef<HTMLDivElement>(null)
+  const panelPrinter = panel === null ? null
+    : devices.find((d) => d.deviceId === panel) ?? (credentials?.device.deviceId === panel ? credentials.device : null)
   const [renaming, setRenaming] = useState<{ id: string; name: string } | null>(null)
   const [paper, setPaper] = useState<Printer | null>(null)
   const [fresh, setFresh] = useState<string | null>(null)
@@ -107,8 +189,15 @@ export function PrinterTiles({
   const nameInput = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
-    onEditing?.(Boolean(adding || renaming || credentials))
-  }, [adding, renaming, credentials, onEditing])
+    // Anslut-rutan pausar inte: läget ska slå om till Ansluten av sig självt.
+    onEditing?.(Boolean(adding || renaming))
+  }, [adding, renaming, onEditing])
+
+  useEffect(() => {
+    if (!panel) return
+    panelRef.current?.focus({ preventScroll: true })
+    panelRef.current?.scrollIntoView?.({ block: 'nearest' })
+  }, [panel])
 
   useEffect(() => {
     if (adding?.kind) nameInput.current?.select()
@@ -152,7 +241,10 @@ export function PrinterTiles({
       onChange(next)
       setAdding(null)
       setFresh(made.device.deviceId)
-      if (made.secret) setCredentials(made)
+      if (made.secret) {
+        setCredentials(made)
+        setPanel(made.device.deviceId)
+      }
       setCelebrate(`${KIND_LABEL[kind]} · ${name}`)
     })
   }
@@ -189,15 +281,32 @@ export function PrinterTiles({
     if (!ok) return
     void run(async () => {
       onChange(await removePrinter(locationId, printer.deviceId))
-      if (credentials?.device.deviceId === printer.deviceId) setCredentials(null)
+      if (panel === printer.deviceId) closePanel()
       setCelebrate(null)
     })
   }
 
+  function closePanel() {
+    setPanel(null)
+    setCredentials(null)
+  }
+
   function rotate(printer: Printer) {
     void run(async () => {
-      setCredentials(await rotatePrinter(locationId, printer.deviceId))
+      const made = await rotatePrinter(locationId, printer.deviceId)
+      setCredentials(made)
+      setPanel(printer.deviceId)
+      onChange(await getPrinting(locationId))
     })
+  }
+
+  /** En skrivare som aldrig anslutit får alla värden direkt; en som var ansluten behåller sitt lösenord. */
+  function connect(printer: Printer) {
+    setError(null)
+    setCelebrate(null)
+    setCredentials(null)
+    if (isOwner && !printer.lastSeenAt) rotate(printer)
+    else setPanel(printer.deviceId)
   }
 
   function test(printer: Printer) {
@@ -246,21 +355,17 @@ export function PrinterTiles({
         </p>
       )}
 
-      {credentials && (
-        <div className="printer-credentials" role="region" aria-label="Uppgifter till skrivaren">
-          <h3 className="printer-subtitle">Skriv in i skrivaren</h3>
-          <p className="cell-muted">Lösenordet visas bara nu.</p>
-          <CopyField id="printer-url"
-            label={credentials.device.protocol === 'epson' ? 'Server-URL (Server Direct Print)' : 'Server-URL (CloudPRNT)'}
-            value={credentials.device.serverUrl ?? ''} />
-          <CopyField id="printer-user" label="Användarnamn" value={credentials.username ?? ''} />
-          <CopyField id="printer-secret" label="Lösenord" value={credentials.secret ?? ''} secret />
-          <span className="row-actions">
-            <button type="button" className="btn primary square" onClick={() => setCredentials(null)}>
-              Klar, jag har skrivit in det
-            </button>
-          </span>
-        </div>
+      {panel && panelPrinter && (
+        <ConnectPanel
+          ref={panelRef}
+          printer={panelPrinter}
+          credentials={credentials}
+          canRotate={isOwner && !support}
+          busy={busy}
+          onRotate={() => rotate(panelPrinter)}
+          onTest={() => test(panelPrinter)}
+          onClose={closePanel}
+        />
       )}
 
       <ul className="pset-grid" aria-label="Skrivare">
@@ -318,6 +423,12 @@ export function PrinterTiles({
                 </form>
               ) : (
                 <span className="row-actions pset-actions">
+                  {st.tone === 'bad' && canSetUp && !support && panel !== printer.deviceId && (
+                    <button type="button" className="btn primary square" disabled={busy}
+                      aria-label={`Anslut ${printer.name}`} onClick={() => connect(printer)}>
+                      Anslut
+                    </button>
+                  )}
                   <button type="button" className="btn outline square" disabled={busy} onClick={() => test(printer)}>
                     Testutskrift
                   </button>
@@ -334,7 +445,7 @@ export function PrinterTiles({
                   )}
                   {isOwner && (
                     <>
-                      {!printer.simulated && !support && (
+                      {printer.online && !printer.simulated && !support && (
                         <button type="button" className="btn outline square" disabled={busy} onClick={() => rotate(printer)}>
                           Ny nyckel
                         </button>

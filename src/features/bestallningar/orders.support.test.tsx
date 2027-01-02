@@ -62,7 +62,7 @@ describe('Beställningar som Booqy-support', () => {
     expect(screen.getByRole('button', { name: /Påbörja/ })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Avbryt' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /Återbetala/ })).not.toBeInTheDocument()
-    expect(screen.queryByText('Omsättning idag')).not.toBeInTheDocument()
+    expect(screen.queryByText('Betalt online idag')).not.toBeInTheDocument()
     await act(async () => {})
     expect(document.body.textContent).not.toMatch(/NaN|undefined|\bkr\b/)
     // förra veckans omsättning hämtas inte; bara idag och det som är kvar sedan igår

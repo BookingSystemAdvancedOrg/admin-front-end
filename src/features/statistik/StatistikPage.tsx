@@ -314,7 +314,7 @@ export default function StatistikPage() {
         key="revenue"
         label="Omsättning"
         value={fmtKr(s.revenue)}
-        info="Betalda beställningar och levererad catering i perioden, inklusive moms. Bara ägaren ser beloppen."
+        info="Betalt via Booqy i perioden: onlinebeställningar och levererad catering, inklusive moms, idag inräknat. Bordsbeställningar och drop-in betalas i er egen kassa och finns i kassans rapporter. Bara ägaren ser beloppen."
         detail={`I perioden: beställningar ${fmtKr(s.orderRevenue)}, catering ${fmtKr(s.cateringRevenue)}`}
         {...versus(s.revenue, p?.revenue, 'revenue')}
       />
@@ -609,6 +609,9 @@ export default function StatistikPage() {
             {ready?.builtAt ? `Sammanställt ${new Date(ready.builtAt).toLocaleString('sv-SE', { dateStyle: 'short', timeStyle: 'short' })}, idag räknas direkt.` : ''}
           </InfoTooltip>
         </div>
+        {ready?.money && (
+          <p className="sk-note">Omsättning = betalt via Booqy. Bord och drop-in betalas i er kassa och räknas inte här.</p>
+        )}
 
         {ready?.pending && (
           <p className="sk-note" role="status">

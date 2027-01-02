@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import StatistikPage from './StatistikPage'
 import { sampleInsights } from './insightsSample'
 import type { Filters } from './insights'
@@ -26,6 +26,14 @@ vi.mock('../../shared/AdminTopbar', () => ({
   ),
 }))
 vi.mock('../bokningar/bookingsApi', () => ({ todayIn: () => '2026-10-22' }))
+
+// Datum skrivs med år när det inte är i år: klockan står på sidans "idag".
+beforeAll(() => {
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-10-22T12:00:00') })
+})
+afterAll(() => {
+  vi.useRealTimers()
+})
 
 let tenant: Record<string, unknown>
 let sidebar = 'loc-1'
@@ -324,6 +332,13 @@ describe('StatistikPage', () => {
     fetchInsights.mockImplementation(() => new Promise(() => {}))
     await user.click(screen.getByRole('button', { name: 'Förra veckan' }))
     expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('says that table and drop-in orders are not in the revenue', async () => {
+    renderAt()
+    await loadedPage()
+    expect(await screen.findByText(/Bord och drop-in betalas i er kassa och räknas inte här/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Idag' })).toBeInTheDocument()
   })
 
   it('names the one day a bar is compared with in its tip, not the whole period', async () => {

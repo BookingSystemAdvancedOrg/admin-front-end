@@ -1,8 +1,14 @@
 import { useLayoutEffect, useRef, useState } from 'react'
-import type { CSSProperties, KeyboardEvent, ReactNode } from 'react'
+import type { KeyboardEvent, ReactNode } from 'react'
 import './segmented.css'
-import { thumbParts } from './segmentedThumb'
-import type { Thumb } from './segmentedThumb'
+
+/** Den valda flikens läge och storlek i reglaget (offset*, px). */
+interface Thumb {
+  x: number
+  y: number
+  w: number
+  h: number
+}
 
 export interface SegOption<V extends string> {
   value: V
@@ -16,10 +22,8 @@ export interface SegOption<V extends string> {
  * Det enda segmenterade reglaget (Bord/Beställningar/Köksskärm, Karta/Kort,
  * våningarna): role=tablist med rörlig fokus (vänster/höger, Home/End).
  * Ett enda märke (tummen) glider under den valda fliken (240 ms, --e-move)
- * i stället för att bakgrunden hoppar; texten byter färg på 140 ms. Bara
- * transform rör sig: tummen är två runda ändar som flyttas och en mitt som
- * flyttas och sträcks (scaleX), så att den förblir ett piller även när
- * flikarna är olika breda.
+ * i stället för att bakgrunden hoppar; texten byter färg på 140 ms. Tummen
+ * är ett enda element, så den är ett helt piller i varje zoomläge.
  * Innan tummen mätts (och i jsdom) har den valda fliken sin vanliga bakgrund.
  */
 export function Segmented<V extends string>({
@@ -96,11 +100,8 @@ export function Segmented<V extends string>({
       onKeyDown={onKeyDown}
     >
       {thumb && (
-        <span className="segctl-thumb" aria-hidden="true" style={{ '--seg-h': `${thumb.h}px` } as CSSProperties}>
-          {thumbParts(thumb).map((transform, i) => (
-            <i key={i} className={i === 1 ? 'segctl-thumb-mid' : 'segctl-thumb-cap'} style={{ transform }} />
-          ))}
-        </span>
+        <span className="segctl-thumb" aria-hidden="true"
+          style={{ width: thumb.w, height: thumb.h, transform: `translate3d(${thumb.x}px, ${thumb.y}px, 0)` }} />
       )}
       {options.map((o, i) => {
         const active = o.value === value

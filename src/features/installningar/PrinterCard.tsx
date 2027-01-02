@@ -206,7 +206,7 @@ export function PrinterCard({ locationId, isOwner, canSetUp = isOwner }: {
         <section className="admin-card table-card printer-card" id="skickas-till">
           <TitleInfo
             title="Vad skickas vart?"
-            info="Ett tryck per kategori. Förrätter, varmrätter och efterrätter går till Kök, drycker till Dryck. Ingen bong = inget skrivs ut (läsk ur kylen). En rätt kan välja egen i Meny. Gäller skrivarna och köksskärmen."
+            info="Ett tryck per kategori. Förrätter, varmrätter och efterrätter går till Kök, drycker till Dryck. Ingen bong = inget skrivs ut (läsk ur kylen). En rätt med eget val i Meny går dit i stället och visas under kategorin. Gäller skrivarna och köksskärmen."
           />
           <CategoryRouting
             locationId={locationId}
@@ -304,12 +304,12 @@ export function PrinterCard({ locationId, isOwner, canSetUp = isOwner }: {
         </ol>
         <h3 className="printer-subtitle">Om något inte fungerar</h3>
         <ul className="printer-tips cell-muted">
-          <li>Svarar inte: kontrollera kabeln, att CloudPRNT är på och att Server-URL är exakt rätt.</li>
+          <li>Ej ansluten: kontrollera strömmen och kabeln, att CloudPRNT är på och att Server-URL är exakt rätt.</li>
           <li>
             Saknar skrivaren fält för användarnamn och lösenord: uppdatera dess firmware. Går det inte,
             lägg till <code>?k=</code> och lösenordet sist i Server-URL.
           </li>
-          <li>Står det Svarar inte på Beställningar, skrivs notorna ut så fort skrivaren är tillbaka.</li>
+          <li>Tryck Anslut på skrivarens kort för att se alla värden igen. Notor som väntar skrivs ut så fort skrivaren är tillbaka.</li>
         </ul>
         <h3 className="printer-subtitle printer-subtitle--gap">Epson TM-m30III och andra Epson med Server Direct Print</h3>
         <ol className="printer-steps">

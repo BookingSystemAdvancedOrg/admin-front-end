@@ -93,7 +93,10 @@
   /* Sekundära knappar (tonade), valda piller och sidomenyn. */
   --tonal: rgb(59 36 24 / 0.09);
   --tonal-hover: rgb(59 36 24 / 0.15);
-  --pill: #e3c8c4;
+  --pill: #dccbb6;
+  /* Vald flik i ett segmenterat reglage. */
+  --seg-on: #3b2418;
+  --seg-on-ink: #fdfaf6;
   --side-bg: #fdfaf6;
   --side-ink: #2a1a12;
   --side-muted: #5b4638;
@@ -186,7 +189,9 @@
   --cta-ink: #f2a7ac;
   --tonal: rgb(255 255 255 / 0.1);
   --tonal-hover: rgb(255 255 255 / 0.16);
-  --pill: #5c4547;
+  --pill: #54443a;
+  --seg-on: #f1e9e2;
+  --seg-on-ink: #2a1a12;
   --side-bg: #171112;
   --side-ink: #f5efec;
   --side-muted: #bfb3b0;

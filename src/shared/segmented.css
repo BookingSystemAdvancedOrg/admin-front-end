@@ -1,6 +1,6 @@
 /* Segmenterat reglage (Segmented.tsx): samma utseende överallt. Reglaget är
-   en svag tvättyta med 4 px luft; den valda fliken har ett tonat märke
-   (tummen) som glider dit; texten har samma färg hela vägen. Tredubblad klass: vinner över sidornas gamla
+   en svag tvättyta med 4 px luft; den valda fliken har ett mörkt märke
+   (tummen) som glider dit, med ljus text (tvärtom i mörkt läge). Tredubblad klass: vinner över sidornas gamla
    regler för .orders-views, .to-seg, .slot-map-tabs och .booking-floor-tabs. */
 .segctl.segctl.segctl {
   position: relative;
@@ -46,8 +46,8 @@
   background: color-mix(in srgb, var(--ink) 6%, transparent);
 }
 .segctl.segctl.segctl > button.active {
-  background: var(--pill);
-  color: var(--ink);
+  background: var(--seg-on);
+  color: var(--seg-on-ink);
 }
 /* Med tummen bär den färgen, inte knappen. */
 .segctl.segctl.segctl.segctl--thumb > button.active {
@@ -57,33 +57,19 @@
   outline: 2px solid var(--focus);
   outline-offset: 2px;
 }
+/* Ett enda element: den gamla tummen i tre delar gled isär när webbläsaren
+   var zoomad, och märket såg trasigt ut. */
 .segctl-thumb {
   position: absolute;
   z-index: 0;
   top: 0;
   left: 0;
-  width: 0;
-  height: 0;
+  border-radius: var(--r-pill, 999px);
+  background: var(--seg-on);
   pointer-events: none;
 }
-.segctl-thumb > i {
-  position: absolute;
-  top: 0;
-  left: 0;
-  height: var(--seg-h, 40px);
-  background: var(--pill);
-  transform-origin: 0 0;
-}
-.segctl-thumb > .segctl-thumb-cap {
-  width: var(--seg-h, 40px);
-  border-radius: 50%;
-}
-.segctl-thumb > .segctl-thumb-mid {
-  width: 1px;
-}
-/* Bara transform glider; storleken sätts i vila. */
-.segctl--ready > .segctl-thumb > i {
-  transition: transform 240ms var(--e-move);
+.segctl--ready > .segctl-thumb {
+  transition: transform 240ms var(--e-move), width 240ms var(--e-move);
 }
 @media (pointer: coarse) {
   .segctl.segctl.segctl > button {
@@ -91,7 +77,7 @@
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .segctl--ready > .segctl-thumb > i {
+  .segctl--ready > .segctl-thumb {
     transition: none;
   }
 }

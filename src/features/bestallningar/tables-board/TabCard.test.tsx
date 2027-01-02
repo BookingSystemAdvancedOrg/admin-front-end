@@ -44,6 +44,14 @@ describe('tabState', () => {
     expect(nextHeldCourse(tab())).toBe('mains')
   })
 
+  it('says Ingen bong, not Skickad, for dishes no printer or screen got', () => {
+    const buffet = item({ itemId: 'b1', name: 'Dagens kött', course: 'other', stationId: null, stationName: null, quantity: 3 })
+    expect(courseProgress(tab({ items: [...tab().items, buffet] })).at(-1)).toMatchObject({ course: 'other', state: 'none', quantity: 3 })
+    // Beside dishes with a ticket in the same course, those decide.
+    const mixed = tab({ items: [...tab().items, item({ itemId: 'b2', course: 'drinks', stationId: null, stationName: null })] })
+    expect(courseProgress(mixed)[0]).toMatchObject({ course: 'drinks', state: 'ready' })
+  })
+
   it('lights the next course only when the course before is ready on every station', () => {
     expect(fireReady(tab())).toBe(false)
     const ready = tab()

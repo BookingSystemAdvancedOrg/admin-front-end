@@ -16,6 +16,8 @@ const api = {
   updatePrinter: vi.fn(),
   setPrinterSetupSkipped: vi.fn(),
   saveCategoryRouting: vi.fn(),
+  listMenuItems: vi.fn(),
+  updateMenuItem: vi.fn(),
 }
 vi.mock('../bestallningar/printApi', async (orig) => ({
   ...(await orig<typeof import('../bestallningar/printApi')>()),
@@ -31,6 +33,8 @@ vi.mock('../bestallningar/printApi', async (orig) => ({
 }))
 vi.mock('../meny/menuApi', async (orig) => ({
   ...(await orig<typeof import('../meny/menuApi')>()),
+  listMenuItems: (...a: unknown[]) => api.listMenuItems(...a),
+  updateMenuItem: (...a: unknown[]) => api.updateMenuItem(...a),
   getMenuCategories: async () => ({
     categories: [
       { categoryId: 'starters', name: 'Förrätter' },
@@ -70,6 +74,7 @@ const ONE: PrintOverview = {
 beforeEach(() => {
   Object.values(api).forEach((f) => f.mockReset())
   api.saveCategoryRouting.mockResolvedValue(ROUTING)
+  api.listMenuItems.mockResolvedValue([])
 })
 
 describe('PrinterCard', () => {
@@ -104,6 +109,71 @@ describe('PrinterCard', () => {
     expect(within(box).getByLabelText('Server-URL (CloudPRNT)')).toHaveValue(PRINTER.serverUrl)
     await user.click(within(box).getByRole('button', { name: 'Klar, jag har skrivit in det' }))
     expect(screen.queryByDisplayValue('s3cret')).toBeNull()
+  })
+
+  it('says Ej ansluten when a printer stops calling, and Ansluten again by itself', async () => {
+    const off = { ...ONE, devices: [{ ...PRINTER, online: false }] }
+    api.getPrinting.mockResolvedValueOnce(ONE).mockResolvedValueOnce(off).mockResolvedValue(ONE)
+    render(<PrinterCard locationId="loc-1" isOwner />)
+    const list = await screen.findByRole('list', { name: 'Skrivare' })
+    expect(within(list).getByText('Ansluten')).toBeInTheDocument()
+    expect(within(list).queryByRole('button', { name: 'Anslut Köket' })).toBeNull()
+    window.dispatchEvent(new Event('online'))
+    expect(await within(list).findByText('Ej ansluten')).toBeInTheDocument()
+    expect(within(list).getByRole('button', { name: 'Anslut Köket' })).toBeInTheDocument()
+    window.dispatchEvent(new Event('online'))
+    expect(await within(list).findByText('Ansluten')).toBeInTheDocument()
+  })
+
+  it('Anslut shows every value at once for a printer that never connected', async () => {
+    const user = userEvent.setup()
+    const device = { ...PRINTER, online: false, lastSeenAt: undefined, protocol: 'epson' as const, username: 'dddddddddddd' }
+    api.getPrinting.mockResolvedValue({ ...ONE, devices: [device] })
+    api.rotatePrinter.mockResolvedValue({ device, username: 'dddddddddddd', secret: 's3cret' })
+    render(<PrinterCard locationId="loc-1" isOwner />)
+    await user.click(await screen.findByRole('button', { name: 'Anslut Köket' }))
+    const box = await screen.findByRole('region', { name: 'Uppgifter till skrivaren' })
+    expect(within(box).getByLabelText('Server-URL (Server Direct Print)')).toHaveValue(PRINTER.serverUrl)
+    expect(within(box).getByLabelText('Användarnamn (ID)')).toHaveValue('dddddddddddd')
+    expect(within(box).getByLabelText('Lösenord')).toHaveValue('s3cret')
+    expect(within(box).getByLabelText('Intervall (sekunder)')).toHaveValue('5')
+    // The panel stays and turns to Ansluten when the printer calls.
+    api.getPrinting.mockResolvedValue(ONE)
+    window.dispatchEvent(new Event('online'))
+    expect(await within(box).findByText('Ansluten')).toBeInTheDocument()
+    expect(within(box).getByLabelText('Lösenord')).toHaveValue('s3cret')
+  })
+
+  it('Anslut keeps the password of a printer that was connected until a new one is asked for', async () => {
+    const user = userEvent.setup()
+    const device = { ...PRINTER, online: false }
+    api.getPrinting.mockResolvedValue({ ...ONE, devices: [device] })
+    api.rotatePrinter.mockResolvedValue({ device, username: 'dddddddddddd', secret: 'n3w' })
+    render(<PrinterCard locationId="loc-1" isOwner />)
+    await user.click(await screen.findByRole('button', { name: 'Anslut Köket' }))
+    const box = await screen.findByRole('region', { name: 'Uppgifter till skrivaren' })
+    expect(box).toHaveTextContent('Slå på skrivaren')
+    expect(api.rotatePrinter).not.toHaveBeenCalled()
+    await user.click(within(box).getByRole('button', { name: 'Visa nytt lösenord' }))
+    expect(await within(box).findByLabelText('Lösenord')).toHaveValue('n3w')
+  })
+
+  it('shows dishes with Ingen bong under a category that goes to Kök, and fixes them with one tap', async () => {
+    const user = userEvent.setup()
+    const dish = (id: string, name: string, station: string | null) =>
+      ({ menuItemId: id, name, category: 'mains', station, updatedAt: '2026-12-15T08:51:01Z', active: true })
+    api.getPrinting.mockResolvedValue(ONE)
+    api.listMenuItems.mockResolvedValueOnce([dish('m1', 'Dagens kött', 'none'), dish('m2', 'Dagens fisk', 'none'), dish('m3', 'Oxfilé', null)])
+      .mockResolvedValue([dish('m1', 'Dagens kött', null), dish('m2', 'Dagens fisk', null), dish('m3', 'Oxfilé', null)])
+    api.updateMenuItem.mockResolvedValue({})
+    render(<PrinterCard locationId="loc-1" isOwner />)
+    const own = await screen.findByRole('group', { name: 'Egna val i Varmrätter' })
+    expect(own).toHaveTextContent('Ingen bong: Dagens kött, Dagens fisk')
+    expect(own).not.toHaveTextContent('Oxfilé')
+    await user.click(within(own).getByRole('button', { name: 'Ändra till Kök' }))
+    await waitFor(() => expect(screen.queryByRole('group', { name: 'Egna val i Varmrätter' })).toBeNull())
+    expect(api.updateMenuItem.mock.calls.map((c) => [c[1], c[2], c[3]])).toEqual([
+      ['m1', { station: null }, '2026-12-15T08:51:01Z'], ['m2', { station: null }, '2026-12-15T08:51:01Z']])
   })
 
   it('offers a simulated printer only when the API allows it', async () => {

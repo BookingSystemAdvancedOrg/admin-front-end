@@ -143,13 +143,14 @@ export interface StationCount {
 
 /**
  * "Skickas till: Kök 3 · Bar 2" and "Väntar: Varmrätt 2" for the send
- * preview. Lines without a station (no ticket) are left out.
+ * preview, and how many go without a ticket (Ingen bong).
  */
 export function sendPreview(
   lines: CartLine[],
   hold: Record<Course, boolean>,
   menu: TabMenu | null,
-): { now: StationCount[]; waiting: { course: Course; quantity: number }[] } {
+): { now: StationCount[]; waiting: { course: Course; quantity: number }[]; noTicket: number } {
+  let noTicket = 0
   const now = new Map<string, StationCount>()
   const waiting = new Map<Course, number>()
   for (const l of lines) {
@@ -157,7 +158,10 @@ export function sendPreview(
       waiting.set(l.course, (waiting.get(l.course) ?? 0) + l.quantity)
       continue
     }
-    if (!l.stationId) continue
+    if (!l.stationId) {
+      noTicket += l.quantity
+      continue
+    }
     const station = menu?.stations.find((s) => s.stationId === l.stationId)
     const hit = now.get(l.stationId)
     if (hit) hit.quantity += l.quantity
@@ -173,6 +177,7 @@ export function sendPreview(
   return {
     now: [...now.values()],
     waiting: COURSE_ORDER.filter((c) => waiting.has(c)).map((c) => ({ course: c, quantity: waiting.get(c)! })),
+    noTicket,
   }
 }
 

@@ -146,7 +146,7 @@ export function SendPreview({ lines, hold, menu }: { lines: CartLine[]; hold: Re
   const preview = sendPreview(lines, hold, menu)
   return (
     <div className="to-preview">
-      {preview.now.length > 0 && (
+      {(preview.now.length > 0 || preview.noTicket > 0) && (
         <div className="to-preview-row">
           <span className="to-label">Skickas till</span>
           <span className="to-preview-chips">
@@ -156,6 +156,9 @@ export function SendPreview({ lines, hold, menu }: { lines: CartLine[]; hold: Re
                 {s.name} <strong>{s.quantity}</strong>
               </span>
             ))}
+            {preview.noTicket > 0 && (
+              <span className="to-dest to-dest--none">Ingen bong <strong>{preview.noTicket}</strong></span>
+            )}
           </span>
           <InfoTooltip label="Skickas till">{STATION_TIP}</InfoTooltip>
         </div>

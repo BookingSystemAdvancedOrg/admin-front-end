@@ -1116,7 +1116,7 @@ export default function TakeOrderPage() {
             {!sheetOpen && !(done && lines.length === 0) && !(layout === 'phone' && lines.length === 0 && !onTab.length) && (
               <SendBar count={cartCount(lines)} total={cartTotal(lines)} open={sheetOpen} onToggle={() => setSheetOpen((o) => !o)}
                 send={layout === 'phone' && lines.length === 0 ? null : sendBtn} label={who} style={frameStyle} phone={layout === 'phone'}
-                courses={lines.length ? courseText : sentCount === 1 ? '1 rätt' : `${sentCount} rätter`} />
+                courses={lines.length ? courseText : !sentCount ? 'Ingen bong' : sentCount === 1 ? '1 rätt' : `${sentCount} rätter`} />
             )}
           </>
         ) : (

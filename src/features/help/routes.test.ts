@@ -124,3 +124,11 @@ describe('help knowledge base', { timeout: 15_000 }, () => {
     }
   })
 })
+
+describe('omsättningens hjälptext', () => {
+  it('säger inte att obetald catering är betald via Booqy', () => {
+    const answers = KB.entries.map((e) => e.answer).filter((a) => a.includes('under Omsättning'))
+    expect(answers.length).toBe(2)
+    for (const a of answers) expect(a).toContain('levererad catering, även före betald faktura')
+  })
+})

@@ -268,6 +268,10 @@ describe('StatistikPage', () => {
     const text = () => document.querySelector('.sk-note')?.textContent ?? ''
     await waitFor(() => expect(text()).toContain('Catering delas inte på lunch och middag och räknas inte med.'))
     expect(text()).not.toContain('levererad catering')
+    // Inte heller förklaringar, tabeller eller ringen får säga att catering räknas.
+    await userEvent.click(screen.getAllByRole('button', { name: 'Förklaring: Omsättning' })[0])
+    expect(document.body.textContent).not.toContain('levererad catering')
+    expect(screen.queryByRole('columnheader', { name: 'Catering', hidden: true })).toBeNull()
   })
 
   it('offers the sample when there is nothing in the period', async () => {

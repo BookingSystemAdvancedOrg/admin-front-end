@@ -654,4 +654,13 @@ describe('forgot password (backend /auth/forgot-password and /auth/reset-passwor
 
     await expect(signIn('a@b.se', 'pw')).rejects.toThrow('Ditt konto är avstängt')
   })
+
+  it('says who acts when the temporary password has expired', async () => {
+    const { signIn } = await import('./cognito')
+    vi.mocked(fetch).mockResolvedValue(jsonResponse(401, { error: 'invalid username or password', code: 'invite_expired' }))
+
+    await expect(signIn('anna@kallarestaurang.se', 'pw')).rejects.toThrow(
+      'Det tillfälliga lösenordet har gått ut. Be restaurangens ägare trycka Skicka igen under Personal. Är du ägare, kontakta Booqy: support@ithjalparna.se.',
+    )
+  })
 })

@@ -8,9 +8,11 @@ import InstallningarPage from './InstallningarPage'
 import { EMPTY_BUSINESS_HOURS } from './data'
 
 const getLocation = vi.fn()
+const updateLocation = vi.fn()
 vi.mock('./locationApi', async (orig) => ({
   ...(await orig<typeof import('./locationApi')>()),
   getLocation: (...a: unknown[]) => getLocation(...a),
+  updateLocation: (...a: unknown[]) => updateLocation(...a),
 }))
 vi.mock('../../shared/api', async (orig) => ({
   ...(await orig<typeof import('../../shared/api')>()),
@@ -25,8 +27,9 @@ vi.mock('../../shared/location', async (orig) => ({
 }))
 vi.mock('../../shared/tenant', async (orig) => ({
   ...(await orig<typeof import('../../shared/tenant')>()),
-  useTenant: () => ({ tenant: null, refresh: async () => {} }),
+  useTenant: () => ({ tenant, refresh: async () => {} }),
 }))
+let tenant: unknown = null
 vi.mock('../../shared/AdminTopbar', () => ({
   AdminTopbar: ({ actions }: { actions?: ReactNode }) => <div>{actions}</div>,
 }))
@@ -72,5 +75,34 @@ describe('InstallningarPage, platsen kunde inte hämtas', () => {
     await user.click(retry)
     await waitFor(() => expect(field('Namn')).toHaveValue('Roma'))
     expect(screen.queryByRole('button', { name: 'Försök igen' })).not.toBeInTheDocument()
+  })
+})
+
+describe('InstallningarPage, plats utan e-post och telefon', () => {
+  beforeEach(() => {
+    tenant = { role: 'owner_user', entitlements: { features: {} }, stripe: {}, notifications: {}, locations: [] }
+    offline = false
+    updateLocation.mockReset()
+    updateLocation.mockResolvedValue(undefined)
+    getLocation.mockImplementation(async () => ({ ...LOCATION, email: undefined, phoneNumber: undefined }))
+  })
+
+  it('saves the rest while both are untouched', async () => {
+    const user = userEvent.setup()
+    open()
+    await waitFor(() => expect(field('Namn')).toHaveValue('Roma'))
+    await user.type(field('Adress'), ' B')
+    await user.click(await screen.findByRole('button', { name: 'Spara ändringar' }))
+    await waitFor(() => expect(updateLocation).toHaveBeenCalledWith('loc-1', { address: 'Storgatan 1 B' }))
+  })
+
+  it('still checks a contact field that was changed', async () => {
+    const user = userEvent.setup()
+    open()
+    await waitFor(() => expect(field('Namn')).toHaveValue('Roma'))
+    await user.type(field('E-post'), 'roma@example.se')
+    await user.click(await screen.findByRole('button', { name: 'Spara ändringar' }))
+    await waitFor(() => expect(field('Telefon')).toHaveAttribute('aria-invalid', 'true'))
+    expect(updateLocation).not.toHaveBeenCalled()
   })
 })

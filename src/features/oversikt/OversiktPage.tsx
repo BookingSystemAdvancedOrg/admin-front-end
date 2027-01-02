@@ -498,7 +498,7 @@ export default function OversiktPage() {
         {acceptedNotice}
         {isOwner && !support && <SmsNotice usage={tenant?.smsUsage} />}
         {isNew && setupCard}
-        {!loading && todo && todo.total > 0 && <TodoTicket items={todo.items} sample={sample} />}
+        {!loading && todo && todo.items.length > 0 && <TodoTicket items={todo.items} sample={sample} />}
         {stats.length > 0 && (
           <section className="stats-row oversikt-stats" aria-label="Idag" style={{ '--stat-cols': stats.length } as CSSProperties}>
             {stats.map((stat, i) => (

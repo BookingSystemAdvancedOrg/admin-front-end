@@ -1197,9 +1197,16 @@
   font-size: 18px;
 }
 
+/* Bongen är ljust papper i båda teman: den lugna knappen är den ljusa sanden. */
+.order-card,
+.kds-ticket {
+  --btn-quiet: #dccbb6;
+  --btn-quiet-hover: #ccbaa6;
+}
+
 .order-card .order-actions .btn.square:not(.primary),
 .kds-ticket .order-actions .btn.square:not(.primary) {
-  background: #efe6da;
+  background: var(--btn-quiet);
   color: #3b2418;
 }
 

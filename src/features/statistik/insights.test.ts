@@ -126,6 +126,15 @@ describe('CSV', () => {
   })
 })
 
+describe('CSV under ett pass', () => {
+  it.each(['lunch', 'dinner'] as const)('has no catering column for %s', (service) => {
+    const csv = toCsv(sampleInsights(filters({ preset: 'custom', from: '2026-10-19', to: '2026-10-20', service }), TODAY, true))
+    const lines = csv.replace('\ufeff', '').trim().split('\r\n')
+    expect(lines[0]).toBe('Datum;Bokningar;Gäster;Uteblivna;Avbokade;Beläggning %;Beställningar;Beställningar kr;Omsättning kr;Besök')
+    for (const line of lines) expect(line.split(';')).toHaveLength(10)
+  })
+})
+
 describe('sample', () => {
   it('is the same every time and follows the filters', () => {
     const a = sampleInsights(filters(), TODAY, true)

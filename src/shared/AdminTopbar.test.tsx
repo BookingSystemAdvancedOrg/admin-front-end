@@ -153,3 +153,13 @@ describe('phone header CSS (ds.css)', () => {
   })
 })
 
+
+describe('long titles', () => {
+  it('are marked, so a standing tablet puts the tools on their own row', () => {
+    const long = render(<MemoryRouter><AdminTopbar title="Ny bordsbeställning" /></MemoryRouter>)
+    expect(long.container.querySelector('header')).toHaveClass('admin-topbar--long')
+    long.unmount()
+    const short = render(<MemoryRouter><AdminTopbar title="Bokningar" /></MemoryRouter>)
+    expect(short.container.querySelector('header')).not.toHaveClass('admin-topbar--long')
+  })
+})

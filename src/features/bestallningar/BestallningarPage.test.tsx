@@ -491,7 +491,7 @@ describe('Betalda för sent', () => {
     expect(screen.queryByRole('region', { name: 'Betalda för sent' })).toBeNull()
   })
 
-  it('is marked as done with one tap once the restaurant has paid by hand', async () => {
+  it('is marked as repaid after one question once the restaurant has paid by hand', async () => {
     const user = userEvent.setup()
     const stuck = late({ refundable: 0, refund: { amount: 28550 }, paymentStatus: 'refunded', refundFailed: failed, repayOre: 28550, lateOpen: true })
     listOrders.mockResolvedValue(list([]))
@@ -499,8 +499,17 @@ describe('Betalda för sent', () => {
     markRepaid.mockResolvedValue({ ...stuck, repayOre: 0, lateOpen: false })
     render(<BestallningarPage />)
     const section = await screen.findByRole('region', { name: 'Betalda för sent' })
-    expect(within(section).queryByRole('button', { name: /Avbryt|Återbetal/ })).toBeNull()
-    await user.click(within(section).getByRole('button', { name: 'Klart, 285,50 kr är betalt till gästen (#31)' }))
+    expect(within(section).queryByRole('button', { name: /Avbryt|^Återbetala|Återbetald/ })).toBeNull()
+    const repaid = within(section).getByRole('button', { name: 'Återbetalt 285,50 kr till gästen (#31)' })
+    expect(repaid).toHaveTextContent('Återbetalt 285,50 kr')
+    expect(repaid).toHaveClass('outline')
+    // Avbryt i rutan: inget sparas.
+    await user.click(repaid)
+    const dialog = await screen.findByRole('alertdialog', { name: 'Har gästen fått tillbaka 285,50 kr?' })
+    await user.click(within(dialog).getByRole('button', { name: 'Avbryt' }))
+    expect(markRepaid).not.toHaveBeenCalled()
+    await user.click(repaid)
+    await user.click(await screen.findByRole('button', { name: 'Ja, återbetalt' }))
     expect(markRepaid).toHaveBeenCalledWith('loc-1', stuck)
     await vi.waitFor(() => expect(screen.queryByRole('region', { name: 'Betalda för sent' })).toBeNull())
     // The server's own list: no day is read for it (last week's day is for the revenue).
@@ -514,7 +523,8 @@ describe('Betalda för sent', () => {
       refundFailed: failed, repayOre: 28550 })]))
     markRepaid.mockRejectedValue(new ApiError(409, 'changed_retry'))
     render(<BestallningarPage />)
-    await user.click(await screen.findByRole('button', { name: /^Klart, 285,50 kr/ }))
+    await user.click(await screen.findByRole('button', { name: /^Återbetalt 285,50 kr/ }))
+    await user.click(await screen.findByRole('button', { name: 'Ja, återbetalt' }))
     expect(await screen.findByText(/Någon annan ändrade beställningen nyss/)).toBeInTheDocument()
   })
 

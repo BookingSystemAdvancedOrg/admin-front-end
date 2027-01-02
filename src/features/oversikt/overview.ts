@@ -2,6 +2,7 @@ import type { Reservation } from '../bokningar/bookingsApi'
 import { isLater } from '../bestallningar/ordersApi'
 import type { Order } from '../bestallningar/ordersApi'
 import type { RequestSummary } from '../catering/cateringApi'
+import { printFault } from '../bestallningar/printApi'
 import type { PrintStatus } from '../bestallningar/printApi'
 import { ORDERS_PATH } from '../bestallningar/table-order/links'
 import { STEPS, type Step } from '../phone-agent/setup'
@@ -171,6 +172,7 @@ export function activeOrders(
 /** Det som väntar på personalen, i den ordning det bör tas. */
 export interface TodoItem {
   id: 'prints' | 'payments' | 'late' | 'catering' | 'unconfirmed' | 'callbacks'
+  /** 0 = raden har inget antal (ett skrivarfel utan väntande bongar): bara label. */
   count: number
   /** Ord före antalet ("Ring upp 2 gäster"). */
   lead?: string
@@ -184,12 +186,12 @@ export interface TodoItem {
 const CATERING_WAITING = new Set(['requested', 'change_requested'])
 
 /**
- * Att hantera: köksnotor som inte kom ut (köket vet inte om beställningen),
+ * Att hantera: skrivarfel och bongar som inte kom ut (köket vet inte om beställningen),
  * misslyckade kortdragningar (avgifter), beställningar som betalades för sent
  * (gästen ska ha pengarna tillbaka), cateringförfrågningar som väntar på
  * svar, bokningar där gästen inte lagt in kortet än och gäster att ringa upp.
- * Det mest brådskande först. Notor som väntar i kön räknas bara när skrivaren
- * inte svarar; annars skrivs de ut inom några sekunder. null = inget gick att
+ * Det mest brådskande först. Skrivarraden följer den röda raden på
+ * Beställningar (printFault): samma antal och samma ord. null = inget gick att
  * hämta.
  */
 export function todoQueue(
@@ -199,8 +201,9 @@ export function todoQueue(
   callbacks = 0,
   late = 0,
 ): { total: number; items: TodoItem[] } | null {
-  if (!today && !catering && !callbacks && !late) return null
-  const notPrinted = print?.printerConfigured ? print.failed + (print.online ? 0 : print.unprinted) : 0
+  // Skrivarfelet räknas med: kökspersonal utan bokningar och catering ska också se det.
+  const fault = printFault(print)
+  if (!today && !catering && !callbacks && !late && !fault) return null
   const failed = (today ?? []).filter((r) => r.payment?.status === 'failed')
   const waitingCatering = (catering ?? []).filter((c) => CATERING_WAITING.has(c.status)).length
   const unconfirmed = (today ?? []).filter((r) => r.status === 'pending')
@@ -209,14 +212,20 @@ export function todoQueue(
       ? { count: 1, to: '/bokningar', open: rows[0].reservationId, action: 'Öppna' as const }
       : { count: rows.length, to: '/bokningar', action: 'Visa' as const }
   const all: TodoItem[] = [
-    { id: 'prints', count: notPrinted, label: notPrinted === 1 ? 'ej utskriven nota' : 'ej utskrivna notor', to: '/bestallningar?vy=kok', action: 'Visa' },
+    {
+      id: 'prints',
+      count: fault?.waiting ?? 0,
+      ...(fault?.waiting ? { lead: `${fault.before} ·`, label: fault.unit } : { label: fault?.text ?? '' }),
+      to: '/bestallningar?vy=kok',
+      action: 'Visa',
+    },
     { id: 'payments', ...booking(failed), label: failed.length === 1 ? 'misslyckad betalning' : 'misslyckade betalningar' },
     { id: 'late', count: late, label: late === 1 ? 'beställning betald för sent' : 'beställningar betalda för sent', to: ORDERS_PATH, action: 'Visa' },
     { id: 'catering', count: waitingCatering, label: waitingCatering === 1 ? 'cateringförfrågan' : 'cateringförfrågningar', to: '/catering', action: 'Svara' },
     { id: 'unconfirmed', ...booking(unconfirmed), label: unconfirmed.length === 1 ? 'obekräftad bokning' : 'obekräftade bokningar' },
     { id: 'callbacks', count: callbacks, lead: 'Ring upp', label: callbacks === 1 ? 'gäst' : 'gäster', to: '/telefon?flik=uppringningar', action: 'Visa' },
   ]
-  const items = all.filter((i) => i.count > 0)
+  const items = all.filter((i) => i.count > 0 || (i.id === 'prints' && fault))
   return { total: items.reduce((sum, i) => sum + i.count, 0), items }
 }
 

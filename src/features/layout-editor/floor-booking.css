@@ -19,11 +19,26 @@
   align-items: start;
 }
 
+.floor-booking-grid > .nb-when {
+  grid-row: 1 / span 2;
+}
+
+/* Gästen överst till höger: Boka bordet ryms utan att rulla, kartan under. */
+.floor-booking-grid > .nb-guest {
+  grid-column: 2;
+  grid-row: 1;
+}
+
 .floor-booking-grid > .floor-map-card {
   grid-column: 2;
-  grid-row: 1 / span 2;
+  grid-row: 2;
   position: sticky;
   top: 110px;
+}
+
+/* Fullt: inget gästkort, kartan står överst. */
+.floor-booking-grid:not(:has(> .nb-guest)) > .floor-map-card {
+  grid-row: 1 / span 2;
 }
 
 .floor-booking-head {
@@ -172,7 +187,10 @@ p.floor-booking-time {
     gap: 14px;
   }
 
-  .floor-booking-grid > .floor-map-card {
+  .floor-booking-grid > .nb-when,
+  .floor-booking-grid > .nb-guest,
+  .floor-booking-grid > .floor-map-card,
+  .floor-booking-grid:not(:has(> .nb-guest)) > .floor-map-card {
     grid-column: auto;
     grid-row: auto;
     position: static;

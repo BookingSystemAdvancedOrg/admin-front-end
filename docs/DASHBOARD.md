@@ -9,8 +9,8 @@ Put a new figure where its question belongs, not where there is room.
 
 1. **Today, right now** (the stat row, always first, 2 x 2 on a phone):
    - *Att hantera*: everything waiting on a person, most urgent first:
-     kitchen tickets that did not print (failed jobs, or queued jobs while the
-     printer is offline: `GET /print/status`), failed card charges, catering
+     a kitchen printer fault or tickets that did not print (same words and count
+     as the red line on Beställningar: `printFault`), failed card charges, catering
      requests awaiting an answer, unconfirmed bookings. It turns red
      (`stat-tile--attention`) only when something waits.
    - *Bokningar idag*: bookings, covers (guests) and the next arrival.

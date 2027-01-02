@@ -46,6 +46,7 @@ describe('ForgotPasswordPage', () => {
     expect(requestPasswordReset).toHaveBeenCalledWith('anna@kallarestaurang.se')
     expect(await screen.findByRole('heading', { name: 'Kolla din e-post' })).toBeInTheDocument()
     expect(screen.getByText(/Länk skickad till/)).toHaveTextContent('anna@kallarestaurang.se')
+    expect(screen.getByText(/Har det gått ut\?/)).toHaveTextContent('Skicka igen under Personal. Är du ägare, kontakta Booqy')
   })
 
   it('checks the address first', async () => {

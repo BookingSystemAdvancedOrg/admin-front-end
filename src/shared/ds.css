@@ -929,6 +929,11 @@ html .bq-btn--secondary:not(:disabled) {
   background: var(--btn-quiet);
 }
 
+/* Märkespaketets kort utan rubrik (Kunder): knappen står kvar till höger. */
+.bq-card__head > .bq-card__actions:only-child {
+  margin-left: auto;
+}
+
 /* --- Smala skärmar: menyn blir en glaslåda --------------------------------- */
 
 /* Smalt fönster bredvid sidomenyn (delad skärm): smalare meny och luft, så att

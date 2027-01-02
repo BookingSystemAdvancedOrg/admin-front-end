@@ -129,9 +129,9 @@
   text-decoration: underline;
 }
 
-/* Bara Bokningars kort: filen laddas även av Inställningar, där länkknappen
-   står på sin rad. */
-.bookings-card > .link-btn {
+/* Bara "Visa avbokade" direkt i Bokningars kort: filen laddas även av
+   Inställningar, där länkknappen står på sin rad. */
+.table-card > .link-btn {
   align-self: flex-start;
   margin-top: 12px;
 }

@@ -201,8 +201,9 @@ export function todoQueue(
   callbacks = 0,
   late = 0,
 ): { total: number; items: TodoItem[] } | null {
-  if (!today && !catering && !callbacks && !late) return null
+  // Skrivarfelet räknas med: kökspersonal utan bokningar och catering ska också se det.
   const fault = printFault(print)
+  if (!today && !catering && !callbacks && !late && !fault) return null
   const failed = (today ?? []).filter((r) => r.payment?.status === 'failed')
   const waitingCatering = (catering ?? []).filter((c) => CATERING_WAITING.has(c.status)).length
   const unconfirmed = (today ?? []).filter((r) => r.status === 'pending')

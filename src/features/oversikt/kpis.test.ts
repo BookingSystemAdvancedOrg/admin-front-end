@@ -90,6 +90,9 @@ describe('Översiktens nyckeltal', () => {
     expect(row({ waiting: 1 })).toMatchObject({ count: 1, lead: 'Köket skriver inte ut ·', label: 'bong väntar' })
     expect(row({ reason: 'paper' })).toMatchObject({ count: 2, lead: 'Köket skriver inte ut · Slut på papper ·', label: 'bongar väntar' })
     expect(row({ reason: 'cover', unprinted: 0 })).toMatchObject({ count: 0, label: 'Luckan är öppen' })
+    // Utan bokningar och catering (kökspersonal, bara beställningar) syns felet ändå.
+    expect(todoQueue(null, null, { ...ok, reason: 'paper' })!.items.map((i) => i.id)).toEqual(['prints'])
+    expect(todoQueue(null, null, ok)).toBeNull()
   })
 
   it('Att hantera: gäster att ringa upp, även när inget annat finns', () => {

@@ -791,7 +791,7 @@ export default function BestallningarPage() {
             )}
             {!support && (
               <section className="orders-revenue" aria-label="Dagens siffror">
-                <StatTile label="Omsättning idag" value={revenue ? kronor(revenue.amount) : '-'} loading={orders === null} pace="service"
+                <StatTile label="Betalt online idag" value={revenue ? kronor(revenue.amount) : '-'} loading={orders === null} pace="service"
                   trend={revenue ? trendOf(revenue.amount, revenueBefore, 'revenue', 'samma tid förra veckan') : undefined} />
               </section>
             )}

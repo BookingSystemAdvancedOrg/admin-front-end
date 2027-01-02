@@ -518,7 +518,7 @@ export function TablesBoard({ locationId, isOwner, canDropIn = false, arrivals =
               />
               {view === 'karta' && <div className="tables-map-tools" ref={setMapTools} />}
               {canDropIn && (
-                <Link to={DROP_IN_PATH} className="btn outline square tables-dropin">
+                <Link to={DROP_IN_PATH} className="btn primary square tables-dropin">
                   <Icon name="plus" size={18} /> Drop-in
                 </Link>
               )}

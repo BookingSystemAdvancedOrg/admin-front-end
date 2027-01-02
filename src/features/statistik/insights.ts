@@ -134,13 +134,13 @@ export type CompareMode = 'previous' | 'year' | 'none'
 
 /** De sex första står framme i periodraden; resten ligger under Mer. */
 export const PRESETS: { id: PresetId; label: string }[] = [
+  { id: 'today', label: 'Idag' },
   { id: 'yesterday', label: 'Igår' },
   { id: 'week', label: 'Denna vecka' },
   { id: 'lastWeek', label: 'Förra veckan' },
   { id: 'd30', label: '30 dagar' },
   { id: 'month', label: 'Denna månad' },
   { id: 'lastMonth', label: 'Förra månaden' },
-  { id: 'today', label: 'Idag' },
   { id: 'quarter', label: 'Kvartal' },
   { id: 'year', label: 'År' },
   { id: 'custom', label: 'Anpassat' },

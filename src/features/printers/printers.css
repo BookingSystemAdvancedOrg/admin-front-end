@@ -464,6 +464,7 @@
 
 .sendto-chip span {
   overflow: hidden;
+  line-height: 1.4; /* g och y klipps inte */
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -781,4 +782,61 @@
 /* Raden under rubriken: luft till rubrikens (i), så att fingret träffar rätt. */
 .cat-routing-tables {
   margin-top: 8px;
+}
+
+/* Rätter med eget val under sin kategori. */
+.cat-routing-own {
+  flex: 1 1 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 12px;
+  padding: 12px 14px;
+  border-radius: var(--r-md);
+  background: var(--tint-orange);
+  color: var(--warning-ink);
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+.cat-routing-own > span {
+  flex: 1 1 200px;
+  min-width: 0;
+}
+
+.cat-routing-own-line {
+  display: block;
+}
+
+/* Anslut: rubriken och läget på en rad. */
+.printer-connect-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+}
+
+.printer-credentials:focus {
+  outline: none;
+}
+
+.printer-credentials .printer-steps {
+  margin: 0;
+}
+
+/* En prick i färg: ansluten eller inte syns på håll. */
+.pset-status--ok::before,
+.pset-status--bad::before {
+  content: '';
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: var(--status-dot, #1f8f4d);
+}
+
+.pset-status--bad {
+  --status-dot: #c8321f;
 }

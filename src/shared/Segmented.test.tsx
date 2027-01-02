@@ -1,10 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react'
 import { useState } from 'react'
-import { readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Segmented } from './Segmented'
-import { thumbParts } from './segmentedThumb'
 import { mockReducedMotion } from '../test/motion'
 
 const KEY = 'segmented-test-view'
@@ -82,30 +79,17 @@ describe('Segmented', () => {
   })
 })
 
-describe('Segmented thumb (transform only)', () => {
-  it('is two round caps and a stretched middle, placed with transforms', () => {
-    expect(thumbParts({ x: 4, y: 4, w: 120, h: 40 })).toEqual([
-      'translate3d(4px, 4px, 0)',
-      'translate3d(24px, 4px, 0) scaleX(80)',
-      'translate3d(84px, 4px, 0)',
-    ])
-    // a tab narrower than it is high: the caps overlap, the middle is gone
-    expect(thumbParts({ x: 0, y: 0, w: 30, h: 40 })[1]).toBe('translate3d(20px, 0px, 0) scaleX(0)')
-  })
-
-  it('renders the parts when the active tab has a size, and animates only transform in CSS', () => {
+describe('Segmented thumb', () => {
+  it('is one whole pill of the size of the active tab, never pieces that can come apart', () => {
     const w = vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(100)
     const h = vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(40)
     const { container } = render(<Harness />)
-    const parts = container.querySelectorAll<HTMLElement>('.segctl-thumb > i')
-    expect(parts).toHaveLength(3)
-    for (const p of parts) expect(p.style.transform).toMatch(/^translate3d\(/)
-    expect(container.querySelector<HTMLElement>('.segctl-thumb')!.style.clipPath).toBe('')
+    const thumbs = container.querySelectorAll<HTMLElement>('.segctl-thumb')
+    expect(thumbs).toHaveLength(1)
+    expect(thumbs[0].children).toHaveLength(0)
+    expect(thumbs[0]).toHaveStyle({ width: '100px', height: '40px' })
+    expect(thumbs[0].style.transform).toMatch(/^translate3d\(/)
     w.mockRestore()
     h.mockRestore()
-    const css = readFileSync(resolve(__dirname, 'segmented.css'), 'utf8')
-    const transitions = css.match(/transition:[^;]+;/g) ?? []
-    expect(transitions.join(' ')).not.toMatch(/clip-path|width|height/)
   })
 })
-

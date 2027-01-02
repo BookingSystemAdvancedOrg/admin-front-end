@@ -21,13 +21,15 @@ export const VOID_REASONS: { id: VoidReason; label: string }[] = [
   { id: 'other', label: 'Annat' },
 ]
 
-export type CourseState = 'held' | 'sent' | 'preparing' | 'ready'
+/** none = rätter som är satta till Ingen bong: köket har inte fått dem. */
+export type CourseState = 'held' | 'sent' | 'preparing' | 'ready' | 'none'
 
 export const COURSE_STATE_TEXT: Record<CourseState, string> = {
   held: 'Väntar',
   sent: 'Skickad',
   preparing: 'Tillagas',
   ready: 'Klar',
+  none: 'Ingen bong',
 }
 
 export interface CourseProgress {
@@ -39,6 +41,11 @@ export interface CourseProgress {
 
 const live = (i: TabItem) => i.state !== 'void'
 
+/** A sent dish set to Ingen bong: no printer and no kitchen screen ever got it. */
+export function withoutTicket(item: TabItem): boolean {
+  return item.state === 'sent' && item.stationId === null
+}
+
 /** The ticket status of one sent item (its round, its station); no ticket = sent. */
 export function itemTicket(tab: Tab, item: TabItem): TicketStatus | null {
   if (item.state !== 'sent' || !item.round) return null
@@ -47,7 +54,7 @@ export function itemTicket(tab: Tab, item: TabItem): TicketStatus | null {
   return ticket?.status ?? 'sent'
 }
 
-/** One chip per course in serving order: Väntar, Skickad, Tillagas or Klar. */
+/** One chip per course in serving order: Väntar, Skickad, Tillagas, Klar or Ingen bong. */
 export function courseProgress(tab: Tab): CourseProgress[] {
   const out: CourseProgress[] = []
   for (const course of COURSE_ORDER) {
@@ -56,8 +63,9 @@ export function courseProgress(tab: Tab): CourseProgress[] {
     const quantity = items.reduce((s, i) => s + i.quantity, 0)
     let state: CourseState
     if (items.some((i) => i.state === 'held')) state = 'held'
+    else if (items.every(withoutTicket)) state = 'none'
     else {
-      const statuses = items.map((i) => itemTicket(tab, i)).filter((s) => s !== 'cancelled')
+      const statuses = items.filter((i) => !withoutTicket(i)).map((i) => itemTicket(tab, i)).filter((s) => s !== 'cancelled')
       if (statuses.length && statuses.every((s) => s === 'ready')) state = 'ready'
       else if (statuses.some((s) => s === 'preparing' || s === 'ready')) state = 'preparing'
       else state = 'sent'

@@ -386,7 +386,7 @@ describe('page top', () => {
     render(<MemoryRouter><BestallningarPage /></MemoryRouter>)
     expect(await screen.findByText('Öppet · ca 20 min · till 21:45')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Ny order vid bord' })).toHaveTextContent('Ny order')
-    expect(screen.queryByText('Omsättning idag')).toBeNull()
+    expect(screen.queryByText('Betalt online idag')).toBeNull()
     vi.unstubAllGlobals()
   })
 })

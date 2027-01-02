@@ -272,6 +272,10 @@ export const WHATS_NEW: WhatsNewEntry[] = [
   { n: 266, text: 'Spara öppettider, Inställningar' },
   { n: 267, text: 'Skrivarfel, Översikt' },
   { n: 268, text: 'CSV per pass, Statistik' },
+  { n: 269, text: 'Kort, Bord' },
+  { n: 270, text: 'Återbetalt, Beställningar' },
+  { n: 271, text: 'Boka bordet, Bokningar' },
+  { n: 272, text: 'Knappar, alla sidor' },
 ]
 
 declare const __WHATS_NEW_N__: number | undefined

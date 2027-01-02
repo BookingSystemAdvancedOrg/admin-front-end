@@ -51,6 +51,19 @@ describe.each([
   })
 })
 
+describe('the quiet button', () => {
+  it('is filled with the sand of --pill, with a readable label in both themes', () => {
+    expect(index).toMatch(/--btn-quiet:\s*var\(--pill\)/)
+    expect(admin).toMatch(/\.btn\.outline \{\s*background: var\(--btn-quiet\)/)
+    for (const dark of [false, true]) expect(contrast(token('--pill', dark), token('--ink', dark))).toBeGreaterThanOrEqual(4.5)
+  })
+
+  it('the dark primary stands 3:1 against the card and keeps white text readable', () => {
+    expect(contrast(token('--cta', true), token('--surface', true))).toBeGreaterThanOrEqual(3)
+    for (const name of ['--cta', '--cta-hover', '--cta-active']) expect(contrast(token(name, true), rgb('#ffffff'))).toBeGreaterThanOrEqual(4.5)
+  })
+})
+
 describe('focus ring', () => {
   it('is one 2 px ink outline, without a shadow ring', () => {
     const rule = /:focus-visible\s*\{([^}]*)\}/.exec(index)![1]

@@ -167,7 +167,7 @@ describe('en öppen restaurang efter midnatt', () => {
     await screen.findByText('#7')
     await user.click(screen.getByRole('button', { name: 'Avbryt' }))
     await user.click(screen.getByRole('button', { name: /avbryt/i }))
-    expect(await screen.findByRole('button', { name: /^Klart, 100/ })).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: /^Återbetalt 100/ })).toBeInTheDocument()
     expect(screen.getByText('Igår')).toBeInTheDocument()
   })
 })

@@ -37,6 +37,7 @@ import { SkelBlock, SkelBox, SkelPage } from '../../shared/Skeleton'
 import { ErrorNote } from '../../shared/ErrorNote'
 import { Select } from '../../shared/Select'
 import { CountPill } from '../../shared/CountPill'
+import { useConfirm } from '../../shared/ConfirmDialog'
 import { PrinterFault } from './PrinterFault'
 import { useCollected } from './useCollected'
 import { kdsSearch, kdsSource, kdsStation, saveKdsSource, saveKdsStation } from './kdsChoice'
@@ -130,6 +131,7 @@ export default function BestallningarPage() {
   const [actionError, setActionError] = useState<string | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
   const [confirmCancel, setConfirmCancel] = useState<string | null>(null)
+  const [confirmEl, ask] = useConfirm()
   /** Beställningen ägaren återbetalar (dialogen är öppen). */
   // Bara id: dialogen följer listan, så en 409 som laddar om visar det senaste beloppet.
   const [refundingId, setRefundingId] = useState<string | null>(null)
@@ -422,9 +424,10 @@ export default function BestallningarPage() {
     }
   }
 
-  /** "Klart": gästen har fått pengarna på annat sätt. */
+  /** "Återbetalt": gästen har fått pengarna på annat sätt. Går inte att ångra, så en fråga först. */
   async function repaid(order: Order) {
     if (!locationId) return
+    if (!(await ask({ title: `Har gästen fått tillbaka ${kronor(order.repayOre!)}?`, confirmLabel: 'Ja, återbetalt' }))) return
     setBusy(order.orderId)
     setActionError(null)
     edits.current += 1
@@ -440,10 +443,10 @@ export default function BestallningarPage() {
   }
   const repaidButton = (order: Order, className = '') =>
     !support && (order.repayOre ?? 0) > 0 ? (
-      <button type="button" className={`btn square ${className}`} disabled={busy === order.orderId}
-        aria-label={`Klart, ${kronor(order.repayOre!)} är betalt till gästen${order.number != null ? ` (#${order.number})` : ''}`}
+      <button type="button" className={`btn outline square ${className}`} disabled={busy === order.orderId}
+        aria-label={`Återbetalt ${kronor(order.repayOre!)} till gästen${order.number != null ? ` (#${order.number})` : ''}`}
         onClick={() => void repaid(order)}>
-        Klart
+        Återbetalt {kronor(order.repayOre!)}
       </button>
     ) : null
 
@@ -573,7 +576,7 @@ export default function BestallningarPage() {
         </p>
         {!support && <RefundFailedNote order={order} />}
         {/* Under raden den gäller; på en pågående beställning får den inte se ut som "Klar - skicka sms". */}
-        {!onlyRepayLeft(order) && repaidButton(order, 'outline order-repaid')}
+        {!onlyRepayLeft(order) && repaidButton(order, 'order-repaid')}
         <div className="order-actions">
           {order.status === 'confirmed' && !order.paidLate && (
             <button type="button" className={`btn square ${later ? 'outline order-start' : 'primary'}`} disabled={isBusy}
@@ -593,7 +596,7 @@ export default function BestallningarPage() {
               {order.mode === 'pickup' ? 'Hämtad' : `Serverad vid ${where(order, labels)}`}
             </button>
           )}
-          {onlyRepayLeft(order) && repaidButton(order, 'primary')}
+          {onlyRepayLeft(order) && repaidButton(order)}
           {support || order.status === 'cancelled' || onlyRepayLeft(order) ? null : confirming ? (
             <>
               <button type="button" className="btn danger-outline square order-cancel-confirm" disabled={isBusy}
@@ -798,6 +801,7 @@ export default function BestallningarPage() {
             </>}
           </>
         )}
+        {confirmEl}
       </main>
       {!support && refunding && (
         <RefundDialog

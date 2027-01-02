@@ -65,7 +65,7 @@ beforeEach(() => {
 describe('Marknadsföring for Booqy-support', () => {
   it('has no Annonser or Välkomsterbjudande tab and no ad tiles or revenue', async () => {
     renderAt()
-    expect(await screen.findByText('120')).toBeInTheDocument()
+    expect(await screen.findByText('120', { selector: '.count-num' })).toBeInTheDocument()
     expect(screen.queryByRole('tab', { name: 'Annonser' })).not.toBeInTheDocument()
     expect(screen.queryByRole('tab', { name: 'Välkomsterbjudande' })).not.toBeInTheDocument()
     expect(screen.getByRole('tab', { name: 'Kampanjer' })).toBeInTheDocument()

@@ -106,6 +106,12 @@
     max-width: none;
   }
 
+  /* Telefon: namn och e-post läses hela (ingen hovring för titeln). */
+  .personal-table .person-cell-text .email-line {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
   .personal-scroll .data-table.personal-table td.right {
     order: 1;
     flex: 0 0 auto;

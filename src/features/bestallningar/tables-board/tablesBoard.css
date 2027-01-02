@@ -801,10 +801,6 @@
   background: var(--dock-sheet, var(--glass-modal));
 }
 
-.tab-detail-actions .btn.outline {
-  background: var(--wash-strong, var(--glass-surface));
-}
-
 @media (max-width: 600px) {
   .tables-stats {
     grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -1008,9 +1004,11 @@
   background: var(--bq-surface);
 }
 
-:root .tab-card .tab-card-actions .btn.outline {
-  background: #f1e9e2;
-  color: #3b2418;
+/* Bongen är ljust papper i båda teman: den lugna knappen är den ljusa sanden. */
+.tab-card {
+  --tonal: rgb(59 36 24 / 0.09);
+  --btn-quiet: #dccbb6;
+  --btn-quiet-hover: #ccbaa6;
 }
 @media (max-width: 500px) {
   .tables-board .tables-toolbar .to-map-floors button,

@@ -1,5 +1,6 @@
 import { Icon } from '../../shared/Icon'
 import { useLiveRefresh } from '../../shared/live'
+import { formatDay } from '../../shared/dates'
 import { useEffect, useState } from 'react'
 import { ChartTip } from '../../shared/ChartTip'
 import { useChartTip } from '../../shared/chartTipState'
@@ -70,6 +71,17 @@ function VisitsChart({ series, bookings }: { series: Overview['series']; booking
           <rect key={d.date} x={i * w} y={0} width={w} height={40} className="chart-hit" {...tip.hit(i)} />
         ))}
       </svg>
+      <div className="mk-chart-y" aria-hidden="true">
+        <span>{max.toLocaleString('sv-SE')}</span>
+        <span>0</span>
+      </div>
+      {series.length > 0 && (
+        <div className="mk-chart-x" aria-hidden="true">
+          {[series[0], series[Math.floor((series.length - 1) / 2)], series[series.length - 1]].map((d, i) => (
+            <span key={i}>{formatDay(d.date)}</span>
+          ))}
+        </div>
+      )}
       <ChartTip
         tip={tip}
         at={ad ? { x: a! * w + w / 2, y: 40 - Math.max((ad.visits / max) * 36, 0.6) } : null}

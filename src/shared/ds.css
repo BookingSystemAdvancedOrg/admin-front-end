@@ -926,7 +926,12 @@ html .to-sendbar {
 }
 /* Märkespaketets lugna knapp har kortets egen färg: samma ton som .btn.outline. */
 html .bq-btn--secondary:not(:disabled) {
-  background: var(--glass-surface);
+  background: var(--btn-quiet);
+}
+
+/* Märkespaketets kort utan rubrik (Kunder): knappen står kvar till höger. */
+.bq-card__head > .bq-card__actions:only-child {
+  margin-left: auto;
 }
 
 /* --- Smala skärmar: menyn blir en glaslåda --------------------------------- */
@@ -1675,6 +1680,19 @@ html.drawer-lock body {
     flex: none;
     margin-top: 0;
     margin-left: auto;
+  }
+}
+
+/* Stående surfplatta med lång rubrik: rubrik och platsrad står ihop, verktygen
+   och sidans knappar på raden under. */
+@media (min-width: 601px) and (max-width: 900px) {
+  .admin-right > .admin-topbar.admin-topbar--long .admin-topbar-titles h1 {
+    flex-basis: 100%;
+  }
+
+  .admin-right > .admin-topbar.admin-topbar--long .admin-topbar-titles p {
+    order: 1;
+    margin-top: calc(-1 * var(--space-2));
   }
 }
 

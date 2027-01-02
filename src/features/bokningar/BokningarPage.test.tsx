@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -112,6 +113,15 @@ describe('BokningarPage', () => {
     expect(await screen.findByText('Ändrad av gästen')).toBeInTheDocument()
     expect(screen.getByText('Kort saknas · länk skickad')).toBeInTheDocument()
     expect(screen.getByText('Kort saknas')).toBeInTheDocument()
+  })
+
+  it('keeps Visa avbokade on its own line at the left, by a rule that matches it', async () => {
+    listReservations.mockResolvedValue([booking(), booking({ reservationId: 'r2', status: 'cancelled_no_charge' })])
+    render(<MemoryRouter><BokningarPage /></MemoryRouter>)
+    const link = await screen.findByRole('button', { name: 'Visa avbokade (1)' })
+    const css = readFileSync('src/features/bokningar/bokningar.css', 'utf8')
+    const selector = /\n([^\n{}]*\.link-btn) \{\s*align-self:\s*flex-start;\s*margin-top:\s*12px/.exec(css)![1]
+    expect(link.matches(selector)).toBe(true)
   })
 
   it("names a booking's tables in its own layout version, like the email", async () => {

@@ -51,10 +51,14 @@
 .stree-branch .settings-tab-title,
 .stree-card-title,
 .stree-card-branch,
-.stree-result-label,
-.stree-title {
+.stree-result-label {
   overflow-wrap: anywhere;
   hyphens: auto;
+}
+/* Sidrubriken bryts mellan orden; bara ett ord som inte ryms delas. */
+.stree-title {
+  overflow-wrap: break-word;
+  hyphens: manual;
 }
 .stree-icon {
   display: inline-grid;
@@ -413,8 +417,7 @@
 }
 
 /* Ett ensamt kort med grenens namn som rubrik: namnet står redan överst
-   (useQuietCardTitle). Rubriken finns kvar för skärmläsare, (i) står kvar
-   till höger. */
+   (useQuietCardTitle). Rubriken finns kvar för skärmläsare, (i) står kvar. */
 .settings-branch [data-stree-quiet] {
   position: absolute;
   width: 1px;
@@ -426,8 +429,14 @@
   white-space: nowrap;
   border: 0;
 }
+/* (i) flyttar upp till grenens rubrikrad: ingen tom rad överst i kortet. */
+.settings-branch {
+  position: relative;
+}
 .settings-branch .title-info:has(> [data-stree-quiet]) {
-  justify-content: flex-end;
+  position: absolute;
+  top: -55px;
+  right: 0;
 }
 .settings-branch [data-stree-quiet] + div:empty,
 .settings-branch .title-info:has(> [data-stree-quiet]):not(:has(> :nth-child(2))) + div:empty {

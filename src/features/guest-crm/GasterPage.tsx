@@ -186,7 +186,6 @@ function GuestList({ owner, locations }: { owner: boolean; locations: { location
   return (
     <>
       <Card
-        title="Kunder"
         actions={owner ? (
           <Button variant="secondary" size="sm" busy={rebuilding} busyLabel="Startar…" onClick={rebuild}>
             Bygg kundregistret

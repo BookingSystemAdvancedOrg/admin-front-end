@@ -1,4 +1,5 @@
 import { apiFetch } from '../../shared/api'
+import { formatDay as sharedDay } from '../../shared/dates'
 
 /** Gästregistret (CONTRACTS.md 6.C). Kontaktuppgifter skickas bara i bodyn, aldrig i adressen. */
 
@@ -156,9 +157,7 @@ export function describeRules(rules: SegmentRules, locationName?: (id: string) =
 }
 
 export function formatDay(iso: string | null | undefined): string {
-  if (!iso) return '-'
-  const d = new Date(iso)
-  return Number.isNaN(d.getTime()) ? '-' : d.toLocaleDateString('sv-SE')
+  return (iso && sharedDay(iso)) || '-'
 }
 
 /** Formuläret för en målgrupp (tomma fält betyder att regeln inte används). */

@@ -52,6 +52,8 @@ describe('HelpChat when it cannot answer', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
     expect(screen.queryByRole('button', { name: 'Fråga Booqy' })).toBeNull()
     expect(helpChatEnabled()).toBe(false)
+    // Panelen lämnar tillbaka fokus två bildrutor senare: utan väntan tog den fokus mitt i nästa tests skrivande.
+    await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))
   })
 
   it('Booqys fel: one click reports it to Booqy with the request id', async () => {

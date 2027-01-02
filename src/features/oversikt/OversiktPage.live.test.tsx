@@ -39,7 +39,7 @@ vi.mock('../bestallningar/ordersApi', async (orig) => ({
   listOrders: (...a: unknown[]) => listOrders(...a),
   listLate: (...a: unknown[]) => listLate(...a),
 }))
-vi.mock('../bestallningar/printApi', () => ({ getPrintStatus: vi.fn(async () => null) }))
+vi.mock('../bestallningar/printApi', async (orig) => ({ ...(await orig<typeof import('../bestallningar/printApi')>()), getPrintStatus: vi.fn(async () => null) }))
 const listRequests = vi.fn()
 vi.mock('../catering/cateringApi', () => ({ listRequests: (...a: unknown[]) => listRequests(...a) }))
 

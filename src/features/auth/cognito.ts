@@ -1,4 +1,5 @@
 import { API_BASE_URL } from '../../shared/api'
+import { INVITE_EXPIRED_HELP } from './inviteHelp'
 import { LEGACY_SESSION_KEY, LOGOUT_PENDING_KEY } from '../../shared/storageRegistry'
 
 /**
@@ -195,8 +196,10 @@ async function authRequest(
 async function serverMessage(res: Response): Promise<string> {
   let message = `HTTP ${res.status}`
   try {
-    const body = (await res.json()) as { error?: string }
-    if (body.error) message = body.error
+    const body = (await res.json()) as { error?: string; code?: string }
+    // invite_expired står i code; error är densamma som vid fel lösenord.
+    const told = body.code === 'invite_expired' ? body.code : body.error
+    if (told) message = told
   } catch {
     // Inget JSON-svar att läsa ut.
   }
@@ -208,6 +211,7 @@ async function serverMessage(res: Response): Promise<string> {
 function friendlyError(status: number, message: string): Error {
   switch (status) {
     case 401:
+      if (message === 'invite_expired') return new Error(`Det tillfälliga lösenordet har gått ut. ${INVITE_EXPIRED_HELP}`)
       return new Error('E-postadressen eller lösenordet stämmer inte. Skriv dem igen, eller tryck Glömt lösenordet?')
     case 403:
       if (message.includes('not confirmed')) {

@@ -614,7 +614,7 @@ export function byCourse(entries: TicketEntry[]): { course: string | null; entri
  * fel, en bong som inte gick att skriva ut eller har väntat för länge. Vanlig
  * kö hos en skrivare som mår bra räknas inte.
  */
-export function printFault(status: PrintStatus | null): { text: string; help: string; offline: string[] } | null {
+export function printFault(status: PrintStatus | null): { text: string; before: string; waiting: number; unit: string; help: string; offline: string[] } | null {
   if (!status?.printerConfigured) return null
   const offline = status.offline ?? []
   const down = !status.online || offline.length > 0
@@ -624,13 +624,11 @@ export function printFault(status: PrintStatus | null): { text: string; help: st
   if (!down && !status.failed && !reason && !stuck) return null
   const waiting = status.failed + Math.max(down || reason ? status.unprinted : 0, stuck)
   const why = reason && (FAULT_TEXT[reason] ?? FAULT_TEXT.error)
-  const text = [
-    waiting ? 'Köket skriver inte ut' : why ? null : 'Skrivaren svarar inte',
-    why,
-    waiting ? `${waiting} ${waiting === 1 ? 'bong' : 'bongar'} väntar` : null,
-  ].filter(Boolean).join(' · ')
+  const before = [waiting ? 'Köket skriver inte ut' : why ? null : 'Skrivaren svarar inte', why].filter(Boolean).join(' · ')
+  const unit = `${waiting === 1 ? 'bong' : 'bongar'} väntar`
+  const text = waiting ? `${before} · ${waiting} ${unit}` : before
   const help = reason ? FAULT_HELP[reason] ?? FAULT_HELP.error : 'Kolla ström, papper och nätverk.'
-  return { text, help, offline }
+  return { text, before, waiting, unit, help, offline }
 }
 
 const PRINT_ERRORS: Record<string, string> = {

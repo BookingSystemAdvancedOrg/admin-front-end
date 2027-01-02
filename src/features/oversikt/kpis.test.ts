@@ -79,8 +79,17 @@ describe('Översiktens nyckeltal', () => {
     const q = todoQueue([res({ status: 'pending' })], [], print(true))!
     expect(q.items.map((i) => [i.id, i.count])).toEqual([['prints', 1], ['unconfirmed', 1]])
     expect(q.items[0].to).toBe('/bestallningar?vy=kok')
-    expect(todoQueue([], [], print(false))!.items).toEqual([expect.objectContaining({ id: 'prints', count: 3, label: 'ej utskrivna notor' })])
+    expect(todoQueue([], [], print(false))!.items).toEqual([expect.objectContaining({ id: 'prints', count: 3, lead: 'Köket skriver inte ut ·', label: 'bongar väntar' })])
     expect(todoQueue([], [], { ...print(false), printerConfigured: false })!.total).toBe(0)
+  })
+
+  it('Att hantera: skrivarfel och väntande bongar med samma ord som den röda raden', () => {
+    const ok = { autoPrint: true, printerConfigured: true, online: true, unprinted: 2, failed: 0, orders: {} }
+    const row = (more: object) => todoQueue([], [], { ...ok, ...more })!.items[0]
+    expect(row({})).toBeUndefined()
+    expect(row({ waiting: 1 })).toMatchObject({ count: 1, lead: 'Köket skriver inte ut ·', label: 'bong väntar' })
+    expect(row({ reason: 'paper' })).toMatchObject({ count: 2, lead: 'Köket skriver inte ut · Slut på papper ·', label: 'bongar väntar' })
+    expect(row({ reason: 'cover', unprinted: 0 })).toMatchObject({ count: 0, label: 'Luckan är öppen' })
   })
 
   it('Att hantera: gäster att ringa upp, även när inget annat finns', () => {

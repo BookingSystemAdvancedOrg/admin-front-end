@@ -479,12 +479,14 @@ const csvNumber = (v: number | null | undefined, digits = 0) =>
  */
 export function toCsv(r: InsightsResponse): string {
   const money = r.money
+  // Catering har inget pass: vid Lunch eller Middag finns ingen kolumn för den.
+  const catering = r.filters.service === 'all'
   const head = ['Datum', 'Bokningar', 'Gäster', 'Uteblivna', 'Avbokade', 'Beläggning %', 'Beställningar']
-  if (money) head.push('Beställningar kr', 'Catering kr', 'Omsättning kr')
+  if (money) head.push('Beställningar kr', ...(catering ? ['Catering kr'] : []), 'Omsättning kr')
   head.push('Besök')
   const rows = r.current.byDay.map((d) => {
     const cells = [d.date, csvNumber(d.bookings), csvNumber(d.guests), csvNumber(d.noShows), csvNumber(d.cancelled), csvNumber(d.occupancy, 1), csvNumber(d.orders)]
-    if (money) cells.push(csvNumber((d.orderRevenue ?? 0) / 100, 2), csvNumber((d.cateringRevenue ?? 0) / 100, 2), csvNumber((d.revenue ?? 0) / 100, 2))
+    if (money) cells.push(csvNumber((d.orderRevenue ?? 0) / 100, 2), ...(catering ? [csvNumber((d.cateringRevenue ?? 0) / 100, 2)] : []), csvNumber((d.revenue ?? 0) / 100, 2))
     cells.push(csvNumber(d.visits))
     return cells
   })

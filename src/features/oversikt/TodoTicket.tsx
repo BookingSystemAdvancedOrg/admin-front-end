@@ -31,7 +31,8 @@ export function TodoTicket({ items, sample }: { items: TodoItem[]; sample: boole
                   <Icon name={ICONS[item.id]} size={20} />
                   <span className="todo-text">
                     {item.lead ? `${item.lead} ` : ''}
-                    <strong><Num>{item.count}</Num></strong> {item.label}
+                    {item.count > 0 && <><strong><Num>{item.count}</Num></strong>{' '}</>}
+                    {item.label}
                   </span>
                   <span className="todo-action">
                     {item.action}

@@ -358,6 +358,11 @@ export default function InstallningarPage() {
   const [rejected, setRejected] = useState(false)
   const valueOf = (key: FieldKey) => stable(key in businessHours ? businessHours[key as Weekday] : current[key as ProfileField])
   const faults = formFaults(current)
+  // En sparad plats kan sakna e-post och telefon: orörda skickas de inte, så de stoppar inget annat.
+  if (savedLocation && current.email === savedLocation.email && current.phoneNumber === savedLocation.phoneNumber) {
+    delete faults.email
+    delete faults.phoneNumber
+  }
   const errors: Partial<Record<FieldKey, string>> = {}
   for (const key of flagged) if (faults[key]) errors[key] = faults[key]
   if (serverFault && serverFault.value === valueOf(serverFault.key)) errors[serverFault.key] = serverFault.text

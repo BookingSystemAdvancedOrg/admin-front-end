@@ -5,6 +5,7 @@ import { Link, useLocation } from 'react-router-dom'
 import { AuthLayout } from './AuthLayout'
 import { requestPasswordReset } from './cognito'
 import { EMAIL_PATTERN } from './resetLink'
+import { INVITE_EXPIRED_HELP } from './inviteHelp'
 import { BackButton } from '../../shared/BackButton'
 import { ErrorNote } from '../../shared/ErrorNote'
 
@@ -70,6 +71,7 @@ export default function ForgotPasswordPage() {
             .
           </p>
           <p>Har du aldrig loggat in? Använd det tillfälliga lösenordet i inbjudan.</p>
+          <p>Har det gått ut? {INVITE_EXPIRED_HELP}</p>
         </div>
       </AuthLayout>
     )

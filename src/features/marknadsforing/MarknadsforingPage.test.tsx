@@ -127,7 +127,7 @@ describe('MarknadsforingPage', () => {
 
   it('shows no booking or order figures the plan does not have', async () => {
     renderAt()
-    expect(await screen.findByText('120')).toBeInTheDocument()
+    expect(await screen.findByText('120', { selector: '.count-num' })).toBeInTheDocument()
     expect(screen.queryByText('Webbokningar')).toBeNull()
     expect(screen.queryByText('Beställningar')).toBeNull()
     expect(screen.queryByRole('columnheader', { name: 'Bokningar' })).toBeNull()
@@ -135,10 +135,17 @@ describe('MarknadsforingPage', () => {
     expect(screen.getByText('Prenumeranter')).toBeInTheDocument()
   })
 
+  it('labels the visits chart with its scale and dates', async () => {
+    renderAt()
+    const chart = await screen.findByRole('figure', { name: 'Besök per dag' })
+    expect(chart.querySelector('.mk-chart-y')).toHaveTextContent('1200')
+    expect(chart.querySelector('.mk-chart-x')).toHaveTextContent('19 okt')
+  })
+
   it('shows visits, channels and campaign results', async () => {
     tenant = { ...tenant, entitlements: { features: { marketing: true, reservations: true, ordering: true } } }
     renderAt()
-    expect(await screen.findByText('120')).toBeInTheDocument()
+    expect(await screen.findByText('120', { selector: '.count-num' })).toBeInTheDocument()
     expect(screen.getByText('+20 %')).toBeInTheDocument()
     expect(screen.getByText('Instagram')).toBeInTheDocument()
     expect(screen.getByText('varmeny')).toBeInTheDocument()

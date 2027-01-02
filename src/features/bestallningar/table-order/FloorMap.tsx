@@ -7,8 +7,9 @@ import { InfoTooltip } from '../../../shared/InfoTooltip'
 import { FLOOR_VIEW_KEY } from '../../../shared/storageRegistry'
 import { tableTitle } from '../../../shared/tables'
 import { holdProgress, holdSpoken, holdText, holdWindow, useLiveNow } from './holdTimer'
-import { canOrder, firstName, hhmm, legendStates, MAP_STATE_TEXT, READY_FOOD_TEXT, seatedGuest, tableMapState } from './tableState'
-import { readyCourses, readyLabel } from '../tables-board/tabState'
+import { canOrder, firstName, hhmm, legendStates, MAP_STATE_TEXT, READY_FOOD_TEXT, tableMapState } from './tableState'
+import { WaitingChips } from './WaitingChips'
+import { readyCourses } from '../tables-board/tabState'
 import type { Tab, TableState } from './types'
 import { DoorSwing, roomSide } from '../../layout-editor/openingSymbol'
 import './takeOrder.css'
@@ -441,21 +442,7 @@ export function FloorMap({ floors, tables, tabs, now, onPick, selectedId, disabl
     <div className={`to-map${arrivals ? '' : ' to-map--walkup'}${flat ? ' to-map--flat' : ''}`}>
       {tools ? createPortal(controls, tools) : <div className="to-map-tools">{controls}</div>}
       <div className="to-map-main" ref={mainRef}>
-      {(food.length > 0 || waiting.length > 0) && (
-        <div className={`to-waiting${food.length ? ' has-food' : ''}`} role="group" aria-label={food.length ? READY_FOOD_TEXT : 'Redo att beställa'}>
-          {food.map(({ table: t, course }) => (
-            <button key={`${t.tableId}-${course}`} type="button" className="to-waiting-guest to-waiting-klar" onClick={() => onPick(t)}>
-              <Icon name="check" size={18} /> {tableTitle(t.label)} · {readyLabel(course)}
-            </button>
-          ))}
-          {waiting.map((t) => (
-            <button key={t.tableId} type="button" className="to-waiting-guest" data-ticket={t.tableId} onClick={() => onPick(t)}>
-              <span className="to-waiting-name">{seatedGuest(t)!.name || 'Gäst'}</span>
-              <span className="to-waiting-table">{tableTitle(t.label)}</span>
-            </button>
-          ))}
-        </div>
-      )}
+      <WaitingChips food={food} waiting={waiting} onPick={onPick} />
       <div className={`to-map-well${scrolls ? ' is-scroll' : ''}`} ref={wellRef}>
         <div
           className="to-map-stage"

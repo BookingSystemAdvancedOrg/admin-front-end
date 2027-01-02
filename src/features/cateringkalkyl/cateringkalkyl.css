@@ -364,10 +364,6 @@
   container: cm-card / inline-size;
 }
 
-.cm-head-actions .btn.outline {
-  background: color-mix(in srgb, var(--ink) 7%, transparent);
-}
-
 @container cm-card (max-width: 760px) {
   .cm-card > .card-head > div:first-child,
   .cm-head-actions {

@@ -10,6 +10,9 @@ import { openHelpChat, useHelpChatEnabled } from '../features/help/chatState'
 /** Postnumret (118 46) delas aldrig av en radbrytning. */
 const POSTCODE = /\b(\d{3}) (\d{2})\b/
 
+/** Så lång rubrik ryms inte bredvid verktygen på en stående surfplatta (ds.css). */
+const LONG_TITLE = 18
+
 /** Formaterar dagens datum som "Idag, mån 17 augusti 2026". */
 function todayLabel(): string {
   const s = new Intl.DateTimeFormat('sv-SE', {
@@ -40,7 +43,7 @@ export function AdminTopbar({
   const text = subtitle ?? (location ? [location.name, location.address].filter(Boolean).join(' · ') : '').replace(POSTCODE, '$1\u00a0$2')
 
   return (
-    <header className="admin-topbar">
+    <header className={`admin-topbar${title.length >= LONG_TITLE ? ' admin-topbar--long' : ''}`}>
       <div className="admin-topbar-titles">
         <h1>{title}</h1>
         {/* En egen underrubrik (t.ex. "2 väntar på dig") står kvar på telefonen; platsraden göms där (ds.css). */}

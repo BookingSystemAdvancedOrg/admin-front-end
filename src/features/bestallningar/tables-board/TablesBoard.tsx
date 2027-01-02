@@ -22,12 +22,13 @@ import {
   voidItems,
 } from '../table-order/tableOrderApi'
 import { FloorMap } from '../table-order/FloorMap'
+import { WaitingChips } from '../table-order/WaitingChips'
 import { DROP_IN_PATH, newOrderPath } from '../table-order/links'
 import { SeatConfirm } from '../table-order/SeatConfirm'
 import { StayExtend } from '../table-order/StayExtend'
 import { addDays, errorMessage, mockDayReservations, storedEnd, todayIn, updateReservation } from '../../bokningar/bookingsApi'
 import { isApiConfigured } from '../../../shared/api'
-import { canOrder, firstName, seatedGuest } from '../table-order/tableState'
+import { canOrder, firstName, seatedGuest, tableMapState } from '../table-order/tableState'
 import { tableTitle } from '../../../shared/tables'
 import { SERVICE_MAX_BACKOFF_MS, useLiveRefresh } from '../../../shared/live'
 import { StatTile } from '../../../shared/motion/StatTile'
@@ -466,11 +467,13 @@ export function TablesBoard({ locationId, isOwner, canDropIn = false, arrivals =
   const dialogTab = dialog ? tabs.find((t) => t.tabId === dialog.tabId) ?? null : null
   const closed = data?.closedToday ?? []
   const noTables = data !== null && data.tables.length === 0
+  // Sittande gäster utan beställning: Kort visar samma lappar som Karta.
+  const waiting = data?.tables.filter((t) => tableMapState(t, arrivals) === 'ready') ?? []
 
   const tiles = [
     { label: 'Öppna bord', value: String(totals.open) },
     { label: 'Gäster', value: String(totals.guests) },
-    { label: 'Väntar', value: String(totals.held), tone: totals.held ? ('attention' as const) : undefined },
+    { label: 'Ej skickade', value: String(totals.held) },
   ]
 
   function dismissDialog() {
@@ -546,31 +549,34 @@ export function TablesBoard({ locationId, isOwner, canDropIn = false, arrivals =
                     highlightIds={new Set(seatedTabs.filter((t) => fresh.has(t.tabId) || fireReady(t) || readyCourses(t).length > 0).map((t) => t.tableId))} />
                 )}
               </div>
-            ) : tabs.length === 0 ? (
+            ) : tabs.length === 0 && waiting.length === 0 ? (
               <div className="admin-card tables-empty">
                 <Icon name="table-round" size={28} />
                 <p>Inga öppna bord</p>
                 <CtaButton label="Ny bordsbeställning" icon="plus" win="Kör!" onClick={() => navigate(NEW_ORDER_PATH)} />
               </div>
             ) : (
-              <div className="tab-grid">
-                {tabs.map((t) => (
-                  <TabCard key={t.tabId} tab={t} now={now} guest={arrivals ? data.tables.find((x) => x.tabId === t.tabId)?.guest : null} fresh={fresh.has(t.tabId)} busy={busy.has(t.tabId)}
-                    selected={t.tabId === selected}
-                    onOpen={(tab) => {
-                      setSelected(tab.tabId)
-                      setFresh((prev) => {
-                        const next = new Set(prev)
-                        next.delete(tab.tabId)
-                        return next
-                      })
-                    }}
-                    onAdd={(tab) => navigate(addPath(tab.tabId))}
-                    onFire={(tab, course) => void fire(tab, course)}
-                    onServe={(tab, course) => void serve(tab, course)}
-                    onClose={(tab) => setDialog({ kind: 'close', tabId: tab.tabId })} />
-                ))}
-              </div>
+              <>
+                <WaitingChips waiting={waiting} onPick={pickTable} />
+                <div className="tab-grid">
+                  {tabs.map((t) => (
+                    <TabCard key={t.tabId} tab={t} now={now} guest={arrivals ? data.tables.find((x) => x.tabId === t.tabId)?.guest : null} fresh={fresh.has(t.tabId)} busy={busy.has(t.tabId)}
+                      selected={t.tabId === selected}
+                      onOpen={(tab) => {
+                        setSelected(tab.tabId)
+                        setFresh((prev) => {
+                          const next = new Set(prev)
+                          next.delete(tab.tabId)
+                          return next
+                        })
+                      }}
+                      onAdd={(tab) => navigate(addPath(tab.tabId))}
+                      onFire={(tab, course) => void fire(tab, course)}
+                      onServe={(tab, course) => void serve(tab, course)}
+                      onClose={(tab) => setDialog({ kind: 'close', tabId: tab.tabId })} />
+                  ))}
+                </div>
+              </>
             )}
 
             {!support && closed.length > 0 && (

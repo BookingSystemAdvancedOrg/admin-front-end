@@ -42,8 +42,8 @@
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--ink);
-  overflow-wrap: anywhere;
-  hyphens: auto;
+  overflow-wrap: break-word;
+  hyphens: manual;
 }
 
 .admin-card.stat-tile .stat-tile-value {

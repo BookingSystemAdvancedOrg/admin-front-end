@@ -94,6 +94,10 @@
   --tonal: rgb(59 36 24 / 0.09);
   --tonal-hover: rgb(59 36 24 / 0.15);
   --pill: #dccbb6;
+  /* Den lugna knappen (.btn.outline): samma sand som pillen, så att den syns
+     mot kortet utan kant. */
+  --btn-quiet: var(--pill);
+  --btn-quiet-hover: color-mix(in srgb, var(--pill) 90%, var(--ink));
   /* Vald flik i ett segmenterat reglage. */
   --seg-on: #3b2418;
   --seg-on-ink: #fdfaf6;
@@ -179,11 +183,11 @@
   --accent-active: #d5c4ae;
   --on-accent: #1a120e;
   --accent-ink: #d5c4ae;
-  /* Ljusare vinröd på mörkt, vit text (7,1:1). */
-  --cta: #a8262e;
-  --cta-rgb: 168 38 46;
-  --cta-hover: #bc313a;
-  --cta-active: #8f1f27;
+  /* Ljusare vinröd på mörkt: 3:1 mot kortet, vit text (5,4:1). */
+  --cta: #c03842;
+  --cta-rgb: 192 56 66;
+  --cta-hover: #c7414b;
+  --cta-active: #a8262e;
   --on-cta: #fff;
   --cta-soft: rgb(188 49 58 / 0.26);
   --cta-ink: #f2a7ac;

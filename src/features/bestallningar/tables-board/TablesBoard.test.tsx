@@ -128,6 +128,33 @@ describe('TablesBoard', () => {
     expect(screen.getByTestId('where')).toHaveTextContent('/bestallningar/bord/ny?bord=t7')
   })
 
+  it('Kort shows seated guests without an order, also with no open tables', async () => {
+    const user = userEvent.setup()
+    const guest = { reservationId: 'r7', name: 'Anna Berg', partySize: 2, startTime: '18:00', endTime: '20:00', status: 'arrived', upcoming: false }
+    api.listTabs.mockResolvedValue(response([], { tables: TABLES.map((t) => (t.tableId === 't7' ? { ...t, guest } as TableState : { ...t, tabId: null })) }))
+    renderBoard()
+    const chips = await screen.findByRole('group', { name: 'Redo att beställa' })
+    expect(screen.queryByText('Inga öppna bord')).toBeNull()
+    await user.click(within(chips).getByRole('button', { name: /Anna Berg/ }))
+    expect(screen.getByRole('dialog')).toHaveTextContent('Anna Berg')
+  })
+
+  it('says Inga öppna bord only when nobody is seated', async () => {
+    api.listTabs.mockResolvedValue(response([], { tables: TABLES.map((t) => ({ ...t, tabId: null })) }))
+    renderBoard()
+    expect(await screen.findByText('Inga öppna bord')).toBeInTheDocument()
+    expect(screen.queryByRole('group', { name: 'Redo att beställa' })).toBeNull()
+  })
+
+  it('counts unsent dishes as Ej skickade, without the red tone', async () => {
+    renderBoard()
+    const stats = await screen.findByRole('region', { name: 'Bord just nu' })
+    await screen.findByRole('article', { name: 'Bord 3, Åsa Öberg' })
+    expect(within(stats).getByText('Ej skickade')).toBeInTheDocument()
+    expect(within(stats).queryByText('Väntar')).toBeNull()
+    expect(stats.querySelector('[class*="attention"]')).toBeNull()
+  })
+
   it('shows open tables with the counts and lights Skicka varmrätt when the starters are ready', async () => {
     renderBoard()
     const card = await screen.findByRole('article', { name: 'Bord 3, Åsa Öberg' })

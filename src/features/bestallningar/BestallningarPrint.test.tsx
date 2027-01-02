@@ -55,6 +55,17 @@ describe('BestallningarPage printing', () => {
     expect(printFault({ ...STATUS, online: true, offline: ['Bar'], unprinted: 0 })?.offline).toEqual(['Bar'])
   })
 
+  it('raises it for a printer that calls in but cannot print, and for tickets that have waited too long', () => {
+    const ok: PrintStatus = { ...STATUS, online: true, unprinted: 0 }
+    expect(printFault({ ...ok, reason: 'paper' })).toMatchObject({ text: 'Slut på papper', help: expect.stringContaining('pappersrulle') })
+    expect(printFault({ ...ok, reason: 'cover', unprinted: 2, waiting: 1 })?.text).toBe('Köket skriver inte ut · Luckan är öppen · 2 bongar väntar')
+    expect(printFault({ ...ok, reason: 'error' })?.text).toBe('Skrivaren har ett fel')
+    expect(printFault({ ...ok, unprinted: 4, waiting: 1 })?.text).toBe('Köket skriver inte ut · 1 bong väntar')
+    expect(printFault({ ...ok, unprinted: 4, waiting: 0 })).toBeNull()
+    // Hör skrivaren inte av sig är dess senaste fel gammalt.
+    expect(printFault({ ...STATUS, unprinted: 0, reason: 'paper' })?.text).toBe('Skrivaren svarar inte')
+  })
+
   it('shows the fault row once, with a way to the tickets', async () => {
     render(<MemoryRouter><BestallningarPage /></MemoryRouter>)
     expect(await screen.findByRole('group', { name: 'Skrivarfel' })).toHaveTextContent('Köket skriver inte ut · 1 bong väntar')

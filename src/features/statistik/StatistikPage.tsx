@@ -245,6 +245,9 @@ export default function StatistikPage() {
   const s = ready?.current ?? null
   const p = ready?.previous ?? null
   const money = seesMoney && (ready?.money ?? isOwner)
+  // Catering har inget pass: vid Lunch eller Middag räknas den inte med.
+  const wholeDay = f.service === 'all'
+  const noCatering = 'Catering delas inte på lunch och middag och räknas inte med.'
   // Etiketterna hör till siffrorna som visas, inte till valet som hämtas.
   const shownCompare = ready?.compare.mode ?? f.compare
   const cmp = compareLabel(shownCompare)
@@ -314,8 +317,8 @@ export default function StatistikPage() {
         key="revenue"
         label="Omsättning"
         value={fmtKr(s.revenue)}
-        info="Betalt via Booqy i perioden: onlinebeställningar och levererad catering, inklusive moms, idag inräknat. Bordsbeställningar och drop-in betalas i er egen kassa och finns i kassans rapporter. Bara ägaren ser beloppen."
-        detail={`I perioden: beställningar ${fmtKr(s.orderRevenue)}, catering ${fmtKr(s.cateringRevenue)}`}
+        info={`Onlinebeställningar betalda via Booqy${wholeDay ? ' och levererad catering (även före betald faktura)' : ''}, inklusive moms, idag inräknat.${wholeDay ? '' : ` ${noCatering}`} Bord och drop-in betalas i er egen kassa och räknas inte här. Bara ägaren ser beloppen.`}
+        detail={`I perioden: beställningar ${fmtKr(s.orderRevenue)}${wholeDay ? `, catering ${fmtKr(s.cateringRevenue)}` : ''}`}
         {...versus(s.revenue, p?.revenue, 'revenue')}
       />
     ),
@@ -357,7 +360,7 @@ export default function StatistikPage() {
         info="Bokningar som markerats som Kom inte, delat med alla bokningar i perioden som inte avbokats. Dagens kommande bokningar räknas med i nämnaren."
         detail={
           money && s.feeCount > 0
-            ? `I perioden: ${fmtInt(s.noShows)} bokningar, ${fmtKr(s.feesCharged)} i avgifter`
+            ? `I perioden: ${fmtInt(s.noShows)} uteblivna · ${fmtKr(s.feesCharged)} i avgifter (även sena avbokningar)`
             : `I perioden: ${fmtInt(s.noShows)} av ${fmtInt(s.bookings)} bokningar`
         }
         tone={s.noShowPct !== null && s.noShowPct >= 10 ? 'bad' : s.noShowPct !== null && s.noShowPct >= 5 ? 'warn' : undefined}
@@ -417,7 +420,7 @@ export default function StatistikPage() {
     <Card
       title={insightTitle('Omsättningen', deltaPct(s.revenue, p?.revenue))}
       label={`Omsättning per ${UNIT_WORD[unit]}`}
-      info="Betalda beställningar på dagen de betalades, catering på leveransdagen, inklusive moms."
+      info={wholeDay ? 'Betalda beställningar på dagen de betalades, catering på leveransdagen, inklusive moms.' : `Betalda beställningar på dagen de betalades, inklusive moms. ${noCatering}`}
       table
       wide
     >
@@ -429,8 +432,8 @@ export default function StatistikPage() {
         previousLabel={previousDates}
         ariaLabel={`Omsättning per ${UNIT_WORD[unit]}`}
         points={column('revenue', fmtKr, 'i omsättning')}
-        tableHead={[UNIT_WORD[unit] === 'dag' ? 'Dag' : unit === 'week' ? 'Vecka' : 'Månad', 'Omsättning', 'Beställningar', 'Catering']}
-        tableRows={groupedRows((g) => [fmtKr(g.sums.revenue), g.sums.orders, fmtKr(g.sums.cateringRevenue)])}
+        tableHead={[UNIT_WORD[unit] === 'dag' ? 'Dag' : unit === 'week' ? 'Vecka' : 'Månad', 'Omsättning', 'Beställningar', ...(wholeDay ? ['Catering'] : [])]}
+        tableRows={groupedRows((g) => [fmtKr(g.sums.revenue), g.sums.orders, ...(wholeDay ? [fmtKr(g.sums.cateringRevenue)] : [])])}
       />
     </Card>
   )
@@ -610,7 +613,11 @@ export default function StatistikPage() {
           </InfoTooltip>
         </div>
         {ready?.money && (
-          <p className="sk-note">Omsättning = betalt via Booqy. Bord och drop-in betalas i er kassa och räknas inte här.</p>
+          <p className="sk-note">
+            Omsättning = betalt via Booqy{showCatering && wholeDay ? ' och levererad catering, även före betald faktura' : ''}.
+            Bord och drop-in betalas i er kassa och räknas inte här.
+            {showCatering && !wholeDay ? ` ${noCatering}` : ''}
+          </p>
         )}
 
         {ready?.pending && (
@@ -882,7 +889,7 @@ export default function StatistikPage() {
                             { key: 'pickup', label: 'Avhämtning', value: s.pickupRevenue ?? 0, tone: 'ink' },
                             // Bara äldre bordsbeställningar (QR-beställning är borttagen): syns när perioden har några.
                             ...(s.tableRevenue ? [{ key: 'table', label: 'Vid bordet', value: s.tableRevenue, tone: 'red' as const }] : []),
-                            { key: 'catering', label: 'Catering', value: s.cateringRevenue ?? 0, tone: 'steel' },
+                            ...(wholeDay ? [{ key: 'catering', label: 'Catering', value: s.cateringRevenue ?? 0, tone: 'steel' as const }] : []),
                           ]}
                         />
                       )}
@@ -1045,7 +1052,7 @@ export default function StatistikPage() {
                         <dd>{s.catering.replyHours !== null ? `${fmtDecimal(s.catering.replyHours)} timmar` : '-'}</dd>
                         <dt>Levererade</dt>
                         <dd>{fmtInt(s.catering.delivered)}</dd>
-                        {money && (
+                        {money && wholeDay && (
                           <>
                             <dt>Värde levererat</dt>
                             <dd>{fmtKr(s.catering.cateringRevenue)}</dd>

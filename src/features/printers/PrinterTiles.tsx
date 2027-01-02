@@ -3,6 +3,7 @@ import { useSupport } from '../../shared/support'
 import type { FormEvent, Ref } from 'react'
 import {
   addPrinter,
+  FAULT_TEXT,
   getPrinting,
   MAX_PRINTERS,
   printErrorText,
@@ -38,6 +39,7 @@ import './printers.css'
 
 function status(printer: Printer): { text: string; tone: 'ok' | 'bad' | 'sim' } {
   if (printer.simulated) return { text: 'Simulerad', tone: 'sim' }
+  if (printer.online && printer.fault) return { text: FAULT_TEXT[printer.fault] ?? FAULT_TEXT.error, tone: 'bad' }
   if (printer.online) return { text: 'Ansluten', tone: 'ok' }
   return { text: 'Ej ansluten', tone: 'bad' }
 }
@@ -423,7 +425,7 @@ export function PrinterTiles({
                 </form>
               ) : (
                 <span className="row-actions pset-actions">
-                  {st.tone === 'bad' && canSetUp && !support && panel !== printer.deviceId && (
+                  {!printer.online && !printer.simulated && canSetUp && !support && panel !== printer.deviceId && (
                     <button type="button" className="btn primary square" disabled={busy}
                       aria-label={`Anslut ${printer.name}`} onClick={() => connect(printer)}>
                       Anslut

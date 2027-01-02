@@ -133,7 +133,8 @@ export default function BokningarPage() {
     const state = route.state as { created?: Reservation; open?: string } | null
     const params = new URLSearchParams(route.search)
     const id = state?.open ?? params.get('bokning')
-    const day = params.get('datum')
+    // ?date= står i mejl som redan är skickade.
+    const day = params.get('datum') ?? params.get('date')
     if (!state?.created && !id && !day) return
     if (day && /^\d{4}-\d{2}-\d{2}$/.test(day) && !Number.isNaN(Date.parse(day))) setDate(day)
     if (id) {

@@ -125,6 +125,19 @@ describe('PrinterCard', () => {
     expect(await within(list).findByText('Ansluten')).toBeInTheDocument()
   })
 
+  it.each([
+    ['paper', 'Slut på papper'],
+    ['cover', 'Luckan är öppen'],
+    ['error', 'Skrivaren har ett fel'],
+  ] as const)('says what is wrong (%s) with a printer that calls in, and offers no Anslut', async (fault, text) => {
+    api.getPrinting.mockResolvedValue({ ...ONE, devices: [{ ...PRINTER, fault }] })
+    render(<PrinterCard locationId="loc-1" isOwner />)
+    const list = await screen.findByRole('list', { name: 'Skrivare' })
+    expect(within(list).getByText(text)).toHaveClass('pset-status--bad')
+    expect(within(list).queryByText('Ansluten')).toBeNull()
+    expect(within(list).queryByRole('button', { name: 'Anslut Köket' })).toBeNull()
+  })
+
   it('Anslut shows every value at once for a printer that never connected', async () => {
     const user = userEvent.setup()
     const device = { ...PRINTER, online: false, lastSeenAt: undefined, protocol: 'epson' as const, username: 'dddddddddddd' }

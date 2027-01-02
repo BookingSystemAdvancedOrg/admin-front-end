@@ -529,6 +529,43 @@ describe('phone', () => {
     expect(within(screen.getByRole('dialog', { name: 'Beställning' })).getByText(/Redan skickat/)).toBeInTheDocument()
   })
 
+  it('does not count a dish without a ticket on the Redan skickat bar', async () => {
+    h.phone = true
+    const user = userEvent.setup()
+    const { mockGetTab, mockList } = await import('./tableOrderMock')
+    const { tabs } = (await mockList()) as { tabs: { tabId: string; tableLabel: string }[] }
+    const tab = await mockGetTab(tabs.find((t) => t.tableLabel === '3')!.tabId)
+    const items = tab.items.filter((i) => i.state !== 'void')
+    const total = items.reduce((n, i) => n + i.quantity, 0)
+    const none = (t: Awaited<ReturnType<typeof h.real.getTab>>) => ({
+      ...t, items: t.items.map((i) => (i.itemId === items[0].itemId ? { ...i, state: 'sent' as const, stationId: null } : i)),
+    })
+    listTabsSpy.mockImplementation(async (...a: Parameters<typeof h.real.listTabs>) => {
+      const r = await h.real.listTabs(...a)
+      return 'tabs' in r ? { ...r, tabs: r.tabs.map(none) } : r
+    })
+    renderAt('/bestallningar/bord/ny?bord=mock-t3')
+    await user.click(within(await screen.findByRole('dialog', { name: 'Åsa Öberg' })).getByRole('button', { name: 'Lägg till' }))
+    const bar = await screen.findByRole('region', { name: 'Beställning' })
+    expect(bar).toHaveTextContent(`${total - items[0].quantity} rätter`)
+  })
+
+  it('says Ingen bong, not 0 rätter, on the bar of a tab with no ticket at all', async () => {
+    h.phone = true
+    const user = userEvent.setup()
+    listTabsSpy.mockImplementation(async (...a: Parameters<typeof h.real.listTabs>) => {
+      const r = await h.real.listTabs(...a)
+      return 'tabs' in r
+        ? { ...r, tabs: r.tabs.map((t) => ({ ...t, items: t.items.map((i) => ({ ...i, state: 'sent' as const, stationId: null })) })) }
+        : r
+    })
+    renderAt('/bestallningar/bord/ny?bord=mock-t3')
+    await user.click(within(await screen.findByRole('dialog', { name: 'Åsa Öberg' })).getByRole('button', { name: 'Lägg till' }))
+    const bar = await screen.findByRole('region', { name: 'Beställning' })
+    expect(bar).toHaveTextContent('Ingen bong')
+    expect(bar).not.toHaveTextContent('0 rätter')
+  })
+
   it('leaves the kitchen note only the room the allergy does not take', async () => {
     const user = await open()
     await user.click(screen.getByRole('button', { name: /^Cola, / }))

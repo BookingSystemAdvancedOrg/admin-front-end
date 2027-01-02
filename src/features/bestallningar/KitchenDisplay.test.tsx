@@ -285,6 +285,37 @@ describe('a new ticket', () => {
     expect(screen.getByRole('article').className).not.toContain('is-arriving')
   })
 
+  it('gives a station the routing does not know a tab, loads the routing again once, and is heard there', async () => {
+    const pizza = (id: string): StationTicket => ({ ...tab(id), stationId: 'a123', stationName: 'Pizza' })
+    listTickets.mockResolvedValue([])
+    const view = show()
+    await screen.findByText('Inga bongar just nu.')
+    expect(getRouting).toHaveBeenCalledTimes(1)
+    listTickets.mockResolvedValue([pizza('a')])
+    await poll()
+    expect(screen.getByRole('button', { name: /^Pizza/ })).toHaveTextContent('1')
+    expect(getRouting).toHaveBeenCalledTimes(2)
+    await poll()
+    expect(getRouting).toHaveBeenCalledTimes(2)
+    view.rerender(<KitchenDisplay locationId="loc-1" station="a123" onStation={() => {}} />)
+    expect(screen.getByRole('article')).toBeInTheDocument()
+    playTicketStrike.mockClear()
+    listTickets.mockResolvedValue([pizza('a'), pizza('b')])
+    await poll()
+    expect(playTicketStrike).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps the known tabs when the reload for a new station fails', async () => {
+    listTickets.mockResolvedValue([])
+    show()
+    await screen.findByText('Inga bongar just nu.')
+    getRouting.mockRejectedValue(new ApiError(500, 'internal'))
+    listTickets.mockResolvedValue([{ ...tab('a'), stationId: 'a123', stationName: 'Pizza' }])
+    await poll()
+    expect(await screen.findByText(/Stationerna kunde inte hämtas/)).toBeInTheDocument()
+    for (const name of [/^Kök/, /^Bar/, /^Pizza/]) expect(screen.getByRole('button', { name })).toBeInTheDocument()
+  })
+
   it('is heard on an empty screen whose stations could not be fetched', async () => {
     getRouting.mockRejectedValue(new ApiError(500, 'internal'))
     listTickets.mockResolvedValue([])

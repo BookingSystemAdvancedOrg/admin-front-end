@@ -40,6 +40,8 @@ function watch(items: Element[]) {
 }
 
 function place(bar: HTMLElement, kind: 'track' | 'bare', always?: 'always') {
+  // Segmented har en egen tumme med egna färger: två märken gjorde valets text osynlig.
+  if (bar.matches('.segctl')) return
   const items = Array.from(bar.children).filter((c): c is HTMLElement => c instanceof HTMLElement && c.matches('button, a'))
   const on = items.find((c) => c.matches(ACTIVE))
   // en lägg till-knapp (+) i gruppen är en handling, inte ett val

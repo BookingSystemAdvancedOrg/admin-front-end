@@ -6,6 +6,7 @@ import { kronor } from '../ordersApi'
 import { useSupport } from '../../../shared/support'
 import { cartCount, cartTotal, MAX_QTY, sendPreview } from './cart'
 import type { CartLine } from './cart'
+import { withoutTicket } from '../tables-board/tabState'
 import { COURSE_LABEL, COURSE_ORDER, TICKET_LABEL } from './courses'
 import type { Course, Tab, TabMenu } from './types'
 
@@ -60,7 +61,7 @@ export function OrderSummary({
         {tab && sent.length > 0 && (
           <details className="to-sent">
             <summary>
-              Redan skickat <span className="to-count">{sent.reduce((n, i) => n + i.quantity, 0)}</span>
+              Redan skickat <span className="to-count">{sent.reduce((n, i) => n + (withoutTicket(i) ? 0 : i.quantity), 0)}</span>
             </summary>
             <ul>
               {COURSE_ORDER.flatMap((c) => sent.filter((i) => i.course === c)).map((i) => {
@@ -69,9 +70,13 @@ export function OrderSummary({
                 return (
                   <li key={i.itemId}>
                     <span><strong>{i.quantity} ×</strong> {i.name}</span>
-                    <span className={`to-chip to-chip--${i.state === 'held' ? 'held' : ticket?.status ?? 'sent'}`}>
-                      {i.state === 'held' ? 'Väntar' : ticket ? TICKET_LABEL[ticket.status] : COURSE_LABEL[i.course]}
-                    </span>
+                    {withoutTicket(i) ? (
+                      <span className="to-chip">Ingen bong</span>
+                    ) : (
+                      <span className={`to-chip to-chip--${i.state === 'held' ? 'held' : ticket?.status ?? 'sent'}`}>
+                        {i.state === 'held' ? 'Väntar' : ticket ? TICKET_LABEL[ticket.status] : COURSE_LABEL[i.course]}
+                      </span>
+                    )}
                   </li>
                 )
               })}

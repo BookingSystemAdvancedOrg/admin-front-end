@@ -1,7 +1,7 @@
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes, useNavigate, useParams } from 'react-router-dom'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import CateringRequestPage from './CateringRequestPage'
 import CateringPage from './CateringPage'
 import { ApiError } from '../../shared/api'
@@ -85,6 +85,10 @@ beforeEach(() => {
   // test's page would resume it on mount and ask restaurantSignStatus. Every test starts without one.
   sessionStorage.clear()
 })
+
+// Testdatan har fasta datum: klockan står still, bara Date så att väntan går som vanligt.
+beforeEach(() => void vi.useFakeTimers({ toFake: ['Date'], now: new Date('2027-01-02T10:00:00Z') }))
+afterEach(() => void vi.useRealTimers())
 
 describe('offerTotals', () => {
   it('matches the server: discount on dishes, 12 % VAT included', () => {

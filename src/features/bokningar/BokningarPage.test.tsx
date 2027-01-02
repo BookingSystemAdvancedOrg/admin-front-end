@@ -497,6 +497,13 @@ describe('BokningarPage, late guests and opening from elsewhere', () => {
     expect(screen.getByTestId('at')).toHaveTextContent(/^\/bokningar$/)
   })
 
+  it('opens the day of ?date=, the address in e-mails already sent', async () => {
+    listReservations.mockResolvedValue([booking({ date: '2026-12-01' })])
+    page('/bokningar?date=2026-12-01')
+    await waitFor(() => expect(listReservations).toHaveBeenLastCalledWith('loc-1', '2026-12-01'))
+    await waitFor(() => expect(screen.getByTestId('at')).toHaveTextContent(/^\/bokningar$/))
+  })
+
   it('says when the named booking is gone', async () => {
     listReservations.mockResolvedValue([])
     getReservation.mockRejectedValue(new ApiError(404, 'reservation not found', { fromServer: true }))

@@ -26,6 +26,18 @@ export type TicketState = 'sent' | 'preparing' | 'ready' | 'cancelled'
 export const NO_TICKET = 'none'
 export const MAX_PRINTERS = 12
 export type JobState = 'PENDING' | 'PRINTING' | 'FAILED'
+/** Varför en skrivare som hör av sig ändå inte skriver: slut på papper, öppen lucka eller annat fel. */
+export type PrinterFaultReason = 'paper' | 'cover' | 'error'
+export const FAULT_TEXT: Record<PrinterFaultReason, string> = {
+  paper: 'Slut på papper',
+  cover: 'Luckan är öppen',
+  error: 'Skrivaren har ett fel',
+}
+const FAULT_HELP: Record<PrinterFaultReason, string> = {
+  paper: 'Lägg i en ny pappersrulle och stäng luckan.',
+  cover: 'Stäng luckan på skrivaren.',
+  error: 'Stäng av skrivaren, kontrollera att inget papper har fastnat och slå på den igen.',
+}
 
 export interface PrintSettings {
   autoPrint: boolean
@@ -42,6 +54,8 @@ export interface Printer {
   statusCode?: string
   createdAt?: string
   online: boolean
+  /** Skrivaren hör av sig men kan inte skriva (saknas på en äldre server). */
+  fault?: PrinterFaultReason
   /** Adressen som skrivs in i skrivarens CloudPRNT- eller Server Direct Print-inställning. */
   serverUrl?: string
   /** Användarnamnet som skrivs in i skrivaren (lösenordet finns bara i PrinterCredentials). */
@@ -139,6 +153,10 @@ export interface PrintStatus {
   printerConfigured: boolean
   online: boolean
   lastSeenAt?: string
+  /** Felet på orderskrivaren (saknas när den mår bra, och på en äldre server). */
+  reason?: PrinterFaultReason
+  /** Bongar som väntat i mer än 90 sekunder, på någon skrivare (saknas på en äldre server). */
+  waiting?: number
   unprinted: number
   failed: number
   /** Beställningar som inte är utskrivna än: orderId -> läge. */
@@ -592,17 +610,27 @@ export function byCourse(entries: TicketEntry[]): { course: string | null; entri
 }
 
 /**
- * Larmet om köksskrivaren: en inställd skrivare som inte svarar, eller en bong
- * som inte gick att skriva ut. Bongar i kö räknas bara när den inte svarar.
+ * Larmet om köksskrivaren: en inställd skrivare som inte svarar eller har ett
+ * fel, en bong som inte gick att skriva ut eller har väntat för länge. Vanlig
+ * kö hos en skrivare som mår bra räknas inte.
  */
-export function printFault(status: PrintStatus | null): { text: string; offline: string[] } | null {
+export function printFault(status: PrintStatus | null): { text: string; help: string; offline: string[] } | null {
   if (!status?.printerConfigured) return null
   const offline = status.offline ?? []
   const down = !status.online || offline.length > 0
-  if (!down && !status.failed) return null
-  const waiting = status.failed + (down ? status.unprinted : 0)
-  const title = waiting ? 'Köket skriver inte ut' : 'Skrivaren svarar inte'
-  return { text: waiting ? `${title} · ${waiting} ${waiting === 1 ? 'bong' : 'bongar'} väntar` : title, offline }
+  // En skrivare som inte hör av sig: dess senast kända fel säger inget.
+  const reason = status.online ? status.reason : undefined
+  const stuck = status.waiting ?? 0
+  if (!down && !status.failed && !reason && !stuck) return null
+  const waiting = status.failed + Math.max(down || reason ? status.unprinted : 0, stuck)
+  const why = reason && (FAULT_TEXT[reason] ?? FAULT_TEXT.error)
+  const text = [
+    waiting ? 'Köket skriver inte ut' : why ? null : 'Skrivaren svarar inte',
+    why,
+    waiting ? `${waiting} ${waiting === 1 ? 'bong' : 'bongar'} väntar` : null,
+  ].filter(Boolean).join(' · ')
+  const help = reason ? FAULT_HELP[reason] ?? FAULT_HELP.error : 'Kolla ström, papper och nätverk.'
+  return { text, help, offline }
 }
 
 const PRINT_ERRORS: Record<string, string> = {

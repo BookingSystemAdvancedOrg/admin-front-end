@@ -61,7 +61,7 @@ function ticketName(t: StationTicket, labels: Map<string, string> | null = null,
   return isTabTicket(t) ? `${where(t, labels, tableId)}, runda ${t.round ?? ''}` : `#${t.number ?? ''}, ${where(t, labels, tableId)}`
 }
 
-/** Stationer ur bongarna själva, när routingen inte gick att hämta. */
+/** Stationer ur bongarna själva: de som routingen saknar eller inte gick att hämta. */
 function stationsOf(tickets: StationTicket[]): Station[] {
   const seen = new Map<string, Station>()
   for (const t of tickets) {
@@ -163,7 +163,7 @@ export function KitchenDisplay({ locationId, station, onStation, labels = null, 
       .then((r) => { setStations(r.stations); setRoutingError(null) })
       .catch((err) => {
         // Utan stationslistan grupperas bongarna efter stationen de själva bär.
-        setStations([])
+        setStations((prev) => prev ?? [])
         setRoutingError(errorText(err, 'Stationerna kunde inte hämtas.'))
       })
   }, [locationId])
@@ -218,7 +218,20 @@ export function KitchenDisplay({ locationId, station, onStation, labels = null, 
   }
 
   const routed = stations ?? []
-  const list: Station[] = routed.length ? routed : stationsOf(tickets ?? [])
+  // Flikar även för bongar på en station som routingen inte har: en ny skrivare, eller en borttagen.
+  const onScreen = stationsOf((tickets ?? []).filter((t) => t.status !== 'cancelled'
+    && (t.status !== 'ready' || !(fetchedAt - Date.parse(t.updatedAt ?? t.createdAt ?? '') >= READY_KEEP_MS))))
+  const unknown = onScreen.filter((s) => !routed.some((r) => r.stationId === s.stationId))
+  const list: Station[] = [...routed, ...unknown]
+  // En okänd station hämtar routingen igen, en gång per station (en borttagen förblir okänd).
+  const asked = useRef(new Set<string>())
+  const unknownIds = stations === null ? '' : unknown.map((s) => s.stationId).join(' ')
+  useEffect(() => {
+    const added = unknownIds.split(' ').filter((id) => id && !asked.current.has(id))
+    if (!added.length) return
+    added.forEach((id) => asked.current.add(id))
+    loadStations()
+  }, [unknownIds, loadStations])
   const current = list.find((s) => s.stationId === station) ?? list[0]
   const now = fetchedAt
   const kind: TicketSource | null = source === 'bord' || source === 'avhamtning' ? source : null

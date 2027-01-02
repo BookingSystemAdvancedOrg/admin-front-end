@@ -314,8 +314,8 @@ export default function StatistikPage() {
         key="revenue"
         label="Omsättning"
         value={fmtKr(s.revenue)}
-        info="Betalt via Booqy i perioden: onlinebeställningar och levererad catering, inklusive moms, idag inräknat. Bordsbeställningar och drop-in betalas i er egen kassa och finns i kassans rapporter. Bara ägaren ser beloppen."
-        detail={`I perioden: beställningar ${fmtKr(s.orderRevenue)}, catering ${fmtKr(s.cateringRevenue)}`}
+        info="Onlinebeställningar betalda via Booqy och levererad catering (även före betald faktura), inklusive moms, idag inräknat. Bord och drop-in betalas i er egen kassa och räknas inte här. Bara ägaren ser beloppen."
+        detail={`I perioden: beställningar ${fmtKr(s.orderRevenue)}${f.service === 'all' ? `, catering ${fmtKr(s.cateringRevenue)}` : ''}`}
         {...versus(s.revenue, p?.revenue, 'revenue')}
       />
     ),
@@ -357,7 +357,7 @@ export default function StatistikPage() {
         info="Bokningar som markerats som Kom inte, delat med alla bokningar i perioden som inte avbokats. Dagens kommande bokningar räknas med i nämnaren."
         detail={
           money && s.feeCount > 0
-            ? `I perioden: ${fmtInt(s.noShows)} bokningar, ${fmtKr(s.feesCharged)} i avgifter`
+            ? `I perioden: ${fmtInt(s.noShows)} uteblivna · ${fmtKr(s.feesCharged)} i avgifter (även sena avbokningar)`
             : `I perioden: ${fmtInt(s.noShows)} av ${fmtInt(s.bookings)} bokningar`
         }
         tone={s.noShowPct !== null && s.noShowPct >= 10 ? 'bad' : s.noShowPct !== null && s.noShowPct >= 5 ? 'warn' : undefined}
@@ -610,7 +610,11 @@ export default function StatistikPage() {
           </InfoTooltip>
         </div>
         {ready?.money && (
-          <p className="sk-note">Omsättning = betalt via Booqy. Bord och drop-in betalas i er kassa och räknas inte här.</p>
+          <p className="sk-note">
+            Omsättning = betalt via Booqy{showCatering && f.service === 'all' ? ' och levererad catering, även före betald faktura' : ''}.
+            Bord och drop-in betalas i er kassa och räknas inte här.
+            {showCatering && f.service !== 'all' ? ' Catering delas inte på lunch och middag och räknas inte med.' : ''}
+          </p>
         )}
 
         {ready?.pending && (
@@ -1045,7 +1049,7 @@ export default function StatistikPage() {
                         <dd>{s.catering.replyHours !== null ? `${fmtDecimal(s.catering.replyHours)} timmar` : '-'}</dd>
                         <dt>Levererade</dt>
                         <dd>{fmtInt(s.catering.delivered)}</dd>
-                        {money && (
+                        {money && f.service === 'all' && (
                           <>
                             <dt>Värde levererat</dt>
                             <dd>{fmtKr(s.catering.cateringRevenue)}</dd>

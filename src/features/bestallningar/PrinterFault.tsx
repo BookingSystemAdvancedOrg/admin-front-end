@@ -46,7 +46,7 @@ export function PrinterFault({ status, locationId, onShowTickets }: {
             <Icon name="printer" size={22} />
             <span>{fault.text}</span>
             <InfoTooltip label="Skrivaren">
-              Kolla ström, papper och nätverk. Bongarna finns på Köksskärm.
+              {fault.help} Bongarna finns på Köksskärm.
               {fault.offline.length ? ` Svarar inte: ${fault.offline.join(', ')}.` : ''}
             </InfoTooltip>
           </p>

@@ -1,6 +1,6 @@
 import { render, screen, within, fireEvent } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DishModal } from './DishModal'
 import type { Dish } from './data'
 import { dishChanges, dishAsCreate, toDish } from './menuApi'
@@ -11,6 +11,10 @@ import { DINNER, LUNCH, periodError, servedAt, servingLabel } from './serving'
 const ZONE = 'Europe/Stockholm'
 // Måndag 2026-12-07, Stockholm = UTC+1.
 const at = (day: number, utc: string) => new Date(`2026-12-${String(day).padStart(2, '0')}T${utc}:00Z`)
+
+// Testdatan har fasta datum: klockan står still, bara Date så att väntan går som vanligt.
+beforeEach(() => void vi.useFakeTimers({ toFake: ['Date'], now: new Date('2027-01-02T10:00:00Z') }))
+afterEach(() => void vi.useRealTimers())
 
 describe('servedAt', () => {
   it('is always served without periods', () => {

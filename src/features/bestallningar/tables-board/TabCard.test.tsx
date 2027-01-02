@@ -2,6 +2,7 @@ import { cleanup, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import { TabCard } from './TabCard'
+import { OrderSummary } from '../table-order/OrderSummary'
 import type { Tab, TabItem } from '../table-order/types'
 import { canReopen, courseProgress, elapsed, fireReady, nextHeldCourse, toEnter } from './tabState'
 
@@ -34,6 +35,20 @@ function tab(extra: Partial<Tab> = {}): Tab {
     openedAt: '2026-11-19T18:00:00Z', openedByName: 'Anna', version: 3, updatedAt: '2026-11-19T18:02:00Z', ...extra,
   }
 }
+
+describe('Redan skickat', () => {
+  it('says Ingen bong for a dish no printer or screen got, and does not count it as sent', () => {
+    const buffet = item({ itemId: 'b1', name: 'Dagens kött', course: 'other', stationId: null, stationName: null, quantity: 3 })
+    const { container } = render(
+      <OrderSummary lines={[]} hold={{ drinks: false, starters: false, mains: false, desserts: false, other: false }}
+        onHold={() => {}} onQuantity={() => {}} onEdit={() => {}} tab={tab({ items: [...tab().items, buffet] })} footer={null} />,
+    )
+    // 2 Cola, 2 Toast Skagen och 4 väntande Oxfilé; buffén räknas inte.
+    expect(container.querySelector('summary .to-count')).toHaveTextContent(/^8$/)
+    const chip = within(screen.getByText('Dagens kött').closest('li')!).getByText('Ingen bong')
+    expect(chip.className).toBe('to-chip')
+  })
+})
 
 describe('tabState', () => {
   it('shows each course as held, sent, preparing or ready from the station tickets', () => {

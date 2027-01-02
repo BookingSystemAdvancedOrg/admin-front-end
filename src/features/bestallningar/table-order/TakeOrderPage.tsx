@@ -49,6 +49,7 @@ import { addToTabPath, boardPath, DROP_IN_PATH, newOrderPath } from './links'
 import { MenuGrid } from './MenuGrid'
 import { OptionSheet } from './OptionSheet'
 import { joinNames, OrderSummary, SendPreview } from './OrderSummary'
+import { withoutTicket } from '../tables-board/tabState'
 import { SwitchGuest, SeatConfirm } from './SeatConfirm'
 import { SendBar } from './SendBar'
 import { blockedText, firstName, partyOf, partyText, sameParty, seatedGuest, stillSeated, walkUpParty } from './tableState'
@@ -843,7 +844,9 @@ export default function TakeOrderPage() {
 
   const sendLabel = retry ? 'Försök igen' : 'Skicka'
   // Dishes already on the open tab: on a phone the bar stays for them, without Skicka.
-  const sentCount = tab?.items.reduce((n, i) => n + (i.state === 'void' ? 0 : i.quantity), 0) ?? 0
+  const onTab = tab?.items.filter((i) => i.state !== 'void') ?? []
+  // Ingen bong räknas inte som skickad (samma som i Redan skickat).
+  const sentCount = onTab.reduce((n, i) => n + (withoutTicket(i) ? 0 : i.quantity), 0)
   const waiting = sendPreview(lines, hold, menu).waiting
   const courseText = waiting.length
     ? `Väntar: ${waiting.map((w) => `${COURSE_LABEL[w.course]} ${w.quantity}`).join(' · ')}`
@@ -1110,7 +1113,7 @@ export default function TakeOrderPage() {
               </div>,
               document.body,
             )}
-            {!sheetOpen && !(done && lines.length === 0) && !(layout === 'phone' && lines.length === 0 && !sentCount) && (
+            {!sheetOpen && !(done && lines.length === 0) && !(layout === 'phone' && lines.length === 0 && !onTab.length) && (
               <SendBar count={cartCount(lines)} total={cartTotal(lines)} open={sheetOpen} onToggle={() => setSheetOpen((o) => !o)}
                 send={layout === 'phone' && lines.length === 0 ? null : sendBtn} label={who} style={frameStyle} phone={layout === 'phone'}
                 courses={lines.length ? courseText : sentCount === 1 ? '1 rätt' : `${sentCount} rätter`} />
